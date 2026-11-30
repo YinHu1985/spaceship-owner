@@ -80,7 +80,7 @@ test('global upgrades consume resources and sector transition requires gate',()=
   assert.equal(upgrade(s,'grid').ok,true);assert.equal(s.ship.gridHeight,8);
   assert.equal(upgrade(s,'hull').ok,true);assert.equal(computeStats(s).maxHull,155);assert.equal(s.hull,155);
   assert.equal(newSector(s).ok,false);
-  s.map.currentId='n14';assert.equal(newSector(s).ok,true);assert.equal(s.sector,2);assert.equal(s.map.currentId,'n0');
+  s.map.currentId='n14';assert.equal(newSector(s).ok,true);assert.equal(s.sector,2);assert.equal(s.map.currentId,'n15');
 });
 test('save round trips and invalid overlapping or corrupt saves are discarded',()=>{
   const values=new Map();globalThis.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};

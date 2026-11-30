@@ -433,11 +433,11 @@ test('an unpowered ship cannot fire and damage eventually produces one defeat', 
 }));
 
 
-function replayAuto({ frameTimes = [1000 / 60], multiplier = 1, quality = 'high', mutateViewport = false, pause = false, aiLevel = 2, seed = 42, danger = 1, bossCount = 1 } = {}) {
+function replayAuto({ frameTimes = [1000 / 60], multiplier = 1, quality = 'high', mutateViewport = false, pause = false, aiLevel = 2, seed = 42, danger = 1, bossCount = 1, sector = 1 } = {}) {
   return withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
     let result;
     let frameIndex = 0;
-    const battle = startCombat(canvas, { stats: { ...starter, aiLevel }, hull: 120, encounter: { seed, danger, bossCount }, autopilot: true, simulationSpeed: multiplier, onComplete: data => { result = data; } });
+    const battle = startCombat(canvas, { stats: { ...starter, aiLevel }, hull: 120, encounter: { seed, danger, bossCount, sector }, autopilot: true, simulationSpeed: multiplier, onComplete: data => { result = data; } });
     battle.setQuality(quality);
     const trace = [];
     const advanceWall = seconds => {
@@ -611,4 +611,59 @@ test('letterboxed pointer input maps to identical world positions in wide and ta
   assert.ok(Math.abs(wide.x - tall.x) < 1e-7 && Math.abs(wide.y - tall.y) < 1e-7);
   assert.ok(Math.abs(wide.x - 500) < 1e-7);
   assert.ok(Math.abs(wide.y - 780) < 1e-7);
+});
+
+function observeSector(sector, { enemyScale, seed = 42 } = {}) {
+  return withBattleEnvironment(({ canvas, frame }) => {
+    const stats = { ...starter, maxHull: 100000, shield: 0, armorReduction: 0, shieldReduction: 0, antiAirReduction: 0, weapons: [] };
+    const battle = startCombat(canvas, { stats, hull: stats.maxHull, encounter: { seed, danger: 1, bossCount: 1, sector, enemyScale } });
+    let firstHit;
+    for (let tick = 0; tick < 17 * 60; tick++) {
+      frame();
+      const snapshot = battle.snapshot();
+      if (!firstHit && snapshot.incomingHits) firstHit = { tick: snapshot.simTick, damage: stats.maxHull - snapshot.hull };
+      assert.ok(snapshot.projectiles.hostile <= 160);
+    }
+    const snapshot = battle.snapshot();
+    battle.destroy();
+    return { firstHit, snapshot };
+  });
+}
+
+test('the outermost sector preserves legacy encounters and ignores caller-supplied scaling', () => {
+  assert.deepEqual(observeSector(undefined), observeSector(1));
+  assert.deepEqual(observeSector(1, { enemyScale: 999999 }), observeSector(1));
+});
+
+test('all ten sectors progressively raise actual enemy damage, boss hull and specialized defenses', () => {
+  const outer = observeSector(1);
+  assert.ok(outer.firstHit, 'the stationary ship is hit by the same early patrol in every sector');
+  assert.ok(outer.snapshot.boss);
+  let previous = outer;
+  for (let sector = 2; sector <= 10; sector++) {
+    const inner = observeSector(sector);
+    const scale = 1 + (sector - 1) * .32;
+    assert.equal(inner.snapshot.sector, sector);
+    assert.ok(Math.abs(inner.snapshot.enemyScale - scale) < 1e-10);
+    assert.equal(inner.firstHit.tick, outer.firstHit.tick, 'sector progression does not alter shot timing or speed');
+    assert.ok(inner.firstHit.damage > previous.firstHit.damage);
+    assert.ok(Math.abs(inner.firstHit.damage - outer.firstHit.damage * scale) < 1e-8);
+    assert.ok(inner.snapshot.boss.maxHull > previous.snapshot.boss.maxHull);
+    assert.ok(Math.abs(inner.snapshot.boss.maxHull - outer.snapshot.boss.maxHull * scale) < 1e-8);
+    assert.ok(Math.abs(inner.snapshot.boss.maxShield - outer.snapshot.boss.maxShield * scale) < 1e-8);
+    for (const key of ['armorReduction', 'shieldReduction', 'antiAirReduction']) {
+      assert.ok(Math.abs(inner.snapshot.boss[key] - outer.snapshot.boss[key] * (1 + (scale - 1) * .4)) < 1e-8);
+    }
+    assert.equal(inner.snapshot.projectiles.hostile, outer.snapshot.projectiles.hostile, 'progression does not increase the projectile count');
+    previous = inner;
+  }
+});
+
+test('core-sector autopilot replays remain deterministic across speed, framerate and quality', () => {
+  const baseline = replayAuto({ sector: 10 });
+  for (const variant of [
+    { frameTimes: [1000 / 30], multiplier: 2, quality: 'low' },
+    { frameTimes: [1000 / 144], multiplier: 4, mutateViewport: true },
+    { frameTimes: [11, 29, 7, 43, 18], multiplier: 4, quality: 'low', pause: true },
+  ]) assert.deepEqual(replayAuto({ ...variant, sector: 10 }), baseline);
 });

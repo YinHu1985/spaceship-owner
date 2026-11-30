@@ -1,5 +1,6 @@
 import { planAutopilot } from './autopilot.js';
 import { resolveHit } from './combat-damage.js';
+import { getSectorInfo } from './campaign.js';
 
 /** Fixed-step vertical shooter. Presentation never changes simulation state. */
 export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, autopilot = false, simulationSpeed = 1 }) {
@@ -7,6 +8,11 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
   const danger = Math.max(1, Math.min(5, Number(encounter.danger) || 1));
+  const sectorInfo = getSectorInfo(encounter.sector || 1);
+  const sector = sectorInfo.id, enemyScale = sectorInfo.enemyScale;
+  // Keep the number and motion of projectiles stable as equipment improves.
+  // Reduction grows more slowly than hull so weaker weapons still have uses.
+  const defenseScale = 1 + (enemyScale - 1) * .4;
   const bossCount = Math.max(1, Math.min(2, Number(encounter.bossCount) || 1));
   const duration = bossCount === 2 ? 56 : 39;
   let randomSeed = (Number(encounter.seed) || 1597334677) >>> 0;
@@ -96,8 +102,8 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
 
   function snapshot() {
     const boss = enemies.find(e => e.boss);
-    return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : Math.min(.99, elapsed / duration), wave: elapsed < 16 ? '清理外围' : boss ? '精英交战' : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield } : null,
-      shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, intercepted,
+    return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : Math.min(.99, elapsed / duration), wave: elapsed < 16 ? '清理外围' : boss ? '精英交战' : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
+      sector, enemyScale, shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, intercepted,
       maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
@@ -201,7 +207,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return true;
   }
   function enemyBullet(e, angle, type, damage = 8, speed = 210) {
-    bullet({ x: e.x, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage, r: type === 'missile' ? 6 : 4, life: 12 });
+    bullet({ x: e.x, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 });
   }
   function fire() {
     // Oldest ready weapon gets the next energy allocation. Reserving for it
@@ -234,7 +240,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     const center = 150 + random() * (W - 300);
     for (let i = 0; i < count; i++) {
       const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
-      const hp = (special ? 55 : 22) + danger * 5;
+      const hp = ((special ? 55 : 22) + danger * 5) * enemyScale;
       const x = clamp(center + (i - (count - 1) / 2) * 72, 55, W - 55);
       enemies.push({ x, y: -65 - Math.abs(i - (count - 1) / 2) * 38, baseX: x, r: special ? 22 : 17, hp, maxHp: hp, type, special, boss: false, age: 0, phase: random() * 6.28, speed: 48 + danger * 6 + random() * 18, shotAt: 1.1 + random() * 1.5, dead: false,
         ...enemyDefense(special ? type : null, special ? 2 + danger * .5 : 0, special ? 24 + danger * 6 : 0), contactAt: 0, hitAt: -20 });
@@ -243,7 +249,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   function spawnBoss() {
     const type = ['beam', 'kinetic', 'missile'][(bossesSpawned + Math.floor(random() * 3)) % 3];
     const names = { beam: '「棱镜」护盾巡航舰', kinetic: '「铁砧」重甲掠夺舰', missile: '「蜂巢」防空指挥舰' };
-    const hp = 610 + danger * 110 + bossesSpawned * 120;
+    const hp = (610 + danger * 110 + bossesSpawned * 120) * enemyScale;
     const e = { x: W / 2, y: -100, baseX: W / 2, r: 62, hp, maxHp: hp, type, name: names[type], boss: true, age: 0, phase: random() * 6.28, shotAt: 2.5, salvo: 0, dead: false,
       ...enemyDefense(type, 4 + danger, 100 + danger * 25, true), contactAt: 0, hitAt: -20 };
     enemies.push(e);
@@ -253,9 +259,9 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   function enemyDefense(type, reduction, capacity, boss = false) {
     // Ordinary fighters deliberately have zero reduction. These same fields
     // can be configured for later encounters without changing damage rules.
-    const shield = type === 'beam' ? capacity : 0;
-    return { shield, maxShield: shield, shieldReduction: type === 'beam' ? reduction : 0,
-      armorReduction: type === 'kinetic' ? reduction : 0, antiAirReduction: type === 'missile' ? reduction : 0,
+    const shield = type === 'beam' ? capacity * enemyScale : 0;
+    return { shield, maxShield: shield, shieldReduction: type === 'beam' ? reduction * defenseScale : 0,
+      armorReduction: type === 'kinetic' ? reduction * defenseScale : 0, antiAirReduction: type === 'missile' ? reduction * defenseScale : 0,
       antiAir: type === 'missile' ? (boss ? 6 : 2) : 0, antiAirAt: 0 };
   }
   function intercept(defender, b) {
@@ -341,7 +347,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
       }
       if (elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
         e.contactAt = elapsed + .6;
-        damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: e.boss ? 23 : 13 });
+        damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: (e.boss ? 23 : 13) * enemyScale });
         if (done || !alive) return;
         if (!e.boss) { e.dead = true; burst(e.x, e.y, '#ffaf83', 14); }
       }

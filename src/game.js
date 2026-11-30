@@ -2,7 +2,9 @@
 import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
 import { getCommercialNpcs, getNpc } from './npcs.js';
 import { resolveItem, normalizeItemInstance, defaultItemMode, isItemModeAllowed } from './equipment.js';
-import { generateWorld, ensureWorldMetadata } from './world.js';
+import { generateWorld, ensureWorldMetadata, SECTOR_MAP_VERSION } from './world.js';
+import { SECTOR_COUNT, createCampaign, getSectorInfo, getGateAccess } from './campaign.js';
+export { SECTOR_COUNT, SECTORS, getSectorInfo, getGateAccess } from './campaign.js';
 export { CATALOG, RARITIES, NUMERIC_FAMILIES, COMMODITY_TYPES } from './catalog.js';
 export { resolveItem, defaultItemMode } from './equipment.js';
 
@@ -122,6 +124,7 @@ export function generateMap(seed=Date.now(),sector=1) {return generateWorld(seed
 
 export function createGame(seed=Math.floor(Date.now()%1000000000)) {
   const state={version:1,seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
+  state.campaign=createCampaign();state.sectorMaps={1:state.map};
   for(const args of [['beam',1,0],['cannon',5,0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',3,5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
   return state;
@@ -133,14 +136,15 @@ export function moveTo(state,nodeId) {
   if(!target) return bad('未知的星区坐标。');
   if(nodeId===state.map.currentId) return bad('已经抵达这个星系。');
   if(!state.map.edges.some(([a,b])=>(a===nodeId&&b===state.map.currentId)||(b===nodeId&&a===state.map.currentId))) return bad('只能沿航线前往相邻星系。');
-  const random=rng(`${state.seed}:${state.day}:${nodeId}`),firstVisit=!target.visited;
+  const random=rng(`${state.seed}:${state.sector}:${state.day}:${nodeId}`),firstVisit=!target.visited;
+  const sectorInfo=getSectorInfo(state.sector);
   state.map.currentId=nodeId; state.day++; target.visited=true;
   const activityReady=firstVisit||state.day-(target.lastActivityDay||0)>=3;
   let message=`抵达${target.name}。`;
   if(state.fuel>0) state.fuel--; else { state.day++; message+='应急帆航耗费了额外一天。'; }
   if(target.type==='station') {state.fuel=state.maxFuel; message+='港口已补满燃料，可以交易和整备。';}
   if(target.type==='salvage'&&activityReady) {
-    const credits=70+Math.floor(random()*80),scrap=5+Math.floor(random()*7);
+    const credits=Math.round((70+Math.floor(random()*80))*sectorInfo.rewardScale),scrap=Math.round((5+Math.floor(random()*7))*Math.sqrt(sectorInfo.rewardScale));
     state.credits+=credits; state.scrap+=scrap;
     message+=`回收 ${credits} 信用点、${scrap} 合金。`;
     if(random()<.65) {const type=randomModule(random,'salvage');state.items.push(instance(state,type));message+=`找到${CATALOG[type].name}，已存入货仓。`;}
@@ -151,15 +155,15 @@ export function moveTo(state,nodeId) {
     target.lastActivityDay=state.day;
     ambush=random()<.35;
     if(ambush)message+='信标是海盗布下的诱饵，遭遇伏击！';
-    else {const scrap=9+Math.floor(random()*8);state.scrap+=scrap;state.fuel=Math.min(state.maxFuel,state.fuel+3);target.cleared=true;message+=`解析远古信号，获得 ${scrap} 合金与 3 格燃料。`;}
+    else {const scrap=Math.round((9+Math.floor(random()*8))*Math.sqrt(sectorInfo.rewardScale));state.scrap+=scrap;state.fuel=Math.min(state.maxFuel,state.fuel+3);target.cleared=true;message+=`解析远古信号，获得 ${scrap} 合金与 3 格燃料。`;}
   }
   if(ambush||(target.type==='combat'&&(!target.cleared||activityReady))) {
-    const danger=Math.min(5,target.danger+Math.floor((state.sector-1)/2));
-    state.encounter={danger,bossCount:danger>=3?2:1,seed:hash(`${state.seed}:${state.day}:${nodeId}`),nodeId,escapeAttempted:false};
+    const danger=Math.max(1,Math.min(5,target.danger));
+    state.encounter={danger,bossCount:danger>=3?2:1,sector:state.sector,enemyScale:sectorInfo.enemyScale,seed:hash(`${state.seed}:${state.sector}:${state.day}:${nodeId}`),nodeId,escapeAttempted:false};
     target.lastActivityDay=state.day;
     message+='侦测到敌对舰队，可以迎战或尝试逃离。';
   }
-  if(target.type==='gate') message+='跃迁门已就绪，可进入新的随机星区。';
+  if(target.type==='gate') {const access=getGateAccess(state,target);message+=access.open?`星门通往第 ${target.targetSector} 星区 · ${getSectorInfo(target.targetSector).name}。`:access.reason;}
   if(['salvage','anomaly','combat'].includes(target.type)&&!activityReady&&!state.encounter)message+=`区域仍在恢复，约 ${Math.max(0,3-(state.day-target.lastActivityDay))} 天后可能出现新物资或巡逻。`;
   log(state,message);
   return good(message,{encounter:state.encounter});
@@ -180,8 +184,9 @@ export function completeBattle(state,result) {
   if(result.escaped) {state.hull=clamp(finite(result.hull,state.hull),1,stats.maxHull);return good('已撤离战斗，没有获得战利品。',{credits:0,scrap:0,loot:[]});}
   if(result.victory) {
     state.hull=clamp(finite(result.hull,state.hull)+stats.repair,1,stats.maxHull);
-    const credits=110+encounter.danger*55+clamp(Math.floor(finite(result.kills)),0,200)*3;
-    const scrap=6+encounter.danger*3+clamp(Math.floor(finite(result.bosses)),0,2)*4;
+    const rewardScale=getSectorInfo(state.sector).rewardScale;
+    const credits=Math.round((110+encounter.danger*55+clamp(Math.floor(finite(result.kills)),0,200)*3)*rewardScale);
+    const scrap=Math.round((6+encounter.danger*3+clamp(Math.floor(finite(result.bosses)),0,2)*4)*Math.sqrt(rewardScale));
     state.credits+=credits;state.scrap+=scrap;state.victories++;
     if(node){node.cleared=true;node.lastActivityDay=state.day;}
     const random=rng(`${encounter.seed}:loot`);
@@ -357,11 +362,68 @@ export function upgrade(state,key) {
 }
 export function newSector(state) {
   if(state.encounter)return bad('请先完成遭遇。');
-  if(state.map.nodes.find(n=>n.id===state.map.currentId)?.type!=='gate')return bad('先前往远星跃迁门。');
-  state.sector++;state.seed=hash(`${state.seed}:sector:${state.sector}`);state.map=generateMap(state.seed,state.sector);state.fuel=state.maxFuel;state.day++;state.shops={};
-  const message=`跃迁完成，进入第 ${state.sector} 星区。新的航线和战利品正等待探索。`;log(state,message);return good(message);
+  const gate=state.map.nodes.find(n=>n.id===state.map.currentId);
+  if(gate?.type!=='gate')return bad('先前往连接目标星区的跃迁门。');
+  const access=getGateAccess(state,gate);if(!access.open)return bad(access.reason);
+  const previousSector=state.sector,targetSector=access.targetSector;
+  const visited=Object.hasOwn(state.sectorMaps,targetSector);
+  const destination=visited?state.sectorMaps[targetSector]:generateMap(state.seed,targetSector);
+  const arrival=destination.nodes.find(n=>n.type==='gate'&&n.targetSector===previousSector);
+  if(!arrival)return bad('目标星区缺少返程星门，无法跃迁。');
+  if(!visited)for(const node of destination.nodes)node.visited=false;
+  state.sectorMaps[previousSector]=state.map;
+  state.sector=targetSector;state.map=destination;state.sectorMaps[targetSector]=destination;
+  state.map.currentId=arrival.id;arrival.visited=true;state.fuel=state.maxFuel;state.day++;state.shops={};
+  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector).name}。`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id});
 }
 export function saveGame(state) {try{if(!globalThis.localStorage)return false;globalThis.localStorage.setItem(SAVE_KEY,JSON.stringify(state));return true;}catch{return false;}}
+function validSectorMap(map,sector,seed,day) {
+  const legacy=map?.sectorVersion===undefined;
+  const expectedCount=sector>1&&sector<SECTOR_COUNT?16:15;
+  if(!map||!Array.isArray(map.nodes)||!Array.isArray(map.edges)||map.edges.length>256)return false;
+  if(legacy?map.nodes.length!==15:map.sectorVersion!==SECTOR_MAP_VERSION||map.nodes.length!==expectedCount)return false;
+  if(!map.nodes.every(n=>n&&/^n(?:[0-9]|1[0-5])$/.test(n.id)&&typeof n.name==='string'&&n.name.length<=80&&['station','combat','salvage','anomaly','gate'].includes(n.type)&&Number.isFinite(n.x)&&n.x>=5&&n.x<=95&&Number.isFinite(n.y)&&n.y>=5&&n.y<=95&&Number.isInteger(n.danger)&&n.danger>=0&&n.danger<=5))return false;
+  const nodeIds=new Set(map.nodes.map(n=>n.id));
+  if(nodeIds.size!==map.nodes.length||!nodeIds.has(map.currentId)||!map.nodes.some(n=>n.type==='station'))return false;
+  for(let i=0;i<map.nodes.length;i++)if(!nodeIds.has(`n${i}`))return false;
+  if(!map.edges.every(e=>Array.isArray(e)&&e.length===2&&e[0]!==e[1]&&e.every(id=>nodeIds.has(id))))return false;
+  const reachable=new Set([map.currentId]);let previousSize=0;
+  while(previousSize!==reachable.size){previousSize=reachable.size;for(const [a,b]of map.edges){if(reachable.has(a))reachable.add(b);if(reachable.has(b))reachable.add(a);}}
+  if(reachable.size!==map.nodes.length)return false;
+  if(legacy&&(map.nodes.filter(n=>n.type==='gate').length!==1||map.nodes.find(n=>n.id==='n14')?.type!=='gate'))return false;
+  ensureWorldMetadata(map,seed,sector);
+  const targets=sector===1?[2]:sector===SECTOR_COUNT?[SECTOR_COUNT-1]:[sector-1,sector+1];
+  const gates=map.nodes.filter(n=>n.type==='gate');
+  if(gates.length!==targets.length||!targets.every(target=>gates.filter(gate=>gate.targetSector===target).length===1))return false;
+  for(const node of map.nodes){
+    if(node.lastActivityDay===undefined)node.lastActivityDay=node.visited&&node.cleared?day:0;
+    if(!Number.isSafeInteger(node.lastActivityDay)||node.lastActivityDay<0||node.lastActivityDay>day)return false;
+    if(node.visited!==undefined&&typeof node.visited!=='boolean'||node.cleared!==undefined&&typeof node.cleared!=='boolean')return false;
+    if(node.type==='station'&&(!Array.isArray(node.specialties)||node.specialties.length<1||node.specialties.length>2||node.specialties.some(type=>!COMMODITY_TYPES.includes(type))))return false;
+  }
+  return true;
+}
+function validCampaign(s) {
+  const legacy=s.campaign===undefined&&s.sectorMaps===undefined;
+  if(legacy){
+    // Older campaigns discarded prior maps and could progress without a limit.
+    // Keep their surviving map and inventory, placing overflow campaigns at the core.
+    s.sector=Math.min(s.sector,SECTOR_COUNT);
+    s.campaign=createCampaign();s.sectorMaps={[s.sector]:s.map};
+  }
+  if(s.sector>SECTOR_COUNT||!s.campaign||s.campaign.version!==1||!s.sectorMaps||typeof s.sectorMaps!=='object'||Array.isArray(s.sectorMaps))return false;
+  for(const key of ['storyFlags','gateRequirements'])if(!s.campaign[key]||typeof s.campaign[key]!=='object'||Array.isArray(s.campaign[key]))return false;
+  const flags=Object.entries(s.campaign.storyFlags),requirements=Object.entries(s.campaign.gateRequirements);
+  if(flags.length>1000||flags.some(([key,value])=>!safeId(key)||typeof value!=='boolean'))return false;
+  if(requirements.length>9||requirements.some(([key,value])=>!/^[1-9]$/.test(key)||!safeId(value)))return false;
+  const entries=Object.entries(s.sectorMaps);
+  if(entries.length>SECTOR_COUNT||!Object.hasOwn(s.sectorMaps,s.sector)||entries.some(([key])=>!/^(?:[1-9]|10)$/.test(key)))return false;
+  if(!validSectorMap(s.map,s.sector,s.seed,s.day))return false;
+  for(const [key,map]of entries)if(map!==s.map&&!validSectorMap(map,Number(key),s.seed,s.day))return false;
+  // JSON serialization duplicates the current chart; restore its shared reference.
+  s.sectorMaps[s.sector]=s.map;
+  return true;
+}
 function validSave(s) {
   if(!s||s.version!==1||!Number.isInteger(s.seed)||s.seed<0||s.seed>4294967295||!Number.isSafeInteger(s.nextId)||s.nextId<1||!s.ship||!s.map||!Array.isArray(s.items)||s.items.length>5000)return false;
   if(!['credits','scrap','hull','fuel','day','sector'].every(k=>Number.isFinite(s[k])&&s[k]>=0))return false;
@@ -370,20 +432,8 @@ function validSave(s) {
   if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||s.ship.gridHeight<7||s.ship.gridHeight>10||!s.ship.upgrades)return false;
   if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;
   if(s.ship.gridHeight!==7+s.ship.upgrades.grid)return false;
-  if(!Array.isArray(s.map.nodes)||s.map.nodes.length!==15||!Array.isArray(s.map.edges))return false;
+  if(!validCampaign(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
-  if(nodeIds.size!==15||!nodeIds.has(s.map.currentId)||!s.map.nodes.some(n=>n.type==='station'))return false;
-  if(!s.map.nodes.every(n=>/^n(?:[0-9]|1[0-4])$/.test(n.id)&&typeof n.name==='string'&&n.name.length<=80&&['station','combat','salvage','anomaly','gate'].includes(n.type)&&Number.isFinite(n.x)&&n.x>=5&&n.x<=95&&Number.isFinite(n.y)&&n.y>=5&&n.y<=95&&Number.isInteger(n.danger)&&n.danger>=0&&n.danger<=5))return false;
-  if(!s.map.edges.every(e=>Array.isArray(e)&&e.length===2&&e.every(id=>nodeIds.has(id))))return false;
-  const reachable=new Set([s.map.currentId]);let previousSize=0;
-  while(previousSize!==reachable.size){previousSize=reachable.size;for(const [a,b]of s.map.edges){if(reachable.has(a))reachable.add(b);if(reachable.has(b))reachable.add(a);}}
-  if(reachable.size!==15)return false;
-  ensureWorldMetadata(s.map,s.seed,s.sector);
-  for(const node of s.map.nodes){
-    if(node.lastActivityDay===undefined)node.lastActivityDay=node.visited&&node.cleared?s.day:0;
-    if(!Number.isSafeInteger(node.lastActivityDay)||node.lastActivityDay<0||node.lastActivityDay>s.day)return false;
-    if(node.type==='station'&&(!Array.isArray(node.specialties)||node.specialties.length<1||node.specialties.length>2||node.specialties.some(type=>!COMMODITY_TYPES.includes(type))))return false;
-  }
   const ids=new Set();
   for(const item of s.items) {
     if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
@@ -392,6 +442,10 @@ function validSave(s) {
     if(!canPlace(s,item,item.x,item.y,item.rotation,item.id))return false;
   }
   if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type)||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
+  if(s.encounter){
+    if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
+    s.encounter.sector=s.sector;s.encounter.enemyScale=getSectorInfo(s.sector).enemyScale;
+  }
   if(!Array.isArray(s.log)||!s.log.every(e=>typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
   if(!s.shops||typeof s.shops!=='object'||Array.isArray(s.shops))s.shops={};
   for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=1e8&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];

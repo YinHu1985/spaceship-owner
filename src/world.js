@@ -1,5 +1,7 @@
 /** Seeded, bidirectional sandbox sector. No column or story-progression ordering. */
+import { SECTOR_COUNT, getSectorInfo } from './campaign.js';
 export const WORLD_VERSION = 2;
+export const SECTOR_MAP_VERSION = 1;
 export const SPECIALTY_GOODS = ['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
 const REGION_NAMES = ['苍蓝帷幕','铁锈星带','回声星簇','静默边疆'];
 const STATION_IDS = ['n0','n4','n10'];
@@ -56,8 +58,23 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1) {
     if(typeof node.lastActivityDay!=='number')node.lastActivityDay=0;
   }
   map.worldVersion=WORLD_VERSION;
-  if(typeof map.name!=='string')map.name=['赫利俄斯边境','弥涅耳瓦星团','奥尔特深域','卡西尼群星'][hash(`${seed}:sector-name:${sector}`)%4];
+  if(typeof map.name!=='string')map.name=getSectorInfo(sector).name;
   if(!Array.isArray(map.regions))map.regions=[{id:'inner',name:'环星商路',x:50,y:49},...REGION_NAMES.map((name,i)=>({id:`region-${i}`,name,x:[76,25,24,76][i],y:[81,81,18,18][i]}))];
+  return ensureSectorGates(map,sector);
+}
+
+/** Add return gates once, retaining all old destinations and exploration records. */
+export function ensureSectorGates(map,sector) {
+  if(map.sectorVersion===SECTOR_MAP_VERSION)return map;
+  const gate=map.nodes.find(node=>node?.id==='n14');
+  if(!gate||gate.type!=='gate')return map;
+  gate.targetSector=sector===SECTOR_COUNT?sector-1:sector+1;
+  gate.name=sector===SECTOR_COUNT?'外向跃迁门':'内向跃迁门';
+  if(sector>1&&sector<SECTOR_COUNT&&!map.nodes.some(node=>node?.id==='n15')) {
+    map.nodes.push({id:'n15',name:'外向跃迁门',type:'gate',targetSector:sector-1,x:+clamp(100-gate.x).toFixed(2),y:+clamp(100-gate.y).toFixed(2),danger:0,visited:false,cleared:false,lastActivityDay:0,regionId:'inner',region:'返程航道',specialties:[]});
+    map.edges.push(['n1','n15'],['n12','n15']);
+  }
+  map.sectorVersion=SECTOR_MAP_VERSION;
   return map;
 }
 
