@@ -42,17 +42,15 @@ function renderGridItem(item,selectedId) {
 /** A persistent touch-friendly control area for the selected installed module. */
 export function renderBattleModuleControls(state,id) {
   const item=state.items.find(entry=>entry.id===id&&installed(entry));
-  if(!item)return `<section class="bay-module-controls bay-controls-empty" id="battle-module-controls">${icon('target',24)}<h3>选择一件舰载模块</h3><p>点击格仓里的装备，调整运行状态。</p></section>`;
+  if(!item)return `<section class="bay-module-controls bay-controls-empty" id="battle-module-controls">${icon('target',24)}<h3>选择一件舰载模块</h3></section>`;
   const def=G.resolveItem(item),mode=battleModuleMode(item),weapon=def.category==='weapon',quality=G.RARITIES[def.rarity]||G.RARITIES.white;
   const modes=weapon?['off','auto','manual']:['off','on'];
-  const description=weapon?(mode==='auto'?'冷却完成且能源充足时，这门武器自动开火。':mode==='manual'?'点击格仓上的「发射」，或使用下方按钮逐次发射。':'这门武器已停止射击。选择自动或手动可以重新启用。'):(mode==='off'?'模块已暂停提供属性与邻接协同。':'模块正在提供属性，并参与兼容装备的邻接协同。');
   const weaponStats=weapon?G.computeStats(state).weapons.find(entry=>entry.id===item.id):null;
   const values=weaponStats?[['单发伤害',weaponStats.damage],['电能 / 发',weaponStats.energyCost],['射击间隔',`${number(weaponStats.interval)}s`]]:Object.entries(def.stats).filter(([key,value])=>statLabels[key]&&value).slice(0,2).map(([key,value])=>[statLabels[key],value]);
   return `<section class="bay-module-controls mode-${mode}" id="battle-module-controls" data-selected-module="${escape(item.id)}" style="${rarityStyle(item)}">
     <div class="bay-control-heading"><span class="bay-control-art">${moduleArt(item.type)}</span><div><small>${categories[def.category]||'模块控制'} · ${quality.label}</small><h3>${escape(itemName(item,def))}</h3></div></div>
     <div class="bay-control-status"><i></i><span ${weapon?`data-weapon-status="${escape(item.id)}"`:`data-module-status="${escape(item.id)}"`}>${initialStatus(mode,weapon)}</span><b data-module-mode="${escape(item.id)}">${labels[mode]}</b></div>
     <div class="bay-mode-controls" role="group" aria-label="${escape(def.name)}运行模式">${modes.map(value=>`<button type="button" data-action="module-mode" data-module-id="${escape(item.id)}" data-mode="${value}" aria-pressed="${value===mode}" class="mode-${value}">${value==='off'?icon('pause',13):value==='manual'?icon('target',14):icon('bolt',14)}${labels[value]}</button>`).join('')}</div>
-    <p class="bay-mode-description">${description}</p>
     ${weapon?`<div class="bay-ready-track" role="progressbar" aria-label="武器冷却" aria-valuemin="0" aria-valuemax="100"><i data-weapon-cooldown="${escape(item.id)}" style="width:0%"></i></div>${fireButton(item,{mode})}`:''}
     ${values.length?`<div class="bay-selected-stats">${values.map(([label,value])=>`<span>${label}<b>${typeof value==='number'?number(value):escape(value)}</b></span>`).join('')}</div>`:''}
     <span class="bay-control-serial">${escape(item.id)} · ${G.getShape(item.type).length} 格</span>
@@ -66,11 +64,11 @@ export function renderBattleBay(state,selectedId=null) {
   const cells=[];
   for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)cells.push(`<span class="bay-grid-cell${G.isCellAvailable(state,x,y)?'':' unavailable'}" style="grid-column:${x+1};grid-row:${y+1}" aria-hidden="true"></span>`);
   return `<aside class="battle-bay panel" id="battle-bay" aria-label="战斗舰载模块控制">
-    <header class="bay-header"><div><span>MODULE CONTROL</span><h2>${icon('cargo',18)}舰载格仓</h2></div><b>${active}<small> / ${items.length} 运行</small></b></header>
+    <header class="bay-header"><div><span>MODULE CONTROL</span><h2>${icon('cargo',18)}舰载格仓<button type="button" class="context-help" data-action="context-help" data-topic="modes" aria-label="装备控制说明">${icon('help',15)}</button></h2></div><b>${active}<small> / ${items.length} 运行</small></b></header>
     <div class="battle-bay-body"><section class="bay-grid-section"><div class="bay-grid-caption"><span>主格仓 · ${cols} × ${rows}</span><span>装配位置锁定</span></div>
       <div class="battle-module-grid" role="group" aria-label="已安装装备，仅可切换运行状态" style="--bay-cols:${cols};--bay-rows:${rows}">${cells.join('')}${items.map(item=>renderGridItem(item,selected)).join('')}</div>
       <div class="bay-mode-legend"><span class="auto"><i></i>自动 / 启用</span><span class="manual"><i></i>手动</span><span class="off"><i></i>关闭</span></div>
     </section>${renderBattleModuleControls(state,selected)}</div>
-    <footer class="bay-footer">${icon('settings',14)}位置锁定 · 可调运行状态</footer>
+    <footer class="bay-footer">${icon('settings',14)}装配锁定</footer>
   </aside>`;
 }

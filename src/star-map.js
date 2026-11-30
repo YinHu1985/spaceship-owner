@@ -56,9 +56,9 @@ export function renderStarMap(state,selectedId=state.map.currentId) {
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
-      return `<button class="starmap-node ${n.type}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%" data-node="${escape(n.id)}" data-label="${sides.get(n.id)}" data-mobile-label="${mobileSides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(n.name)}，${LABELS[n.type]}${current?'，当前位置':reachable?'，可直接抵达':''}"><span class="starmap-node-ring">${nodeCore(n.type)}</span><span class="starmap-label"><strong>${escape(n.name)}</strong><small>${current?'当前位置':reachable?'可直接抵达':n.type==='station'?'贸易港口':n.type==='gate'?'可选 · 新星区':n.visited?'已探索':LABELS[n.type]}</small></span>${current?'<span class="starmap-player-pip"></span>':''}</button>`;
+      return `<button class="starmap-node ${n.type}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%" data-node="${escape(n.id)}" data-label="${sides.get(n.id)}" data-mobile-label="${mobileSides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(n.name)}，${LABELS[n.type]}${current?'，当前位置':reachable?'，可直接抵达':''}"><span class="starmap-node-ring">${nodeCore(n.type)}</span><span class="starmap-label"><strong>${escape(n.name)}</strong><small>${current?'当前位置':reachable?'可直接抵达':n.type==='station'?'贸易港口':n.type==='gate'?'跨区航道':n.visited?'已探索':LABELS[n.type]}</small></span>${current?'<span class="starmap-player-pip"></span>':''}</button>`;
     }).join('')}
-    <div class="starmap-topnote"><span>OPEN SECTOR</span><small>航道可往返 · 自由选择目的地</small></div>
+    <div class="starmap-topnote"><span>星区 ${String(state.sector||1).padStart(2,'0')}</span><button type="button" class="context-help" data-action="context-help" data-topic="map" aria-label="星图说明">${icon('help',15)}</button></div>
     <div class="starmap-scale"><i></i><span>2.4 LY</span></div><span class="starmap-coordinate">NAV / ${String(state.sector||1).padStart(2,'0')} · ${String(state.seed>>>0).slice(-6).padStart(6,'0')}</span>
   </div>`;
 }

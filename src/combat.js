@@ -41,7 +41,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   let bosses = 0;
   let shake = 0;
   let flash = 0;
-  let banner = { title: '进入交战区域', subtitle: autoEnabled ? `AI ${aiLevel} 已接管 · 可随时手动接管` : '武器已解锁 · 自动开火', until: 3.5 };
+  let banner = { title: '进入交战区域', subtitle: autoEnabled ? `AI ${aiLevel} / 自动驾驶` : '手动驾驶', until: 3.5 };
   let maxHull = Math.max(1, Number(stats.maxHull) || 120);
   let maxShield = Math.max(0, Number(stats.shield) || 0);
   let maxEnergy = Math.max(0, Number(stats.energy) || 0);
@@ -68,7 +68,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   let pointerId = null;
   canvas.style.touchAction = 'none';
   canvas.setAttribute('tabindex', '0');
-  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；自动开火；P 或 Escape 暂停。');
+  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；武器按各自运行模式开火；P 或 Escape 暂停。');
 
   function copyStats(source) {
     return { ...source, weapons: (source.weapons || []).map(w => ({ ...w })) };
@@ -563,7 +563,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     }
     if (elapsed < 8) {
       ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9cb7be';
-      ctx.fillText(autoEnabled ? `AI ${aiLevel} 自动驾驶 · 按方向键或拖动立即接管` : 'WASD / 方向键移动，也可拖动舰船', W / 2, H - 23);
+      ctx.fillText(autoEnabled ? `AI ${aiLevel} / 自动驾驶` : '手动驾驶', W / 2, H - 23);
     }
     if (maxEnergy < 1 || player.energy < .8) {
       ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy < 1 ? '未安装电池 · 武器缺少能源' : '能源不足 · 等待充能', W / 2, H - 45);
@@ -573,7 +573,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     if (paused) {
       ctx.fillStyle = '#06101cbb'; ctx.fillRect(0, 0, W, H);
       ctx.textAlign = 'center'; ctx.fillStyle = '#e1ece8'; ctx.font = '500 32px system-ui'; ctx.fillText('航行暂停', W / 2, H / 2 - 10);
-      ctx.fillStyle = '#99b0bb'; ctx.font = '15px system-ui'; ctx.fillText('按 P / Escape 或点击继续战斗', W / 2, H / 2 + 27);
+      ctx.fillStyle = '#99b0bb'; ctx.font = '15px system-ui'; ctx.fillText('模拟已暂停', W / 2, H / 2 + 27);
     }
     ctx.restore();
   }

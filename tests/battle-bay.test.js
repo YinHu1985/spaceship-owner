@@ -46,7 +46,9 @@ test('disabled modules retain rarity styling and cannot fire before telemetry ar
   const html=renderBattleBay(state,weapon.id);
   assert.ok(html.includes('weapon mode-off selected'));assert.ok(html.includes('--rarity-color:'));
   assert.ok(html.includes('disabled title="武器已关闭"'));assert.ok(html.includes('已关闭'));
-  assert.ok(html.includes('位置锁定 · 可调运行状态'));
+  assert.ok(html.includes('装配锁定'));
+  assert.ok(html.includes('data-topic="modes" aria-label="装备控制说明"'));
+  assert.ok(!html.includes('bay-mode-description'));
 });
 
 test('expanded grids and rotated artwork keep real dimensions and valid selection fallback',()=>{
