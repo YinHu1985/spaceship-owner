@@ -1,0 +1,614 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { startCombat } from '../src/combat.js';
+import { createGame, computeStats, setItemMode } from '../src/game.js';
+
+const starter = { maxHull: 120, beam: 21.6, kinetic: 13, missile: 0, energy: 100, regen: 13, shield: 70, shieldReduction: 2, armorReduction: 0, antiAirReduction: 0, speed: 4.2, armor: 0, antiAir: 0,
+  weapons: [{ id: 'beam-1', type: 'beam', family: 'beam', attackType: 'beam', damage: 21.6, interval: .25, energyCost: 1.05 },
+    { id: 'cannon-1', type: 'cannon', family: 'cannon', attackType: 'kinetic', damage: 13, interval: .32, energyCost: .8 }] };
+
+function withBattleEnvironment(run) {
+  const previous = new Map(['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'ResizeObserver', 'performance'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const noop = () => {};
+  const listeners = { window: new Map(), document: new Map(), canvas: new Map() };
+  const events = kind => ({ addEventListener: (key, fn) => listeners[kind].set(key, fn), removeEventListener: key => listeners[kind].delete(key) });
+  let scheduled = null;
+  let clock = 0;
+  const bounds = { width: 600, height: 700, left: 0, top: 0 };
+  const context = new Proxy({}, { get: (o, key) => key === 'createRadialGradient' ? () => ({ addColorStop: noop }) : o[key] ?? noop, set: (o, key, value) => { o[key] = value; return true; } });
+  const canvas = { ...events('canvas'), style: {}, getContext: () => context, getBoundingClientRect: () => bounds, setAttribute: noop, focus: noop, setPointerCapture: noop };
+  Object.defineProperties(globalThis, {
+    window: { configurable: true, writable: true, value: { ...events('window'), devicePixelRatio: 2 } },
+    document: { configurable: true, writable: true, value: { ...events('document'), hidden: false } },
+    performance: { configurable: true, writable: true, value: { now: () => clock } },
+    requestAnimationFrame: { configurable: true, writable: true, value: fn => { scheduled = fn; return 1; } },
+    cancelAnimationFrame: { configurable: true, writable: true, value: () => { scheduled = null; } },
+    ResizeObserver: { configurable: true, writable: true, value: undefined },
+  });
+  const frame = (milliseconds = 1000 / 60) => { const next = scheduled; scheduled = null; clock += milliseconds; next?.(clock); };
+  const advance = seconds => { for (let i = 0; i < seconds * 60; i++) frame(); };
+  const fire = (kind, event, data = {}) => listeners[kind].get(event)?.({ preventDefault: noop, target: canvas, ...data });
+  try { return run({ canvas, listeners, frame, advance, fire, bounds, scheduled: () => scheduled }); }
+  finally {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+}
+
+test('manual weapons fire once per accepted click without queues, automatic fire or AI takeover', () => withBattleEnvironment(({ canvas, frame }) => {
+  const weapons = [
+    { ...starter.weapons[0], mode: 'manual' },
+    { ...starter.weapons[1], mode: 'off' },
+  ];
+  let hud;
+  const battle = startCombat(canvas, { stats: { ...starter, weapons, aiLevel: 2, regen: 0 }, hull: 120, autopilot: true, simulationSpeed: 4, onUpdate: s => { hud = s; } });
+  assert.equal(battle.snapshot().weaponStatus[0].canFire, true);
+  assert.equal(battle.manualFire('cannon-1').ok, false);
+  assert.equal(battle.manualFire('beam-1').ok, true);
+  assert.equal(hud.shotsFired[0].shots, 1, 'manual shot refreshes the HUD immediately');
+  assert.equal(hud.projectiles.friendly, 1);
+  assert.equal(hud.energy, 98.95);
+  assert.equal(hud.autopilot, true);
+  assert.equal(hud.speedMultiplier, 4);
+  for (let i = 0; i < 10; i++) assert.equal(battle.manualFire('beam-1').ok, false);
+  for (let i = 0; i < 40; i++) frame(1000 / 240);
+  assert.equal(battle.snapshot().simTick, 40);
+  assert.deepEqual(battle.snapshot().shotsFired.map(w => w.shots), [1, 0], 'rejected requests never become a later queued shot');
+  assert.equal(battle.manualFire('beam-1').ok, true);
+  assert.equal(battle.snapshot().shotsFired[0].shots, 2);
+  assert.equal(battle.snapshot().autopilot, true);
+  assert.equal(battle.snapshot().speedMultiplier, 4);
+  battle.destroy();
+}));
+
+test('off/auto/manual loadout updates preserve cooldowns, projectile state and permanent weapon history', () => withBattleEnvironment(({ canvas, frame }) => {
+  const stats = { ...starter, regen: 0, weapons: [{ ...starter.weapons[0], mode: 'auto' }] };
+  const battle = startCombat(canvas, { stats, hull: 120 });
+  frame();
+  const fired = battle.snapshot();
+  const change = mode => battle.updateLoadout({ ...stats, weapons: stats.weapons.map(w => ({ ...w, mode })) });
+  assert.equal(change('off').ok, true);
+  assert.equal(change('manual').ok, true);
+  assert.equal(battle.snapshot().weaponStatus[0].cooldownRemaining, .25);
+  assert.equal(battle.snapshot().energy, fired.energy);
+  assert.deepEqual(battle.snapshot().projectiles, fired.projectiles);
+  assert.equal(battle.manualFire('beam-1').ok, false);
+  for (let i = 0; i < 14; i++) frame();
+  assert.equal(battle.manualFire('beam-1').ok, false);
+  frame();
+  assert.equal(battle.manualFire('beam-1').ok, true);
+  assert.equal(battle.updateLoadout({ ...stats, weapons: [] }).ok, true);
+  assert.equal(change('manual').ok, true);
+  assert.equal(battle.snapshot().weaponStatus[0].shots, 2);
+  assert.equal(battle.snapshot().weaponStatus[0].cooldownRemaining, .25);
+  assert.equal(battle.manualFire('beam-1').ok, false, 'temporarily absent weapons cannot acquire a fresh cooldown');
+  battle.destroy();
+}));
+
+test('live capacities clamp on shrink, never refill on expansion, and recharge uses the current reactor state', () => withBattleEnvironment(({ canvas, advance }) => {
+  const stats = { ...starter, weapons: [{ ...starter.weapons[0], mode: 'manual' }], regen: 0 };
+  const battle = startCombat(canvas, { stats, hull: 100 });
+  battle.manualFire('beam-1');
+  const large = { ...stats, maxHull: 200, shield: 140, energy: 200 };
+  assert.equal(battle.updateLoadout(large).ok, true);
+  assert.deepEqual([battle.snapshot().hull, battle.snapshot().shield, battle.snapshot().energy], [100, 70, 98.95]);
+  battle.updateLoadout({ ...large, maxHull: 60, shield: 30, energy: 20 });
+  assert.deepEqual([battle.snapshot().hull, battle.snapshot().shield, battle.snapshot().energy], [60, 30, 20]);
+  battle.updateLoadout(large);
+  assert.deepEqual([battle.snapshot().hull, battle.snapshot().shield, battle.snapshot().energy], [60, 30, 20]);
+  battle.updateLoadout({ ...large, shield: 0, energy: 0 });
+  battle.updateLoadout(large);
+  assert.deepEqual([battle.snapshot().shield, battle.snapshot().energy], [0, 0]);
+  advance(.5);
+  assert.equal(battle.snapshot().energy, 0);
+  battle.updateLoadout({ ...large, regen: 7 });
+  advance(.5);
+  assert.ok(Math.abs(battle.snapshot().energy - 3.5) < 1e-8);
+  const snapshot = battle.snapshot();
+  assert.deepEqual([snapshot.maxHull, snapshot.maxShield, snapshot.maxEnergy, snapshot.liveStats.regen], [200, 140, 200, 7]);
+  snapshot.liveStats.regen = 999;
+  assert.equal(battle.snapshot().liveStats.regen, 7, 'snapshot data must not provide mutable access to the simulation');
+  battle.destroy();
+}));
+
+test('turning off every AI module stops autopilot and acceleration; re-enabling only unlocks it', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+  const stats = { ...starter, weapons: [], aiLevel: 2 };
+  const battle = startCombat(canvas, { stats, hull: 120, autopilot: true, simulationSpeed: 4 });
+  frame();
+  battle.updateLoadout({ ...stats, aiLevel: 0, speed: 0 });
+  const stopped = battle.snapshot();
+  assert.equal(stopped.autopilot, false); assert.equal(stopped.speedMultiplier, 1); assert.equal(stopped.aiLevel, 0);
+  frame();
+  assert.deepEqual(battle.snapshot().player, stopped.player, 'the previous AI target must not continue steering');
+  fire('window', 'keydown', { key: 'd' });
+  frame();
+  assert.ok(Math.abs(battle.snapshot().player.x - stopped.player.x - 160 / 60) < 1e-8);
+  fire('window', 'keyup', { key: 'd' });
+  battle.updateLoadout({ ...stats, aiLevel: 3 });
+  assert.equal(battle.snapshot().autopilot, false); assert.equal(battle.snapshot().speedMultiplier, 1); assert.equal(battle.snapshot().aiLevel, 3);
+  assert.equal(battle.setAutopilot(true), true);
+  assert.equal(battle.setSpeed(4), 4);
+  battle.destroy();
+}));
+
+test('real equipment modes integrate with the live combat controller without restoring capacity or weapon cooldowns', () => withBattleEnvironment(({ canvas, frame }) => {
+  const state = createGame(42), beam = state.items.find(i => i.type === 'beam'), battery = state.items.find(i => i.type === 'battery'), ai = state.items.find(i => i.type === 'ai_basic');
+  const battle = startCombat(canvas, { stats: computeStats(state), hull: state.hull, autopilot: true, simulationSpeed: 4 });
+  frame(1000 / 240);
+  const first = battle.snapshot().weaponStatus.find(w => w.id === beam.id);
+  assert.equal(first.shots, 1);
+  assert.equal(setItemMode(state, beam.id, 'off').ok, true);
+  assert.equal(battle.updateLoadout(computeStats(state)).ok, true);
+  assert.equal(battle.snapshot().weaponStatus.find(w => w.id === beam.id).mode, 'off');
+  assert.equal(setItemMode(state, beam.id, 'manual').ok, true);
+  battle.updateLoadout(computeStats(state));
+  assert.equal(battle.manualFire(beam.id).ok, false);
+  assert.equal(battle.snapshot().weaponStatus.find(w => w.id === beam.id).cooldownRemaining, first.cooldownRemaining);
+  setItemMode(state, battery.id, 'off'); battle.updateLoadout(computeStats(state));
+  assert.equal(battle.snapshot().maxEnergy, 0); assert.equal(battle.snapshot().energy, 0);
+  setItemMode(state, battery.id, 'on'); battle.updateLoadout(computeStats(state));
+  assert.equal(battle.snapshot().maxEnergy, 100); assert.equal(battle.snapshot().energy, 0);
+  setItemMode(state, ai.id, 'off'); battle.updateLoadout(computeStats(state));
+  assert.equal(battle.snapshot().aiLevel, 0); assert.equal(battle.snapshot().autopilot, false); assert.equal(battle.snapshot().speedMultiplier, 1);
+  battle.destroy();
+}));
+
+test('paused loadout changes work without shooting, and destroyed controllers reject all equipment actions', () => withBattleEnvironment(({ canvas, advance }) => {
+  const stats = { ...starter, weapons: [{ ...starter.weapons[0], mode: 'manual' }] };
+  const battle = startCombat(canvas, { stats, hull: 120 });
+  battle.pause();
+  const before = battle.snapshot();
+  assert.equal(battle.manualFire('beam-1').ok, false);
+  assert.equal(battle.updateLoadout({ ...stats, weapons: [{ ...stats.weapons[0], mode: 'auto' }] }).ok, true);
+  advance(1);
+  assert.equal(battle.snapshot().simTick, before.simTick);
+  assert.equal(battle.snapshot().energy, before.energy);
+  assert.equal(battle.snapshot().paused, true);
+  assert.equal(battle.snapshot().shotsFired[0].shots, 0);
+  battle.destroy();
+  const after = battle.snapshot();
+  assert.equal(battle.manualFire('beam-1').ok, false);
+  assert.equal(battle.updateLoadout(stats).ok, false);
+  assert.deepEqual(battle.snapshot(), after);
+}));
+
+test('manual fire rejects insufficient capacity, insufficient energy and full projectile budgets without spending or queuing', () => withBattleEnvironment(({ canvas, frame, advance }) => {
+  const manual = { ...starter.weapons[0], mode: 'manual', energyCost: 1 };
+  const stats = { ...starter, weapons: [manual], energy: .5, regen: 0 };
+  const battle = startCombat(canvas, { stats, hull: 120 });
+  assert.match(battle.manualFire(manual.id).message, /容量/);
+  battle.updateLoadout({ ...stats, energy: 1000 });
+  assert.match(battle.manualFire(manual.id).message, /能量/);
+  battle.updateLoadout({ ...stats, energy: 1000, regen: 1 });
+  advance(1);
+  assert.equal(battle.snapshot().shotsFired[0].shots, 0);
+  assert.equal(battle.manualFire(manual.id).ok, true);
+  battle.destroy();
+
+  const crowd = Array.from({ length: 240 }, (_, index) => ({ ...manual, id: `crowd-${index}`, mode: 'auto', energyCost: .1 }));
+  const full = startCombat(canvas, { stats: { ...starter, weapons: [...crowd, manual], energy: 1000, regen: 0 }, hull: 120 });
+  frame();
+  const before = full.snapshot();
+  assert.equal(before.projectiles.friendly, 240);
+  assert.match(full.manualFire(manual.id).message, /弹体/);
+  assert.equal(full.snapshot().energy, before.energy);
+  assert.equal(full.snapshot().shotsFired.at(-1).shots, 0);
+  assert.equal(full.snapshot().weaponStatus.at(-1).canFire, false);
+  full.destroy();
+}));
+
+test('combat keyboard shortcuts ignore editable fields and preserve native button Enter/Space activation', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+  const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4 });
+  let prevented = 0;
+  for (const target of [{ tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }, { isContentEditable: true }]) {
+    for (const key of ['ArrowRight', 'd', ' ', 'p', 'Escape']) fire('window', 'keydown', { key, target, preventDefault: () => { prevented++; } });
+  }
+  for (const target of [{ tagName: 'BUTTON' }, { tagName: 'SPAN', closest: selector => selector.includes('button') ? { tagName: 'BUTTON' } : null }]) {
+    for (const key of [' ', 'Enter']) fire('window', 'keydown', { key, target, preventDefault: () => { prevented++; } });
+  }
+  frame();
+  assert.equal(prevented, 0);
+  assert.equal(battle.snapshot().autopilot, true);
+  assert.equal(battle.snapshot().speedMultiplier, 4);
+  assert.equal(battle.snapshot().paused, false);
+  battle.destroy();
+}));
+
+test('WASD, arrows and pause shortcuts still work while an equipment button or its child has focus', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+  const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4 });
+  const button = { tagName: 'BUTTON' }, child = { tagName: 'SPAN', closest: selector => selector.includes('button') ? button : null };
+  let prevented = 0;
+  const press = (key, target) => fire('window', 'keydown', { key, target, repeat: false, preventDefault: () => { prevented++; } });
+  const initial = battle.snapshot().player;
+  press('d', button);
+  frame();
+  assert.equal(battle.snapshot().autopilot, false); assert.equal(battle.snapshot().speedMultiplier, 1);
+  assert.ok(battle.snapshot().player.x > initial.x);
+  fire('window', 'keyup', { key: 'd', target: button });
+  const moved = battle.snapshot().player;
+  press('ArrowLeft', child);
+  frame();
+  assert.ok(battle.snapshot().player.x < moved.x);
+  fire('window', 'keyup', { key: 'ArrowLeft', target: child });
+  press('p', button); assert.equal(battle.snapshot().paused, true);
+  press('Escape', child); assert.equal(battle.snapshot().paused, false);
+  assert.equal(prevented, 4);
+  battle.destroy();
+}));
+
+test('same-type weapon instances fire separately, pay energy separately and keep independent cooldowns', () => withBattleEnvironment(({ canvas, frame }) => {
+  const weapons = [
+    { id: 'fast', attackType: 'kinetic', damage: 20, interval: .25, energyCost: 1 },
+    { id: 'slow-a', attackType: 'kinetic', damage: 10, interval: .5, energyCost: 2 },
+    { id: 'slow-b', attackType: 'kinetic', damage: 10, interval: .5, energyCost: 2 },
+  ];
+  const battle = startCombat(canvas, { stats: { ...starter, weapons, kinetic: 99999, regen: 0 }, hull: 120 });
+  frame();
+  assert.deepEqual(battle.snapshot().shotsFired, [{ id: 'fast', shots: 1 }, { id: 'slow-a', shots: 1 }, { id: 'slow-b', shots: 1 }]);
+  assert.equal(battle.snapshot().projectiles.friendly, 3, 'one logical projectile per weapon, never one aggregate projectile');
+  assert.equal(battle.snapshot().energy, 95);
+  for (let i = 0; i < 15; i++) frame();
+  assert.deepEqual(battle.snapshot().shotsFired.map(w => w.shots), [2, 1, 1]);
+  assert.equal(battle.snapshot().energy, 94);
+  for (let i = 0; i < 15; i++) frame();
+  assert.deepEqual(battle.snapshot().shotsFired.map(w => w.shots), [3, 2, 2]);
+  assert.equal(battle.snapshot().energy, 89);
+  battle.destroy();
+}));
+
+test('beam double cores and guided fire each produce exactly one logical projectile per installed weapon', () => withBattleEnvironment(({ canvas, frame }) => {
+  const weapons = [
+    { id: 'beam', attackType: 'beam', damage: 20, interval: .25, energyCost: 1.05 },
+    { id: 'missile', attackType: 'missile', damage: 20, interval: 1.15, energyCost: 4 },
+  ];
+  const battle = startCombat(canvas, { stats: { ...starter, weapons, regen: 0 }, hull: 120 });
+  frame();
+  assert.equal(battle.snapshot().projectiles.friendly, 2);
+  assert.ok(Math.abs(battle.snapshot().energy - 94.95) < 1e-8);
+  battle.destroy();
+}));
+
+test('energy arbitration eventually fires a waiting missile despite rapid-fire guns', () => withBattleEnvironment(({ canvas, advance }) => {
+  const weapons = [
+    { id: 'gun', attackType: 'kinetic', damage: 10, interval: .1, energyCost: 1 },
+    { id: 'missile', attackType: 'missile', damage: 20, interval: 1.15, energyCost: 4 },
+  ];
+  const battle = startCombat(canvas, { stats: { ...starter, weapons, energy: 4, regen: 2 }, hull: 120 });
+  advance(.6);
+  assert.equal(battle.snapshot().shotsFired.find(w => w.id === 'missile').shots, 1);
+  assert.equal(battle.snapshot().shotsFired.find(w => w.id === 'gun').shots, 1);
+  assert.ok(battle.snapshot().energy >= 0 && battle.snapshot().energy < .3);
+  battle.destroy();
+}));
+
+test('projectile budgets bound dense loadouts and deferred shots consume no energy', () => withBattleEnvironment(({ canvas, frame }) => {
+  const weapons = Array.from({ length: 500 }, (_, id) => ({ id: `gun-${id}`, attackType: 'kinetic', damage: 1, interval: .1, energyCost: .1 }));
+  const battle = startCombat(canvas, { stats: { ...starter, weapons, energy: 1000, regen: 0 }, hull: 120 });
+  frame();
+  const first = battle.snapshot();
+  assert.equal(first.projectiles.friendly, 240);
+  assert.equal(first.shotsFired.reduce((total, w) => total + w.shots, 0), 240);
+  assert.ok(Math.abs(first.energy - 976) < 1e-7);
+  frame();
+  assert.equal(battle.snapshot().projectiles.friendly, 240);
+  assert.equal(battle.snapshot().energy, first.energy);
+  battle.destroy();
+}));
+
+test('aggregate HUD firepower cannot create shots without weapon instances', () => withBattleEnvironment(({ canvas, advance }) => {
+  const battle = startCombat(canvas, { stats: { ...starter, weapons: [], beam: 1000, kinetic: 1000, missile: 1000 }, hull: 120 });
+  advance(.6);
+  assert.deepEqual(battle.snapshot().shotsFired, []);
+  assert.equal(battle.snapshot().projectiles.friendly, 0);
+  assert.equal(battle.snapshot().energy, starter.energy);
+  battle.destroy();
+}));
+
+test('multiple boss projectiles hitting in the same simulation tick all damage the player', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
+  bounds.width = 720; bounds.height = 900;
+  const battle = startCombat(canvas, { stats: { ...starter, weapons: [], maxHull: 100000, shield: 0 }, hull: 100000, encounter: { seed: 42, danger: 1 } });
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 360, clientY: 200 });
+  let previous = battle.snapshot(), simultaneous = 0, simultaneousDamage = 0;
+  for (let i = 0; i < 26 * 60; i++) {
+    if (previous.boss) fire('canvas', 'pointermove', { pointerId: 1, clientX: previous.boss.x, clientY: previous.boss.y + 55 });
+    frame();
+    const next = battle.snapshot();
+    const hits = next.incomingHits - previous.incomingHits;
+    if (hits > simultaneous) { simultaneous = hits; simultaneousDamage = previous.hull - next.hull; }
+    previous = next;
+  }
+  battle.destroy();
+  assert.ok(simultaneous >= 3, `point-blank boss salvo should land at least three impacts in one tick; got ${simultaneous}`);
+  assert.ok(simultaneousDamage >= simultaneous * 6, 'no global invulnerability window may swallow the remaining hits');
+}));
+
+test('live defense updates protect against the existing battlefield immediately and disabling them restores damage', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
+  bounds.width = 720; bounds.height = 900;
+  const stats = { ...starter, weapons: [], maxHull: 100000, shield: 10000, armorReduction: 0, shieldReduction: 0, antiAirReduction: 0 };
+  const battle = startCombat(canvas, { stats, hull: 100000, encounter: { seed: 42, danger: 1 } });
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 360, clientY: 200 });
+  function followTo(tick) {
+    while (battle.snapshot().simTick < tick) {
+      const { boss } = battle.snapshot();
+      if (boss) fire('canvas', 'pointermove', { pointerId: 1, clientX: boss.x, clientY: boss.y + 55 });
+      frame();
+    }
+    return battle.snapshot();
+  }
+  const before = followTo(1200);
+  battle.updateLoadout({ ...stats, armorReduction: 100, shieldReduction: 100, antiAirReduction: 100 });
+  const protectedShip = followTo(1440);
+  assert.ok(protectedShip.incomingHits > before.incomingHits);
+  assert.equal(protectedShip.shield, before.shield);
+  assert.equal(protectedShip.hull, before.hull);
+  battle.updateLoadout(stats);
+  const exposedShip = followTo(1560);
+  assert.ok(exposedShip.incomingHits > protectedShip.incomingHits);
+  assert.ok(exposedShip.shield < protectedShip.shield);
+  battle.destroy();
+}));
+
+test('combat pauses simulation, resumes, respects low quality and releases every event listener', () => withBattleEnvironment(({ canvas, listeners, advance, fire, scheduled }) => {
+  let hud;
+  const battle = startCombat(canvas, { stats: starter, hull: 120, encounter: { seed: 42, danger: 1, bossCount: 1 }, onUpdate: data => { hud = data; } });
+  assert.equal(canvas.width, 1200);
+  advance(1);
+  battle.pause();
+  const pausedAt = hud.elapsed;
+  advance(2);
+  assert.equal(hud.elapsed, pausedAt);
+  assert.equal(hud.paused, true);
+  battle.resume();
+  advance(1);
+  assert.ok(hud.elapsed > pausedAt + .8);
+  fire('window', 'keydown', { key: 'p', repeat: false });
+  assert.equal(hud.paused, true);
+  fire('window', 'keydown', { key: 'p', repeat: false });
+  assert.equal(hud.paused, false);
+  document.hidden = true;
+  fire('document', 'visibilitychange');
+  assert.equal(hud.paused, true);
+  document.hidden = false;
+  fire('document', 'visibilitychange');
+  assert.equal(hud.paused, true, 'returning to the tab should require deliberate resume');
+  battle.setQuality('low');
+  assert.equal(canvas.width, 600);
+  battle.destroy();
+  battle.destroy();
+  assert.equal(scheduled(), null);
+  for (const group of Object.values(listeners)) assert.equal(group.size, 0);
+}));
+
+for (const seed of [1, 42]) {
+  test(`starter ship can win a one-boss encounter by weaving, seed ${seed}`, () => withBattleEnvironment(({ canvas, frame, fire }) => {
+    let result, hud;
+    const battle = startCombat(canvas, { stats: starter, hull: 120, encounter: { seed, danger: 1, bossCount: 1 }, onUpdate: data => { hud = data; }, onComplete: data => { result = data; } });
+    fire('canvas', 'pointerdown', { pointerId: 1, clientX: 300, clientY: 610 });
+    for (let i = 0; i < 100 * 60 && !result; i++) {
+      fire('canvas', 'pointermove', { pointerId: 1, clientX: 300 + Math.sin(i / 60 * .7) * 210, clientY: 610 });
+      frame();
+    }
+    battle.destroy();
+    assert.ok(result?.victory, 'starter loadout must be able to clear a nearby patrol');
+    assert.equal(result.bosses, 1);
+    assert.ok(result.hull > 0 && result.hull <= starter.maxHull);
+    assert.ok(result.kills > 10);
+    assert.ok(hud.elapsed >= 39 && hud.elapsed < 80);
+    assert.ok(hud.energy >= 0 && hud.energy <= starter.energy);
+  }));
+}
+
+test('two-boss encounters settle only after both bosses are defeated', () => withBattleEnvironment(({ canvas, frame }) => {
+  let result;
+  let completions = 0;
+  const battle = startCombat(canvas, { stats: { ...starter, maxHull: 9999 }, hull: 9999, encounter: { seed: 42, danger: 1, bossCount: 2 }, onComplete: data => { result = data; completions++; } });
+  for (let i = 0; i < 150 * 60 && !result; i++) frame();
+  assert.equal(result?.victory, true);
+  assert.equal(result.bosses, 2);
+  for (let i = 0; i < 120; i++) frame();
+  assert.equal(completions, 1);
+  battle.destroy();
+}));
+
+test('an unpowered ship cannot fire and damage eventually produces one defeat', () => withBattleEnvironment(({ canvas, frame, advance }) => {
+  let hud, result;
+  let completions = 0;
+  const battle = startCombat(canvas, { stats: { ...starter, energy: 0, regen: 0, shield: 0 }, hull: 1, encounter: { seed: 42, danger: 1, bossCount: 1 }, onUpdate: data => { hud = data; }, onComplete: data => { result = data; completions++; } });
+  advance(1);
+  assert.equal(hud.energy, 0);
+  assert.equal(hud.kills, 0);
+  for (let i = 0; i < 60 * 60 && !result; i++) frame();
+  assert.equal(result?.victory, false);
+  assert.equal(result.hull, 0);
+  assert.equal(result.kills, 0);
+  const settled = battle.snapshot();
+  assert.equal(battle.manualFire('beam-1').ok, false);
+  assert.equal(battle.updateLoadout(starter).ok, false);
+  assert.deepEqual(battle.snapshot(), settled);
+  advance(2);
+  assert.equal(completions, 1);
+  battle.destroy();
+}));
+
+
+function replayAuto({ frameTimes = [1000 / 60], multiplier = 1, quality = 'high', mutateViewport = false, pause = false, aiLevel = 2, seed = 42, danger = 1, bossCount = 1 } = {}) {
+  return withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
+    let result;
+    let frameIndex = 0;
+    const battle = startCombat(canvas, { stats: { ...starter, aiLevel }, hull: 120, encounter: { seed, danger, bossCount }, autopilot: true, simulationSpeed: multiplier, onComplete: data => { result = data; } });
+    battle.setQuality(quality);
+    const trace = [];
+    const advanceWall = seconds => {
+      let remaining = seconds * 1000;
+      while (remaining > 1e-7) {
+        const dt = Math.min(remaining, frameTimes[frameIndex++ % frameTimes.length]);
+        frame(dt);
+        remaining -= dt;
+      }
+    };
+    for (let checkpoint = 0; checkpoint < 90 && !result; checkpoint++) {
+      advanceWall(2 / multiplier);
+      const s = battle.snapshot();
+      trace.push({ simTick: s.simTick, hull: s.hull, shield: s.shield, energy: s.energy, kills: s.kills, bosses: s.bosses, player: s.player, aiDecision: s.aiDecision, boss: s.boss });
+      if (mutateViewport && checkpoint % 3 === 0) {
+        bounds.width = checkpoint % 2 ? 1300 : 320;
+        bounds.height = checkpoint % 2 ? 500 : 1100;
+        fire('window', 'resize');
+        battle.setQuality(checkpoint % 2 ? 'low' : 'high');
+      }
+      if (pause && checkpoint === 2) {
+        battle.pause();
+        const before = battle.snapshot().simTick;
+        advanceWall(2.3);
+        assert.equal(battle.snapshot().simTick, before);
+        battle.resume();
+      }
+    }
+    const final = battle.snapshot();
+    battle.destroy();
+    assert.ok(result, `AI ${aiLevel} encounter must settle within 180 simulated seconds`);
+    return { result, trace, finalTick: final.simTick };
+  });
+}
+
+test('full autopilot replay is identical across FPS, 1/2/4×, quality, resizing and pause', () => {
+  const baseline = replayAuto();
+  for (const variant of [
+    { frameTimes: [1000 / 30], multiplier: 2, quality: 'low' },
+    { frameTimes: [1000 / 144], multiplier: 4, mutateViewport: true },
+    { frameTimes: [11, 29, 7, 43, 18], multiplier: 4, quality: 'low', mutateViewport: true, pause: true },
+  ]) assert.deepEqual(replayAuto(variant), baseline);
+});
+
+function replayControlledLoadout({ frameTimes = [1000 / 60], multiplier = 1 } = {}) {
+  return withBattleEnvironment(({ canvas, frame }) => {
+    let live = { ...starter, aiLevel: 3, weapons: starter.weapons.map(w => ({ ...w, mode: 'auto' })) }, frameIndex = 0;
+    const battle = startCombat(canvas, { stats: live, hull: 120, encounter: { seed: 42, danger: 1 }, autopilot: true, simulationSpeed: multiplier });
+    const results = [], trace = [];
+    function advanceWall(milliseconds) {
+      let remaining = milliseconds;
+      while (remaining > 1e-7) { const dt = Math.min(remaining, frameTimes[frameIndex++ % frameTimes.length]); frame(dt); remaining -= dt; }
+    }
+    function update(patch, modes) {
+      live = { ...live, ...patch, weapons: modes ? live.weapons.map((w, index) => ({ ...w, mode: modes[index] })) : live.weapons };
+      results.push(battle.updateLoadout(live));
+    }
+    const actions = [
+      [1, () => { update({}, ['manual', 'auto']); results.push(battle.manualFire('beam-1')); }],
+      [16, () => results.push(battle.manualFire('beam-1'))],
+      [60, () => update({ energy: 40, shield: 0 })],
+      [90, () => results.push(battle.manualFire('beam-1'))],
+      [180, () => update({}, ['off', 'off'])],
+      [240, () => { update({ energy: 100, shield: 70 }, ['manual', 'auto']); results.push(battle.manualFire('beam-1')); }],
+      [400, () => update({ shield: 0, maxHull: 80, armorReduction: 12, antiAirReduction: 10, regen: 7 })],
+      [600, () => { update({ aiLevel: 0, regen: 0 }); results.push(battle.manualFire('beam-1')); }],
+      [720, () => { update({ aiLevel: 3, maxHull: 120, shield: 70, regen: 13 }); battle.setAutopilot(true); battle.setSpeed(multiplier); }],
+      [900, () => { battle.pause(); update({}, ['auto', 'manual']); results.push(battle.manualFire('cannon-1')); advanceWall(371); battle.resume(); }],
+      [960, () => results.push(battle.manualFire('cannon-1'))],
+      [1200, () => {}],
+    ];
+    for (const [tick, action] of actions) {
+      advanceWall((tick - battle.snapshot().simTick) * 1000 / 60 / battle.snapshot().speedMultiplier);
+      assert.equal(battle.snapshot().simTick, tick, 'operations occur at the exact same simulation tick in every replay');
+      action();
+      const s = battle.snapshot();
+      trace.push({ tick: s.simTick, hull: s.hull, shield: s.shield, energy: s.energy, player: s.player, kills: s.kills, boss: s.boss,
+        projectiles: s.projectiles, weaponStatus: s.weaponStatus, loadoutVersion: s.loadoutVersion, liveStats: s.liveStats });
+    }
+    battle.destroy();
+    return { results, trace };
+  });
+}
+
+test('same-tick equipment switches and manual clicks replay identically across frame rates and 1/2/4×', () => {
+  const baseline = replayControlledLoadout();
+  assert.ok(baseline.results.some(r => r.ok) && baseline.results.some(r => !r.ok));
+  for (const variant of [{ frameTimes: [1000 / 30], multiplier: 2 }, { frameTimes: [1000 / 144], multiplier: 4 }, { frameTimes: [11, 29, 7, 43, 18], multiplier: 4 }]) {
+    assert.deepEqual(replayControlledLoadout(variant), baseline);
+  }
+});
+
+for (const level of [1, 2, 3]) {
+  test(`AI tier ${level} completes a visible patrol without exceeding the ship movement limit`, () => withBattleEnvironment(({ canvas, frame }) => {
+    let result;
+    const battle = startCombat(canvas, { stats: { ...starter, aiLevel: level }, hull: 120, encounter: { seed: 42, danger: 1, bossCount: 1 }, autopilot: true, onComplete: data => { result = data; } });
+    let previous = battle.snapshot();
+    for (let i = 0; i < 180 * 60 && !result; i++) {
+      frame();
+      const next = battle.snapshot();
+      const moved = Math.hypot(next.player.x - previous.player.x, next.player.y - previous.player.y);
+      assert.ok(moved <= (160 + starter.speed * 24) / 60 + 1e-7, 'AI uses the ordinary movement speed');
+      assert.ok(next.player.x >= 32 && next.player.x <= 688 && next.player.y >= 55 && next.player.y <= 855);
+      previous = next;
+    }
+    assert.equal(result?.victory, true, 'each tier can complete the introductory patrol');
+    assert.match(battle.snapshot().aiDecision, /辅助驾驶|战术规避|预测规划/);
+    assert.ok(battle.snapshot().simTick > 600, 'the player watches a real battle, not an instant outcome');
+    battle.destroy();
+  }));
+}
+
+test('AI module gates automation; manual keyboard or pointer input immediately cancels time acceleration', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+  const noAi = startCombat(canvas, { stats: starter, hull: 120, autopilot: true, simulationSpeed: 4 });
+  assert.equal(noAi.snapshot().autopilot, false);
+  assert.equal(noAi.snapshot().speedMultiplier, 1);
+  assert.equal(noAi.setAutopilot(true), false);
+  assert.equal(noAi.setSpeed(4), 1);
+  noAi.destroy();
+  const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4 });
+  assert.equal(battle.snapshot().speedMultiplier, 4);
+  fire('window', 'keydown', { key: 'd' });
+  assert.equal(battle.snapshot().autopilot, false);
+  assert.equal(battle.snapshot().speedMultiplier, 1);
+  const x = battle.snapshot().player.x;
+  frame();
+  assert.ok(battle.snapshot().player.x > x);
+  assert.equal(battle.setSpeed(4), 1);
+  assert.equal(battle.setAutopilot(true), true);
+  assert.equal(battle.setSpeed(4), 4);
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 300, clientY: 610 });
+  assert.equal(battle.snapshot().autopilot, false);
+  assert.equal(battle.snapshot().speedMultiplier, 1);
+  battle.setAutopilot(true);
+  assert.equal(battle.setSpeed(100), 1);
+  assert.equal(battle.setSpeed(2), 2);
+  battle.setAutopilot(false);
+  assert.equal(battle.snapshot().speedMultiplier, 1);
+  battle.destroy();
+}));
+
+test('4× simulation keeps HUD notifications near ten per wall-clock second and bounds stalled frames', () => withBattleEnvironment(({ canvas, frame }) => {
+  let updates = 0;
+  const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4, onUpdate: () => { updates++; } });
+  for (let i = 0; i < 60; i++) frame();
+  assert.equal(battle.snapshot().simTick, 240);
+  assert.ok(updates <= 12, `received ${updates} updates`);
+  const before = battle.snapshot().simTick;
+  frame(5000);
+  assert.ok(battle.snapshot().simTick - before <= 32);
+  battle.destroy();
+}));
+
+test('letterboxed pointer input maps to identical world positions in wide and tall viewports', () => {
+  function moveInViewport(width, height) {
+    return withBattleEnvironment(({ canvas, bounds, fire, advance }) => {
+      bounds.width = width; bounds.height = height;
+      const battle = startCombat(canvas, { stats: starter, hull: 120, encounter: { seed: 42 } });
+      const scale = Math.min(width / 720, height / 900);
+      const clientX = (width - 720 * scale) / 2 + 500 * scale;
+      const clientY = (height - 900 * scale) / 2 + 780 * scale;
+      fire('canvas', 'pointerdown', { pointerId: 1, clientX, clientY });
+      advance(1);
+      const position = battle.snapshot().player;
+      battle.destroy();
+      return position;
+    });
+  }
+  const wide = moveInViewport(1400, 600);
+  const tall = moveInViewport(320, 1100);
+  assert.ok(Math.abs(wide.x - tall.x) < 1e-7 && Math.abs(wide.y - tall.y) < 1e-7);
+  assert.ok(Math.abs(wide.x - 500) < 1e-7);
+  assert.ok(Math.abs(wide.y - 780) < 1e-7);
+});

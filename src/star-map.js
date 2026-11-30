@@ -1,0 +1,67 @@
+import { icon } from './art.js';
+
+const LABELS={station:'贸易空间站',combat:'敌对巡逻',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const overlaps=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+
+/** Pick label sides by available space, instead of stacking every name underneath. */
+function labelSides(nodes,currentId,selectedId,mobile=false) {
+  const boxes=[],result=new Map();
+  const width=mobile?360:850,height=mobile?465:590;
+  const order=[...nodes].sort((a,b)=>(b.id===currentId?5:b.id===selectedId?4:b.type==='station'?3:0)-(a.id===currentId?5:a.id===selectedId?4:a.type==='station'?3:0));
+  for(const n of order) {
+    const x=n.x*width/100,y=n.y*height/100,w=mobile?65:n.type==='station'?100:90,h=mobile?22:32,offset=mobile?19:25;
+    const preferred=n.x<27?'right':n.x>73?'left':n.y<27?'bottom':'top';
+    const candidates={right:{x:x+offset,y:y-h/2,w,h},left:{x:x-offset-w,y:y-h/2,w,h},bottom:{x:x-w/2,y:y+offset,w,h},top:{x:x-w/2,y:y-offset-h,w,h}};
+    let best=preferred,score=Infinity;
+    for(const [side,box]of Object.entries(candidates)) {
+      let cost=(side===preferred?0:20)+(box.x<7||box.x+box.w>width-7||box.y<18||box.y+box.h>height-20?9000:0);
+      for(const placed of boxes)cost+=overlaps(box,placed)*3;
+      for(const other of nodes)if(other!==n)cost+=overlaps(box,{x:other.x*width/100-offset,y:other.y*height/100-offset,w:offset*2,h:offset*2})*5;
+      if(cost<score){best=side;score=cost;}
+    }
+    result.set(n.id,best);boxes.push(candidates[best]);
+  }
+  return result;
+}
+function stars(seed) {
+  let value=0;for(const c of String(seed))value=(value*31+c.charCodeAt(0))>>>0;
+  const rand=()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};
+  return Array.from({length:95},()=>{const x=rand()*1000,y=rand()*700,r=rand()<.12?1.5:.5+rand()*.6;return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${rand()>.7?'#92ccdc':'#d2e6e8'}" opacity="${(.2+rand()*.5).toFixed(2)}"/>`;}).join('');
+}
+function nodeCore(type) {
+  if(type==='station')return `<span class="starmap-core">${icon('home',16)}</span>`;
+  if(type==='gate')return `<span class="starmap-core">${icon('scan',17)}</span>`;
+  if(type==='salvage')return `<span class="starmap-core">${icon('scrap',13)}</span>`;
+  if(type==='anomaly')return '<span class="starmap-core"><i></i></span>';
+  return '<span class="starmap-core"><i></i></span>';
+}
+
+/** The map stage only; the caller owns the panel heading and destination actions. */
+export function renderStarMap(state,selectedId=state.map.currentId) {
+  const map=state.map,currentId=map.currentId,selected=map.nodes.some(n=>n.id===selectedId)?selectedId:currentId;
+  const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
+  const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected),mobileSides=labelSides(map.nodes,currentId,selected,true);
+  const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
+  const routes=map.edges.map(([a,b])=>{
+    const start=byId.get(a),end=byId.get(b);if(!start||!end)return '';
+    const active=a===currentId||b===currentId,chosen=active&&(a===selected||b===selected)&&selected!==currentId,visited=start.visited&&end.visited;
+    return `<line class="starmap-route ${active?'reachable':''} ${chosen?'chosen':''} ${visited?'travelled':''}" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/>`;
+  }).join('');
+  return `<div class="star-map-stage" id="galaxy" role="group" aria-label="自由航行星图，所有航道均可双向往返">
+    <div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>
+    <svg class="starmap-stars" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true">${stars(`${state.seed}:${state.sector}`)}</svg>
+    <svg class="starmap-orbits" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="50" rx="19" ry="25"/><ellipse cx="50" cy="50" rx="34" ry="44"/><path d="M50 4v92M4 50h92"/><path d="M8 8h7m-7 0v7m77-7h7v7M8 85v7h7m70 0h7v-7" class="starmap-corners"/></svg>
+    ${regionLabels.map(r=>`<span class="starmap-region" style="left:${r.x}%;top:${r.y}%">${escape(r.name)}</span>`).join('')}
+    <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
+    ${map.nodes.map(n=>{
+      const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
+      return `<button class="starmap-node ${n.type}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%" data-node="${escape(n.id)}" data-label="${sides.get(n.id)}" data-mobile-label="${mobileSides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(n.name)}，${LABELS[n.type]}${current?'，当前位置':reachable?'，可直接抵达':''}"><span class="starmap-node-ring">${nodeCore(n.type)}</span><span class="starmap-label"><strong>${escape(n.name)}</strong><small>${current?'当前位置':reachable?'可直接抵达':n.type==='station'?'贸易港口':n.type==='gate'?'可选 · 新星区':n.visited?'已探索':LABELS[n.type]}</small></span>${current?'<span class="starmap-player-pip"></span>':''}</button>`;
+    }).join('')}
+    <div class="starmap-topnote"><span>OPEN SECTOR</span><small>航道可往返 · 自由选择目的地</small></div>
+    <div class="starmap-scale"><i></i><span>2.4 LY</span></div><span class="starmap-coordinate">NAV / ${String(state.sector||1).padStart(2,'0')} · ${String(state.seed>>>0).slice(-6).padStart(6,'0')}</span>
+  </div>`;
+}
+export function renderMapLegend() {
+  return `<div class="starmap-legend">${[['station','贸易港口'],['combat','敌对巡逻'],['salvage','残骸'],['anomaly','异常'],['gate','跃迁门']].map(([kind,label])=>`<span><i class="${kind}"></i>${label}</span>`).join('')}<span class="starmap-legend-route"><b></b>双向航道</span></div>`;
+}

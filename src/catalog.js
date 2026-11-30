@@ -1,0 +1,98 @@
+/** Data-only module catalog; original keys preserve legacy module values. */
+const BASE_CATALOG = {
+  beam: { name: '红激光炮', category: 'weapon', color: '#6de0ce', shape: [[0,0],[0,1],[0,2]], price: 290, description: '每门炮独立发射一次光束攻击，双芯外观只结算一次伤害。敌方护盾提供固定减伤。', stats: { beam: 18 }, synergy: '相邻电池：光束伤害 +20%' },
+  cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
+  railgun: { name: '重型物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2],[0,3]], price: 510, description: '重型实弹武器，提供强力直线火力。', stats: { kinetic: 29 }, synergy: '相邻装甲：实弹伤害 +15%' },
+  missile: { name: '高爆导弹发射器', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[0,1],[1,1]], price: 360, description: '追踪导弹消耗电能，可绕过装甲；敌方防空可拦截。', stats: { missile: 20 }, synergy: '相邻扫描仪：制导伤害 +20%' },
+  drone: { name: '遥控无人机舱', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '每个机舱独立发射一枚制导攻击；当前与导弹共用追踪弹道，尚无独立无人机实体。', stats: { missile: 15 }, synergy: '相邻扫描仪：制导伤害 +20%' },
+  battery: { name: '化学蓄电池', category: 'energy', color: '#d9c476', shape: [[0,0],[1,0],[0,1],[1,1]], price: 180, description: '为所有武器提供 100 点驱动电能容量。每场战斗充满。', stats: { energy: 100 }, synergy: '相邻光束炮：光束伤害 +20%' },
+  capacitor: { name: '电解电容器', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1]], price: 120, description: '紧凑储能模块，增加 55 点电能容量。', stats: { energy: 55 }, synergy: '相邻光束炮：光束伤害 +20%' },
+  reactor: { name: '核裂变反应堆', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1],[1,1]], price: 420, description: '每秒恢复 13 点电能。L 形结构适合填补舱内空隙。', stats: { regen: 13 }, synergy: '相邻电池：电能恢复 +25%' },
+  armor: { name: '钢质装甲板', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[2,0]], price: 160, description: '装甲耐久 +45，加入最大舰体；实弹固定减伤 2，多件按耐久加权。', stats: { armor: 45,armorReduction:2 }, synergy: '相邻机炮 / 磁轨炮：实弹伤害 +15%' },
+  shield: { name: '偏转护盾', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[0,1],[1,1]], price: 320, description: '护盾容量 +70；光束固定减伤 2，多件按容量加权。', stats: { shield: 70,shieldReduction:2 }, synergy: '相邻反应堆：护盾容量 +20%' },
+  thruster: { name: '化学推进器', category: 'engine', color: '#d99b71', shape: [[0,0],[1,0],[0,1],[1,1]], price: 240, description: '动力 +1.8，提高移动速度与遭遇逃离概率。', stats: { speed: 1.8 }, synergy: '相邻反应堆：额外动力 +0.5' },
+  pointdefense: { name: '弹幕近防炮', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[1,1]], price: 350, description: '拦截处理量 +22；制导攻击固定减伤 3，多件按处理量加权。', stats: { antiAir: 22,antiAirReduction:3 }, synergy: '相邻扫描仪：拦截处理量 +8' },
+  booster: { name: '化学助推器', category: 'engine', color: '#d99b71', shape: [[0,0],[0,1],[0,2]], price: 390, description: '动力 +2.6，擅长高速闪避和脱离战场。', stats: { speed: 2.6 }, synergy: '相邻反应堆：额外动力 +0.5' },
+  scanner: { name: '多谱段扫描仪', category: 'utility', color: '#a7a0df', shape: [[0,0],[1,0]], price: 210, description: '增强制导、近防模块，并略微提高逃离概率。', stats: { scanner: 1 }, synergy: '相邻制导武器 +20%；近防处理量 +8' },
+  repairbot: { name: '舰体维修机器人', category: 'utility', color: '#a7a0df', shape: [[0,0],[0,1]], price: 280, description: '战斗胜利后自动恢复 15 点舰体，可叠加。', stats: { repair: 15 }, synergy: '战后自动维护，无需相邻模块' },
+  prism: { name: '聚焦棱镜', category: 'utility', color: '#a7a0df', shape: [[0,0]], price: 190, description: '紧凑的光学增强模块。紧邻光束武器时生效。', stats: {}, synergy: '相邻光束炮：光束伤害 +25%' },
+  ai_basic: { name: '反应式导航计算机', category: 'ai', color: '#6de0ce', shape: [[0,0]], price: 180, description: '解锁一级自动驾驶：对齐攻击目标，规避附近弹体。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 1 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
+  ai_tactical: { name: '弹道预测计算机', category: 'ai', color: '#79bfdc', shape: [[0,0],[0,1]], price: 420, description: '解锁二级自动驾驶：预测来袭弹道，并规避敌机碰撞。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 2 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
+  ai_advanced: { name: '航迹规划计算机', category: 'ai', color: '#8ea6e8', shape: [[0,0],[0,1],[1,1]], price: 760, description: '解锁三级自动驾驶：更长时间预测、多路径规划与安全拾取。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 3 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
+};
+
+export const RARITIES = {
+  white: {name:'普通',label:'白色',color:'#c6d1db',bg:'#242c35',order:0},
+  green: {name:'精良',label:'绿色',color:'#69c991',bg:'#16352b',order:1},
+  blue: {name:'稀有',label:'蓝色',color:'#66aaf4',bg:'#192e47',order:2},
+  purple: {name:'史诗',label:'紫色',color:'#b18bea',bg:'#302440',order:3},
+  orange: {name:'传说',label:'橙色',color:'#eead62',bg:'#422d1e',order:4},
+  red: {name:'神话',label:'红色',color:'#ef777b',bg:'#43252c',order:5},
+};
+export const NUMERIC_FAMILIES = ['beam','cannon','railgun','missile','drone','battery','capacitor','reactor','armor','shield','thruster','pointdefense','booster'];
+// Technology names describe the base tier. Model/variant names should distinguish
+// same-tier tradeoffs, rather than act as numbered quality upgrades.
+const NAMES = {
+  beam:['红激光炮','蓝激光炮','紫外激光炮','X 射线炮','伽马射线炮','快子光矛'],
+  cannon:['物质炮','线圈炮','磁轨炮','高斯炮','动能火炮','动能巨炮'],
+  railgun:['重型物质炮','重型线圈炮','重型磁轨炮','重型高斯炮','重型动能火炮','质量加速巨炮'],
+  missile:['高爆导弹发射器','裂变导弹发射器','聚变导弹发射器','反物质导弹发射器','零点能导弹发射器','奇点导弹发射器'],
+  drone:['遥控无人机舱','自主导航无人机舱','协同控制无人机舱','蜂群控制无人机舱','自适应无人机舱','分布式智能机库'],
+  battery:['化学蓄电池','固态蓄电池','超导储能舱','等离子储能舱','反物质储能舱','零点储能舱'],
+  capacitor:['电解电容器','薄膜电容器','双电层电容器','石墨烯电容器','超介电电容器','量子电容器'],
+  reactor:['核裂变反应堆','核聚变反应堆','氦三聚变反应堆','反物质反应堆','零点能反应堆','奇点反应堆'],
+  armor:['钢质装甲板','钛合金装甲','陶瓷复合装甲','纳米复合装甲','中子致密装甲','简并物质装甲'],
+  shield:['偏转护盾','磁场偏转护盾','等离子屏障','引力偏转护盾','相位护盾','时空曲率护盾'],
+  thruster:['化学推进器','离子推进器','等离子推进器','聚变推进器','反物质推进器','无工质推进器'],
+  pointdefense:['弹幕近防炮','电磁近防炮','激光近防阵列','粒子束近防阵列','引力偏转阵列','相位拦截阵列'],
+  booster:['化学助推器','磁等离子助推器','脉冲聚变助推器','反物质助推器','引力场助推器','曲率助推器'],
+};
+const STAT_SCALE=[1,1.28,1.65,2.15,2.8,3.65];
+const FIXED_REDUCTIONS={armorReduction:[2,3,5,8,12,18],shieldReduction:[2,3,5,8,12,18],antiAirReduction:[3,4,6,9,13,20]};
+const PRICE_SCALE=[1,2,4,20,100,1000];
+const SPECIAL_RARITIES={scanner:'green',repairbot:'blue',prism:'purple',ai_basic:'green',ai_tactical:'blue',ai_advanced:'purple'};
+const roundStat=(key,value)=>Math.round(value*(['speed','regen'].includes(key)?100:1))/(['speed','regen'].includes(key)?100:1);
+export function describeModuleStats(family,stats) {
+  if(family==='beam')return `每次光束攻击伤害 ${stats.beam}，独立冷却与耗能；双芯外观只结算一次攻击。`;
+  if(['cannon','railgun'].includes(family))return `实弹火力 +${stats.kinetic}。消耗少量驱动电能，敌方装甲可削弱伤害。`;
+  if(['missile','drone'].includes(family))return `制导火力 +${stats.missile}。导弹与无人机共享追踪机制，敌方防空可削弱伤害。`;
+  if(['battery','capacitor'].includes(family))return `能量容量 +${stats.energy}，为所有武器提供驱动能源，每场战斗充满。`;
+  if(family==='reactor')return `每秒恢复 ${stats.regen} 点能量。需要电池或电容提供储能容量。`;
+  if(family==='armor')return `装甲耐久 +${stats.armor}，加入最大舰体；实弹固定减伤 ${stats.armorReduction}，多件按耐久加权。`;
+  if(family==='shield')return `护盾容量 +${stats.shield}；光束固定减伤 ${stats.shieldReduction}，多件按容量加权，停止受击后可恢复。`;
+  if(family==='pointdefense')return `拦截处理量 +${stats.antiAir}；制导固定减伤 ${stats.antiAirReduction}，多件按处理量加权。`;
+  return `动力 +${stats.speed}，提高移动速度与遭遇逃离概率。`;
+}
+export const CATALOG={};
+for(const [family,base]of Object.entries(BASE_CATALOG)){
+  const numeric=NUMERIC_FAMILIES.includes(family);
+  const rarities=numeric?Object.keys(RARITIES):[SPECIAL_RARITIES[family]];
+  for(const rarity of rarities){
+    const order=RARITIES[rarity].order;
+    const original=!numeric||rarity==='white';
+    const type=original?family:`${family}_${rarity}`;
+    const stats=original?{...base.stats}:Object.fromEntries(Object.entries(base.stats).map(([key,value])=>[key,FIXED_REDUCTIONS[key]?.[order]??roundStat(key,value*STAT_SCALE[order])]));
+    // BASE_CATALOG.price is the white-tier equivalent price for every family,
+    // including special modules that only exist at green, blue or purple rarity.
+    CATALOG[type]={...base,family,rarity,color:RARITIES[rarity].color,name:numeric?NAMES[family][order]:base.name,stats,shape:base.shape.map(cell=>[...cell]),whiteBasePrice:base.price,priceMultiplier:PRICE_SCALE[order],price:Math.round(base.price*PRICE_SCALE[order]),description:original?base.description:describeModuleStats(family,stats)};
+  }
+}
+
+export const COMMODITY_TYPES=['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
+for(const [type,name,rarity,price,shape,description]of [
+  ['ore_titanium','钛晶矿','purple',4500,[[0,0],[1,0],[0,1]],'提炼舰体合金所需的高纯度矿物。'],
+  ['superconducting_coil','超导线圈','purple',6000,[[0,0],[1,0]],'精密能源设备所需的超导工业组件。'],
+  ['nav_chip','导航芯片','purple',7500,[[0,0]],'储存高精度星际导航数据的运算芯片。'],
+  ['antimatter_catalyst','反物质催化剂','orange',30000,[[0,0],[0,1]],'用于反物质反应的稀有稳定材料。'],
+  ['helium3','超流体氦三','orange',24000,[[0,0],[1,0],[0,1],[1,1]],'深空聚变工业所需的低温燃料。'],
+  ['quantum_processor','量子处理器','orange',40000,[[0,0],[1,0]],'用于大型量子计算系统的核心组件。'],
+]){
+  CATALOG[type]={family:type,name,rarity,category:'commodity',cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价出售，跨城贸易可获差价。`,synergy:'贸易商品：不能安装，不提供舰船属性'};
+}
+
+/** Return a concrete family variant, or null when that family has no such tier. */
+export function familyVariant(family,rarity='white') {
+  const candidate=rarity==='white'?family:`${family}_${rarity}`;
+  if(CATALOG[candidate]?.family===family&&CATALOG[candidate].rarity===rarity)return candidate;
+  return CATALOG[family]?.rarity===rarity?family:null;
+}

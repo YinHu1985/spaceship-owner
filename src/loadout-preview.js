@@ -1,0 +1,24 @@
+import { canPlace, computeStats, resolveItem } from './game.js';
+
+/** Evaluate a prospective layout without changing items, resources or the save. */
+export function previewLoadout(state, id, { x, y, rotation = 0, remove = false } = {}) {
+  const item = state.items.find(entry => entry.id === id);
+  if (!item) return { ok: false, reason: '这件装备已不在货仓中。' };
+  if (resolveItem(item).cargoOnly) return { ok: false, reason: '贸易商品仅存放于货仓，不参与舰船装配。' };
+  if (state.encounter) return { ok: false, reason: '遭遇期间无法改装。' };
+  if (!remove && !canPlace(state, item, x, y, rotation, id)) return { ok: false, reason: '当前位置放不下，请选择其他格子或旋转装备。' };
+  const before = computeStats(state);
+  const items = state.items.map(entry => entry.id === id ? { ...entry, x: remove ? null : x, y: remove ? null : y, rotation: remove ? entry.rotation : rotation } : entry);
+  return { ok: true, before, after: computeStats({ ...state, items }), x, y, remove };
+}
+
+export function suggestedPlacement(state, id, rotation = 0) {
+  const item = state.items.find(entry => entry.id === id);
+  if (!item) return null;
+  for (let y = 0; y < state.ship.gridHeight; y++) {
+    for (let x = 0; x < state.ship.gridWidth; x++) {
+      if (canPlace(state, item, x, y, rotation, id)) return { x, y, rotation };
+    }
+  }
+  return null;
+}

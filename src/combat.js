@@ -1,0 +1,680 @@
+import { planAutopilot } from './autopilot.js';
+import { resolveHit } from './combat-damage.js';
+
+/** Fixed-step vertical shooter. Presentation never changes simulation state. */
+export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, autopilot = false, simulationSpeed = 1 }) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
+  const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
+  const danger = Math.max(1, Math.min(5, Number(encounter.danger) || 1));
+  const bossCount = Math.max(1, Math.min(2, Number(encounter.bossCount) || 1));
+  const duration = bossCount === 2 ? 56 : 39;
+  let randomSeed = (Number(encounter.seed) || 1597334677) >>> 0;
+  const random = () => { randomSeed = (Math.imul(randomSeed, 1664525) + 1013904223) >>> 0; return randomSeed / 4294967296; };
+  let visualSeed = (randomSeed ^ 0x9e3779b9) >>> 0;
+  const visualRandom = () => { visualSeed = (Math.imul(visualSeed, 1664525) + 1013904223) >>> 0; return visualSeed / 4294967296; };
+  const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
+  const W = 720, H = 900, STEP = 1 / 60, MAX_STEPS_PER_FRAME = 32;
+  stats = copyStats(stats);
+  let aiLevel = clamp(Math.floor(Number(stats.aiLevel) || 0), 0, 3);
+  let autoEnabled = Boolean(autopilot) && aiLevel > 0;
+  let speedMultiplier = autoEnabled && [1, 2, 4].includes(simulationSpeed) ? simulationSpeed : 1;
+  let aiPlan = null;
+  let aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : '手动驾驶';
+  let simTick = 0;
+  let loadoutVersion = 0;
+  let accumulator = 0;
+  let viewport = { scale: 1, x: 0, y: 0 };
+  let quality = true;
+  let alive = true;
+  let paused = false;
+  let autoPaused = false;
+  let done = false;
+  let raf = 0;
+  let previous = performance.now();
+  let elapsed = 0;
+  let lastUpdateWall = -Infinity;
+  let spawnAt = 0.8;
+  let waveIndex = 0;
+  let bossesSpawned = 0;
+  let kills = 0;
+  let bosses = 0;
+  let shake = 0;
+  let flash = 0;
+  let banner = { title: '进入交战区域', subtitle: autoEnabled ? `AI ${aiLevel} 已接管 · 可随时手动接管` : '武器已解锁 · 自动开火', until: 3.5 };
+  let maxHull = Math.max(1, Number(stats.maxHull) || 120);
+  let maxShield = Math.max(0, Number(stats.shield) || 0);
+  let maxEnergy = Math.max(0, Number(stats.energy) || 0);
+  let speed = stats.speed > 30 ? stats.speed : 160 + Math.max(0, stats.speed || 0) * 24;
+  const player = { x: W / 2, y: H - 120, hull: clamp(Number(hull) || maxHull, 1, maxHull), shield: maxShield, energy: maxEnergy, hitAt: -20, antiAirAt: 0,
+    armorReduction: Math.max(0, stats.armorReduction || 0), shieldReduction: Math.max(0, stats.shieldReduction || 0), antiAirReduction: Math.max(0, stats.antiAirReduction || 0), antiAir: Math.max(0, stats.antiAir || 0) };
+  // Keep runtime history by permanent instance ID, including weapons that are
+  // switched off or temporarily absent from a loadout update.
+  const weaponMemory = new Map();
+  let weaponStates = prepareWeapons(stats.weapons);
+  const projectileCounts = { friendly: 0, hostile: 0 };
+  const projectileLimits = { friendly: 240, hostile: 160 };
+  let incomingHits = 0;
+  let intercepted = 0;
+  const bullets = [];
+  const enemies = [];
+  const particles = [];
+  const interceptEffects = [];
+  const pickups = [];
+  const keys = new Set();
+  const stars = Array.from({ length: 94 }, () => ({ x: visualRandom() * W, y: visualRandom() * 1400, z: .3 + visualRandom() * .7 }));
+  let target = null;
+  let dragging = false;
+  let pointerId = null;
+  canvas.style.touchAction = 'none';
+  canvas.setAttribute('tabindex', '0');
+  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；自动开火；P 或 Escape 暂停。');
+
+  function copyStats(source) {
+    return { ...source, weapons: (source.weapons || []).map(w => ({ ...w })) };
+  }
+  function prepareWeapons(weapons) {
+    return (weapons || []).filter(w => palette[w.attackType]).map((weapon, index) => {
+      const remembered = weaponMemory.get(weapon.id);
+      const current = { ...weapon, index, mode: weapon.mode || 'auto', nextTick: remembered?.nextTick ?? simTick, shots: remembered?.shots ?? 0,
+        energyCost: Math.max(0, Number(weapon.energyCost) || 0), damage: Math.max(0, Number(weapon.damage) || 0),
+        intervalTicks: Math.max(1, Math.ceil((Number(weapon.interval) || .25) / STEP - 1e-9)) };
+      weaponMemory.set(weapon.id, current);
+      return current;
+    });
+  }
+
+  function resize() {
+    const bounds = canvas.getBoundingClientRect();
+    if (bounds.width < 1 || bounds.height < 1) return;
+    const dpr = Math.min(quality ? 2 : 1, window.devicePixelRatio || 1);
+    canvas.width = Math.round(bounds.width * dpr);
+    canvas.height = Math.round(bounds.height * dpr);
+    const scale = Math.min(canvas.width / W, canvas.height / H);
+    viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2 };
+  }
+
+  function snapshot() {
+    const boss = enemies.find(e => e.boss);
+    return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : Math.min(.99, elapsed / duration), wave: elapsed < 16 ? '清理外围' : boss ? '精英交战' : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield } : null,
+      shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, intercepted,
+      maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
+      weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, ready: w.nextTick <= simTick,
+        cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
+  }
+  function notify() { onUpdate(snapshot()); }
+  function updateLoadout(nextStats) {
+    if (!alive || done || player.hull <= 0) return { ok: false, message: '战斗已结束，无法调整装备。' };
+    if (!nextStats || typeof nextStats !== 'object' || !Array.isArray(nextStats.weapons)
+      || ['maxHull', 'shield', 'energy', 'speed', 'regen', 'aiLevel', 'armorReduction', 'shieldReduction', 'antiAirReduction', 'antiAir'].some(key => nextStats[key] !== undefined && (!Number.isFinite(nextStats[key]) || nextStats[key] < 0))
+      || nextStats.weapons.some(w => !w || typeof w.id !== 'string' || !palette[w.attackType] || !Number.isFinite(w.damage) || w.damage < 0
+        || !Number.isFinite(w.interval) || w.interval <= 0 || !Number.isFinite(w.energyCost) || w.energyCost < 0 || (w.mode !== undefined && !['off', 'auto', 'manual'].includes(w.mode)))
+      || new Set(nextStats.weapons.map(w => w.id)).size !== nextStats.weapons.length) return { ok: false, message: '装备配置无效，未改变战场。' };
+    stats = copyStats(nextStats);
+    weaponStates = prepareWeapons(stats.weapons);
+    maxHull = Math.max(1, Number(stats.maxHull) || 120);
+    maxShield = Math.max(0, Number(stats.shield) || 0);
+    maxEnergy = Math.max(0, Number(stats.energy) || 0);
+    speed = stats.speed > 30 ? stats.speed : 160 + Math.max(0, stats.speed || 0) * 24;
+    player.hull = Math.min(player.hull, maxHull);
+    player.shield = Math.min(player.shield, maxShield);
+    player.energy = Math.min(player.energy, maxEnergy);
+    for (const key of ['armorReduction', 'shieldReduction', 'antiAirReduction', 'antiAir']) player[key] = Math.max(0, stats[key] || 0);
+    aiLevel = clamp(Math.floor(Number(stats.aiLevel) || 0), 0, 3);
+    aiPlan = null;
+    if (aiLevel === 0) {
+      if (autoEnabled) { target = null; keys.clear(); dragging = false; pointerId = null; }
+      autoEnabled = false;
+      speedMultiplier = 1;
+    }
+    aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : aiLevel ? '手动驾驶' : '未安装 AI 核心 · 手动驾驶';
+    loadoutVersion++;
+    notify();
+    return { ok: true, message: '装备设置已应用。' };
+  }
+  function manualFireBlock(weapon) {
+    if (!alive || done || player.hull <= 0) return '战斗已结束';
+    if (paused) return '战斗暂停中';
+    if (!weapon) return '未找到这门已安装武器';
+    if (weapon.mode === 'off') return '武器已关闭';
+    if (weapon.mode !== 'manual') return '请先切换为手动模式';
+    if (weapon.damage <= 0) return '武器无法造成伤害';
+    if (weapon.nextTick > simTick) return '武器冷却中';
+    if (weapon.energyCost > maxEnergy) return '电池容量不足';
+    if (player.energy + 1e-9 < weapon.energyCost) return '能量不足';
+    if (projectileCounts.friendly >= projectileLimits.friendly) return '当前弹体过多，请稍后重试';
+    return '';
+  }
+  function manualFire(id) {
+    const weapon = weaponStates.find(w => w.id === id), blockedReason = manualFireBlock(weapon);
+    if (blockedReason) return { ok: false, message: blockedReason };
+    if (!emitWeapon(weapon)) return { ok: false, message: '当前弹体过多，请稍后重试' };
+    notify();
+    return { ok: true, message: '已发射一次。' };
+  }
+  function setAutopilot(enabled) {
+    if (!alive || done) return autoEnabled;
+    autoEnabled = Boolean(enabled) && aiLevel > 0;
+    if (!autoEnabled) speedMultiplier = 1;
+    aiPlan = null;
+    aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : aiLevel > 0 ? '手动驾驶' : '未安装 AI 核心 · 手动驾驶';
+    keys.clear(); target = null; dragging = false;
+    notify();
+    return autoEnabled;
+  }
+  function setSpeed(multiplier) {
+    if (!alive || done) return speedMultiplier;
+    speedMultiplier = autoEnabled && [1, 2, 4].includes(multiplier) ? multiplier : 1;
+    notify();
+    return speedMultiplier;
+  }
+  function manualTakeover() {
+    if (autoEnabled || speedMultiplier !== 1) setAutopilot(false);
+  }
+  function setPaused(value) {
+    if (!alive || done) return;
+    paused = value;
+    previous = performance.now();
+    keys.clear();
+    target = null;
+    notify();
+  }
+  function finish(victory) {
+    if (done || !alive) return;
+    done = true;
+    notify();
+    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false });
+  }
+  function burst(x, y, color, count = 12, force = 1) {
+    const limit = quality ? 150 : 45;
+    for (let i = 0; i < count && particles.length < limit; i++) {
+      const angle = visualRandom() * Math.PI * 2;
+      const speed = (35 + visualRandom() * 155) * force;
+      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + visualRandom() * .4, color, size: 1.5 + visualRandom() * 2.3 });
+    }
+  }
+  function bullet(data) {
+    const side = data.friendly ? 'friendly' : 'hostile';
+    if (projectileCounts[side] >= projectileLimits[side]) return false;
+    bullets.push(data);
+    projectileCounts[side]++;
+    return true;
+  }
+  function enemyBullet(e, angle, type, damage = 8, speed = 210) {
+    bullet({ x: e.x, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage, r: type === 'missile' ? 6 : 4, life: 12 });
+  }
+  function fire() {
+    // Oldest ready weapon gets the next energy allocation. Reserving for it
+    // prevents cheap rapid-fire guns from permanently starving a missile rack.
+    const ready = weaponStates.filter(w => w.mode === 'auto' && w.damage > 0 && w.nextTick <= simTick && w.energyCost <= maxEnergy).sort((a, b) => a.nextTick - b.nextTick || a.index - b.index);
+    for (const weapon of ready) {
+      if (player.energy + 1e-9 < weapon.energyCost) {
+        if (stats.regen > 0) break;
+        continue; // No recharge: spend remaining energy on any affordable gun.
+      }
+      if (!emitWeapon(weapon)) break;
+    }
+  }
+  function emitWeapon(weapon) {
+    const type = weapon.attackType;
+    const offset = weaponStates.length > 1 ? (weapon.index / (weaponStates.length - 1) - .5) * 32 : 0;
+    if (!bullet({ x: player.x + offset, y: player.y + (type === 'missile' ? 4 : -29), vx: type === 'missile' ? offset * 2 : 0,
+      vy: type === 'beam' ? -740 : type === 'kinetic' ? -640 : -340, type, friendly: true, weaponId: weapon.id,
+      damage: weapon.damage, r: type === 'missile' ? 6 : 4, life: type === 'missile' ? 6 : 3 })) return false;
+    player.energy = Math.max(0, player.energy - weapon.energyCost);
+    weapon.nextTick = simTick + weapon.intervalTicks;
+    weapon.shots++;
+    return true;
+  }
+  function spawnWave() {
+    if (elapsed > duration - 4 || enemies.filter(e => !e.boss).length > 17) return;
+    waveIndex++;
+    const count = Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3));
+    const type = waveIndex % 3 === 0 ? 'missile' : waveIndex % 3 === 1 ? 'kinetic' : 'beam';
+    const center = 150 + random() * (W - 300);
+    for (let i = 0; i < count; i++) {
+      const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
+      const hp = (special ? 55 : 22) + danger * 5;
+      const x = clamp(center + (i - (count - 1) / 2) * 72, 55, W - 55);
+      enemies.push({ x, y: -65 - Math.abs(i - (count - 1) / 2) * 38, baseX: x, r: special ? 22 : 17, hp, maxHp: hp, type, special, boss: false, age: 0, phase: random() * 6.28, speed: 48 + danger * 6 + random() * 18, shotAt: 1.1 + random() * 1.5, dead: false,
+        ...enemyDefense(special ? type : null, special ? 2 + danger * .5 : 0, special ? 24 + danger * 6 : 0), contactAt: 0, hitAt: -20 });
+    }
+  }
+  function spawnBoss() {
+    const type = ['beam', 'kinetic', 'missile'][(bossesSpawned + Math.floor(random() * 3)) % 3];
+    const names = { beam: '「棱镜」护盾巡航舰', kinetic: '「铁砧」重甲掠夺舰', missile: '「蜂巢」防空指挥舰' };
+    const hp = 610 + danger * 110 + bossesSpawned * 120;
+    const e = { x: W / 2, y: -100, baseX: W / 2, r: 62, hp, maxHp: hp, type, name: names[type], boss: true, age: 0, phase: random() * 6.28, shotAt: 2.5, salvo: 0, dead: false,
+      ...enemyDefense(type, 4 + danger, 100 + danger * 25, true), contactAt: 0, hitAt: -20 };
+    enemies.push(e);
+    bossesSpawned++;
+    banner = { title: `侦测到精英舰船 · ${bossesSpawned}/${bossCount}`, subtitle: `${names[type]} · ${type === 'beam' ? '护盾强化' : type === 'kinetic' ? '装甲强化' : '防空强化'}`, until: elapsed + 3.4 };
+  }
+  function enemyDefense(type, reduction, capacity, boss = false) {
+    // Ordinary fighters deliberately have zero reduction. These same fields
+    // can be configured for later encounters without changing damage rules.
+    const shield = type === 'beam' ? capacity : 0;
+    return { shield, maxShield: shield, shieldReduction: type === 'beam' ? reduction : 0,
+      armorReduction: type === 'kinetic' ? reduction : 0, antiAirReduction: type === 'missile' ? reduction : 0,
+      antiAir: type === 'missile' ? (boss ? 6 : 2) : 0, antiAirAt: 0 };
+  }
+  function intercept(defender, b) {
+    if (b.type !== 'missile' || defender.antiAir <= 0 || elapsed < defender.antiAirAt || Math.hypot(b.x - defender.x, b.y - defender.y) >= (defender === player ? 115 : defender.r + 55)) return false;
+    defender.antiAirAt = elapsed + Math.max(.18, 1.4 - defender.antiAir / 40);
+    b.dead = true;
+    if (defender === player) intercepted++;
+    if (interceptEffects.length < 24) interceptEffects.push({ x: defender.x, y: defender.y, toX: b.x, toY: b.y, life: .18 });
+    burst(b.x, b.y, '#c8a8ff', 7, .5);
+    return true;
+  }
+  function damagePlayer(b) {
+    const hit = resolveHit(player, b);
+    player.hull = hit.hull;
+    player.shield = hit.shield;
+    incomingHits++;
+    player.hitAt = elapsed;
+    shake = Math.min(4, hit.hullDamage > 0 ? 4 : 1.6);
+    flash = hit.hullDamage > 0 ? .14 : .05;
+    burst(b.x, b.y, hit.hullDamage > 0 ? '#ff857b' : '#7cf5ee', 7, .6);
+    if (player.hull <= 0) finish(false);
+  }
+
+  function tick(dt) {
+    simTick++;
+    elapsed = simTick * STEP;
+    shake = Math.max(0, shake - dt * 15);
+    flash = Math.max(0, flash - dt);
+    if (autoEnabled) {
+      if (!aiPlan || simTick % 6 === 1) {
+        aiPlan = planAutopilot({ level: aiLevel, player, enemies: enemies.filter(e => !e.dead && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
+        aiDecision = aiPlan.decision;
+      }
+      target = { x: clamp(aiPlan.x, 32, W - 32), y: clamp(aiPlan.y, 55, H - 45) };
+    }
+    const dx = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+    const dy = Number(keys.has('s') || keys.has('arrowdown')) - Number(keys.has('w') || keys.has('arrowup'));
+    if (!autoEnabled && (dx || dy)) {
+      target = null;
+      const norm = dx && dy ? Math.SQRT1_2 : 1;
+      player.x += dx * speed * norm * dt;
+      player.y += dy * speed * norm * dt;
+    } else if (target) {
+      const distance = Math.hypot(target.x - player.x, target.y - player.y);
+      const fraction = distance > 1 ? Math.min(1, speed * dt / distance) : 1;
+      player.x += (target.x - player.x) * fraction;
+      player.y += (target.y - player.y) * fraction;
+    }
+    player.x = clamp(player.x, 32, W - 32);
+    player.y = clamp(player.y, 55, H - 45);
+    player.energy = Math.min(maxEnergy, player.energy + Math.max(0, stats.regen || 0) * dt);
+    if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt);
+    fire();
+    if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + Math.max(2.7, 4.1 - danger * .17); }
+    if (bossesSpawned === 0 && elapsed >= 16) spawnBoss();
+    if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
+    for (const e of enemies) {
+      if (e.dead) continue;
+      e.age += dt;
+      if (e.boss) {
+        const desiredY = Math.min(145, H * .2);
+        e.y += (desiredY - e.y) * Math.min(1, dt * 1.7);
+        e.x = W / 2 + Math.sin(e.age * .48 + e.phase) * 195;
+        if (e.age >= e.shotAt && e.y > 60) {
+          e.shotAt = e.age + (danger > 3 ? 1.0 : 1.3);
+          e.salvo++;
+          const angle = Math.atan2(player.x - e.x, player.y - e.y);
+          if (e.salvo % 3 === 0) {
+            for (let i = -3; i <= 3; i++) enemyBullet(e, angle + i * .19, e.type, 8 + danger, 190 + danger * 8);
+          } else {
+            for (let i = -1; i <= 1; i++) enemyBullet(e, angle + i * .16, e.salvo % 2 ? e.type : 'kinetic', 8 + danger, 210 + danger * 8);
+          }
+        }
+      } else {
+        e.y += e.speed * dt;
+        e.x = e.baseX + Math.sin(e.age * 1.1 + e.phase) * (e.special ? 33 : 22);
+        if (e.age >= e.shotAt && e.y > 10 && e.y < H - 180) {
+          e.shotAt = e.age + 2.7 - Math.min(1, danger * .15);
+          const angle = Math.atan2(player.x - e.x, Math.max(30, player.y - e.y));
+          enemyBullet(e, clamp(angle, -.8, .8), e.type, 5 + danger, e.type === 'missile' ? 155 : 195);
+        }
+        if (e.y > H + 65) e.dead = true;
+      }
+      if (elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
+        e.contactAt = elapsed + .6;
+        damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: e.boss ? 23 : 13 });
+        if (done || !alive) return;
+        if (!e.boss) { e.dead = true; burst(e.x, e.y, '#ffaf83', 14); }
+      }
+    }
+    for (const b of bullets) {
+      if (b.dead) continue;
+      b.life -= dt;
+      if (b.type === 'missile') {
+        const aim = b.friendly ? enemies.find(e => !e.dead && e.y < b.y + 30) : player;
+        if (aim) {
+          const desiredVx = clamp((aim.x - b.x) * 3, -220, 220);
+          b.vx += (desiredVx - b.vx) * dt * (b.friendly ? 4 : .8);
+        }
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      if (b.life <= 0 || b.y < -100 || b.y > H + 100 || b.x < -80 || b.x > W + 80) { b.dead = true; continue; }
+      if (b.friendly) {
+        if (b.type === 'missile' && enemies.some(e => !e.dead && intercept(e, b))) continue;
+        for (const e of enemies) {
+          if (e.dead || Math.abs(b.y - e.y) > e.r + 10 || Math.abs(b.x - e.x) > e.r + 8) continue;
+          if (Math.hypot(b.x - e.x, b.y - e.y) > e.r + b.r) continue;
+          b.dead = true;
+          const hit = resolveHit(e, b);
+          e.hp = hit.hull;
+          e.shield = hit.shield;
+          e.hitAt = elapsed;
+          burst(b.x, b.y, palette[b.type], 3, .5);
+          if (e.hp <= 0) {
+            e.dead = true;
+            kills++;
+            if (e.boss) { bosses++; shake = 3.5; banner = { title: '精英舰船已击毁', subtitle: '资源信标已标记 · 继续突破封锁', until: elapsed + 2.5 }; }
+            burst(e.x, e.y, e.boss ? '#ffb46e' : '#8cced9', e.boss ? 45 : 15, e.boss ? 1.8 : 1);
+            if (e.boss || random() < .19) pickups.push({ x: e.x, y: e.y, type: e.boss ? 'hull' : 'energy', life: 9 });
+          }
+          break;
+        }
+      } else {
+        const distance = Math.hypot(b.x - player.x, b.y - player.y);
+        if (intercept(player, b)) continue;
+        if (distance < b.r + 12) { b.dead = true; damagePlayer(b); if (done || !alive) return; }
+      }
+    }
+    for (const p of pickups) {
+      p.life -= dt;
+      p.y += 65 * dt;
+      const distance = Math.hypot(player.x - p.x, player.y - p.y);
+      if (distance < 120) { p.x += (player.x - p.x) * dt * 3; p.y += (player.y - p.y) * dt * 3; }
+      if (distance < 26) {
+        if (p.type === 'hull') player.hull = Math.min(maxHull, player.hull + 12);
+        else player.energy = Math.min(maxEnergy, player.energy + 18);
+        burst(p.x, p.y, p.type === 'hull' ? '#a5e5ab' : '#a899ed', 8, .5);
+        p.life = 0;
+      }
+    }
+    for (const p of particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 1 - dt; p.vy *= 1 - dt; }
+    for (const effect of interceptEffects) effect.life -= dt;
+    for (let i = bullets.length - 1; i >= 0; i--) if (bullets[i].dead) { projectileCounts[bullets[i].friendly ? 'friendly' : 'hostile']--; bullets.splice(i, 1); }
+    for (let i = interceptEffects.length - 1; i >= 0; i--) if (interceptEffects[i].life <= 0) interceptEffects.splice(i, 1);
+    for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+    for (let i = particles.length - 1; i >= 0; i--) if (particles[i].life <= 0) particles.splice(i, 1);
+    for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].life <= 0 || pickups[i].y > H + 30) pickups.splice(i, 1);
+    if (!done && elapsed >= duration && bosses >= bossCount && enemies.length === 0) finish(true);
+
+  }
+
+  function polygon(points, fill, stroke) {
+    ctx.beginPath();
+    points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+  }
+  function drawPlayer() {
+    ctx.save(); ctx.translate(player.x, player.y);
+    if (elapsed - player.hitAt < .12) ctx.globalAlpha = .7;
+    const flame = 14 + Math.sin(elapsed * 38) * 6;
+    polygon([[-8, 20], [-4, 20 + flame], [0, 44 + flame], [4, 20 + flame], [8, 20]], '#80efe1');
+    polygon([[-4, 20], [0, 32 + flame], [4, 20]], '#effffb');
+    polygon([[-30, 21], [-27, -2], [-13, -14], [-7, -32], [0, -42], [7, -32], [13, -14], [27, -2], [30, 21], [15, 14], [10, 24], [-10, 24], [-15, 14]], '#93b6bd', '#e4f3ed');
+    polygon([[-25, 13], [-21, 1], [-12, -8], [-12, 15]], '#35565e', '#4d737a');
+    polygon([[25, 13], [21, 1], [12, -8], [12, 15]], '#35565e', '#4d737a');
+    polygon([[-8, 16], [-6, -27], [0, -36], [6, -27], [8, 16]], '#d7e3db');
+    polygon([[-5, -10], [-4, -23], [0, -29], [4, -23], [5, -10]], '#63e5db', '#b5fff4');
+    ctx.fillStyle = '#f2be78'; ctx.fillRect(-24, 5, 5, 4); ctx.fillRect(19, 5, 5, 4);
+    ctx.fillStyle = '#243d47'; ctx.fillRect(-6, 15, 12, 7);
+    if (player.shield > 0) {
+      ctx.globalAlpha = .1 + player.shield / Math.max(1, maxShield) * .25;
+      ctx.strokeStyle = '#83f1eb'; ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(0, -5, 42, 54, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#9effe2'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(player.x, player.y, 3.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  function drawEnemy(e) {
+    ctx.save(); ctx.translate(e.x, e.y);
+    if (elapsed - e.hitAt < .08) ctx.globalAlpha = .7;
+    const color = palette[e.type];
+    if (e.boss) {
+      const glow = 10 + Math.sin(elapsed * 19) * 3;
+      for (const x of [-38, 38]) polygon([[x - 7, -34], [x, -48 - glow], [x + 7, -34]], color);
+      polygon([[-64, -24], [-42, -44], [-23, -34], [-16, -52], [16, -52], [23, -34], [42, -44], [64, -24], [62, 29], [43, 49], [25, 30], [14, 57], [-14, 57], [-25, 30], [-43, 49], [-62, 29]], '#303c4b', '#7b8493');
+      polygon([[-56, -12], [-38, -27], [-27, -15], [-28, 23], [-42, 35], [-54, 21]], '#465364', '#738090');
+      polygon([[56, -12], [38, -27], [27, -15], [28, 23], [42, 35], [54, 21]], '#465364', '#738090');
+      polygon([[-16, -32], [16, -32], [21, 19], [0, 44], [-21, 19]], '#697583', '#adb7be');
+      polygon([[-9, -10], [9, -10], [11, 14], [0, 25], [-11, 14]], color, '#d8ebe6');
+      ctx.fillStyle = color; ctx.fillRect(-48, 19, 8, 17); ctx.fillRect(40, 19, 8, 17);
+      if (e.shield > 0) {
+        ctx.strokeStyle = '#7cf5ee55'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(0, 0, 76, 70, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      const barY = -76;
+      ctx.fillStyle = '#0b1522'; ctx.fillRect(-66, barY, 132, 4);
+      ctx.fillStyle = color; ctx.fillRect(-66, barY, 132 * Math.max(0, e.hp / e.maxHp), 4);
+      if (e.shield > 0) { ctx.fillStyle = '#7cf5ee'; ctx.fillRect(-66, barY - 6, 132 * e.shield / e.maxShield, 2); }
+    } else {
+      const s = e.special ? 1.22 : 1;
+      ctx.scale(s, s);
+      polygon([[-5, -13], [0, -25 - Math.sin(elapsed * 25) * 4], [5, -13]], color);
+      polygon([[-19, -11], [-9, -17], [-5, -6], [5, -6], [9, -17], [19, -11], [21, 13], [10, 9], [0, 23], [-10, 9], [-21, 13]], '#526574', '#8e9d9e');
+      polygon([[-5, -4], [5, -4], [5, 9], [0, 15], [-5, 9]], color);
+      ctx.fillStyle = '#263d49'; ctx.fillRect(-16, -5, 6, 13); ctx.fillRect(10, -5, 6, 13);
+      if (e.special) {
+        ctx.strokeStyle = `${color}88`; ctx.setLineDash([3, 5]); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 1, 29, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        ctx.font = '10px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = color;
+        ctx.fillText(e.type === 'beam' ? '护盾' : e.type === 'kinetic' ? '重甲' : '防空', 0, -34);
+      }
+    }
+    ctx.restore();
+  }
+  function draw() {
+    if (!alive) return;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#040b13'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(viewport.scale, 0, 0, viewport.scale, viewport.x, viewport.y);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+    ctx.fillStyle = '#07121d'; ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createRadialGradient(W * .7, H * .22, 30, W * .7, H * .22, W * .9);
+    grad.addColorStop(0, '#102e3a'); grad.addColorStop(.5, '#0b1d2b'); grad.addColorStop(1, '#07121d');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    if (shake > 0 && quality) ctx.translate(Math.sin(elapsed * 117) * shake * .5, Math.cos(elapsed * 91) * shake * .5);
+    ctx.strokeStyle = '#92b9b908'; ctx.lineWidth = 1;
+    const gridOffset = elapsed * 16 % 90;
+    ctx.beginPath();
+    for (let x = 45; x < W; x += 90) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+    for (let y = gridOffset; y < H; y += 90) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+    ctx.stroke();
+    for (const star of stars) {
+      const y = (star.y + elapsed * (18 + star.z * 42)) % (H + 10);
+      ctx.fillStyle = `rgba(183,218,221,${star.z * .65})`;
+      ctx.fillRect(star.x, y, star.z > .75 ? 1.8 : 1, star.z > .75 ? 3.3 : 1.5);
+    }
+    ctx.strokeStyle = '#73909d22'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(20, H); ctx.moveTo(W - 20, 0); ctx.lineTo(W - 20, H); ctx.stroke();
+    for (let y = elapsed * 25 % 60; y < H; y += 60) {
+      ctx.fillStyle = '#7895a544'; ctx.fillRect(20, y, 7, 1); ctx.fillRect(W - 27, y, 7, 1);
+    }
+    for (const p of pickups) {
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(elapsed * .8);
+      ctx.fillStyle = p.type === 'hull' ? '#a5e5ab' : '#b6a4ec'; ctx.strokeStyle = ctx.fillStyle;
+      ctx.lineWidth = 1; ctx.strokeRect(-8, -8, 16, 16); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
+    }
+    for (const e of enemies) drawEnemy(e);
+    for (const b of bullets) {
+      ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
+      if (b.type === 'beam') {
+        ctx.lineWidth = b.friendly ? 3 : 3.5;
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .02, b.y - b.vy * .023); ctx.stroke();
+        if (quality && b.friendly) { ctx.lineWidth = 8; ctx.strokeStyle = '#7cf5ee18'; ctx.stroke(); }
+        // Two visible cores remain one logical attack and one reduction check.
+        if (b.friendly) {
+          ctx.strokeStyle = '#cffff2'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (const offset of [-2, 2]) { ctx.moveTo(b.x + offset, b.y); ctx.lineTo(b.x + offset, b.y + 17); }
+          ctx.stroke();
+        }
+      } else if (b.type === 'kinetic') {
+        ctx.beginPath(); ctx.ellipse(b.x, b.y, 3, b.friendly ? 5 : 4, 0, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
+        polygon([[-4, 4], [0, -7], [4, 4]], palette.missile);
+        ctx.fillStyle = '#ffd4a6'; ctx.fillRect(-1.5, 4, 3, 9 + Math.sin(elapsed * 30) * 3); ctx.restore();
+      }
+    }
+    if (autoEnabled && aiPlan) {
+      ctx.save();
+      ctx.strokeStyle = '#91e9c46b'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 7]);
+      ctx.beginPath(); ctx.moveTo(player.x, player.y);
+      for (const point of aiPlan.path || [{ x: aiPlan.x, y: aiPlan.y }]) ctx.lineTo(point.x, point.y);
+      ctx.stroke(); ctx.setLineDash([]);
+      if (aiPlan.target) {
+        const { x, y } = aiPlan.target;
+        ctx.strokeStyle = '#d9b87d88';
+        ctx.beginPath(); ctx.arc(x, y, 30, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x - 36, y); ctx.lineTo(x - 24, y); ctx.moveTo(x + 24, y); ctx.lineTo(x + 36, y); ctx.moveTo(x, y - 36); ctx.lineTo(x, y - 24); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    drawPlayer();
+    for (const effect of interceptEffects) {
+      ctx.globalAlpha = Math.min(1, effect.life / .12);
+      ctx.strokeStyle = '#d5b8ff'; ctx.lineWidth = 1.7;
+      ctx.beginPath(); ctx.moveTo(effect.x, effect.y); ctx.lineTo(effect.toX, effect.toY); ctx.stroke();
+      ctx.beginPath(); ctx.arc(effect.toX, effect.toY, 4 + (1 - effect.life / .18) * 16, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (const p of particles) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); }
+    ctx.globalAlpha = 1;
+    if (elapsed < banner.until) {
+      const alpha = Math.min(1, (banner.until - elapsed) * 2);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#07121dbb'; ctx.fillRect(70, H * .34 - 33, W - 140, 83);
+      ctx.strokeStyle = '#8fe9d74a'; ctx.beginPath(); ctx.moveTo(80, H * .34 - 33); ctx.lineTo(W - 80, H * .34 - 33); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.font = '500 22px system-ui, sans-serif'; ctx.fillStyle = '#dfefe9'; ctx.fillText(banner.title, W / 2, H * .34);
+      ctx.font = '13px system-ui, sans-serif'; ctx.fillStyle = '#8da9b3'; ctx.fillText(banner.subtitle, W / 2, H * .34 + 26);
+      ctx.globalAlpha = 1;
+    }
+    if (elapsed < 8) {
+      ctx.font = '13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#9cb7be';
+      ctx.fillText(autoEnabled ? `AI ${aiLevel} 自动驾驶 · 按方向键或拖动立即接管` : 'WASD / 方向键移动，也可拖动舰船', W / 2, H - 23);
+    }
+    if (maxEnergy < 1 || player.energy < .8) {
+      ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy < 1 ? '未安装电池 · 武器缺少能源' : '能源不足 · 等待充能', W / 2, H - 45);
+    }
+    ctx.restore();
+    if (flash > 0) { ctx.fillStyle = `rgba(230,94,91,${flash * .65})`; ctx.fillRect(0, 0, W, H); }
+    if (paused) {
+      ctx.fillStyle = '#06101cbb'; ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = 'center'; ctx.fillStyle = '#e1ece8'; ctx.font = '500 32px system-ui'; ctx.fillText('航行暂停', W / 2, H / 2 - 10);
+      ctx.fillStyle = '#99b0bb'; ctx.font = '15px system-ui'; ctx.fillText('按 P / Escape 或点击继续战斗', W / 2, H / 2 + 27);
+    }
+    ctx.restore();
+  }
+  function loop(now) {
+    if (!alive) return;
+    const realDt = Math.min(.1, Math.max(0, (now - previous) / 1000));
+    previous = now;
+    if (!paused && !done) {
+      accumulator = Math.min(accumulator + realDt * speedMultiplier, STEP * MAX_STEPS_PER_FRAME);
+      let steps = 0;
+      while (accumulator + 1e-9 >= STEP && steps < MAX_STEPS_PER_FRAME && alive && !done && !paused) {
+        accumulator = Math.max(0, accumulator - STEP);
+        tick(STEP);
+        steps++;
+      }
+    }
+    if (alive && !done && now - lastUpdateWall >= 100) { lastUpdateWall = now; notify(); }
+    draw();
+    if (alive && !done) raf = requestAnimationFrame(loop);
+  }
+  function keyDown(event) {
+    if (!alive || done || event.defaultPrevented || (event.target !== canvas && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
+      || event.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')))) return;
+    const key = event.key.toLowerCase();
+    // Equipment buttons keep native Enter/Space activation. Flight shortcuts
+    // remain available after clicking them; Tab handles control navigation.
+    if (event.target !== canvas && [' ', 'enter'].includes(key) && (['BUTTON', 'A'].includes(event.target?.tagName)
+      || event.target?.closest?.('button, a, [role="button"], [role="slider"]'))) return;
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'w', 'a', 's', 'd', 'escape', 'p'].includes(key)) event.preventDefault();
+    if ((key === 'p' || key === 'escape') && !event.repeat) { setPaused(!paused); return; }
+    if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) manualTakeover();
+    keys.add(key);
+  }
+  function keyUp(event) { keys.delete(event.key.toLowerCase()); }
+  function pointerPoint(event) {
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / W, rect.height / H);
+    const xOffset = (rect.width - W * scale) / 2, yOffset = (rect.height - H * scale) / 2;
+    return { x: clamp((event.clientX - rect.left - xOffset) / scale, 32, W - 32), y: clamp((event.clientY - rect.top - yOffset) / scale, 55, H - 45) };
+  }
+  function pointerDown(event) {
+    if (!alive || done) return;
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
+    manualTakeover();
+    if (paused) { setPaused(false); return; }
+    dragging = true;
+    pointerId = event.pointerId;
+    target = pointerPoint(event);
+    canvas.setPointerCapture?.(event.pointerId);
+  }
+  function pointerMove(event) { if (dragging && event.pointerId === pointerId) target = pointerPoint(event); }
+  function pointerUp(event) {
+    if (event.pointerId !== pointerId) return;
+    dragging = false;
+    target = null;
+    pointerId = null;
+  }
+  function visibilityChange() {
+    if (document.hidden && !paused) { autoPaused = true; setPaused(true); }
+    else if (!document.hidden && autoPaused) { autoPaused = false; previous = performance.now(); }
+  }
+  function blur() { keys.clear(); dragging = false; target = null; if (!paused) setPaused(true); }
+  window.addEventListener('keydown', keyDown);
+  window.addEventListener('keyup', keyUp);
+  window.addEventListener('blur', blur);
+  canvas.addEventListener('pointerdown', pointerDown);
+  canvas.addEventListener('pointermove', pointerMove);
+  canvas.addEventListener('pointerup', pointerUp);
+  canvas.addEventListener('pointercancel', pointerUp);
+  document.addEventListener('visibilitychange', visibilityChange);
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  observer?.observe(canvas);
+  window.addEventListener('resize', resize);
+  resize();
+  notify();
+  raf = requestAnimationFrame(loop);
+  return {
+    pause: () => setPaused(true),
+    resume: () => setPaused(false),
+    setAutopilot,
+    setSpeed,
+    updateLoadout,
+    manualFire,
+    snapshot,
+    setQuality(value) { if (!alive || done) return; quality = value !== false && value !== 'low'; resize(); },
+    destroy() {
+      if (!alive) return;
+      alive = false;
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener('keydown', keyDown);
+      window.removeEventListener('keyup', keyUp);
+      window.removeEventListener('blur', blur);
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('pointerdown', pointerDown);
+      canvas.removeEventListener('pointermove', pointerMove);
+      canvas.removeEventListener('pointerup', pointerUp);
+      canvas.removeEventListener('pointercancel', pointerUp);
+      document.removeEventListener('visibilitychange', visibilityChange);
+      keys.clear();
+    }
+  };
+}

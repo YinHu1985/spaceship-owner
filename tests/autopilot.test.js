@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planAutopilot } from '../src/autopilot.js';
+
+const pilot = { x: 360, y: 750, hull: 120, energy: 100 };
+const shipStats = { beam: 21.6, kinetic: 13, missile: 0, maxHull: 120, energy: 100,
+  weapons: [{ attackType: 'beam', damage: 21.6 }, { attackType: 'kinetic', damage: 13 }] };
+const boss = { x: 360, y: 150, r: 62, hp: 720, maxHp: 720, boss: true, type: 'beam', shield: 125, shieldReduction: 5, armorReduction: 0, antiAirReduction: 0 };
+const incoming = { x: 360, y: 615, vx: 0, vy: 210, r: 4, type: 'beam', friendly: false };
+const scene = { player: pilot, stats: shipStats, enemies: [boss], bullets: [incoming], pickups: [], speed: 260, width: 720, height: 900, tick: 600 };
+function deepFreeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const child of Object.values(value)) deepFreeze(child); }
+  return value;
+}
+
+test('no AI module leaves the ship in manual control', () => {
+  const plan = planAutopilot({ ...scene, level: 0 });
+  assert.deepEqual(plan, { x: pilot.x, y: pilot.y, decision: '手动驾驶', target: null, path: [] });
+});
+
+test('all AI tiers are deterministic and do not mutate observed state', () => {
+  const input = deepFreeze(structuredClone(scene));
+  for (const level of [1, 2, 3]) {
+    const first = planAutopilot({ ...input, level });
+    for (let i = 0; i < 4; i++) assert.deepEqual(planAutopilot({ ...input, level }), first);
+    const previous = deepFreeze(structuredClone(first));
+    assert.deepEqual(planAutopilot({ ...input, level, previous }), planAutopilot({ ...input, level, previous }));
+  }
+  assert.deepEqual(input, scene);
+});
+
+test('predictive tiers sidestep a future hit before local assistance reacts', () => {
+  const assisted = planAutopilot({ ...scene, level: 1 });
+  assert.equal(assisted.x, pilot.x);
+  for (const level of [2, 3]) {
+    const plan = planAutopilot({ ...scene, level });
+    assert.ok(Math.abs(plan.x - pilot.x) > 50);
+    assert.match(plan.decision, /弹道/);
+  }
+});
+
+test('predictive steering avoids an isolated approaching bullet at the real ship speed', () => {
+  for (const level of [2, 3]) {
+    const player = { ...pilot }, bullet = { ...incoming };
+    let previous = null, closest = Infinity;
+    for (let tick = 0; tick < 80; tick++) {
+      if (tick % 6 === 0) previous = planAutopilot({ ...scene, level, tick, player, bullets: [bullet], previous });
+      const dx = previous.x - player.x, dy = previous.y - player.y;
+      const distance = Math.hypot(dx, dy), factor = Math.min(1, 260 / 60 / (distance || 1));
+      player.x += dx * factor; player.y += dy * factor;
+      bullet.x += bullet.vx / 60; bullet.y += bullet.vy / 60;
+      closest = Math.min(closest, Math.hypot(player.x - bullet.x, player.y - bullet.y));
+    }
+    assert.ok(closest > 16, `level ${level} should not intersect the bullet`);
+  }
+});
+
+test('level three chooses a target vulnerable to the installed weapon class', () => {
+  const enemies = [
+    { x: 300, y: 200, hp: 80, shield: 50, r: 25, shieldReduction: 15, armorReduction: 0 },
+    { x: 420, y: 200, hp: 80, shield: 50, r: 25, shieldReduction: 0, armorReduction: 15 },
+  ];
+  const beam = planAutopilot({ ...scene, level: 3, bullets: [], enemies, stats: { ...shipStats, beam: 30, kinetic: 0, weapons: [{ attackType: 'beam', damage: 30 }] } });
+  const kinetic = planAutopilot({ ...scene, level: 3, bullets: [], enemies, stats: { ...shipStats, beam: 0, kinetic: 30, weapons: [{ attackType: 'kinetic', damage: 30 }] } });
+  assert.equal(beam.target.x, 420);
+  assert.equal(kinetic.target.x, 300);
+  const switched = planAutopilot({ ...scene, level: 3, bullets: [], enemies, stats: { ...shipStats, weapons: [
+    { attackType: 'beam', damage: 30, mode: 'manual' }, { attackType: 'kinetic', damage: 10000, mode: 'off' },
+  ] } });
+  assert.equal(switched.target.x, 420, 'disabled weapons do not bias target selection, while an enabled manual weapon remains available to aim');
+});
+
+test('level three seeks useful nearby supplies and ignores supplies when already full', () => {
+  const pickups = [{ x: 230, y: 710, type: 'hull', life: 6 }];
+  const injured = planAutopilot({ ...scene, level: 3, bullets: [], player: { ...pilot, hull: 35 }, pickups });
+  const healthy = planAutopilot({ ...scene, level: 3, bullets: [], pickups });
+  assert.ok(injured.x < pilot.x);
+  assert.match(injured.decision, /回收/);
+  assert.ok(Math.abs(healthy.x - pilot.x) < Math.abs(injured.x - pilot.x));
+});
+
+test('dense observations and border positions produce finite bounded goals', () => {
+  const bullets = Array.from({ length: 360 }, (_, i) => ({ x: i * 47 % 720, y: i * 73 % 900, vx: (i % 5 - 2) * 35, vy: 180 + i % 50, r: 4, type: i % 3 ? 'kinetic' : 'missile', friendly: i % 4 === 0 }));
+  for (const level of [1, 2, 3]) for (const [x, y] of [[35, 80], [685, 848], [360, 750]]) {
+    const plan = planAutopilot({ ...scene, level, bullets, player: { ...pilot, x, y } });
+    assert.ok(Number.isFinite(plan.x) && plan.x >= 35 && plan.x <= 685);
+    assert.ok(Number.isFinite(plan.y) && plan.y >= 80 && plan.y <= 848);
+    for (const point of plan.path) assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y));
+  }
+});
