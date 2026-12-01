@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { icon, moduleArt, shipArt, npcPortrait } from './art.js';
 import { getCommercialNpcs, getNpc, getNpcDialogue } from './npcs.js';
 import { startCombat } from './combat.js';
-import { renderStarMap, renderMapLegend, animateMapHop } from './star-map.js';
+import { renderStarMap, renderMapLegend, animateMapHop, centerStarMapNode } from './star-map.js';
 import { findRoute, createRouteNavigator } from './navigation.js';
 import { createGameAudio } from './audio.js';
 import { renderAudioSettings } from './audio-ui.js';
@@ -213,8 +213,8 @@ function updateTravelStatus(){
 }
 function stopNavigation(reason='navigation'){if(routeNavigator.isActive())routeNavigator.cancel(reason,{abortCurrent:true});}
 function centerMapNode(id=state.map.currentId){
- const view=$('.starmap-viewport'),stage=$('#galaxy'),node=state.map.nodes.find(n=>n.id===id);if(!view||!stage||!node)return;
- view.scrollLeft=stage.clientWidth*node.x/100-view.clientWidth/2;view.scrollTop=stage.clientHeight*node.y/100-view.clientHeight/2;
+ const view=$('.starmap-viewport'),node=view?.querySelector(`[data-node="${CSS.escape(id)}"]`);
+ centerStarMapNode(view,node);
 }
 function beginTravel(){
  if(ui.modal||combat||document.hidden)return;
@@ -610,7 +610,7 @@ document.addEventListener('click',e=>{
  else if(a==='cancel-travel'){routeNavigator.cancel('cancelled');}
  else if(a==='sector'){if(act(G.newSector(state))){ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.buy=[];ui.sell=[];ui.npcId=null;}render();centerMapNode();}
  else if(a==='map-center'){ui.mapView='local';ui.node=state.map.currentId;render();centerMapNode();}
- else if(a==='map-view'){stopNavigation('navigation');ui.mapView=b.dataset.view==='sectors'?'sectors':'local';if(ui.mapView==='sectors')ui.sector=state.sector;render();}
+ else if(a==='map-view'){stopNavigation('navigation');ui.mapView=b.dataset.view==='sectors'?'sectors':'local';if(ui.mapView==='sectors')ui.sector=state.sector;render();if(ui.mapView==='local')centerMapNode();}
  else if(a==='locate-gate'){ui.node=b.dataset.nodeId;ui.mapView='local';render();centerMapNode(ui.node);}
  else if(a==='npc-talk'){openNpcDialogue(b.dataset.npc);}
  else if(a==='npc-chat'){openNpcDialogue(b.dataset.npc,'chat');}
@@ -780,7 +780,7 @@ document.addEventListener('pointerup',e=>{
 document.addEventListener('pointercancel',e=>{if(e.pointerId===pointerDrag?.pointerId)cancelDrag();});
 document.addEventListener('lostpointercapture',e=>{const d=pointerDrag;if(d&&e.pointerId===d.pointerId&&e.target===d.target&&!d.target.hasPointerCapture(d.pointerId))cancelDrag();});
 window.addEventListener('blur',cancelDrag);
-window.addEventListener('resize',cancelDrag);
+window.addEventListener('resize',()=>{cancelDrag();if(ui.screen==='game'&&ui.page==='map')centerMapNode(travelState.active?travelState.toId:state.map.currentId);});
 function flightOptions(st){
  const auto=ui.autoPreferred;
  return `<div class="flight-options"><div class="flight-options-heading">${icon('cpu',18)}<span>驾驶模式</span><b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]}</b>${auto&&flightSettings.getSettings().testAutopilot?'<span class="test-pilot-badge">测试驾驶</span>':''}</div><div class="mode-controls"><button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}" >${icon('cpu',16)}自动驾驶</button><button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button></div><div class="flight-speed-row"><span>观战速度</span><div class="speed-controls">${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}</div></div><div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div></div>`;

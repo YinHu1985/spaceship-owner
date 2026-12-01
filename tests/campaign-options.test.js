@@ -9,6 +9,18 @@ function reachable(map) {
   return seen;
 }
 
+function chartHullArea(nodes) {
+  const points=[...nodes].sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cross=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+  const chain=list=>{
+    const hull=[];
+    for(const point of list){while(hull.length>1&&cross(hull.at(-2),hull.at(-1),point)<=0)hull.pop();hull.push(point);}
+    return hull.slice(0,-1);
+  };
+  const hull=[...chain(points),...chain([...points].reverse())];
+  return Math.abs(hull.reduce((area,point,i)=>{const next=hull[(i+1)%hull.length];return area+point.x*next.y-point.y*next.x;},0))/2;
+}
+
 test('campaign configuration has strict bounds, mode-specific sizes and isolated defaults',()=>{
   assert.deepEqual(normalizeCampaignConfig(),DEFAULT_CAMPAIGN_CONFIG);
   assert.deepEqual(normalizeCampaignConfig({mode:'single'}),{mode:'single',sectorCount:1,sectorSize:80});
@@ -58,6 +70,41 @@ test('single sector difficulty is monotone with chart distance and the final obj
     map.nodes[2].difficulty=999;ensureWorldMetadata(map,seed,1,config);assert.ok(map.nodes[2].difficulty<=10,'imported difficulty is derived from geometry');
     const once=structuredClone(map);ensureWorldMetadata(map,seed,1,config);assert.deepEqual(map,once);
   }
+});
+
+test('single sector clouds leave open corners while preserving broad exploration, spacing and trade loops',()=>{
+  for(const sectorSize of MAP_SIZE_OPTIONS.single)for(const seed of [0,7,23,81,163,293,941,2059]) {
+    const config={mode:'single',sectorCount:1,sectorSize},map=generateWorld(seed,1,config),nodes=map.nodes;
+    const width=Math.max(...nodes.map(n=>n.x))-Math.min(...nodes.map(n=>n.x));
+    const height=Math.max(...nodes.map(n=>n.y))-Math.min(...nodes.map(n=>n.y));
+    const silhouetteFill=chartHullArea(nodes)/(width*height);
+    assert.ok(silhouetteFill<.84,'the outer systems must not trace a rectangular chart');
+    assert.ok(silhouetteFill>.55&&width>65&&height>45,'the cloud retains a broad interior, not a narrow corridor');
+    for(const sx of [-1,1])for(const sy of [-1,1])assert.ok(nodes.filter(n=>(n.x-50)*sx>0&&(n.y-50)*sy>0).length>=sectorSize*.12,'exploration extends in every direction');
+    for(let i=0;i<nodes.length;i++) {
+      const node=nodes[i];
+      assert.ok(node.x>=8&&node.x<=92&&node.y>=8&&node.y<=92);
+      assert.ok(map.edges.filter(edge=>edge.includes(node.id)).length>=2,'every destination has multiple adjacent routes');
+      for(const other of nodes.slice(i+1))assert.ok(Math.hypot(node.x-other.x,node.y-other.y)>3,'systems have enough separation to select');
+    }
+    assert.equal(reachable(map).size,sectorSize);assert.ok(map.edges.length>sectorSize);
+    const ports=nodes.filter(n=>n.type==='station');
+    assert.equal(ports.length,Math.ceil(sectorSize/12));
+    assert.ok(ports.some(n=>n.id!==map.originId&&n.difficulty<=4),'a nearby port supports early trading');
+    assert.deepEqual([...new Set(ports.flatMap(n=>n.specialties))].sort(),[...SPECIALTY_GOODS].sort());
+    assert.deepEqual(map,generateWorld(seed,1,config),'the same seed reproduces geography and routes');
+  }
+});
+
+test('existing single sector charts retain their coordinates, routes, difficulty and exploration records',()=>{
+  const config={mode:'single',sectorCount:1,sectorSize:50},map=generateWorld(91,1,config);
+  // Existing saves may have the original rectangular layout or custom coordinates.
+  map.nodes.forEach((node,i)=>{node.x=8+(i%10)*9;node.y=8+Math.floor(i/10)*18;});
+  ensureWorldMetadata(map,91,1,config);
+  map.currentId='n17';map.nodes[17].visited=true;map.nodes[17].cleared=true;map.nodes[17].lastActivityDay=29;
+  const before=structuredClone(map);
+  ensureWorldMetadata(map,91,1,config);
+  assert.deepEqual(map,before);
 });
 
 test('final objective migration preserves exploration and gate locks remain bidirectional at configurable endpoints',()=>{

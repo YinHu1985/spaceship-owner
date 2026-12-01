@@ -69,6 +69,17 @@ export function renderStarMap(state,selectedId=state.map.currentId,{routeIds=[],
 }
 
 const TRAVELER_ART='<svg viewBox="0 0 32 40" aria-hidden="true"><path class="map-ship-exhaust" d="M12 28h8l-4 12z"/><path class="map-ship-hull" d="M16 2 23 20l7 10-10-3-4 5-4-5-10 3 7-10z"/><path class="map-ship-cockpit" d="m16 9 3 11h-6z"/></svg>';
+
+/** Center the rendered marker, including chart margins; keep small charts fully visible. */
+export function centerStarMapNode(view,node) {
+  if(!view||!node)return;
+  const frame=view.getBoundingClientRect(),marker=node.getBoundingClientRect();
+  const left=view.scrollLeft+marker.left+marker.width/2-frame.left-view.clientLeft-view.clientWidth/2;
+  const top=view.scrollTop+marker.top+marker.height/2-frame.top-view.clientTop-view.clientHeight/2;
+  view.scrollLeft=Math.max(0,Math.min(view.scrollWidth-view.clientWidth,left));
+  view.scrollTop=Math.max(0,Math.min(view.scrollHeight-view.clientHeight,top));
+}
+
 function travelerMarkup(map,{fromId,toId,progress=0}){
   const from=map.nodes.find(n=>n.id===fromId),to=map.nodes.find(n=>n.id===toId);
   if(!from||!to)return '';

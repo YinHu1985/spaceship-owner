@@ -152,7 +152,13 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 .game-shell .sector-navigation-status { display:flex;gap:10px;padding:14px;align-items:flex-start; }.game-shell .sector-navigation-status>div { flex:1;min-width:0;display:flex;flex-direction:column;gap:7px; }.game-shell .sector-navigation-status small,.game-shell .sector-navigation-status span { font-size:10px;color:#92a8b5; }.game-shell .sector-navigation-status strong { font-size:12px; }.game-shell .sector-navigation-status .context-help { padding:0; }.game-shell .sector-navigation-status .context-help>span { display:none; }.game-shell .sector-navigation-status>.signal-dot { margin-top:4px; }
 @media(max-width:600px) { .game-shell.page-map .page-heading { align-items:flex-start;flex-wrap:wrap;gap:12px; }.game-shell.page-map .page-actions { width:100%;justify-content:space-between; }.game-shell .map-view-tabs { flex:1; }.game-shell .map-view-tabs button { flex:1; } }
 .game-shell .map-layout { grid-template-columns:minmax(0,1fr) 274px;gap:13px;min-height:0; }
+.game-shell .map-layout>.map-detail { grid-column:auto;display:flex;flex-direction:column; }
+.game-shell .map-detail>.panel { flex-shrink:0; }
+.game-shell .map-detail>.destination-panel { display:block; }
+.game-shell .map-detail .destination-art { min-height:0; }
+.game-shell .map-detail .destination-art>span { writing-mode:horizontal-tb; }
 .game-shell .galaxy-panel { min-height:0;background:#070e17; }
+.game-shell .galaxy-panel>.map-topline,.game-shell .galaxy-panel>.map-route-status,.game-shell .galaxy-panel>.starmap-legend { flex-shrink:0; }
 .game-shell .map-topline { padding:12px 15px;font-size:11px;background:#111d26;border-bottom:1px solid #394a53; }.game-shell .map-topline b { font-size:9px; }
 .game-shell .star-map-stage { min-height:0;height:100%;flex:1;background-color:#060d16; }
 .game-shell .map-legend { flex-wrap:wrap;gap:13px;padding:11px 15px;font-size:10px;border-color:#3d4c53;background:#111c24; }
@@ -207,7 +213,7 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
   .game-shell .hangar-layout>.ship-panel,.game-shell .hangar-layout>.equipment-panel,.game-shell .hangar-layout>.right-stack,.game-shell .map-layout>.right-stack { overflow:auto;scrollbar-width:thin;scrollbar-color:#576b6c #0e1920; }
   .game-shell .hangar-layout>.right-stack>.panel { flex-shrink:0; }
   .game-shell .ship-grid { max-width:min(490px,calc((100dvh - 565px) * var(--cols) / var(--rows)));min-width:290px; }
-  .game-shell .page-map .star-map-stage { height:100%; }
+  .game-shell .starmap-viewport { flex:1;height:0; }
   .page-commercial .npc-roster { flex:1;min-height:0; }
   .page-commercial .npc-card { min-height:0; }
   .page-commercial .npc-portrait { min-height:160px;flex:1; }

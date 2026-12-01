@@ -126,14 +126,27 @@ function ensureCampaignObjectives(map,sector,config) {
   return map;
 }
 
-/** Best-candidate sampling gives irregular constellations with predictable spacing. */
+/** Broad, softly lobed clouds leave open corners without creating narrow travel corridors. */
+function singleSectorSampler(random) {
+  const phase=random()*Math.PI*2,secondaryPhase=random()*Math.PI*2,bend=(random()-.5)*12;
+  return()=>{
+    const angle=random()*Math.PI*2;
+    const edge=.88+.08*Math.sin(angle*3+phase)+.04*Math.sin(angle*5+secondaryPhase);
+    const radius=Math.sqrt(random())*edge,u=Math.cos(angle)*radius,v=Math.sin(angle)*radius;
+    // The mild bend gives each seed an asymmetric cloud while preserving its broad interior.
+    return{x:50+42*u,y:50+35*v+bend*Math.sin(u*Math.PI)*(1-v*v)};
+  };
+}
+
+/** Best-candidate sampling spaces systems throughout the selected chart silhouette. */
 function expandedPositions(seed,sector,config) {
   const random=rng(`${seed}:${sector}:${config.mode}:${config.sectorSize}:expanded-positions`);
   const layout=[config.mode==='single'?{x:8,y:50}:{x:49,y:48}];
+  const sample=config.mode==='single'?singleSectorSampler(random):()=>({x:8+random()*84,y:8+random()*84});
   for(let i=1;i<config.sectorSize;i++) {
     let best=null,bestDistance=-1;
     for(let attempt=0;attempt<50;attempt++) {
-      const candidate={x:8+random()*84,y:8+random()*84};
+      const candidate=sample();
       const distance=Math.min(...layout.map(point=>Math.hypot(point.x-candidate.x,point.y-candidate.y)));
       if(distance>bestDistance){best=candidate;bestDistance=distance;}
     }

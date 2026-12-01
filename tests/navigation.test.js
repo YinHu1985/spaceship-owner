@@ -1,10 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findRoute, createRouteNavigator } from '../src/navigation.js';
-import { renderStarMap, animateMapHop } from '../src/star-map.js';
+import { renderStarMap, animateMapHop, centerStarMapNode } from '../src/star-map.js';
 import * as G from '../src/game.js';
 
 const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+
+test('map camera centers the visible marker using chart offsets, borders and existing scroll',()=>{
+  const view={scrollLeft:160,scrollTop:90,clientLeft:1,clientTop:1,clientWidth:600,clientHeight:400,scrollWidth:1500,scrollHeight:1100,getBoundingClientRect:()=>({left:20,top:100})};
+  const node={getBoundingClientRect:()=>({left:20+1+650-view.scrollLeft-17,top:100+1+460-view.scrollTop-17,width:34,height:34})};
+  centerStarMapNode(view,node);
+  assert.equal(view.scrollLeft,350);assert.equal(view.scrollTop,260);
+  centerStarMapNode(view,node);
+  assert.equal(view.scrollLeft,350);assert.equal(view.scrollTop,260);
+});
+
+test('map camera respects chart edges and leaves fully visible charts centered by their layout',()=>{
+  const view={scrollLeft:0,scrollTop:0,clientLeft:0,clientTop:0,clientWidth:800,clientHeight:500,scrollWidth:900,scrollHeight:648,getBoundingClientRect:()=>({left:0,top:0})};
+  centerStarMapNode(view,{getBoundingClientRect:()=>({left:40,top:0,width:34,height:34})});
+  assert.equal(view.scrollLeft,0);assert.equal(view.scrollTop,0);
+  centerStarMapNode(view,{getBoundingClientRect:()=>({left:870,top:600,width:34,height:34})});
+  assert.equal(view.scrollLeft,100);assert.equal(view.scrollTop,148);
+  view.scrollWidth=view.clientWidth;view.scrollHeight=view.clientHeight;
+  centerStarMapNode(view,{getBoundingClientRect:()=>({left:100,top:100,width:34,height:34})});
+  assert.equal(view.scrollLeft,0);assert.equal(view.scrollTop,0);
+});
+
 function chart(){return {currentId:'a',nodes:['a','b','c','d'].map((id,i)=>({id,type:'combat',name:id,x:10+i*20,y:20+i*10})),edges:[['a','b'],['b','c'],['c','d']]};}
 function harness({state={map:chart(),encounter:null,pendingLoot:[]},move,result,delay=0}={}){
   let current=state;const flights=[],moves=[],changes=[],stops=[];
