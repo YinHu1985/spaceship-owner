@@ -8,7 +8,7 @@ const cargoModule=(html,id)=>html.match(new RegExp(`<div [^>]*data-item="${id}"[
 
 test('cargo exposes exactly its finite cells and persisted module coordinates',()=>{
   const stored=item('beam-1','beam',5,2),html=renderCargoGrid({items:[stored],width:8,height:6});
-  assert.equal((html.match(/class="cargo-cell"/g)||[]).length,48);
+  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,48);
   assert.match(html,/data-cols="8" data-rows="6"/);
   assert.match(html,/data-x="7" data-y="5" data-cargo-x="7" data-cargo-y="5"/);
   assert.doesNotMatch(html,/data-cargo-y="6"/);
@@ -21,7 +21,7 @@ test('cargo exposes exactly its finite cells and persisted module coordinates',(
 test('trade shows only unstaged inventory without collapsing gaps or growing its cargo',()=>{
   const items=[item('a','beam',0,0),item('b','armor',4,4)],before=structuredClone(items);
   const html=renderCargoGrid({id:'own-trade-grid',items,width:8,height:6,interaction:'trade',side:'sell',selectedTradeIds:['a'],prices:{b:96}});
-  assert.equal((html.match(/class="cargo-cell"/g)||[]).length,48);
+  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,48);
   assert.equal((html.match(/data-trade-id=/g)||[]).length,1);
   assert.doesNotMatch(html,/data-trade-id="a"/);
   assert.match(html,/data-trade-id="b" data-side="sell"/);
@@ -35,9 +35,9 @@ test('rotated irregular cargo draws only occupied tiles and retains the empty co
   const stored=item('reactor-1','reactor',2,1,1),html=cargoModule(renderCargoGrid({items:[stored]}),'reactor-1');
   const shape=getShape('reactor',1);
   assert.equal(shape.length,3);
-  assert.equal((html.match(/class="item-tile"/g)||[]).length,3);
-  for(const [x,y]of shape)assert.ok(html.includes(`class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"`));
-  for(let y=0;y<2;y++)for(let x=0;x<2;x++)if(!shape.some(c=>c[0]===x&&c[1]===y))assert.ok(!html.includes(`class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"`));
+  assert.equal((html.match(/class="item-tile slot-item-cell"/g)||[]).length,3);
+  for(const [x,y]of shape)assert.ok(html.includes(`class="item-tile slot-item-cell" style="grid-column:${x+1};grid-row:${y+1}"`));
+  for(let y=0;y<2;y++)for(let x=0;x<2;x++)if(!shape.some(c=>c[0]===x&&c[1]===y))assert.ok(!html.includes(`class="item-tile slot-item-cell" style="grid-column:${x+1};grid-row:${y+1}"`));
   assert.match(html,/rotate\(90deg\)/);
   assert.match(html,/grid-column:3\/span 2;grid-row:2\/span 2/);
 });

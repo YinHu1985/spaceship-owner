@@ -1,0 +1,203 @@
+/* Physical inventory tracks never scale with the screen, context, or item count. */
+.slot-grid-scroll {
+  display:block;
+  min-width:0;
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:0;
+  scrollbar-width:thin;
+  scrollbar-color:#a7b5aa #101a23;
+}
+.slot-grid,
+#ship-grid.slot-grid {
+  box-sizing:border-box;
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  width:var(--slot-grid-width)!important;
+  min-width:var(--slot-grid-width)!important;
+  max-width:var(--slot-grid-width)!important;
+  height:var(--slot-grid-height)!important;
+  min-height:var(--slot-grid-height)!important;
+  max-height:var(--slot-grid-height)!important;
+  aspect-ratio:auto!important;
+  grid-template-columns:repeat(var(--cols),36px)!important;
+  grid-template-rows:repeat(var(--rows),36px)!important;
+  gap:3px!important;
+  padding:6px!important;
+  border:3px solid #a0b0af!important;
+  border-radius:2px;
+  flex:0 0 auto!important;
+  margin:0 auto;
+  background:#070d13;
+  box-shadow:inset 0 0 0 1px #020608,0 0 0 1px #17232b,0 3px 9px #0008;
+  --slot-size:36px!important;
+  --slot-gap:3px!important;
+}
+.slot-grid::before {
+  content:'';
+  position:absolute;
+  inset:-3px;
+  z-index:10;
+  pointer-events:none;
+  background:linear-gradient(#e3cc93,#e3cc93) left top/17px 3px no-repeat,linear-gradient(#e3cc93,#e3cc93) left top/3px 17px no-repeat,linear-gradient(#e3cc93,#e3cc93) right top/17px 3px no-repeat,linear-gradient(#e3cc93,#e3cc93) right top/3px 17px no-repeat,linear-gradient(#e3cc93,#e3cc93) left bottom/17px 3px no-repeat,linear-gradient(#e3cc93,#e3cc93) left bottom/3px 17px no-repeat,linear-gradient(#e3cc93,#e3cc93) right bottom/17px 3px no-repeat,linear-gradient(#e3cc93,#e3cc93) right bottom/3px 17px no-repeat;
+}
+.slot-grid>.slot-cell {
+  position:relative;
+  box-sizing:border-box;
+  display:block;
+  width:36px!important;
+  height:36px!important;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:1px solid #516875;
+  border-radius:1px;
+  background:linear-gradient(145deg,#1a2932,#101a22);
+  box-shadow:inset 0 0 0 2px #0a131a;
+}
+.slot-grid>.slot-cell::after {
+  content:'+';
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  width:auto;
+  height:auto;
+  border-radius:0;
+  transform:none;
+  background:none;
+  color:#6c8793;
+  font:11px/1 monospace;
+  pointer-events:none;
+}
+.slot-grid>.slot-cell.unavailable {
+  opacity:1!important;
+  cursor:not-allowed;
+  border:2px solid #c69c62;
+  background:repeating-linear-gradient(135deg,#493a27 0 5px,#10181e 5px 10px);
+  box-shadow:inset 0 0 0 2px #10151c,0 0 0 1px #060b10;
+}
+.slot-grid>.slot-cell.unavailable::after {
+  content:'×';
+  display:grid;
+  color:#f5d599;
+  font:24px/1 monospace;
+  text-shadow:0 1px 3px #000,1px 0 3px #000;
+}
+.slot-grid>.slot-cell.preview-good { border-color:#c4e5c7;background:#33584a; }
+.slot-grid>.slot-cell.preview-bad { border-color:#ffb9a0;background:#723d34; }
+.slot-grid>.slot-item,
+#ship-grid.slot-grid>.slot-item {
+  position:relative;
+  display:grid;
+  grid-template-columns:repeat(var(--iw),36px);
+  grid-template-rows:repeat(var(--ih),36px);
+  gap:3px;
+  width:auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:0;
+  background:none;
+  pointer-events:none;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.slot-grid .slot-item-select {
+  position:absolute;
+  inset:0;
+  display:grid;
+  grid-template-columns:repeat(var(--iw),36px);
+  grid-template-rows:repeat(var(--ih),36px);
+  gap:3px;
+  padding:0;
+  border:0;
+  background:none;
+  pointer-events:none;
+  z-index:2;
+}
+.slot-grid.slot-grid .slot-item-cell,
+#ship-grid.slot-grid .slot-item-cell,
+#drag-ghost.grid-drag-ghost>.slot-item-cell {
+  position:relative;
+  box-sizing:border-box;
+  inset:auto;
+  width:36px;
+  height:36px;
+  min-width:0;
+  min-height:0;
+  margin:0;
+  padding:0;
+  border:1px solid color-mix(in srgb,var(--rarity-color) 65%,#30404b);
+  border-radius:1px;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--rarity-color) 19%,var(--rarity-bg)),var(--rarity-bg));
+  box-shadow:inset 0 0 0 2px #07121b77;
+  pointer-events:auto;
+  touch-action:none;
+}
+.slot-grid .slot-item:hover .slot-item-cell,
+.slot-grid .slot-item.selected .slot-item-cell,
+.slot-grid .slot-item:focus-within .slot-item-cell {
+  border-color:var(--rarity-color);
+  outline:1px solid var(--rarity-color);
+  outline-offset:-3px;
+}
+.slot-grid.slot-grid .slot-item-art,
+#ship-grid.slot-grid .slot-item-art {
+  display:block;
+  position:absolute;
+  inset:auto;
+  z-index:3;
+  pointer-events:none;
+}
+.slot-grid .slot-item-art>svg { display:block;width:100%;height:100%;max-height:none;filter:drop-shadow(0 2px 2px #0009); }
+.slot-grid .module-off .slot-item-art,.slot-grid .mode-off .slot-item-art { opacity:.35;filter:grayscale(.8); }
+.slot-grid>.component-rotate {
+  align-self:start;
+  justify-self:end;
+  max-width:70%;
+  max-height:70%;
+  z-index:8;
+}
+.slot-grid .slot-footprint-fill {
+  position:relative;
+  z-index:1;
+  width:36px;
+  height:36px;
+  border:1px solid #b4cbc7;
+  background:linear-gradient(145deg,#52756b,#2d4a45);
+  box-shadow:inset 0 0 0 2px #0c201c88;
+  pointer-events:none;
+}
+.slot-grid-scroll:has(>.slot-footprint) { width:max-content;max-width:100%; }
+.slot-grid.slot-footprint { margin:0; }
+.slot-grid .footprint-cell::after { content:''; }
+.loot-shape-dimensions { flex:none;color:#a8b9bd;font:11px monospace;white-space:nowrap; }
+/* Battle overlays are anchored to actual occupied cells, including the gaps. */
+.slot-grid .battle-bay-item>.bay-mode-badge { left:calc(var(--slot-badge-x)*39px + 34px);top:2px;right:auto; }
+.slot-grid .battle-bay-item>.bay-item-cooldown { left:calc(var(--slot-fire-x)*39px + 3px);top:calc(var(--slot-fire-y)*39px + 31px);width:calc(var(--slot-fire-w)*39px - 9px);height:2px; }
+.slot-grid .battle-bay-item>.bay-inline-fire { left:calc(var(--slot-fire-x)*39px + 2px);top:calc(var(--slot-fire-y)*39px + 2px);width:calc(var(--slot-fire-w)*39px - 7px);height:32px;max-height:32px; }
+/* The surrounding panel may scroll; fixed tracks never make the page wider. */
+.game-shell .bay-grid-section { width:auto;max-width:none;min-width:0; }
+.game-shell .cargo-grid-wrap,.game-shell .grid-surround,.game-shell .exchange-grid-wrap { min-width:0; }
+.loot-modal .loot-cargo-pane { min-width:0; }
+
+@media(max-width:650px) {
+  .game-shell .trade-layout { grid-template-columns:minmax(0,1fr); }
+  .game-shell .trade-layout>.trader-panel { grid-column:1;grid-row:1; }
+  .game-shell .trade-layout>.offer-panel { grid-column:1;grid-row:2;display:flex; }
+  .game-shell .trade-layout>.merchant-panel { grid-column:1;grid-row:3; }
+}
+
+#drag-ghost.grid-drag-ghost {
+  grid-template-columns:repeat(var(--iw),36px);
+  grid-template-rows:repeat(var(--ih),36px);
+  gap:3px;
+}
+#drag-ghost.grid-drag-ghost>.slot-item-cell { pointer-events:none; }
+#drag-ghost.grid-drag-ghost>.slot-item-art>svg { filter:drop-shadow(0 2px 2px #0009); }

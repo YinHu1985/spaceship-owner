@@ -10,11 +10,11 @@ test('battle bay preserves every installed footprint and excludes cargo without 
   const state=createGame(71),before=JSON.stringify(state);
   const html=renderBattleBay(state),installed=state.items.filter(i=>Number.isInteger(i.x)&&Number.isInteger(i.y));
   assert.equal(count(html,'data-bay-module='),installed.length);
-  assert.equal(count(html,'class="bay-item-cell"'),installed.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0));
-  assert.equal(count(html,'class="bay-grid-cell unavailable"'),4);
+  assert.equal(count(html,'class="bay-item-cell slot-item-cell"'),installed.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0));
+  assert.equal(count(html,'class="bay-grid-cell slot-cell unavailable"'),4);
   for(const item of state.items.filter(i=>i.x===null))assert.ok(!html.includes(`data-bay-module="${item.id}"`));
   assert.equal(JSON.stringify(state),before);assertNoNestedButtons(html);
-  assert.ok(html.includes('--bay-cols:8;--bay-rows:7'));
+  assert.ok(html.includes('data-cols="8" data-rows="7"'));
 });
 
 test('weapon and system controls expose distinct modes and legacy defaults',()=>{
@@ -56,7 +56,7 @@ test('expanded grids and rotated artwork keep real dimensions and valid selectio
   assert.equal(placeItem(state,armor.id,7,1,1).ok,true);
   state.ship.gridHeight=10;state.ship.upgrades.grid=3;
   const html=renderBattleBay(state,'missing');
-  assert.ok(html.includes('--bay-cols:8;--bay-rows:10'));
+  assert.ok(html.includes('data-cols="8" data-rows="10"'));
   assert.equal(count(html,'class="bay-grid-cell'),80);
   assert.ok(html.includes('rotate(90deg)'));
   assert.ok(html.includes(`data-bay-module="${armor.id}"`));

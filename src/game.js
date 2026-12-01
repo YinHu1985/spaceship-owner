@@ -1,5 +1,7 @@
 /** Pure game systems. Rendering and combat simulation live in separate modules. */
 import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
+import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
+export { SHIP_CONFIGURATIONS } from './ship-config.js';
 import { PLAYER_CARGO, SHOP_CARGO, NPC_CARGO, cargoShape, canFitCargo, findCargoPlacement, packCargo, packCargoPartial, validCargoLayout } from './cargo.js';
 import { getCommercialNpcs, getNpc } from './npcs.js';
 import { resolveItem, normalizeItemInstance, defaultItemMode, isItemModeAllowed } from './equipment.js';
@@ -46,7 +48,7 @@ export function placeItem(state,id,x,y,rotation=0) {
   log(state,`已安装${CATALOG[item.type].name}`);
   return good(`${CATALOG[item.type].name}已接入舰船系统。`);
 }
-export function getCargoSize(state) {return {width:state.cargo?.width??PLAYER_CARGO.width,height:state.cargo?.height??PLAYER_CARGO.height};}
+export function getCargoSize(state) {const fallback=configurationDimensions(state.ship.configuration||'balanced',state.ship.upgrades.grid||0)?.cargo||PLAYER_CARGO;return {width:state.cargo?.width??fallback.width,height:state.cargo?.height??fallback.height};}
 export function getShopCargoSize(state,npcId='standard') {return {...(resolveTrader(state,npcId)?.kind==='standard'?SHOP_CARGO:NPC_CARGO)};}
 export function getCargoItems(state) {return state.items.filter(item=>item.x===null&&item.y===null);}
 export function canPlaceCargo(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {return canFitCargo(getCargoItems(state),getCargoSize(state),item,x,y,rotation,ignoreId);}
@@ -161,7 +163,7 @@ export function computeStats(state) {
 export function generateMap(seed=Date.now(),sector=1) {return generateWorld(seed,sector);}
 
 export function createGame(seed=Math.floor(Date.now()%1000000000)) {
-  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
+  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',configuration:'balanced',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
   state.campaign=createCampaign();state.sectorMaps={1:state.map};
   for(const args of [['beam',1,0],['cannon',5,0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',3,5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
   autoArrangeCargo(state);
@@ -421,6 +423,33 @@ export function repair(state) {
   state.credits-=cost;state.hull=computeStats(state).maxHull;state.fuel=state.maxFuel;
   return good(`维修完成，支付 ${cost} 信用点。`,{income:{fuel:refueled}});
 }
+/** Preview exact surviving cells; switching never rearranges the player's loadout. */
+export function getConfigurationInfo(state,key) {
+  const dimensions=configurationDimensions(key,state.ship.upgrades.grid||0),definition=Object.hasOwn(SHIP_CONFIGURATIONS,key)?SHIP_CONFIGURATIONS[key]:null;
+  if(!dimensions||!definition)return {key,name:'未知构型',main:null,cargo:null,current:false,ok:false,reason:'未知舰船构型。',blockedItems:[]};
+  const target={...state,ship:{...state.ship,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height}};
+  const blockedItems=[];
+  for(const item of state.items){
+    const storage=item.x===null&&item.y===null?'cargo':'main';
+    const fits=storage==='main'?canPlace(target,item,item.x,item.y,item.rotation,item.id):getShape(item.type,item.rotation).every(([x,y])=>Number.isInteger(item.cargoX)&&Number.isInteger(item.cargoY)&&item.cargoX+x>=0&&item.cargoY+y>=0&&item.cargoX+x<dimensions.cargo.width&&item.cargoY+y<dimensions.cargo.height);
+    if(!fits)blockedItems.push({id:item.id,type:item.type,name:resolveItem(item).name,storage});
+  }
+  const mainCount=blockedItems.filter(i=>i.storage==='main').length,cargoCount=blockedItems.filter(i=>i.storage==='cargo').length;
+  let reason='';
+  if(state.encounter)reason='遭遇期间无法切换构型，请先完成战斗或逃离。';
+  else if(!atStation(state))reason='请停靠空间站，在船坞切换舰船构型。';
+  else if(hasPendingLoot(state))reason='请先处理待收取物品，再切换舰船构型。';
+  else if(blockedItems.length)reason=`无法切换：${[mainCount?`主仓 ${mainCount} 件组件`:null,cargoCount?`货仓 ${cargoCount} 件物品`:null].filter(Boolean).join('、')}位于新构型不可用的格子中（${blockedItems.slice(0,3).map(i=>i.name).join('、')}${blockedItems.length>3?'等':''}）。请先自行移动、卸载或丢弃，再尝试切换。`;
+  return {key,name:definition.name,...dimensions,current:(state.ship.configuration||'balanced')===key,ok:!reason,reason,blockedItems};
+}
+export function switchConfiguration(state,key) {
+  const info=getConfigurationInfo(state,key);if(!info.ok)return {...bad(info.reason),blockedItems:info.blockedItems};
+  if(info.current)return good(`当前已是${info.name}构型。`,{configuration:key});
+  state.ship.configuration=key;state.ship.gridWidth=info.main.width;state.ship.gridHeight=info.main.height;
+  state.cargo={...state.cargo,version:1,width:info.cargo.width,height:info.cargo.height};
+  const message=`舰船已切换为${info.name}构型：主仓 ${info.main.usable} 格，货仓 ${info.cargo.usable} 格。`;
+  log(state,message);return good(message,{configuration:key,main:info.main,cargo:info.cargo});
+}
 export const UPGRADES={hull:{name:'舰体结构',description:'每级最大舰体 +35',baseCredits:260,baseScrap:12,max:5},grid:{name:'舰载舱扩容',description:'每级增加一行有效舱位',baseCredits:420,baseScrap:20,max:3},scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,baseScrap:10,max:5}};
 export function upgradeCost(state,key) { if(!Object.hasOwn(UPGRADES,key))return null;const def=UPGRADES[key];const level=state.ship.upgrades[key]||0;return {credits:def.baseCredits*(level+1),scrap:def.baseScrap*(level+1),level,max:def.max}; }
 export function getUpgradeInfo(state,key) { const cost=upgradeCost(state,key);return cost?{...cost,maxed:cost.level>=cost.max,description:UPGRADES[key].description}:null; }
@@ -430,7 +459,7 @@ export function upgrade(state,key) {
   if(cost.level>=def.max)return bad('这项升级已达到最高等级。');
   if(state.credits<cost.credits||state.scrap<cost.scrap)return bad(`需要 ${cost.credits} 信用点与 ${cost.scrap} 合金。`);
   state.credits-=cost.credits;state.scrap-=cost.scrap;state.ship.upgrades[key]++;
-  if(key==='grid')state.ship.gridHeight++;
+  if(key==='grid')state.ship.gridHeight=configurationDimensions(state.ship.configuration||'balanced',state.ship.upgrades.grid).main.height;
   if(key==='hull')state.hull+=35;
   const message=`${def.name}升至 ${state.ship.upgrades[key]} 级。`;log(state,message);return good(message);
 }
@@ -505,14 +534,16 @@ function validSave(s) {
   if(!['credits','scrap','hull','fuel','day','sector'].every(k=>Number.isFinite(s[k])&&s[k]>=0))return false;
   if(!['day','sector'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=1)||s.credits>1e12||s.scrap>1e12)return false;
   if(typeof s.ship.name!=='string'||s.ship.name.length>80)return false;
-  if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||s.ship.gridHeight<7||s.ship.gridHeight>10||!s.ship.upgrades)return false;
+  if(s.ship.configuration===undefined)s.ship.configuration='balanced';
+  if(!Object.hasOwn(SHIP_CONFIGURATIONS,s.ship.configuration)||s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
   if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;
-  if(s.ship.gridHeight!==7+s.ship.upgrades.grid)return false;
+  const dimensions=configurationDimensions(s.ship.configuration,s.ship.upgrades.grid);
+  if(s.ship.gridHeight!==dimensions.main.height)return false;
   if(!validCampaign(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
   const legacyCargo=s.cargo===undefined;
-  if(legacyCargo)s.cargo={...PLAYER_CARGO,version:1};
-  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==PLAYER_CARGO.width||s.cargo.height!==PLAYER_CARGO.height)return false;
+  if(legacyCargo)s.cargo={width:dimensions.cargo.width,height:dimensions.cargo.height,version:1};
+  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==dimensions.cargo.width||s.cargo.height!==dimensions.cargo.height)return false;
   if(s.pendingLoot===undefined)s.pendingLoot=[];
   if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
   const ids=new Set();

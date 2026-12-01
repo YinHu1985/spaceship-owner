@@ -1,5 +1,6 @@
 import * as G from './game.js';
 import { icon, moduleArt } from './art.js';
+import { renderSlotGrid, renderSlotItem } from './slot-grid.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const installed = item => Number.isInteger(item.x) && Number.isInteger(item.y) && G.CATALOG[item.type] && !G.CATALOG[item.type].cargoOnly;
@@ -24,19 +25,16 @@ function fireButton(item,{inline=false,mode=battleModuleMode(item)}={}) {
   return `<button type="button" class="${inline?'bay-inline-fire':'bay-fire-button'}" data-action="fire-weapon" data-module-id="${escape(item.id)}" data-fire-label="${inline?'发射':'发射一次'}" disabled title="${mode==='off'?'武器已关闭':mode!=='manual'?'切换为手动模式后可发射':'等待战斗遥测'}">${inline?'':icon('target',17)}<span>${inline?'发射':'发射一次'}</span></button>`;
 }
 function renderGridItem(item,selectedId) {
-  const def=G.resolveItem(item),shape=G.getShape(item.type,item.rotation),w=Math.max(...shape.map(([x])=>x))+1,h=Math.max(...shape.map(([,y])=>y))+1;
-  const rotation=((item.rotation||0)%4+4)%4,mode=battleModuleMode(item),weapon=def.category==='weapon';
+  const def=G.resolveItem(item),shape=G.getShape(item.type,item.rotation),mode=battleModuleMode(item),weapon=def.category==='weapon';
   const bottom=Math.max(...shape.map(([,y])=>y)),lastRow=shape.filter(([,y])=>y===bottom).map(([x])=>x).sort((a,b)=>a-b);
   const anchor=lastRow[0],fireWidth=lastRow.filter((x,i)=>x===anchor+i).length;
   const badgeCell=Math.max(...shape.filter(([,y])=>y===0).map(([x])=>x));
-  const occupied=shape.map(([x,y])=>`<span class="bay-item-cell" style="left:${x/w*100}%;top:${y/h*100}%;width:${100/w}%;height:${100/h}%"></span>`).join('');
-  const name=escape(itemName(item,def)),id=escape(item.id);
-  return `<div class="battle-bay-item ${weapon?'weapon':'system'} mode-${mode}${selectedId===item.id?' selected':''}" data-bay-module="${id}" data-mode="${mode}" style="${rarityStyle(item)};grid-column:${item.x+1}/span ${w};grid-row:${item.y+1}/span ${h};--bay-item-w:${w};--bay-item-h:${h};--badge-left:${(badgeCell+1)/w*100}%;--fire-left:${anchor/w*100}%;--fire-top:${bottom/h*100}%;--fire-width:${fireWidth/w*100}%;--fire-height:${100/h}%">
-    <button type="button" class="bay-item-select" data-action="battle-module" data-module-id="${id}" aria-label="${name}，${labels[mode]}，点击查看运行控制" aria-pressed="${selectedId===item.id}" title="${name} · ${labels[mode]}">${occupied}<span class="bay-sr-only">选择${name}</span></button>
-    <span class="bay-item-art" style="width:calc(100% * ${(rotation%2?h:w)/w} - 6px);height:calc(100% * ${(rotation%2?w:h)/h} - 6px);transform:translate(-50%,-50%) rotate(${rotation*90}deg)">${moduleArt(item.type)}</span>
-    <span class="bay-mode-badge" data-module-mode="${id}">${mode==='on'?'开':labels[mode]}</span>
-    ${weapon?`<span class="bay-item-cooldown" aria-hidden="true"><i data-weapon-cooldown="${id}" style="width:0%"></i></span>${fireButton(item,{inline:true,mode})}<span class="bay-hover-status" data-weapon-status="${id}">${initialStatus(mode,true)}</span>`:''}
-  </div>`;
+  const name=itemName(item,def),id=escape(item.id);
+  return renderSlotItem({item,x:item.x,y:item.y,shape,className:`battle-bay-item ${weapon?'weapon':'system'} mode-${mode}`,selected:selectedId===item.id,
+    attributes:{'data-bay-module':item.id,'data-mode':mode},tileClass:'bay-item-cell',artClass:'bay-item-art',
+    style:`--slot-badge-x:${badgeCell};--slot-fire-x:${anchor};--slot-fire-y:${bottom};--slot-fire-w:${fireWidth}`,
+    selector:{className:'bay-item-select',attributes:{'data-action':'battle-module','data-module-id':item.id,'aria-pressed':selectedId===item.id,title:`${name} · ${labels[mode]}`},label:`${name}，${labels[mode]}，点击查看运行控制`,content:`<span class="bay-sr-only">选择${escape(name)}</span>`},
+    after:`<span class="bay-mode-badge" data-module-mode="${id}">${mode==='on'?'开':labels[mode]}</span>${weapon?`<span class="bay-item-cooldown" aria-hidden="true"><i data-weapon-cooldown="${id}" style="width:0%"></i></span>${fireButton(item,{inline:true,mode})}<span class="bay-hover-status" data-weapon-status="${id}">${initialStatus(mode,true)}</span>`:''}`});
 }
 
 /** A persistent touch-friendly control area for the selected installed module. */
@@ -61,12 +59,11 @@ export function renderBattleModuleControls(state,id) {
 export function renderBattleBay(state,selectedId=null) {
   const items=state.items.filter(installed),selected=items.some(item=>item.id===selectedId)?selectedId:(items.find(item=>G.CATALOG[item.type].category==='weapon')||items[0])?.id;
   const cols=state.ship.gridWidth,rows=state.ship.gridHeight,active=items.filter(item=>battleModuleMode(item)!=='off').length;
-  const cells=[];
-  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++)cells.push(`<span class="bay-grid-cell${G.isCellAvailable(state,x,y)?'':' unavailable'}" style="grid-column:${x+1};grid-row:${y+1}" aria-hidden="true"></span>`);
+  const grid=renderSlotGrid({id:'battle-module-grid',columns:cols,rows,label:'已安装装备，仅可切换运行状态',className:'battle-module-grid',kind:'battle',cellClass:'bay-grid-cell',cellTag:'span',unavailable:(x,y)=>!G.isCellAvailable(state,x,y),items:items.map(item=>renderGridItem(item,selected)).join('')});
   return `<aside class="battle-bay panel" id="battle-bay" aria-label="战斗舰载模块控制">
     <header class="bay-header"><div><span>MODULE CONTROL</span><h2>${icon('cargo',18)}舰载格仓<button type="button" class="context-help" data-action="context-help" data-topic="modes" aria-label="装备控制说明">${icon('help',15)}</button></h2></div><b>${active}<small> / ${items.length} 运行</small></b></header>
     <div class="battle-bay-body"><section class="bay-grid-section"><div class="bay-grid-caption"><span>主格仓 · ${cols} × ${rows}</span><span>装配位置锁定</span></div>
-      <div class="battle-module-grid" role="group" aria-label="已安装装备，仅可切换运行状态" style="--bay-cols:${cols};--bay-rows:${rows}">${cells.join('')}${items.map(item=>renderGridItem(item,selected)).join('')}</div>
+      ${grid}
       <div class="bay-mode-legend"><span class="auto"><i></i>自动 / 启用</span><span class="manual"><i></i>手动</span><span class="off"><i></i>关闭</span></div>
     </section>${renderBattleModuleControls(state,selected)}</div>
     <footer class="bay-footer">${icon('settings',14)}装配锁定</footer>

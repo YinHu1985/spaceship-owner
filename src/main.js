@@ -11,6 +11,8 @@ import { renderHelpContent } from './ui-help.js';
 import { getEnemyRank } from './enemy-types.js';
 import { renderEnemyGuide } from './enemy-guide.js';
 import { renderCargoGrid, renderLootChoices } from './cargo-ui.js';
+import { renderSlotGrid, renderSlotItem, renderSlotItemContents, renderSlotFootprint } from './slot-grid.js';
+import { renderShipConfigurations } from './ship-config-ui.js';
 import { gridPoint, pointerToCell, grabOffset, dragPlacement, occupiedCell, rotateGrab } from './grid-pointer.js';
 
 let state = G.loadGame() || G.createGame();
@@ -53,7 +55,7 @@ function act(result, {quiet=false}={}) {
 function navigate(page) { if(combat) return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true); ui.page=page; if(page!=='trade')ui.npcId=null; ui.selected=null; ui.buy=[];ui.sell=[];render();window.scrollTo(0,0); }
 function resource(name,value,label){return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;}
 function render() {
-  const scrollPositions=['.equipment-panel','.exchange-grid-wrap'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(n=>n.scrollTop)}));
+  const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.slot-grid-scroll'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(n=>({top:n.scrollTop,left:n.scrollLeft}))}));
   // Rebuilding the panel invalidates any pending pointer target.
   if(pointerDrag){const d=pointerDrag;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();}
   previewKey='';
@@ -66,7 +68,7 @@ function render() {
     <main class="content ${inBattle?'combat-content':''}">${ui.page==='hangar'?hangar(st):ui.page==='map'?mapPage(st):ui.page==='commercial'?commercialPage():ui.page==='trade'?tradePage():ui.page==='upgrade'?upgradePage(st):ui.page==='catalog'?catalogPage():battlePage(st)}</main>
     <footer class="statusbar"><span><i class="signal-dot"></i>${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
   </div></div>`;
-  for(const {selector,positions}of scrollPositions)document.querySelectorAll(selector).forEach((n,i)=>{n.scrollTop=positions[i]||0;});
+  for(const {selector,positions}of scrollPositions)document.querySelectorAll(selector).forEach((n,i)=>{n.scrollTop=positions[i]?.top||0;n.scrollLeft=positions[i]?.left||0;});
   if(ui.page==='map')bindMap();if(ui.page==='hangar')bindGrid();if(ui.page==='catalog')bindCatalog();
   if(!combat&&!ui.modal){if(ui.income)openIncome();else if(state.encounter&&ui.page!=='battle')openEncounter();else if(state.pendingLoot?.length)openLootDialog();}
 }
@@ -81,19 +83,23 @@ function hangar(st){
  const used=state.items.filter(installed).reduce((a,i)=>a+G.getShape(i.type,i.rotation).length,0);
  let total=0;for(let y=0;y<state.ship.gridHeight;y++)for(let x=0;x<state.ship.gridWidth;x++)if(G.isCellAvailable(state,x,y))total++;
  return `${pageHead('SHIP / LOADOUT','舰船整备','',button('nav','出航','map','primary','data-page="map"'))}
- <div class="hangar-layout"><section class="panel ship-panel"><div class="ship-identity"><span class="tag">轻型探索舰</span><span class="mono muted">PF-07</span></div><h2>${esc(state.ship.name)}<span>号</span></h2><div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt()}<span class="scan-label">PF-07 / ${state.items.filter(installed).length} MODULES</span></div><div class="hull-label"><span>船体</span><b>${fmt(state.hull)} <span>/ ${precise(st.maxHull)}</span></b></div><div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div><div class="ship-info"><span>状态</span><strong>${state.hull/st.maxHull>.6?'适航':'船体受损'}</strong></div><div class="ship-info"><span>驾驶核心</span><strong>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</strong></div><div class="ship-info"><span>启用武器</span><strong>${st.weaponCount} / ${st.installedWeaponCount}</strong></div>${button('nav','维修 / 改装','upgrade','subtle wide','data-page="upgrade"')}</section>
+ <div class="hangar-layout"><section class="panel ship-panel"><div class="ship-identity"><span class="tag">${esc(G.SHIP_CONFIGURATIONS[state.ship.configuration||'balanced'].name)}构型</span><span class="mono muted">PF-07</span></div><h2>${esc(state.ship.name)}<span>号</span></h2><div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt()}<span class="scan-label">PF-07 / ${state.items.filter(installed).length} MODULES</span></div><div class="hull-label"><span>船体</span><b>${fmt(state.hull)} <span>/ ${precise(st.maxHull)}</span></b></div><div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div><div class="ship-info"><span>状态</span><strong>${state.hull/st.maxHull>.6?'适航':'船体受损'}</strong></div><div class="ship-info"><span>驾驶核心</span><strong>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</strong></div><div class="ship-info"><span>启用武器</span><strong>${st.weaponCount} / ${st.installedWeaponCount}</strong></div>${button('nav','维修 / 改装','upgrade','subtle wide','data-page="upgrade"')}</section>
  <section class="panel equipment-panel">${panelHead('主格仓','',`<span class="capacity mono">${used}<span> / ${total} 格</span></span>`)}<div class="equipment-toolbar"><div class="legend"><span><i class="legend-square teal"></i>已安装</span><span><i class="legend-square"></i>空槽</span></div><span class="grid-size">${state.ship.gridWidth} × ${state.ship.gridHeight}</span></div><div class="grid-surround"><span class="grid-coordinates">BAY 01</span>${inventoryGrid()}<div class="grid-hint">${selected?`${icon(G.resolveItem(selected).cargoOnly?'cargo':'target',14)} ${esc(itemName(selected))} · ${G.resolveItem(selected).cargoOnly?'贸易货物':ui.rotation*90+'°'}`:'未选择模块'}</div></div><div class="synergy-strip">${icon('bolt',18)}<div><strong>邻接协同 <b>${st.synergies.length}</b></strong><span>${st.synergies.length?esc(st.synergies.map(a=>a.name).join(' · ')):'无'}</span></div>${contextHelp('hangar','协同说明')}</div><div class="cargo-heading"><h3>${icon('cargo',17)}货仓 <span>${cargo.length} 件 · ${cargo.reduce((n,i)=>n+G.getShape(i.type).length,0)} / ${G.getCargoSize(state).width*G.getCargoSize(state).height} 格</span></h3><div>${button('cargo-arrange','整理','','text-button')}${contextHelp('cargo','货仓说明')}</div></div><div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...G.getCargoSize(state),selectedId:ui.selected})}</div></section>
  <aside class="right-stack">${selected?itemDetail(selected):statsPanel(st)}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?initialPreviewMarkup(selected):''}</section></aside></div>`;
 }
 
 function inventoryGrid(){
- const w=state.ship.gridWidth,h=state.ship.gridHeight;
- const cells=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++)cells.push(`<button class="grid-cell ${G.isCellAvailable(state,x,y)?'':'unavailable'}" style="grid-column:${x+1};grid-row:${y+1}" data-x="${x}" data-y="${y}" aria-label="装配格 ${x+1}, ${y+1}" ${G.isCellAvailable(state,x,y)?'':'disabled'}></button>`);
- const items=state.items.filter(installed).map(i=>{const def=G.resolveItem(i),shape=G.getShape(i.type,i.rotation),bw=Math.max(...shape.map(c=>c[0]))+1,bh=Math.max(...shape.map(c=>c[1]))+1;return `<div class="grid-item rarity-surface ${def.mode==='off'?'module-off':''} ${ui.selected===i.id?'selected':''}" draggable="false" role="button" tabindex="0" aria-label="${esc(itemName(i))}，${rarityOf(i.type).label}，已安装，${MODE_NAMES[def.mode]}" data-item="${i.id}" style="${rarityStyle(i.type)};grid-column:${i.x+1}/span ${bw};grid-row:${i.y+1}/span ${bh};--iw:${bw};--ih:${bh}">${shape.map(([x,y])=>`<span class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"></span>`).join('')}<span class="item-art" style="left:50%;top:50%;width:calc(100% * ${(i.rotation%2?bh:bw)/bw} - 12px);height:calc(100% * ${(i.rotation%2?bw:bh)/bh} - 12px);transform:translate(-50%,-50%) rotate(${i.rotation*90}deg)">${moduleArt(i.type)}</span><span class="item-indicator mode-${def.mode}"></span>${def.mode==='off'||def.mode==='manual'?`<span class="hangar-mode-badge">${def.mode==='off'?'关':'手动'}</span>`:''}</div>`;});
+ const columns=state.ship.gridWidth,rows=state.ship.gridHeight;
+ const items=state.items.filter(installed).map(item=>{
+  const def=G.resolveItem(item);
+  return renderSlotItem({item,x:item.x,y:item.y,className:`grid-item ${def.mode==='off'?'module-off':''}`,selected:ui.selected===item.id,
+   attributes:{'data-item':item.id,'data-inventory':'ship'},label:`${itemName(item)}，${rarityOf(item.type).label}，已安装，${MODE_NAMES[def.mode]}`,
+   after:`<span class="item-indicator mode-${def.mode}"></span>${def.mode==='off'||def.mode==='manual'?`<span class="hangar-mode-badge">${def.mode==='off'?'关':'手动'}</span>`:''}`});
+ }).join('');
  const selected=state.items.find(i=>i.id===ui.selected&&installed(i));
  const corner=selected?[...G.getShape(selected.type,selected.rotation)].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0]:null;
- const rotate=selected?`<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${selected.id}" style="grid-column:${selected.x+corner[0]+1};grid-row:${selected.y+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
- return `<div id="ship-grid" class="ship-grid" style="--cols:${w};--rows:${h}">${cells.join('')}${items.join('')}${rotate}</div>`;
+ const overlays=selected?`<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${selected.id}" style="grid-column:${selected.x+corner[0]+1};grid-row:${selected.y+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
+ return renderSlotGrid({id:'ship-grid',columns,rows,label:'主格仓',className:'ship-grid',kind:'ship',cellClass:'grid-cell',cellTag:'button',cellLabel:'装配格',unavailable:(x,y)=>!G.isCellAvailable(state,x,y),items,overlays});
 }
 function statsPanel(st){return `<section class="panel stats-panel">${panelHead('舰船属性','',contextHelp('defense','属性说明'))}<div class="power-summary"><span>单轮合计火力</span><strong>${fmt(st.beam+st.kinetic+st.missile)}<small>FP</small></strong></div><div class="weapon-summary"><span>${st.weaponCount} / ${st.installedWeaponCount} 门启用</span><b>自动耗能 ${precise(st.fireEnergyPerSecond)} / 秒</b></div><div class="stat-group"><h3>火力输出</h3>${statLine('beam',st.beam,'cyan')}${statLine('kinetic',st.kinetic,'amber')}${statLine('missile',st.missile,'coral')}</div><div class="defense-summary">${[['shield','shieldReduction','护盾尚存时抵御光束'],['armor','armorReduction','耐久增加船体上限 · 抵御实弹'],['antiAir','antiAirReduction','处理量决定拦截频率 · 抵御制导']].map(([scale,reduction,note])=>`<div class="defense-readout"><div><span>${statNames[scale]}</span><b>${precise(st[scale])}</b></div><div><span>每次固定减伤</span><b>${precise(st[reduction])}</b></div></div>`).join('')}</div><div class="stat-group">${statLine('speed',st.speed)}</div><div class="energy-row">${icon('bolt',18)}<span>能量续航</span><strong>${precise(st.energy)}<small> +${precise(st.regen)}/s</small></strong></div><div class="ai-overview">${icon('cpu',18)}<span>驾驶智能</span><b>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</b></div><div class="escape-row"><span>基础逃离概率</span><b>${pct(st.escapeChance)}%</b></div>${st.weapons?.length?`<details class="weapon-list"><summary>查看各门武器</summary><ul>${st.weapons.map(w=>`<li><b>${esc(itemName(state.items.find(i=>i.id===w.id)||{type:w.type}))}</b><span>${MODE_NAMES[w.mode]} · ${precise(w.damage)} / 次 · ${w.interval}s</span></li>`).join('')}</ul></details>`:''}</section>`;}
 function statLine(key,value,color=''){return `<div class="stat-line ${color}">${icon(statIcons[key]||'bolt',16)}<span>${statNames[key]||key}</span><strong>${typeof value==='number'?precise(value):value}</strong></div>`;}
@@ -188,7 +194,7 @@ function tradePage(){
 }
 function upgradePage(st){
  const u=state.ship.upgrades,station=currentNode().type==='station';
- return `${pageHead('DOCK / REFIT','轨道船坞','',`<span class="tag ${station?'teal':''}">${station?'维修服务就绪':'未停靠'}</span>`)}<div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt()}</div><div><div class="eyebrow">PF-07 / REFIT</div><h2>${esc(state.ship.name)}号</h2><div class="dock-ship-stats"><span>船体上限 <b>${precise(st.maxHull)}</b></span><span>格仓 <b>${state.ship.gridWidth} × ${state.ship.gridHeight}</b></span><span>导航等级 <b>${u.scanner||0}</b></span></div></div><div class="repair-block"><span>船体完整度</span><strong>${fmt(state.hull)}<small> / ${precise(st.maxHull)}</small></strong><div class="progress-track"><i style="width:${state.hull/st.maxHull*100}%"></i></div>${button('repair','维修船体','upgrade','primary',state.hull>=st.maxHull||!station?'disabled':'')}<small>费用 ${Math.ceil((st.maxHull-state.hull)*1.3)} 信用点</small></div></div><div class="upgrade-cards">${[['hull','shield','结构加固','船体上限 +35'],['grid','expand','舱体扩建','格仓 +1 行'],['scanner','scan','导航阵列','逃离概率 +4%']].map(([key,ico,title,effect])=>{const info=G.getUpgradeInfo(state,key);return `<section class="panel upgrade-card"><div class="upgrade-icon">${icon(ico,28)}</div><span class="tag">LV ${u[key]||0} / ${key==='grid'?3:5}</span><h2>${title}</h2><p class="upgrade-effect">${effect}</p><div class="upgrade-levels">${Array.from({length:key==='grid'?3:5},(_,i)=>`<i class="${i<(u[key]||0)?'filled':''}"></i>`).join('')}</div><div class="upgrade-cost" data-cost="${key}">${info?.maxed?'已达上限':`${icon('credits',16)} ${fmt(info.credits)} <span>${icon('scrap',16)} ${fmt(info.scrap)}</span>`}</div>${button('upgrade',info?.maxed?'已达上限':'升级','plus','subtle wide',`data-key="${key}" ${!station||info?.maxed?'disabled':''}`)}</section>`;}).join('')}</div>`;
+ return `${pageHead('DOCK / REFIT','轨道船坞','',`<span class="tag ${station?'teal':''}">${station?'维修服务就绪':'未停靠'}</span>`)}<div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt()}</div><div><div class="eyebrow">PF-07 / REFIT</div><h2>${esc(state.ship.name)}号</h2><div class="dock-ship-stats"><span>船体上限 <b>${precise(st.maxHull)}</b></span><span>构型 <b>${esc(G.SHIP_CONFIGURATIONS[state.ship.configuration||'balanced'].name)}</b></span><span>主格仓 <b>${state.ship.gridWidth} × ${state.ship.gridHeight}</b></span><span>货仓 <b>${G.getCargoSize(state).width} × ${G.getCargoSize(state).height}</b></span><span>导航等级 <b>${u.scanner||0}</b></span></div></div><div class="repair-block"><span>船体完整度</span><strong>${fmt(state.hull)}<small> / ${precise(st.maxHull)}</small></strong><div class="progress-track"><i style="width:${state.hull/st.maxHull*100}%"></i></div>${button('repair','维修船体','upgrade','primary',state.hull>=st.maxHull||!station?'disabled':'')}<small>费用 ${Math.ceil((st.maxHull-state.hull)*1.3)} 信用点</small></div></div>${renderShipConfigurations(state)}<div class="upgrade-cards">${[['hull','shield','结构加固','船体上限 +35'],['grid','expand','舱体扩建','主格仓 +1 行'],['scanner','scan','导航阵列','逃离概率 +4%']].map(([key,ico,title,effect])=>{const info=G.getUpgradeInfo(state,key);return `<section class="panel upgrade-card"><div class="upgrade-icon">${icon(ico,28)}</div><span class="tag">LV ${u[key]||0} / ${key==='grid'?3:5}</span><h2>${title}</h2><p class="upgrade-effect">${effect}</p><div class="upgrade-levels">${Array.from({length:key==='grid'?3:5},(_,i)=>`<i class="${i<(u[key]||0)?'filled':''}"></i>`).join('')}</div><div class="upgrade-cost" data-cost="${key}">${info?.maxed?'已达上限':`${icon('credits',16)} ${fmt(info.credits)} <span>${icon('scrap',16)} ${fmt(info.scrap)}</span>`}</div>${button('upgrade',info?.maxed?'已达上限':'升级','plus','subtle wide',`data-key="${key}" ${!station||info?.maxed?'disabled':''}`)}</section>`;}).join('')}</div>`;
 }
 
 function battlePage(st) {
@@ -297,14 +303,14 @@ function openIncome(){
  showModal(`<div class="eyebrow">RECEIPT / CARGO</div><h2>收入结算</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金'],['fuel','燃料']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`,'income-modal');
 }
 function openLootDialog(){
- const scroll=ui.modal==='loot-modal'?$('#modal-root .modal')?.scrollTop||0:0;
+ const scroll=ui.modal==='loot-modal'?$('#modal-root .modal')?.scrollTop||0:0,gridScroll=ui.modal==='loot-modal'?$('#loot-cargo-grid')?.parentElement.scrollLeft||0:0;
  const loot=state.pendingLoot||[];
  if(!G.getCargoItems(state).some(i=>i.id===ui.selected))ui.selected=null;
  if(!loot.some(i=>i.id===ui.lootSelected))ui.lootSelected=null;
  if(!ui.selected&&!ui.lootSelected&&loot.length){ui.lootSelected=loot[0].id;ui.rotation=loot[0].rotation||0;ui.grab=defaultGrab(loot[0],ui.rotation);}
  const selected=selectedItem(),pending=selected&&isLootItem(selected),items=G.getCargoItems(state),size=G.getCargoSize(state);
  showModal(`<div class="eyebrow">CARGO / RECOVERY</div><h2>整理收入物品</h2><div class="loot-layout"><section class="loot-cargo-pane"><div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${items.reduce((n,i)=>n+G.getShape(i.type).length,0)} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}${selected&&!pending?`<div class="loot-selection">${esc(itemName(selected))}<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('discard','丢弃','close','danger',`data-module-id="${selected.id}"`)}</div></div>`:''}</section><section class="loot-pending-pane"><div class="cargo-toolbar"><h3>待装入 · ${loot.length} 件</h3>${contextHelp('cargo','入仓说明')}</div>${renderLootChoices(loot.map(i=>i.id===ui.lootSelected?{...i,rotation:ui.rotation}:i),ui.lootSelected)}${pending?`<div class="loot-selection">${esc(itemName(selected))} · ${ui.rotation*90}°<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('loot-collect','自动放入','cargo','primary',`data-module-id="${selected.id}"`)}</div></div>`:''}<div class="loot-actions">${button('loot-collect-all','收取能放下的','cargo','subtle',loot.length?'':'disabled')}</div></section></div><div class="loot-footer">${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理','check','primary')}</div>`,'loot-modal');
- bindGrid();$('#modal-root .modal').scrollTop=scroll;
+ bindGrid();$('#modal-root .modal').scrollTop=scroll;$('#loot-cargo-grid').parentElement.scrollLeft=gridScroll;
 }
 function finishLootCollection(){
  if(state.pendingLoot?.length){showModal(`<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃剩余 ${state.pendingLoot.length} 件物品？</h2><p>未装入货仓的物品将被丢弃。</p><div class="modal-actions">${button('loot-discard-rest','丢弃并完成','','danger')}${button('loot-open','继续整理','','subtle')}</div>`,'loot-discard-modal');return;}
@@ -381,8 +387,11 @@ function updateBattleBayStatus(data){
  }
 }
 function refreshBattleBay(){
+ const scroll=$('#battle-bay .slot-grid-scroll')?.scrollLeft||0,scrollTop=$('#battle-bay')?.scrollTop||0;
  const focus=document.activeElement,action=focus?.dataset.action,id=focus?.dataset.moduleId,mode=focus?.dataset.mode;
  $('#battle-bay').outerHTML=renderBattleBay(state,ui.battleSelected);
+ $('#battle-bay').scrollTop=scrollTop;
+ const viewport=$('#battle-bay .slot-grid-scroll');if(viewport)viewport.scrollLeft=scroll;
  if(battleHud)updateBattleBayStatus(battleHud);
  if(action&&id){const replacement=[...document.querySelectorAll('#battle-bay [data-action]')].find(el=>el.dataset.action===action&&el.dataset.moduleId===id&&el.dataset.mode===mode);replacement?.focus({preventScroll:true});}
 }
@@ -445,6 +454,7 @@ document.addEventListener('click',e=>{
  else if(a==='clear-trade'){ui.buy=[];ui.sell=[];render();}
  else if(a==='confirm-trade'){if(act(G.transact(state,{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}))){ui.buy=[];ui.sell=[];}render();}
  else if(a==='repair'){act(G.repair(state));render();}
+ else if(a==='ship-configuration'){if(act(G.switchConfiguration(state,b.dataset.configuration))){ui.selected=null;ui.grab=null;}render();}
  else if(a==='upgrade'){showUpgrade(b.dataset.key);}
  else if(a==='buy-upgrade'){const r=G.upgrade(state,b.dataset.key);act(r);closeModal();render();}
  else if(a==='help'){help();}
@@ -522,7 +532,7 @@ function drawDragGhost(d){
   const m=readGridMetrics(dragGrid(d)),shape=G.getShape(d.item.type,d.rotation),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
   ghost.style.setProperty('--iw',w);ghost.style.setProperty('--ih',h);ghost.style.setProperty('--slot-gap',`${m.columnGap}px`);
   ghost.style.width=`${w*m.cellWidth+(w-1)*m.columnGap}px`;ghost.style.height=`${h*m.cellHeight+(h-1)*m.rowGap}px`;
-  ghost.innerHTML=`${shape.map(([x,y])=>`<span class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"></span>`).join('')}<span class="item-art" style="left:50%;top:50%;width:calc(100% * ${(d.rotation%2?h:w)/w} - 12px);height:calc(100% * ${(d.rotation%2?w:h)/h} - 12px);transform:translate(-50%,-50%) rotate(${d.rotation*90}deg)">${moduleArt(d.item.type)}</span><button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" title="旋转 90°">${icon('rotate',17)}</button>`;
+  ghost.innerHTML=`${renderSlotItemContents(d.item,{rotation:d.rotation})}<button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" title="旋转 90°">${icon('rotate',17)}</button>`;
  }else ghost.innerHTML=`${moduleArt(d.item.type)}<span>${esc(itemName(d.item))}</span>`;
 }
 function updateDragVisual(d){
@@ -610,10 +620,7 @@ function flightOptions(st){
  const auto=ui.autoPreferred&&st.aiLevel>0;
  return `<div class="flight-options"><div class="flight-options-heading">${icon('cpu',18)}<span>驾驶模式</span><b>${st.aiLevel?AI_NAMES[st.aiLevel]:'未安装 AI 核心'}</b></div><div class="mode-controls"><button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}" ${st.aiLevel?'':'disabled'}>${icon('cpu',16)}自动驾驶</button><button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button></div><div class="flight-speed-row"><span>观战速度</span><div class="speed-controls">${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}</div></div><div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div></div>`;
 }
-function catalogShape(shape){
- const w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
- return `<span class="catalog-shape" style="--shape-w:${w};--shape-h:${h}" aria-label="${shape.length} 格形状">${shape.map(([x,y])=>`<i style="grid-column:${x+1};grid-row:${y+1}"></i>`).join('')}</span>`;
-}
+function catalogShape(shape){return renderSlotFootprint(shape,{label:`${shape.length} 格占用形状`,className:'catalog-shape'});}
 function equipmentEffect(d){
  if(d.cargoOnly)return '贸易货物 · 货仓专用';
  const effects=Object.entries(d.stats).map(([key,value])=>key==='aiLevel'?AI_NAMES[value]:key.endsWith('Reduction')?`${statNames[key]} ${precise(value)}`:key==='regen'?`能量恢复 +${precise(value)}/秒`:key==='repair'?`胜利后恢复 ${value} 船体`:key==='scanner'?`扫描 +${value}（逃离 +${value*4} 个百分点）`:`${statNames[key]||key} +${precise(value)}`);
