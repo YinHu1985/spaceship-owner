@@ -61,9 +61,12 @@ test('buy, sell, repurchase and save preserve customized instances while assigni
   saveGame(s);const loaded=loadGame();assert.ok(loaded);assert.deepEqual(loaded.items.find(i=>i.id===second.bought[0].id),second.bought[0]);delete globalThis.localStorage;
 });
 
-test('NPC inventory above the former thirty-item limit survives validation and a full inventory rejects sales atomically',()=>{
-  const s=createGame(1),stock=getShop(s);while(stock.length<60)stock.push({...module(`stock-extra-${stock.length}`,'cannon',null,null),price:230});
-  assert.equal(validateState(s),true);assert.equal(getShop(s).length,60);
-  const before=JSON.stringify(s.items),credits=s.credits;
-  assert.equal(transact(s,{sellIds:[s.items[0].id]}).ok,false);assert.equal(JSON.stringify(s.items),before);assert.equal(s.credits,credits);
+test('legacy NPC stock migration respects finite cargo instead of a fixed item-count limit',()=>{
+  const s=createGame(1),stock=getShop(s);stock.splice(0,stock.length);
+  for(let i=0;i<90;i++)stock.push({...module(`stock-extra-${i}`,'ai_basic',null,null),price:360});
+  const owned=structuredClone(s.items),credits=s.credits;
+  assert.equal(validateState(s),true);assert.equal(getShop(s).length,80);
+  assert.deepEqual(s.items,owned);assert.equal(s.credits,credits);
+  const cargo=s.items.find(i=>i.x===null),sale=transact(s,{sellIds:[cargo.id]});
+  assert.equal(sale.ok,true);assert.deepEqual(sale.discardedByShop,[cargo.id]);assert.equal(getShop(s).length,80);
 });

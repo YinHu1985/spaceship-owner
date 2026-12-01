@@ -1,0 +1,192 @@
+/* Stored cargo uses the same physical footprint and hit geometry as ship modules. */
+.cargo-grid {
+  --slot-gap:3px;
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+  grid-template-rows:repeat(var(--rows),minmax(0,1fr));
+  gap:var(--slot-gap);
+  width:100%;
+  max-width:520px;
+  min-width:0;
+  aspect-ratio:var(--cols)/var(--rows);
+  flex:none;
+  margin:0 auto;
+  padding:0;
+  border:1px solid #69736e;
+  background:#09121a;
+  box-shadow:0 0 0 1px #101a20;
+}
+.cargo-grid>.cargo-cell {
+  display:block;
+  position:relative;
+  min-width:0;
+  min-height:0;
+  width:100%;
+  height:100%;
+  padding:0;
+  border:1px solid #354650;
+  border-radius:0;
+  background:linear-gradient(145deg,#19262e,#101b23);
+  box-shadow:inset 0 0 0 1px #0a1218;
+}
+.cargo-grid>.cargo-cell::after {
+  content:'+';
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:#405965;
+  font:10px monospace;
+  pointer-events:none;
+}
+.cargo-grid>.cargo-cell.preview-good { background:#33584a;border-color:#c4e5c7; }
+.cargo-grid>.cargo-cell.preview-bad { background:#623b36;border-color:#e5a284; }
+.cargo-grid>.cargo-grid-item {
+  display:grid;
+  grid-template-columns:repeat(var(--iw),minmax(0,1fr));
+  grid-template-rows:repeat(var(--ih),minmax(0,1fr));
+  gap:var(--slot-gap);
+  position:relative;
+  min-width:0;
+  min-height:0;
+  padding:0;
+  border:0;
+  background:none;
+  pointer-events:none;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.cargo-grid>.cargo-grid-item>.item-tile {
+  position:relative;
+  inset:auto;
+  width:auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+  border-radius:0;
+  pointer-events:auto;
+  touch-action:none;
+  cursor:grab;
+  background:color-mix(in srgb,var(--rarity-color) 13%,var(--rarity-bg));
+  border:1px solid color-mix(in srgb,var(--rarity-color) 57%,#23333c);
+  box-shadow:inset 0 0 0 2px #0c121a66;
+}
+.cargo-grid>.cargo-grid-item:hover>.item-tile,
+.cargo-grid>.cargo-grid-item.selected>.item-tile {
+  border-color:var(--rarity-color);
+  background:color-mix(in srgb,var(--rarity-color) 24%,var(--rarity-bg));
+}
+.cargo-grid>.cargo-grid-item.selected>.item-tile { outline:1px solid var(--rarity-color);outline-offset:-3px; }
+.cargo-grid>.cargo-grid-item>.item-art { position:absolute;inset:auto;pointer-events:none;z-index:2; }
+.cargo-grid>.cargo-grid-item>.item-art>svg { width:100%;height:100%;max-height:none; }
+.cargo-grid>.cargo-grid-item:focus-visible { outline:2px solid #e7c98b;outline-offset:2px;z-index:4; }
+.cargo-grid .cargo-price {
+  align-self:end;
+  justify-self:end;
+  z-index:3;
+  padding:1px 3px;
+  max-width:100%;
+  background:#091117e8;
+  color:#efd7a0;
+  font:10px/1.3 var(--mono,monospace);
+  white-space:nowrap;
+  pointer-events:none;
+  text-shadow:0 1px 1px #000;
+}
+.cargo-grid>.component-rotate.cargo-rotate {
+  position:relative;
+  align-self:start;
+  justify-self:end;
+  min-width:0;
+  min-height:0;
+  max-width:70%;
+  max-height:70%;
+  z-index:8;
+}
+.cargo-grid>.component-rotate[hidden] { display:none; }
+.cargo-trade-grid { max-width:none; }
+.cargo-grid-frame,.cargo-grid-wrap { flex:none;padding:0 13px 14px;min-width:0; }
+.game-shell .cargo-heading>div { display:flex;align-items:center;gap:8px;flex:none; }
+.cargo-toolbar { display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap; }
+.cargo-capacity { color:#adc3c8;font:11px var(--mono,monospace);white-space:nowrap; }
+.cargo-status { color:#a1b1ba;font-size:12px; }
+.trade-capacity-warning,.game-shell .trade-summary>.trade-capacity-error { border:1px solid #8d5c48;background:#3b2c2580;padding:10px;color:#efc0a7;font-size:12px;line-height:1.6; }
+.trade-capacity-note { border:1px solid #5c6245;background:#2a302680;padding:10px;color:#d2d7ac;font-size:12px;line-height:1.6; }
+
+/* Collection keeps cargo, salvage choices, and explicit claim/discard actions together. */
+.loot-modal { width:min(1000px,calc(100vw - 28px));max-width:1000px; }
+.loot-modal .loot-layout { display:grid;grid-template-columns:minmax(0,1.35fr) minmax(230px,1fr);align-items:start;gap:22px;margin-top:22px; }
+.loot-modal .loot-cargo-pane,.loot-modal .loot-pending-pane { min-width:0; }
+.loot-modal .cargo-grid { max-width:none; }
+.loot-modal .cargo-toolbar { margin-bottom:12px; }
+.loot-choices { display:flex;flex-direction:column;gap:8px;max-height:390px;overflow:auto;padding:2px;scrollbar-width:thin;scrollbar-color:#62716b #101a21; }
+.loot-choice {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  min-height:76px;
+  padding:9px 11px;
+  flex:none;
+  text-align:left;
+  border:1px solid color-mix(in srgb,var(--rarity-color) 36%,#263b43);
+  border-left:3px solid var(--rarity-color);
+  background:linear-gradient(105deg,var(--rarity-bg),#101b23);
+  color:#dce4df;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.loot-choice:hover { border-color:var(--rarity-color);background:color-mix(in srgb,var(--rarity-bg) 80%,#425253); }
+.loot-choice.selected { border-color:#e5c887;box-shadow:inset 0 0 0 1px #e5c88766; }
+.loot-choice-art { display:grid;place-items:center;flex:0 0 52px;height:52px;pointer-events:none; }
+.loot-choice-art svg { width:100%;height:100%; }
+.loot-choice-copy { display:flex;flex-direction:column;gap:7px;flex:1;min-width:0;pointer-events:none; }
+.loot-choice-copy strong { font-size:13px;font-weight:500;line-height:1.4; }
+.loot-choice-copy small { color:#a6b7b9;font-size:11px;line-height:1.4; }
+.loot-footprint { display:grid;grid-template-columns:repeat(var(--shape-w),6px);grid-template-rows:repeat(var(--shape-h),6px);gap:2px;flex:none;pointer-events:none; }
+.loot-footprint i { background:var(--rarity-color);border:1px solid #ffffff36; }
+.loot-empty { padding:24px 12px;text-align:center;color:#a0b6b5;font-size:13px; }
+.loot-actions { display:flex;gap:8px;flex-wrap:wrap;margin-top:13px; }
+.loot-actions>.btn { flex:1; }
+.loot-selection { margin-top:14px;padding:12px;border:1px solid #384c54;background:#0e1820;font-size:12px;line-height:1.7; }
+.loot-footer { display:flex;justify-content:flex-end;gap:10px;margin-top:22px;padding-top:17px;border-top:1px solid #3a4c52; }
+@media(max-width:720px) {
+  .cargo-grid { --slot-gap:2px; }
+  .cargo-grid .cargo-price { padding:1px 2px;font-size:8px; }
+  .cargo-grid>.cargo-grid-item>.item-tile { box-shadow:inset 0 0 0 1px #0c121a66; }
+  .cargo-grid-frame,.cargo-grid-wrap { padding:0 12px 13px; }
+  .loot-modal { padding:22px 15px; }
+  .loot-modal .loot-layout { grid-template-columns:minmax(0,1fr);gap:18px;margin-top:17px; }
+  .loot-choices { max-height:235px; }
+  .loot-choice { min-height:64px;padding:7px 9px; }
+  .loot-choice-art { flex-basis:45px;height:45px; }
+  .loot-footer { flex-wrap:wrap; }
+  .loot-footer>.btn { flex:1; }
+}
+
+/* Resource receipts appear once, at acquisition, instead of filling the HUD. */
+.income-modal { width:min(500px,calc(100vw - 28px)); }
+.income-modal .income-list { display:grid;gap:8px;margin:20px 0;list-style:none;padding:0; }
+.income-modal .income-list>div,.income-modal .income-list>li { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 14px;background:#101d24;border:1px solid #354d55;border-left:2px solid #b09a60; }
+.income-modal .income-list span { display:flex;align-items:center;gap:8px;color:#b6c7ca;font-size:13px; }
+.income-modal .income-list strong { color:#e9d4a0;font:18px var(--mono,monospace); }
+.income-modal .income-items { margin:16px 0;padding:12px 14px;border:1px solid #375b4a;background:#172b23;color:#bedac6;font-size:13px;line-height:1.7; }
+.income-modal .income-items strong { color:#e2eedf; }
+.income-modal .income-items { display:grid;gap:10px; }
+.income-modal .income-items>div { display:flex;align-items:center;gap:12px;min-width:0; }
+.income-modal .income-items>div+div { border-top:1px solid #3c57484d;padding-top:10px; }
+.income-modal .income-items>div>svg { display:block;flex:0 0 48px;width:48px;height:48px;max-width:48px;max-height:48px; }
+.income-modal .income-items>div>span:not(.rarity-badge) { flex:1;min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:1.5; }
+.income-modal .income-items .rarity-badge { flex:none;margin:0;white-space:nowrap; }
+@media(max-width:480px) {
+  .income-modal .income-items { padding:10px; }
+  .income-modal .income-items>div { flex-wrap:wrap;gap:7px 10px; }
+  .income-modal .income-items>div>span:not(.rarity-badge) { flex:1 1 calc(100% - 58px); }
+  .income-modal .income-items .rarity-badge { margin-left:58px;margin-top:-5px; }
+}
+
+.result-modal .loot-summary { flex-wrap:wrap;gap:12px 20px; }

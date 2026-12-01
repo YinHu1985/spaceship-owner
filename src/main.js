@@ -10,10 +10,11 @@ import { renderBattleBay } from './battle-bay.js';
 import { renderHelpContent } from './ui-help.js';
 import { getEnemyRank } from './enemy-types.js';
 import { renderEnemyGuide } from './enemy-guide.js';
+import { renderCargoGrid, renderLootChoices } from './cargo-ui.js';
 import { gridPoint, pointerToCell, grabOffset, dragPlacement, occupiedCell, rotateGrab } from './grid-pointer.js';
 
 let state = G.loadGame() || G.createGame();
-const ui = { page: 'hangar', selected: null, grab: null, battleSelected: null, rotation: 0, node: state.map.currentId, mapView: 'local', sector: state.sector, npcId: null, buy: [], sell: [], modal: null, quality: readQuality(), autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all', catalogRarity: 'all', catalogQuery: '', enemyRank: 0 };
+const ui = { page: 'hangar', selected: null, grab: null, lootSelected: null, income: null, discardId: null, discardReturn: false, battleSelected: null, rotation: 0, node: state.map.currentId, mapView: 'local', sector: state.sector, npcId: null, buy: [], sell: [], modal: null, quality: readQuality(), autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all', catalogRarity: 'all', catalogQuery: '', enemyRank: 0 };
 let combat = null, battleHud = null, toastTimer, saveNotice = true;
 let combatStats=null,modalReturnFocus=null;
 let pointerDrag=null,ignoreClickUntil=0,previewKey='',suppressedPointer=null,rotationPressPointer=null;
@@ -26,6 +27,12 @@ const precise = n => Number((Number(n)||0).toFixed(2)).toLocaleString('zh-CN');
 const itemName = item => `${G.resolveItem(item).name}${item.upgradeLevel>0?' +'+item.upgradeLevel:''}`;
 const currentNode = () => state.map.nodes.find(n => n.id === state.map.currentId);
 const installed = i => Number.isInteger(i.x) && Number.isInteger(i.y);
+const inventoryItem = id => state.items.find(i=>i.id===id)||(state.pendingLoot||[]).find(i=>i.id===id);
+const selectedItem = () => inventoryItem(ui.lootSelected||ui.selected);
+const isLootItem = item => (state.pendingLoot||[]).some(i=>i.id===item?.id);
+const inventoryOpen = () => ui.modal==='loot-modal'||(!ui.modal&&ui.page==='hangar');
+function incomeSnapshot(){return {credits:state.credits,scrap:state.scrap,fuel:state.fuel,ids:new Set([...state.items,...(state.pendingLoot||[])].map(i=>i.id))};}
+let incomeBaseline=incomeSnapshot();
 const categoryNames = {weapon:'武装系统',energy:'能源系统',defense:'防御系统',engine:'动力系统',utility:'辅助系统',ai:'驾驶智能',commodity:'贸易货物'};
 const typeNames = { station:'贸易空间站', combat:'敌对巡逻区', salvage:'残骸打捞场', anomaly:'异常信号', gate:'星际跃迁门' };
 const statNames = {beam:'光束火力',kinetic:'实弹火力',missile:'导弹 / 无人机',energy:'电池容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'防空处理量',shieldReduction:'护盾固定减伤',armorReduction:'装甲固定减伤',antiAirReduction:'防空固定减伤',maxHull:'船体上限',weaponCount:'独立武器数',fireEnergyPerSecond:'自动火力耗能 / 秒',escapeChance:'逃离概率',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶智能等级'};
@@ -33,11 +40,20 @@ const statIcons = {beam:'beam',kinetic:'target',missile:'missile',energy:'bolt',
 const MODE_NAMES={off:'关闭',on:'启动',auto:'自动发射',manual:'手动发射'};
 const AI_NAMES=['未接入','辅助驾驶','战术规避','预测规划'];
 function notify(text, bad = false) { const el=$('#toast-root'); el.innerHTML=`${icon(bad?'close':'check',18)}<span>${esc(text)}</span>`; el.className=`visible ${bad?'bad':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className='',3600); }
-function persist() { try { const r=G.saveGame(state); if(r===false || r?.ok===false) throw new Error(); } catch { if(saveNotice) notify('浏览器存储不可用，请在设置中导出存档。',true); saveNotice=false; } }
-function act(result, {quiet=false}={}) { if(!quiet || !result.ok) notify(result.message || (result.ok?'操作完成':'操作失败'),!result.ok); if(result.ok) persist(); return result.ok; }
+function persist() { incomeBaseline=incomeSnapshot();try { const r=G.saveGame(state); if(r===false || r?.ok===false) throw new Error(); } catch { if(saveNotice) notify('浏览器存储不可用，请在设置中导出存档。',true); saveNotice=false; } }
+function act(result, {quiet=false}={}) {
+ if(result.ok){
+  const gains=Object.fromEntries(['credits','scrap','fuel'].map(key=>[key,Math.max(0,result.income?.[key]??(state[key]-incomeBaseline[key]))])),items=[...state.items,...(state.pendingLoot||[])].filter(i=>!incomeBaseline.ids.has(i.id));
+  if(Object.values(gains).some(Boolean)||items.length)ui.income={message:result.message,gains,items:items.map(i=>({...i}))};
+  persist();
+ }
+ if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
+ return result.ok;
+}
 function navigate(page) { if(combat) return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true); ui.page=page; if(page!=='trade')ui.npcId=null; ui.selected=null; ui.buy=[];ui.sell=[];render();window.scrollTo(0,0); }
 function resource(name,value,label){return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;}
 function render() {
+  const scrollPositions=['.equipment-panel','.exchange-grid-wrap'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(n=>n.scrollTop)}));
   // Rebuilding the panel invalidates any pending pointer target.
   if(pointerDrag){const d=pointerDrag;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();}
   previewKey='';
@@ -50,8 +66,9 @@ function render() {
     <main class="content ${inBattle?'combat-content':''}">${ui.page==='hangar'?hangar(st):ui.page==='map'?mapPage(st):ui.page==='commercial'?commercialPage():ui.page==='trade'?tradePage():ui.page==='upgrade'?upgradePage(st):ui.page==='catalog'?catalogPage():battlePage(st)}</main>
     <footer class="statusbar"><span><i class="signal-dot"></i>${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
   </div></div>`;
+  for(const {selector,positions}of scrollPositions)document.querySelectorAll(selector).forEach((n,i)=>{n.scrollTop=positions[i]||0;});
   if(ui.page==='map')bindMap();if(ui.page==='hangar')bindGrid();if(ui.page==='catalog')bindCatalog();
-  if(state.encounter&&!combat&&!ui.modal&&ui.page!=='battle')openEncounter();
+  if(!combat&&!ui.modal){if(ui.income)openIncome();else if(state.encounter&&ui.page!=='battle')openEncounter();else if(state.pendingLoot?.length)openLootDialog();}
 }
 
 function contextHelp(topic,label='说明'){return `<button class="context-help" data-action="context-help" data-topic="${topic}" aria-label="${label}">${icon('help',15)}<span>${label}</span></button>`;}
@@ -65,7 +82,7 @@ function hangar(st){
  let total=0;for(let y=0;y<state.ship.gridHeight;y++)for(let x=0;x<state.ship.gridWidth;x++)if(G.isCellAvailable(state,x,y))total++;
  return `${pageHead('SHIP / LOADOUT','舰船整备','',button('nav','出航','map','primary','data-page="map"'))}
  <div class="hangar-layout"><section class="panel ship-panel"><div class="ship-identity"><span class="tag">轻型探索舰</span><span class="mono muted">PF-07</span></div><h2>${esc(state.ship.name)}<span>号</span></h2><div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt()}<span class="scan-label">PF-07 / ${state.items.filter(installed).length} MODULES</span></div><div class="hull-label"><span>船体</span><b>${fmt(state.hull)} <span>/ ${precise(st.maxHull)}</span></b></div><div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div><div class="ship-info"><span>状态</span><strong>${state.hull/st.maxHull>.6?'适航':'船体受损'}</strong></div><div class="ship-info"><span>驾驶核心</span><strong>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</strong></div><div class="ship-info"><span>启用武器</span><strong>${st.weaponCount} / ${st.installedWeaponCount}</strong></div>${button('nav','维修 / 改装','upgrade','subtle wide','data-page="upgrade"')}</section>
- <section class="panel equipment-panel">${panelHead('主格仓','',`<span class="capacity mono">${used}<span> / ${total} 格</span></span>`)}<div class="equipment-toolbar"><div class="legend"><span><i class="legend-square teal"></i>已安装</span><span><i class="legend-square"></i>空槽</span></div><span class="grid-size">${state.ship.gridWidth} × ${state.ship.gridHeight}</span></div><div class="grid-surround"><span class="grid-coordinates">BAY 01</span>${inventoryGrid()}<div class="grid-hint">${selected?`${icon(G.resolveItem(selected).cargoOnly?'cargo':'target',14)} ${esc(itemName(selected))} · ${G.resolveItem(selected).cargoOnly?'贸易货物':ui.rotation*90+'°'}`:'未选择模块'}</div></div><div class="synergy-strip">${icon('bolt',18)}<div><strong>邻接协同 <b>${st.synergies.length}</b></strong><span>${st.synergies.length?esc(st.synergies.map(a=>a.name).join(' · ')):'无'}</span></div>${contextHelp('hangar','协同说明')}</div><div class="cargo-heading"><h3>${icon('cargo',17)}备用货仓 <span>${cargo.length}</span></h3><span>未装配</span></div><div class="cargo-list" id="cargo-drop" aria-label="备用货仓">${cargo.length?cargo.map(i=>moduleCard(i)).join(''):'<div class="empty-cargo">空</div>'}<div class="cargo-placeholder">${icon('plus',22)}</div></div></section>
+ <section class="panel equipment-panel">${panelHead('主格仓','',`<span class="capacity mono">${used}<span> / ${total} 格</span></span>`)}<div class="equipment-toolbar"><div class="legend"><span><i class="legend-square teal"></i>已安装</span><span><i class="legend-square"></i>空槽</span></div><span class="grid-size">${state.ship.gridWidth} × ${state.ship.gridHeight}</span></div><div class="grid-surround"><span class="grid-coordinates">BAY 01</span>${inventoryGrid()}<div class="grid-hint">${selected?`${icon(G.resolveItem(selected).cargoOnly?'cargo':'target',14)} ${esc(itemName(selected))} · ${G.resolveItem(selected).cargoOnly?'贸易货物':ui.rotation*90+'°'}`:'未选择模块'}</div></div><div class="synergy-strip">${icon('bolt',18)}<div><strong>邻接协同 <b>${st.synergies.length}</b></strong><span>${st.synergies.length?esc(st.synergies.map(a=>a.name).join(' · ')):'无'}</span></div>${contextHelp('hangar','协同说明')}</div><div class="cargo-heading"><h3>${icon('cargo',17)}货仓 <span>${cargo.length} 件 · ${cargo.reduce((n,i)=>n+G.getShape(i.type).length,0)} / ${G.getCargoSize(state).width*G.getCargoSize(state).height} 格</span></h3><div>${button('cargo-arrange','整理','','text-button')}${contextHelp('cargo','货仓说明')}</div></div><div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...G.getCargoSize(state),selectedId:ui.selected})}</div></section>
  <aside class="right-stack">${selected?itemDetail(selected):statsPanel(st)}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?initialPreviewMarkup(selected):''}</section></aside></div>`;
 }
 
@@ -77,10 +94,6 @@ function inventoryGrid(){
  const corner=selected?[...G.getShape(selected.type,selected.rotation)].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0]:null;
  const rotate=selected?`<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${selected.id}" style="grid-column:${selected.x+corner[0]+1};grid-row:${selected.y+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
  return `<div id="ship-grid" class="ship-grid" style="--cols:${w};--rows:${h}">${cells.join('')}${items.join('')}${rotate}</div>`;
-}
-function moduleCard(i,extra='') {
- const d=G.resolveItem(i),selected=ui.selected===i.id,rotation=selected?ui.rotation:i.rotation||0;
- return `<div class="module-card-shell"><button class="module-card rarity-surface ${selected?'selected':''}" draggable="false" data-item="${i.id}" style="${rarityStyle(i.type)}" ${extra}><span class="module-art" style="transform:rotate(${rotation*90}deg) scale(${rotation%2?.55:1})">${moduleArt(i.type)}</span><strong>${esc(itemName(i))}</strong><span>${rarityOf(i.type).label} · ${d.cargoOnly?'货仓专用':G.getShape(i.type).length+' 格'} · ${categoryNames[d.category]}</span></button>${selected&&!d.cargoOnly?`<button class="component-rotate cargo-rotate" data-action="rotate" data-module-id="${i.id}" aria-label="旋转${esc(itemName(i))}" title="旋转 90°">${icon('rotate',17)}</button>`:''}</div>`;
 }
 function statsPanel(st){return `<section class="panel stats-panel">${panelHead('舰船属性','',contextHelp('defense','属性说明'))}<div class="power-summary"><span>单轮合计火力</span><strong>${fmt(st.beam+st.kinetic+st.missile)}<small>FP</small></strong></div><div class="weapon-summary"><span>${st.weaponCount} / ${st.installedWeaponCount} 门启用</span><b>自动耗能 ${precise(st.fireEnergyPerSecond)} / 秒</b></div><div class="stat-group"><h3>火力输出</h3>${statLine('beam',st.beam,'cyan')}${statLine('kinetic',st.kinetic,'amber')}${statLine('missile',st.missile,'coral')}</div><div class="defense-summary">${[['shield','shieldReduction','护盾尚存时抵御光束'],['armor','armorReduction','耐久增加船体上限 · 抵御实弹'],['antiAir','antiAirReduction','处理量决定拦截频率 · 抵御制导']].map(([scale,reduction,note])=>`<div class="defense-readout"><div><span>${statNames[scale]}</span><b>${precise(st[scale])}</b></div><div><span>每次固定减伤</span><b>${precise(st[reduction])}</b></div></div>`).join('')}</div><div class="stat-group">${statLine('speed',st.speed)}</div><div class="energy-row">${icon('bolt',18)}<span>能量续航</span><strong>${precise(st.energy)}<small> +${precise(st.regen)}/s</small></strong></div><div class="ai-overview">${icon('cpu',18)}<span>驾驶智能</span><b>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</b></div><div class="escape-row"><span>基础逃离概率</span><b>${pct(st.escapeChance)}%</b></div>${st.weapons?.length?`<details class="weapon-list"><summary>查看各门武器</summary><ul>${st.weapons.map(w=>`<li><b>${esc(itemName(state.items.find(i=>i.id===w.id)||{type:w.type}))}</b><span>${MODE_NAMES[w.mode]} · ${precise(w.damage)} / 次 · ${w.interval}s</span></li>`).join('')}</ul></details>`:''}</section>`;}
 function statLine(key,value,color=''){return `<div class="stat-line ${color}">${icon(statIcons[key]||'bolt',16)}<span>${statNames[key]||key}</span><strong>${typeof value==='number'?precise(value):value}</strong></div>`;}
@@ -103,7 +116,7 @@ function updateLoadoutPreview(id,x,y,rotation=0,remove=false){
  const target=$('#loadout-preview');if(!target)return;
  target.hidden=false;target.innerHTML=loadoutPreviewMarkup(previewLoadout(state,id,{x,y,rotation,remove}),remove?'卸载效果预览':'装配效果预览');
 }
-function itemDetail(item){const d=G.resolveItem(item);return `<section class="panel detail-panel">${panelHead(d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>装备说明</span></button><div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:v)).join('')}</div>${d.cargoOnly?`<div class="cargo-only-note">贸易货物 · 不可装配</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price)}</b></div>${currentNode().type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(G.getTradePrice(state,item,'sell'))}</b></div>`:''}`:`<div class="detail-synergy">${icon('bolt',15)}<span>${esc(d.synergy)}</span></div>`}<small class="detail-serial">序列号 ${esc(item.id)} · 强化 +${item.upgradeLevel||0}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':G.getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.cargoOnly?'':moduleModeControls(item)}${d.cargoOnly?'':`<div class="detail-buttons">${button('rotate','旋转','rotate','subtle')}${button('store','收入货仓','cargo','subtle',installed(item)?'':'disabled')}</div>`}</section>`;}
+function itemDetail(item){const d=G.resolveItem(item);return `<section class="panel detail-panel">${panelHead(d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>装备说明</span></button><div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:v)).join('')}</div>${d.cargoOnly?`<div class="cargo-only-note">贸易货物 · 不可装配</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price)}</b></div>${currentNode().type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(G.getTradePrice(state,item,'sell'))}</b></div>`:''}`:`<div class="detail-synergy">${icon('bolt',15)}<span>${esc(d.synergy)}</span></div>`}<small class="detail-serial">序列号 ${esc(item.id)} · 强化 +${item.upgradeLevel||0}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':G.getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.cargoOnly?'':moduleModeControls(item)}<div class="detail-buttons">${button('rotate','旋转','rotate','subtle')}${installed(item)?button('store','收入货仓','cargo','subtle'):''}${button('discard','丢弃','close','danger',`data-module-id="${item.id}"`)}</div></section>`;}
 function moduleModeControls(item){
  const d=G.resolveItem(item),modes=d.category==='weapon'?['off','auto','manual']:['off','on'];
  return `<div class="hangar-module-controls"><div class="module-control-title"><h3>运行模式</h3>${contextHelp('modes')}</div><div class="bay-mode-controls" role="group" aria-label="${esc(d.name)}运行模式">${modes.map(mode=>`<button data-action="module-mode" data-module-id="${esc(item.id)}" data-mode="${mode}" aria-pressed="${mode===d.mode}">${MODE_NAMES[mode]}</button>`).join('')}</div></div>`;
@@ -145,8 +158,6 @@ function bindMap(){
  document.querySelectorAll('[data-node]').forEach(n=>n.onclick=()=>{ui.node=n.dataset.node;render();});
  document.querySelectorAll('[data-sector-select]').forEach(n=>n.onclick=()=>{ui.sector=Number(n.dataset.sectorSelect);render();});
 }
-function packItems(items,cols=6){const occupied=new Set();let maxY=6;const packed=[],scanRows=Math.max(70,items.reduce((sum,item)=>sum+G.getShape(item.type).length,0));for(const i of items){const shape=G.getShape(i.type,i.rotation||0);let found=false;for(let y=0;y<scanRows&&!found;y++)for(let x=0;x<cols&&!found;x++){if(shape.every(([dx,dy])=>x+dx<cols&&!occupied.has(`${x+dx},${y+dy}`))){shape.forEach(([dx,dy])=>occupied.add(`${x+dx},${y+dy}`));packed.push({...i,px:x,py:y,shape});maxY=Math.max(maxY,...shape.map(([,dy])=>y+dy+1));found=true;}}}return {packed,rows:maxY};}
-function exchangeGrid(items,side){const {packed,rows}=packItems(items);return `<div class="exchange-grid" data-side="${side}" style="--trade-rows:${rows}">${Array.from({length:rows*6},(_,i)=>`<span class="exchange-cell" style="grid-column:${i%6+1};grid-row:${Math.floor(i/6)+1}"></span>`).join('')}${packed.map(i=>{const d=G.resolveItem(i),bw=Math.max(...i.shape.map(c=>c[0]))+1,bh=Math.max(...i.shape.map(c=>c[1]))+1;return `<button class="exchange-item rarity-surface" draggable="false" data-trade-id="${i.id}" data-side="${side}" aria-label="${esc(itemName(i))}，${rarityOf(i.type).label}，${side==='buy'?'购入':'出售'}" title="${esc(itemName(i))} · ${rarityOf(i.type).label} · ${side==='buy'?i.price:G.getTradePrice(state,i,'sell',ui.npcId)} 信用点" style="${rarityStyle(i.type)};grid-column:${i.px+1}/span ${bw};grid-row:${i.py+1}/span ${bh}">${i.shape.map(([x,y])=>`<span class="item-tile" style="left:${x/bw*100}%;top:${y/bh*100}%;width:${100/bw}%;height:${100/bh}%"></span>`).join('')}<span class="item-art" style="left:50%;top:50%;width:calc(100% * ${(i.rotation%2?bh:bw)/bw} - 12px);height:calc(100% * ${(i.rotation%2?bw:bh)/bh} - 12px);transform:translate(-50%,-50%) rotate(${(i.rotation||0)*90}deg)">${moduleArt(i.type)}</span><span class="exchange-item-name">${esc(itemName(i))}</span><span class="exchange-price">${side==='buy'?i.price:G.getTradePrice(state,i,'sell',ui.npcId)}</span></button>`;}).join('')}</div>`;}
 function rarityOf(type){return G.RARITIES[G.CATALOG[type]?.rarity||'white'];}
 function rarityStyle(type){const r=rarityOf(type);return `--item-color:${r.color};--rarity-color:${r.color};--rarity-bg:${r.bg}`;}
 function rarityBadge(type){const r=rarityOf(type);return `<span class="rarity-badge" style="${rarityStyle(type)}">${r.label} · ${r.name}</span>`;}
@@ -167,13 +178,13 @@ function openNpcDialogue(id,topic='greeting'){
 }
 function tradePage(){
  const npc=getNpc(state,ui.npcId);if(!npc)return commercialPage();
- const shop=G.getShop(state,npc.id),own=state.items.filter(i=>!ui.sell.includes(i.id)),stock=shop.filter(i=>!ui.buy.includes(i.id)),quote=G.quoteTrade(state,{buyIds:ui.buy,sellIds:ui.sell,npcId:npc.id});
- const staged=[...state.items.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
+ const shop=G.getShop(state,npc.id),own=G.getCargoItems(state),stock=shop,quote=G.quoteTrade(state,{buyIds:ui.buy,sellIds:ui.sell,npcId:npc.id});
+ const staged=[...own.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
  return `${pageHead('PERSONAL EXCHANGE',`与${npc.name}交易`,'',button('nav','返回商业区','home','subtle','data-page="commercial"'))}
  <div class="trade-partner panel" style="--npc-accent:${npc.accent}"><span class="trade-partner-portrait">${npcPortrait(npc)}</span><div><strong>${esc(npc.name)} <small>${esc(npc.role)}</small></strong><p>${currentNode().name} · ${shop.length} 件库存</p></div>${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}"`)}</div>
- <div class="trade-layout"><section class="panel trader-panel">${panelHead('我的舰船',`${state.items.length} 件物品 · 包含已安装装备`,`<span class="trader-avatar">${icon('ship',24)}</span>`)}<div class="exchange-grid-wrap">${exchangeGrid(own,'sell')}</div><div class="trade-panel-footer">${icon('cargo',17)} 出售待选</div></section>
- <section class="panel offer-panel">${panelHead('交换区')}<div class="offer-drop" id="offer-drop"><div class="offer-label"><span class="teal-text">购买 ${ui.buy.length}</span><span class="amber-text">出售 ${ui.sell.length}</span></div>${staged.length?staged.map(i=>`<button class="offer-item rarity-surface" style="${rarityStyle(i.type)}" data-trade-id="${i.id}" data-side="${i.side}"><span class="offer-art">${moduleArt(i.type)}</span><span><strong>${esc(itemName(i))}</strong><small>${rarityOf(i.type).label} · ${i.side==='buy'?'购入 · 存入货仓':installed(i)?'出售 · 将卸下已安装装备':'出售 · 货仓物品'}</small><em>${esc(equipmentEffect(G.resolveItem(i)))}</em></span>${icon('close',14)}</button>`).join(''):`<div class="offer-empty">${icon('trade',32)}<h3>未选择物品</h3>${contextHelp('trade','交易说明')}</div>`}</div><div class="trade-summary"><div><span>购入合计</span><b>${fmt(quote.buyTotal)}</b></div><div><span>出售抵扣</span><b class="teal-text">− ${fmt(quote.sellTotal)}</b></div><div class="trade-total"><span>${quote.net>=0?'需要支付':'预计收入'}</span><strong class="${quote.net<0?'teal-text':''}">${icon('credits',18)} ${fmt(Math.abs(quote.net))}</strong></div><p>交易后余额 <b>${fmt(state.credits-(quote.net||0))}</b></p>${button('confirm-trade','确认交易','check','primary wide',!quote.ok||!staged.length||quote.net>state.credits?'disabled':'')}${staged.length?button('clear-trade','清空交换区','','text-button wide'):''}</div></section>
- <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockRule==='standard'?'舰装最高蓝色 · 含贸易货物':'冒险者货舱 · 稀有藏品',`<span class="merchant-avatar">${npcPortrait(npc)}</span>`)}<div class="exchange-grid-wrap">${exchangeGrid(stock,'buy')}</div><div class="trade-panel-footer">${icon('cargo',17)} ${stock.length?'本日库存':'已售罄'}</div></section></div>`;
+ <div class="trade-layout"><section class="panel trader-panel">${panelHead('我的货仓',`${own.length} 件物品 · ${G.getCargoSize(state).width} × ${G.getCargoSize(state).height}`,`<span class="trader-avatar">${icon('ship',24)}</span>`)}<div class="exchange-grid-wrap">${renderCargoGrid({id:'own-trade-grid',items:own,...G.getCargoSize(state),interaction:'trade',side:'sell',selectedTradeIds:ui.sell,prices:Object.fromEntries(own.map(i=>[i.id,G.getTradePrice(state,i,'sell',ui.npcId)]))})}</div><div class="trade-panel-footer">${icon('cargo',17)} 出售待选</div></section>
+ <section class="panel offer-panel">${panelHead('交换区')}<div class="offer-drop" id="offer-drop"><div class="offer-label"><span class="teal-text">购买 ${ui.buy.length}</span><span class="amber-text">出售 ${ui.sell.length}</span></div>${staged.length?staged.map(i=>`<button class="offer-item rarity-surface" style="${rarityStyle(i.type)}" data-trade-id="${i.id}" data-side="${i.side}"><span class="offer-art">${moduleArt(i.type)}</span><span><strong>${esc(itemName(i))}</strong><small>${rarityOf(i.type).label} · ${i.side==='buy'?'购入 · 存入货仓':'出售 · 货仓物品'}</small><em>${esc(equipmentEffect(G.resolveItem(i)))}</em></span>${icon('close',14)}</button>`).join(''):`<div class="offer-empty">${icon('trade',32)}<h3>未选择物品</h3>${contextHelp('trade','交易说明')}</div>`}</div><div class="trade-summary"><div><span>购入合计</span><b>${fmt(quote.buyTotal)}</b></div><div><span>出售抵扣</span><b class="teal-text">− ${fmt(quote.sellTotal)}</b></div><div class="trade-total"><span>${quote.net>=0?'需要支付':'预计收入'}</span><strong class="${quote.net<0?'teal-text':''}">${icon('credits',18)} ${fmt(Math.abs(quote.net))}</strong></div><p>交易后余额 <b>${fmt(state.credits-(quote.net||0))}</b></p>${!quote.ok?`<p class="trade-capacity-error" role="status">${esc(quote.message)}</p>`:quote.discardedByShop?.length?`<p class="trade-capacity-note">商店将回收处理 ${quote.discardedByShop.length} 件物品，不再陈列。</p>`:''}${button('confirm-trade','确认交易','check','primary wide',!staged.length?'disabled':'')}${staged.length?button('clear-trade','清空交换区','','text-button wide'):''}</div></section>
+ <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockRule==='standard'?'舰装最高蓝色 · 含贸易货物':'冒险者货舱 · 稀有藏品',`<span class="merchant-avatar">${npcPortrait(npc)}</span>`)}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:stock,...G.getShopCargoSize(state,ui.npcId),interaction:'trade',side:'buy',selectedTradeIds:ui.buy,prices:Object.fromEntries(stock.map(i=>[i.id,i.price]))})}</div><div class="trade-panel-footer">${icon('cargo',17)} ${G.getShopCargoSize(state,ui.npcId).width} × ${G.getShopCargoSize(state,ui.npcId).height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}</div></section></div>`;
 }
 function upgradePage(st){
  const u=state.ship.upgrades,station=currentNode().type==='station';
@@ -206,21 +217,23 @@ function battlePage(st) {
   </div>`;
 }
 
-function readGridMetrics(){
- const grid=$('#ship-grid');if(!grid)return null;
+function cargoGrid(){return ui.modal==='loot-modal'?$('#loot-cargo-grid'):$('#cargo-grid');}
+function activeGrids(){return ui.modal==='loot-modal'?[$('#loot-cargo-grid')].filter(Boolean):[$('#ship-grid'),$('#cargo-grid')].filter(Boolean);}
+function readGridMetrics(grid=ui.modal==='loot-modal'?cargoGrid():$('#ship-grid')){
+ if(!grid)return null;
  const first=grid.querySelector('[data-x="0"][data-y="0"]').getBoundingClientRect();
  const next=grid.querySelector('[data-x="1"][data-y="0"]').getBoundingClientRect(),below=grid.querySelector('[data-x="0"][data-y="1"]').getBoundingClientRect();
- return {left:first.left,top:first.top,cellWidth:first.width,cellHeight:first.height,columnGap:Math.max(0,next.left-first.right),rowGap:Math.max(0,below.top-first.bottom),columns:state.ship.gridWidth,rows:state.ship.gridHeight};
+ return {left:first.left,top:first.top,cellWidth:first.width,cellHeight:first.height,columnGap:Math.max(0,next.left-first.right),rowGap:Math.max(0,below.top-first.bottom),columns:Number(grid.dataset.cols)||state.ship.gridWidth,rows:Number(grid.dataset.rows)||state.ship.gridHeight};
 }
 function defaultGrab(item,rotation=0,metrics=readGridMetrics()){
  const [x,y]=[...G.getShape(item.type,rotation)].sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0]||[0,0];
  return {x:x+(metrics?metrics.cellWidth/(metrics.cellWidth+metrics.columnGap):1)*.5,y:y+(metrics?metrics.cellHeight/(metrics.cellHeight+metrics.rowGap):1)*.5};
 }
 function itemGrab(item,target,clientX,clientY,rotation=item.rotation||0){
- const metrics=readGridMetrics(),shape=G.getShape(item.type,rotation);
- if(installed(item)&&target.closest('#ship-grid')){
-  const cell=pointerToCell(metrics,clientX,clientY);
-  return cell&&occupiedCell(shape,cell.x-item.x,cell.y-item.y)?grabOffset(metrics,clientX,clientY,item):null;
+ const grid=target.closest('#ship-grid,.cargo-grid'),metrics=readGridMetrics(grid||cargoGrid()),shape=G.getShape(item.type,rotation);
+ if(grid){
+  const cell=pointerToCell(metrics,clientX,clientY),origin=grid.id==='ship-grid'?item:{x:item.cargoX,y:item.cargoY};
+  return cell&&occupiedCell(shape,cell.x-origin.x,cell.y-origin.y)?grabOffset(metrics,clientX,clientY,origin):null;
  }
  const rect=target.getBoundingClientRect(),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
  const x=(clientX-rect.left)/rect.width*w,y=(clientY-rect.top)/rect.height*h;
@@ -229,43 +242,84 @@ function itemGrab(item,target,clientX,clientY,rotation=item.rotation||0){
  return nearest?{x:nearest[0]+center.x%1,y:nearest[1]+center.y%1}:center;
 }
 function selectedPlacement(cell){
- const item=state.items.find(i=>i.id===ui.selected);if(!item||!cell)return null;
+ const item=selectedItem();if(!item||!cell)return null;
  const grab=ui.grab||defaultGrab(item,ui.rotation);
  return {x:cell.x-Math.floor(grab.x),y:cell.y-Math.floor(grab.y)};
 }
 function clearPlacementPreview(){document.querySelectorAll('.preview-good,.preview-bad,.drag-over').forEach(n=>n.classList.remove('preview-good','preview-bad','drag-over'));}
-function paintPlacement(item,x,y,rotation){
- clearPlacementPreview();const grid=$('#ship-grid');if(!grid)return false;
- const good=G.canPlace(state,item,x,y,rotation,item.id);updateLoadoutPreview(item.id,x,y,rotation);
+function paintPlacement(item,x,y,rotation,grid=$('#ship-grid')){
+ clearPlacementPreview();if(!grid)return false;
+ const cargo=grid.dataset.grid==='cargo',good=cargo?G.canPlaceCargo(state,item,x,y,rotation,item.id):!isLootItem(item)&&G.canPlace(state,item,x,y,rotation,item.id);
+ if(!ui.modal&&!isLootItem(item))updateLoadoutPreview(item.id,cargo?null:x,cargo?null:y,rotation,cargo);
  for(const [dx,dy]of G.getShape(item.type,rotation))grid.querySelector(`[data-x="${x+dx}"][data-y="${y+dy}"]`)?.classList.add(good?'preview-good':'preview-bad');
  return good;
 }
+function refreshInventory(){
+ if(pointerDrag){const d=pointerDrag;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();}
+ if(ui.modal==='loot-modal')openLootDialog();else render();
+}
 function selectModule(item,grab){
- const rotation=ui.selected===item.id&&!installed(item)?ui.rotation:item.rotation||0;
- ui.selected=item.id;ui.rotation=rotation;ui.grab=grab||defaultGrab(item,rotation);render();
+ const rotation=item.rotation||0;
+ ui.lootSelected=null;ui.selected=item.id;ui.rotation=rotation;ui.grab=grab||defaultGrab(item,rotation,readGridMetrics(installed(item)?$('#ship-grid'):cargoGrid()));refreshInventory();
+}
+function placeSelection(item,grid,x,y,rotation){
+ if(grid.dataset.grid==='cargo')return isLootItem(item)?G.collectLoot(state,item.id,{x,y,rotation}):G.placeCargoItem(state,item.id,x,y,rotation);
+ return isLootItem(item)?{ok:false,message:'请先把战利品装入货仓。'}:G.placeItem(state,item.id,x,y,rotation);
 }
 function bindGrid(){
- const grid=$('#ship-grid');if(!grid)return;
- const preview=cell=>{const p=selectedPlacement(cell),item=state.items.find(i=>i.id===ui.selected);if(p&&item)paintPlacement(item,p.x,p.y,ui.rotation);else clearPlacementPreview();};
- grid.addEventListener('mousemove',e=>{if(pointerDrag||e.target.closest('[data-action]'))return;if(ui.selected&&!e.target.closest('[data-item]'))preview(pointerToCell(readGridMetrics(),e.clientX,e.clientY));});
- grid.addEventListener('mouseleave',()=>{if(!pointerDrag)clearPlacementPreview();});
- grid.addEventListener('focusin',e=>{const cell=e.target.closest('[data-x]');if(cell&&ui.selected)preview({x:Number(cell.dataset.x),y:Number(cell.dataset.y)});});
- grid.addEventListener('click',e=>{
-  if(e.target.closest('[data-item],[data-action]')||!ui.selected||pointerDrag)return;
-  const node=e.target.closest('[data-x]'),cell=e.detail===0&&node?{x:Number(node.dataset.x),y:Number(node.dataset.y)}:pointerToCell(readGridMetrics(),e.clientX,e.clientY),p=selectedPlacement(cell);
-  if(p&&act(G.placeItem(state,ui.selected,p.x,p.y,ui.rotation))){ui.selected=null;ui.grab=null;render();}
- });
+ for(const grid of activeGrids()){
+  const preview=cell=>{const p=selectedPlacement(cell),item=selectedItem();if(p&&item)paintPlacement(item,p.x,p.y,ui.rotation,grid);else clearPlacementPreview();};
+  grid.addEventListener('mousemove',e=>{if(pointerDrag||e.target.closest('[data-action]'))return;if(selectedItem()&&!e.target.closest('[data-item]'))preview(pointerToCell(readGridMetrics(grid),e.clientX,e.clientY));});
+  grid.addEventListener('mouseleave',()=>{if(!pointerDrag)clearPlacementPreview();});
+  grid.addEventListener('focusin',e=>{const cell=e.target.closest('[data-x]');if(cell&&selectedItem())preview({x:Number(cell.dataset.x),y:Number(cell.dataset.y)});});
+  grid.addEventListener('click',e=>{
+   if(e.target.closest('[data-item],[data-action]')||!selectedItem()||pointerDrag)return;
+   const node=e.target.closest('[data-x]'),cell=e.detail===0&&node?{x:Number(node.dataset.x),y:Number(node.dataset.y)}:pointerToCell(readGridMetrics(grid),e.clientX,e.clientY),p=selectedPlacement(cell);
+   if(p&&act(placeSelection(selectedItem(),grid,p.x,p.y,ui.rotation),{quiet:true})){ui.selected=null;ui.lootSelected=null;ui.grab=null;refreshInventory();}
+  });
+ }
 }
 function rotateSelection(){
  if(pointerDrag?.started){rotateActiveDrag();return;}
- const item=state.items.find(i=>i.id===ui.selected);if(!item||G.resolveItem(item).cargoOnly)return;
+ const item=selectedItem();if(!item)return;
  if(state.encounter)return notify('遭遇期间无法旋转装备。',true);
- const next=(ui.rotation+1)%4,grab=rotateGrab(G.getShape(item.type,ui.rotation),ui.grab||defaultGrab(item,ui.rotation),1,readGridMetrics());
- if(installed(item)){
-  if(!G.canPlace(state,item,item.x,item.y,next,item.id))return notify('原位旋转空间不足，请先移动组件。',true);
-  if(!act(G.placeItem(state,item.id,item.x,item.y,next),{quiet:true}))return;
+ const grid=installed(item)?$('#ship-grid'):cargoGrid(),next=(ui.rotation+1)%4,grab=rotateGrab(G.getShape(item.type,ui.rotation),ui.grab||defaultGrab(item,ui.rotation),1,readGridMetrics(grid));
+ if(!isLootItem(item)){
+  const x=installed(item)?item.x:item.cargoX,y=installed(item)?item.y:item.cargoY;
+  const fits=installed(item)?G.canPlace(state,item,x,y,next,item.id):G.canPlaceCargo(state,item,x,y,next,item.id);
+  if(!fits)return notify('原位旋转空间不足，请先移动物品。',true);
+  if(!act(placeSelection(item,grid,x,y,next),{quiet:true}))return;
  }
- ui.rotation=next;ui.grab=grab;render();
+ ui.rotation=next;ui.grab=grab;refreshInventory();
+}
+function openIncome(){
+ const receipt=ui.income;if(!receipt)return;ui.income=null;
+ showModal(`<div class="eyebrow">RECEIPT / CARGO</div><h2>收入结算</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金'],['fuel','燃料']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`,'income-modal');
+}
+function openLootDialog(){
+ const scroll=ui.modal==='loot-modal'?$('#modal-root .modal')?.scrollTop||0:0;
+ const loot=state.pendingLoot||[];
+ if(!G.getCargoItems(state).some(i=>i.id===ui.selected))ui.selected=null;
+ if(!loot.some(i=>i.id===ui.lootSelected))ui.lootSelected=null;
+ if(!ui.selected&&!ui.lootSelected&&loot.length){ui.lootSelected=loot[0].id;ui.rotation=loot[0].rotation||0;ui.grab=defaultGrab(loot[0],ui.rotation);}
+ const selected=selectedItem(),pending=selected&&isLootItem(selected),items=G.getCargoItems(state),size=G.getCargoSize(state);
+ showModal(`<div class="eyebrow">CARGO / RECOVERY</div><h2>整理收入物品</h2><div class="loot-layout"><section class="loot-cargo-pane"><div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${items.reduce((n,i)=>n+G.getShape(i.type).length,0)} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}${selected&&!pending?`<div class="loot-selection">${esc(itemName(selected))}<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('discard','丢弃','close','danger',`data-module-id="${selected.id}"`)}</div></div>`:''}</section><section class="loot-pending-pane"><div class="cargo-toolbar"><h3>待装入 · ${loot.length} 件</h3>${contextHelp('cargo','入仓说明')}</div>${renderLootChoices(loot.map(i=>i.id===ui.lootSelected?{...i,rotation:ui.rotation}:i),ui.lootSelected)}${pending?`<div class="loot-selection">${esc(itemName(selected))} · ${ui.rotation*90}°<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('loot-collect','自动放入','cargo','primary',`data-module-id="${selected.id}"`)}</div></div>`:''}<div class="loot-actions">${button('loot-collect-all','收取能放下的','cargo','subtle',loot.length?'':'disabled')}</div></section></div><div class="loot-footer">${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理','check','primary')}</div>`,'loot-modal');
+ bindGrid();$('#modal-root .modal').scrollTop=scroll;
+}
+function finishLootCollection(){
+ if(state.pendingLoot?.length){showModal(`<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃剩余 ${state.pendingLoot.length} 件物品？</h2><p>未装入货仓的物品将被丢弃。</p><div class="modal-actions">${button('loot-discard-rest','丢弃并完成','','danger')}${button('loot-open','继续整理','','subtle')}</div>`,'loot-discard-modal');return;}
+ ui.lootSelected=null;ui.selected=null;closeModal();render();
+}
+function requestModalClose(){
+ if(ui.modal==='loot-modal')return finishLootCollection();
+ if(ui.modal==='loot-discard-modal')return openLootDialog();
+ if(ui.modal==='discard-modal'&&ui.discardReturn){ui.discardId=null;return openLootDialog();}
+ closeModal();render();
+}
+function confirmDiscard(id){
+ const item=state.items.find(i=>i.id===id);if(!item)return;
+ ui.discardId=id;ui.discardReturn=ui.modal==='loot-modal';
+ showModal(`<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃${esc(itemName(item))}？</h2><p>这件物品将从舰船移除。</p><div class="modal-actions">${button('discard-confirm','确认丢弃','','danger')}${button('close-modal','取消','','subtle')}</div>`,'discard-modal');
 }
 function closeModal(){ui.modal=null;$('#modal-root').innerHTML='';$('#app').inert=false;if(modalReturnFocus?.isConnected)modalReturnFocus.focus();modalReturnFocus=null;}
 function showModal(body,cls=''){
@@ -340,7 +394,7 @@ function changeModuleMode(id,mode){
  }else{persist();render();}
 }
 
-function finishBattle(result){combat?.destroy();combat=null;const before={credits:state.credits,scrap:state.scrap,count:state.items.length};const r=G.completeBattle(state,result);persist();ui.page='hangar';ui.node=state.map.currentId;render();showModal(`<div class="result-symbol ${result.victory?'':'defeat'}">${icon(result.victory?'check':'shield',40)}</div><div class="eyebrow">${result.victory?'SECTOR SECURED':'RESCUE COMPLETE'}</div><h2>${result.victory?'航道已清理':'已获救返回空间站'}</h2><p>${esc(r.message||'本次航行已记录。')}</p><div class="encounter-facts"><div><span>击毁敌机</span><strong>${result.kills}</strong></div><div><span>击毁首领</span><strong>${result.bosses}</strong></div><div><span>获得模块</span><strong>${Math.max(0,state.items.length-before.count)}</strong></div></div><div class="loot-summary"><span>${icon('credits',18)} ${state.credits-before.credits>=0?'+':''}${state.credits-before.credits} 信用点</span><span>${icon('scrap',18)} +${Math.max(0,state.scrap-before.scrap)} 合金</span></div>${button('close-modal','整备舰船','ship','primary wide')}`,'result-modal');}
+function finishBattle(result){combat?.destroy();combat=null;const before={credits:state.credits,scrap:state.scrap,count:state.items.length};const r=G.completeBattle(state,result);persist();ui.page='hangar';ui.node=state.map.currentId;render();showModal(`<div class="result-symbol ${result.victory?'':'defeat'}">${icon(result.victory?'check':'shield',40)}</div><div class="eyebrow">${result.victory?'SECTOR SECURED':'RESCUE COMPLETE'}</div><h2>${result.victory?'航道已清理':'已获救返回空间站'}</h2><p>${esc(r.message||'本次航行已记录。')}</p><div class="encounter-facts"><div><span>击毁敌机</span><strong>${result.kills}</strong></div><div><span>击毁首领</span><strong>${result.bosses}</strong></div><div><span>获得模块</span><strong>${r.loot?.length||0}</strong></div></div><div class="loot-summary"><span>${icon('credits',18)} ${state.credits-before.credits>=0?'+':''}${state.credits-before.credits} 信用点</span><span>${icon('scrap',18)} +${Math.max(0,state.scrap-before.scrap)} 合金</span>${r.income?.fuel?`<span>${icon('fuel',18)} +${r.income.fuel} 燃料</span>`:''}</div>${button('close-modal',state.pendingLoot?.length?'整理战利品':'整备舰船','ship','primary wide')}`,'result-modal');}
 function help(topic='help',rank=null){
  combat?.pause();
  if(topic==='enemies')ui.enemyRank=rank===null?getEnemyRank(state.sector,state.encounter?.danger||1).index:rank;
@@ -350,14 +404,14 @@ function itemHelp(id){const item=state.items.find(i=>i.id===id);if(!item)return;
 
 function settings(){showModal(`<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2><div class="settings-section"><h3>战斗画质</h3><p>低画质减少粒子和背景细节，玩法保持一致。</p><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}"`)).join('')}</div></div><div class="settings-section"><h3>本地存档</h3><p>进度自动保存在当前浏览器中。导出可备份或迁移到另一台设备。</p><div class="settings-buttons">${button('export','导出存档','download','subtle')}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div><div class="settings-section danger-zone"><div><h3>开启新航程</h3><p>重置当前舰船、物资和星图。</p></div>${button('reset-confirm','重置进度','reset','danger')}</div>`,'settings-modal');}
 
-document.addEventListener('dragstart',e=>{if(e.target.closest('[data-item],.exchange-item'))e.preventDefault();});
+document.addEventListener('dragstart',e=>{if(e.target.closest('[data-item],[data-loot-item],.exchange-item'))e.preventDefault();});
 // Suppress only the click generated by the pointer that just completed a drag.
 document.addEventListener('click',e=>{
  if(rotationPressPointer!==null&&e.pointerId===rotationPressPointer){rotationPressPointer=null;e.preventDefault();e.stopImmediatePropagation();return;}
  if(performance.now()>=ignoreClickUntil)return;
  if(e.detail!==0&&(e.pointerId===undefined||e.pointerId===suppressedPointer)){ignoreClickUntil=0;e.preventDefault();e.stopImmediatePropagation();}
 },true);
-document.addEventListener('keydown',e=>{if(e.repeat&&(e.key==='Enter'||e.key===' ')&&e.target.closest('[data-action="fire-weapon"]')){e.preventDefault();return;}if(ui.modal&&e.key==='Tab'){const focusable=[...$('#modal-root').querySelectorAll('button:not(:disabled),input:not([hidden]),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if((e.shiftKey&&document.activeElement===first)||(!e.shiftKey&&document.activeElement===last)){e.preventDefault();(e.shiftKey?last:first)?.focus();}return;}if(ui.modal&&combat){if(e.key==='Escape'){e.preventDefault();closeModal();}e.stopPropagation();return;}if(e.key.toLowerCase()==='r'&&ui.page==='hangar'&&(ui.selected||pointerDrag?.started)&&!ui.modal){e.preventDefault();rotateSelection();}if(e.key==='Escape'&&ui.modal&&ui.modal!=='encounter-modal')closeModal();if((e.key==='Enter'||e.key===' ')&&e.target.matches('.grid-item')){e.preventDefault();e.target.click();}});
+document.addEventListener('keydown',e=>{if(e.repeat&&(e.key==='Enter'||e.key===' ')&&e.target.closest('[data-action="fire-weapon"]')){e.preventDefault();return;}if(ui.modal&&e.key==='Tab'){const focusable=[...$('#modal-root').querySelectorAll('button:not(:disabled),input:not([hidden]),a[href],[tabindex="0"]')].filter(n=>n.getClientRects().length);const first=focusable[0],last=focusable.at(-1);if((e.shiftKey&&document.activeElement===first)||(!e.shiftKey&&document.activeElement===last)){e.preventDefault();(e.shiftKey?last:first)?.focus();}return;}if(ui.modal&&combat){if(e.key==='Escape'){e.preventDefault();closeModal();}e.stopPropagation();return;}if(e.key.toLowerCase()==='r'&&inventoryOpen()&&(selectedItem()||pointerDrag?.started)){e.preventDefault();rotateSelection();}if(e.key==='Escape'&&ui.modal&&ui.modal!=='encounter-modal'){e.preventDefault();requestModalClose();}if((e.key==='Enter'||e.key===' ')&&e.target.matches('.grid-item')){e.preventDefault();e.target.click();}});
 document.addEventListener('click',e=>{
  const action=e.target.closest('[data-action]');
  if(pointerDrag&&action?.dataset.action!=='rotate-drag'){e.preventDefault();return;}
@@ -368,10 +422,19 @@ document.addEventListener('click',e=>{
  else if(a==='battle-module'){if(combat){ui.battleSelected=b.dataset.moduleId;refreshBattleBay();}}
  else if(a==='module-mode'){changeModuleMode(b.dataset.moduleId,b.dataset.mode);}
  else if(a==='fire-weapon'){if(combat){const result=combat.manualFire(b.dataset.moduleId);if(!result.ok)notify(result.message,true);updateBattleBayStatus(combat.snapshot());}}
- else if(a==='deselect'){ui.selected=null;render();}
+ else if(a==='deselect'){ui.selected=null;ui.lootSelected=null;refreshInventory();}
  else if(a==='rotate'){if(b.dataset.moduleId&&ui.selected!==b.dataset.moduleId)return;rotateSelection();}
  else if(a==='rotate-drag'){rotateActiveDrag();}
- else if(a==='store'){act(G.toCargo(state,ui.selected));ui.selected=null;render();}
+ else if(a==='store'){if(act(G.toCargo(state,ui.selected)))ui.selected=null;refreshInventory();}
+ else if(a==='cargo-arrange'){act(G.autoArrangeCargo(state));ui.selected=null;refreshInventory();}
+ else if(a==='discard'){confirmDiscard(b.dataset.moduleId||ui.selected);}
+ else if(a==='discard-confirm'){if(act(G.discardItem(state,ui.discardId))){ui.selected=null;ui.discardId=null;const back=ui.discardReturn;closeModal();if(back)openLootDialog();else render();}}
+ else if(a==='loot-open'){openLootDialog();}
+ else if(a==='loot-select'){const item=inventoryItem(b.dataset.moduleId);if(item){ui.selected=null;ui.lootSelected=item.id;ui.rotation=item.rotation||0;ui.grab=defaultGrab(item,ui.rotation,readGridMetrics(cargoGrid()));openLootDialog();}}
+ else if(a==='loot-collect'){if(act(G.collectLoot(state,b.dataset.moduleId),{quiet:true})){ui.lootSelected=null;openLootDialog();}}
+ else if(a==='loot-collect-all'){let count=0;for(const item of [...state.pendingLoot])if(G.collectLoot(state,item.id).ok)count++;persist();ui.lootSelected=null;openLootDialog();notify(count?`已装入 ${count} 件物品。`:'货仓没有能放下剩余物品的空间。',!count);}
+ else if(a==='loot-finish'){finishLootCollection();}
+ else if(a==='loot-discard-rest'){if(act(G.discardPendingLoot(state),{quiet:true})){ui.lootSelected=null;ui.selected=null;closeModal();render();}}
  else if(a==='travel'){const r=G.moveTo(state,ui.node);act(r);ui.buy=[];ui.sell=[];render();}
  else if(a==='sector'){if(act(G.newSector(state))){ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.buy=[];ui.sell=[];ui.npcId=null;}render();}
  else if(a==='map-view'){ui.mapView=b.dataset.view==='sectors'?'sectors':'local';if(ui.mapView==='sectors')ui.sector=state.sector;render();}
@@ -395,7 +458,7 @@ document.addEventListener('click',e=>{
  }
  else if(a==='item-info'){itemHelp(b.dataset.moduleId);}
  else if(a==='settings'){if(combat)return notify('请在战斗结束后调整系统设置。');settings();}
- else if(a==='close-modal'){if(state.encounter&&!combat){closeModal();openEncounter();}else closeModal();}
+ else if(a==='close-modal'){if(combat)closeModal();else requestModalClose();}
  else if(a==='flight-mode'){ui.autoPreferred=b.dataset.mode==='auto';if(!ui.autoPreferred)ui.battleSpeed=1;openEncounter();}
  else if(a==='flight-speed'){ui.battleSpeed=Number(b.dataset.speed);openEncounter();}
  else if(a==='toggle-auto'){combat?.setAutopilot(!battleHud?.autopilot);}
@@ -446,76 +509,68 @@ function gridContains(metrics,x,y){
  const p=gridPoint(metrics,x,y);if(!p)return false;
  return p.x>=0&&p.y>=0&&p.x<metrics.columns-metrics.columnGap/(metrics.cellWidth+metrics.columnGap)&&p.y<metrics.rows-metrics.rowGap/(metrics.cellHeight+metrics.rowGap);
 }
+function gridAtPoint(x,y){
+ const grid=document.elementsFromPoint(x,y).find(n=>!n.closest('#drag-ghost'))?.closest('#ship-grid,.cargo-grid[data-grid="cargo"]');
+ return activeGrids().includes(grid)&&gridContains(readGridMetrics(grid),x,y)?grid:null;
+}
+function dragGrid(d){return gridAtPoint(d.clientX,d.clientY)||d.sourceGrid||cargoGrid()||$('#ship-grid');}
 function drawDragGhost(d){
  let ghost=document.getElementById('drag-ghost');
  if(!ghost){ghost=document.createElement('div');ghost.id='drag-ghost';document.body.append(ghost);}
- ghost.className=`rarity-surface${ui.page==='hangar'?' grid-drag-ghost':''}`;ghost.style.cssText=rarityStyle(d.item.type);
- if(ui.page==='hangar'){
-  const m=readGridMetrics(),shape=G.getShape(d.item.type,d.rotation),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
+ ghost.className=`rarity-surface${d.inventory?' grid-drag-ghost':''}`;ghost.style.cssText=rarityStyle(d.item.type);
+ if(d.inventory){
+  const m=readGridMetrics(dragGrid(d)),shape=G.getShape(d.item.type,d.rotation),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
   ghost.style.setProperty('--iw',w);ghost.style.setProperty('--ih',h);ghost.style.setProperty('--slot-gap',`${m.columnGap}px`);
   ghost.style.width=`${w*m.cellWidth+(w-1)*m.columnGap}px`;ghost.style.height=`${h*m.cellHeight+(h-1)*m.rowGap}px`;
-  ghost.innerHTML=`${shape.map(([x,y])=>`<span class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"></span>`).join('')}<span class="item-art" style="left:50%;top:50%;width:calc(100% * ${(d.rotation%2?h:w)/w} - 12px);height:calc(100% * ${(d.rotation%2?w:h)/h} - 12px);transform:translate(-50%,-50%) rotate(${d.rotation*90}deg)">${moduleArt(d.item.type)}</span>${G.resolveItem(d.item).cargoOnly?'':`<button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" title="旋转 90°">${icon('rotate',17)}</button>`}`;
+  ghost.innerHTML=`${shape.map(([x,y])=>`<span class="item-tile" style="grid-column:${x+1};grid-row:${y+1}"></span>`).join('')}<span class="item-art" style="left:50%;top:50%;width:calc(100% * ${(d.rotation%2?h:w)/w} - 12px);height:calc(100% * ${(d.rotation%2?w:h)/h} - 12px);transform:translate(-50%,-50%) rotate(${d.rotation*90}deg)">${moduleArt(d.item.type)}</span><button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" title="旋转 90°">${icon('rotate',17)}</button>`;
  }else ghost.innerHTML=`${moduleArt(d.item.type)}<span>${esc(itemName(d.item))}</span>`;
 }
 function updateDragVisual(d){
  const ghost=document.getElementById('drag-ghost');if(!ghost)return;
  clearPlacementPreview();
- if(ui.page==='hangar'){
-  const m=readGridMetrics(),x=d.clientX-d.grab.x*(m.cellWidth+m.columnGap),y=d.clientY-d.grab.y*(m.cellHeight+m.rowGap);
+ if(d.inventory){
+  const grid=dragGrid(d),m=readGridMetrics(grid),x=d.clientX-d.grab.x*(m.cellWidth+m.columnGap),y=d.clientY-d.grab.y*(m.cellHeight+m.rowGap),shape=G.getShape(d.item.type,d.rotation),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
+  ghost.style.width=`${w*m.cellWidth+(w-1)*m.columnGap}px`;ghost.style.height=`${h*m.cellHeight+(h-1)*m.rowGap}px`;ghost.style.setProperty('--slot-gap',`${m.columnGap}px`);
   ghost.style.left=`${x}px`;ghost.style.top=`${y}px`;
   ghost.classList.remove('placement-valid','placement-invalid');
-  if(gridContains(m,d.clientX,d.clientY)){
-   const p=dragPlacement(m,d.clientX,d.clientY,d.grab),good=paintPlacement(d.item,p.x,p.y,d.rotation);
-   ghost.classList.add(good?'placement-valid':'placement-invalid');
-  }else{
-   const cargo=$('#cargo-drop');
-   if(cargo&&insideRect(d.clientX,d.clientY,cargo.getBoundingClientRect())){cargo.classList.add('drag-over');updateLoadoutPreview(d.id,null,null,d.rotation,true);}
-  }
-  // Keep the second-finger control on screen even when dragging near an edge.
+  const destination=gridAtPoint(d.clientX,d.clientY);
+  if(destination){const p=dragPlacement(m,d.clientX,d.clientY,d.grab),good=paintPlacement(d.item,p.x,p.y,d.rotation,destination);ghost.classList.add(good?'placement-valid':'placement-invalid');}
   const rotate=ghost.querySelector('.drag-rotate');
-  if(rotate){
-   rotate.style.right='auto';rotate.style.top=`${Math.max(8-y,Math.min(ghost.offsetHeight+8,window.innerHeight-52-y))}px`;
-   rotate.style.left=`${Math.max(8-x,Math.min(ghost.offsetWidth-44,window.innerWidth-52-x))}px`;
-  }
+  if(rotate){rotate.style.right='auto';rotate.style.top=`${Math.max(8-y,Math.min(ghost.offsetHeight+8,window.innerHeight-52-y))}px`;rotate.style.left=`${Math.max(8-x,Math.min(ghost.offsetWidth-44,window.innerWidth-52-x))}px`;}
  }else{
   ghost.style.left=`${d.clientX-d.cardGrab.x*ghost.offsetWidth}px`;ghost.style.top=`${d.clientY-d.cardGrab.y*ghost.offsetHeight}px`;
   const drop=$('#offer-drop');if(drop&&insideRect(d.clientX,d.clientY,drop.getBoundingClientRect()))drop.classList.add('drag-over');
  }
 }
 function rotateActiveDrag(){
- const d=pointerDrag;if(!d?.started||ui.page!=='hangar'||G.resolveItem(d.item).cargoOnly||state.encounter)return;
- d.grab=rotateGrab(G.getShape(d.item.type,d.rotation),d.grab,1,readGridMetrics());d.rotation=(d.rotation+1)%4;
+ const d=pointerDrag;if(!d?.started||!d.inventory||state.encounter)return;
+ d.grab=rotateGrab(G.getShape(d.item.type,d.rotation),d.grab,1,readGridMetrics(dragGrid(d)));d.rotation=(d.rotation+1)%4;
  ui.grab=d.grab;ui.rotation=d.rotation;drawDragGhost(d);updateDragVisual(d);
 }
 function releaseDragCapture(d){if(d.target.hasPointerCapture?.(d.pointerId))d.target.releasePointerCapture(d.pointerId);}
 function restoreDragSelection(d){
- if(ui.page!=='hangar')return;
- ui.selected=d.id;ui.rotation=installed(d.item)?d.item.rotation:d.initialRotation;
- ui.grab=d.initialGrab;
+ if(!d.inventory)return;
+ ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.initialRotation;ui.grab=d.initialGrab;
 }
 function cancelDrag(){
  const d=pointerDrag;if(!d)return;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();
- if(d.started){restoreDragSelection(d);render();}
+ if(d.started){restoreDragSelection(d);refreshInventory();}
 }
 document.addEventListener('pointerdown',e=>{
- // A second finger may operate the rotate control, but cannot replace the held module.
  ignoreClickUntil=0;suppressedPointer=null;rotationPressPointer=null;
  const action=e.target.closest('[data-action]');
- if(action?.dataset.action==='rotate-drag'&&pointerDrag?.started&&e.pointerId!==pointerDrag.pointerId){
-  e.preventDefault();rotationPressPointer=e.pointerId;rotateActiveDrag();return;
- }
- if(e.button!==0||combat||ui.modal||pointerDrag)return;
- const rotate=action?.dataset.action==='rotate'&&action.dataset.moduleId;
- if(action&&!rotate)return;
- const target=rotate?document.querySelector(`[data-item="${CSS.escape(rotate)}"]`):e.target.closest('[data-item],.exchange-item');if(!target)return;
- const id=target.dataset.item||target.dataset.tradeId,side=target.dataset.side;
- const item=state.items.find(i=>i.id===id)||(side==='buy'?G.getShop(state,ui.npcId).find(i=>i.id===id):null);
+ if(action?.dataset.action==='rotate-drag'&&pointerDrag?.started&&e.pointerId!==pointerDrag.pointerId){e.preventDefault();rotationPressPointer=e.pointerId;rotateActiveDrag();return;}
+ if(e.button!==0||combat||(ui.modal&&ui.modal!=='loot-modal')||pointerDrag)return;
+ const rotate=action?.dataset.action==='rotate'&&action.dataset.moduleId,lootAction=action?.dataset.action==='loot-select';
+ if(action&&!rotate&&!lootAction)return;
+ const scope=ui.modal==='loot-modal'?$('#modal-root'):$('#app');
+ const target=rotate?scope.querySelector(`[data-item="${CSS.escape(rotate)}"]`):e.target.closest('[data-item],[data-loot-item],.exchange-item');if(!target)return;
+ const id=target.dataset.item||target.dataset.lootItem||target.dataset.tradeId,side=target.dataset.side,item=inventoryItem(id)||(side==='buy'?G.getShop(state,ui.npcId).find(i=>i.id===id):null);
  if(!item)return;
- const rotation=installed(item)?item.rotation||0:ui.selected===id?ui.rotation:item.rotation||0;
- const grab=ui.page==='hangar'?itemGrab(item,target,e.clientX,e.clientY,rotation):null;
- if(ui.page==='hangar'&&!grab)return;
+ const pending=isLootItem(item),inventory=inventoryOpen(),rotation=pending&&ui.lootSelected===id?ui.rotation:item.rotation||0;
+ const grab=inventory?itemGrab(item,target,e.clientX,e.clientY,rotation):null;if(inventory&&!grab)return;
  const rect=target.getBoundingClientRect();
- pointerDrag={target,id,side,item,startX:e.clientX,startY:e.clientY,clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId,pointerType:e.pointerType,rotation,initialRotation:rotation,grab,initialGrab:grab,cardGrab:{x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height},started:false};
+ pointerDrag={target,id,side,item,inventory,pending,sourceGrid:target.closest('#ship-grid,.cargo-grid[data-grid="cargo"]'),startX:e.clientX,startY:e.clientY,clientX:e.clientX,clientY:e.clientY,pointerId:e.pointerId,pointerType:e.pointerType,rotation,initialRotation:rotation,grab,initialGrab:grab,cardGrab:{x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height},started:false};
 });
 document.addEventListener('pointermove',e=>{
  const d=pointerDrag;if(!d||e.pointerId!==d.pointerId)return;
@@ -524,8 +579,8 @@ document.addEventListener('pointermove',e=>{
  e.preventDefault();
  if(!d.started){
   d.started=true;document.getElementById('item-tooltip')?.remove();d.target.setPointerCapture?.(d.pointerId);d.target.classList.add('drag-source');
-  if(ui.page==='hangar'){
-   ui.selected=d.id;ui.rotation=d.rotation;ui.grab=d.grab;
+  if(d.inventory){
+   ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.rotation;ui.grab=d.grab;
    document.querySelectorAll('[data-item]').forEach(n=>n.classList.toggle('selected',n.dataset.item===d.id));
    document.querySelectorAll('.component-rotate.grid-rotate,.component-rotate.cargo-rotate').forEach(n=>n.hidden=true);
   }
@@ -538,24 +593,19 @@ document.addEventListener('pointerup',e=>{
  pointerDrag=null;releaseDragCapture(d);
  if(!d.started)return;
  e.preventDefault();ignoreClickUntil=performance.now()+300;suppressedPointer=e.pointerId;clearDragVisuals();
- if(ui.page==='hangar'){
-  const m=readGridMetrics(),cargo=$('#cargo-drop');restoreDragSelection(d);
-  if(gridContains(m,e.clientX,e.clientY)){
-   const p=dragPlacement(m,e.clientX,e.clientY,d.grab);
-   if(act(G.placeItem(state,d.id,p.x,p.y,d.rotation),{quiet:true})){ui.rotation=d.rotation;ui.grab=d.grab;}
-  }else if(cargo&&insideRect(e.clientX,e.clientY,cargo.getBoundingClientRect())){
-   if(act(G.toCargo(state,d.id),{quiet:true})){ui.rotation=d.rotation;ui.grab=d.grab;}
-  }
- }else if(ui.page==='trade'){
+ if(d.inventory){
+  restoreDragSelection(d);const grid=gridAtPoint(e.clientX,e.clientY);
+  if(grid){const p=dragPlacement(readGridMetrics(grid),e.clientX,e.clientY,d.grab);if(act(placeSelection(d.item,grid,p.x,p.y,d.rotation),{quiet:true})){ui.rotation=d.rotation;ui.grab=d.grab;if(d.pending){ui.lootSelected=null;ui.selected=d.id;}}}
+  refreshInventory();
+ }else{
   const drop=$('#offer-drop');if(drop&&insideRect(e.clientX,e.clientY,drop.getBoundingClientRect())&&d.side&&!ui[d.side].includes(d.id))ui[d.side].push(d.id);
+  render();
  }
- render();
 });
 document.addEventListener('pointercancel',e=>{if(e.pointerId===pointerDrag?.pointerId)cancelDrag();});
 document.addEventListener('lostpointercapture',e=>{const d=pointerDrag;if(d&&e.pointerId===d.pointerId&&e.target===d.target&&!d.target.hasPointerCapture(d.pointerId))cancelDrag();});
 window.addEventListener('blur',cancelDrag);
 window.addEventListener('resize',cancelDrag);
-
 function flightOptions(st){
  const auto=ui.autoPreferred&&st.aiLevel>0;
  return `<div class="flight-options"><div class="flight-options-heading">${icon('cpu',18)}<span>驾驶模式</span><b>${st.aiLevel?AI_NAMES[st.aiLevel]:'未安装 AI 核心'}</b></div><div class="mode-controls"><button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}" ${st.aiLevel?'':'disabled'}>${icon('cpu',16)}自动驾驶</button><button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button></div><div class="flight-speed-row"><span>观战速度</span><div class="speed-controls">${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}</div></div><div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div></div>`;

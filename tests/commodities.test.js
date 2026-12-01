@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CATALOG,COMMODITY_TYPES,createGame,getStationSpecialties,getTradePrice,getShop,transact,canPlace,placeItem,computeStats,moveTo,completeBattle,validateState} from '../src/game.js';
+import {CATALOG,COMMODITY_TYPES,createGame,getStationSpecialties,getTradePrice,getShop,transact,canPlace,placeItem,computeStats,moveTo,completeBattle,validateState,autoArrangeCargo,discardPendingLoot} from '../src/game.js';
 import {getCommercialNpcs} from '../src/npcs.js';
 
 function travel(state,target){
   const queue=[[state.map.currentId]],seen=new Set(queue[0]);let path;
   while(queue.length){const candidate=queue.shift(),tail=candidate.at(-1);if(tail===target){path=candidate;break;}for(const [a,b]of state.map.edges){const next=a===tail?b:b===tail?a:null;if(next&&!seen.has(next)){seen.add(next);queue.push([...candidate,next]);}}}
   assert.ok(path);
-  for(const id of path.slice(1)){assert.equal(moveTo(state,id).ok,true);if(state.encounter)assert.equal(completeBattle(state,{victory:true,hull:state.hull,kills:0,bosses:1}).ok,true);}
+  for(const id of path.slice(1)){assert.equal(moveTo(state,id).ok,true);if(state.encounter)assert.equal(completeBattle(state,{victory:true,hull:state.hull,kills:0,bosses:1}).ok,true);discardPendingLoot(state);}
 }
 
 test('six independently stored trade goods have fixed prices and cannot be equipped',()=>{
@@ -18,7 +18,7 @@ test('six independently stored trade goods have fixed prices and cannot be equip
     const item={id:`goods-${i}`,type,x:null,y:null,rotation:0,upgradeLevel:0,statBonuses:{}};s.items.push(item);
     assert.equal(canPlace(s,item,6,1),false);assert.equal(placeItem(s,item.id,6,1).ok,false);
   }
-  assert.deepEqual(computeStats(s),before);assert.equal(validateState(s),true);
+  assert.deepEqual(computeStats(s),before);assert.equal(autoArrangeCargo(s).ok,true);assert.equal(validateState(s),true);
   s.items.at(-1).x=6;s.items.at(-1).y=1;assert.equal(validateState(s),false);
 });
 
@@ -68,10 +68,10 @@ test('old sold-out equipment stocks receive commodities only once and same-day r
 });
 
 test('salvage and patrols refresh after three travel days without resetting exploration',()=>{
-  const s=createGame(42);moveTo(s,'n1');const salvage=s.map.nodes.find(n=>n.id==='n1');assert.equal(salvage.lastActivityDay,2);
-  moveTo(s,'n0');const before=s.credits;moveTo(s,'n1');assert.equal(s.credits,before);assert.equal(salvage.lastActivityDay,2);
-  moveTo(s,'n0');moveTo(s,'n1');assert.ok(s.credits>before);assert.equal(salvage.lastActivityDay,6);assert.equal(salvage.visited,true);
-  moveTo(s,'n0');moveTo(s,'n2');assert.ok(s.encounter);completeBattle(s,{victory:true,hull:120,kills:0,bosses:1});
-  const patrol=s.map.nodes.find(n=>n.id==='n2'),clearedDay=patrol.lastActivityDay;moveTo(s,'n0');moveTo(s,'n2');assert.equal(s.encounter,null);
-  moveTo(s,'n0');moveTo(s,'n2');assert.ok(s.encounter);assert.ok(patrol.lastActivityDay>=clearedDay+3);
+  const s=createGame(42),go=id=>{discardPendingLoot(s);return moveTo(s,id);};go('n1');const salvage=s.map.nodes.find(n=>n.id==='n1');assert.equal(salvage.lastActivityDay,2);
+  go('n0');const before=s.credits;go('n1');assert.equal(s.credits,before);assert.equal(salvage.lastActivityDay,2);
+  go('n0');go('n1');assert.ok(s.credits>before);assert.equal(salvage.lastActivityDay,6);assert.equal(salvage.visited,true);
+  go('n0');go('n2');assert.ok(s.encounter);completeBattle(s,{victory:true,hull:120,kills:0,bosses:1});
+  const patrol=s.map.nodes.find(n=>n.id==='n2'),clearedDay=patrol.lastActivityDay;go('n0');go('n2');assert.equal(s.encounter,null);
+  go('n0');go('n2');assert.ok(s.encounter);assert.ok(patrol.lastActivityDay>=clearedDay+3);
 });

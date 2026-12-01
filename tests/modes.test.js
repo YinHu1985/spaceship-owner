@@ -9,6 +9,7 @@ const module=(id,type,x,y,mode)=>({id,type,x,y,rotation:0,upgradeLevel:0,statBon
 test('missing legacy modes default by category without changing instance identity or intrinsic stats',()=>{
   const state=createGame(101);
   state.items.push(module('legacy-goods','ore_titanium',null,null));
+  assert.equal(toCargo(state,'legacy-goods').ok,true);
   const before=positions(state),credits=state.credits;
   for(const item of state.items)delete item.mode;
   assert.equal(resolveItem(byType(state,'beam')).mode,'auto');

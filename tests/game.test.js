@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,CATALOG,getShape,canPlace,placeItem,toCargo,computeStats,moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,SAVE_KEY,validateState,getUpgradeInfo,generateMap} from '../src/game.js';
+import {createGame,CATALOG,getShape,canPlace,placeItem,toCargo,computeStats,moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot} from '../src/game.js';
 
 test('starter modules fit and cargo provides no active attributes',()=>{
   const s=createGame(42);
@@ -54,7 +54,7 @@ test('travel respects graph, encounters block other actions, combat settles once
   assert.equal(completeBattle(s,{victory:true,hull:80,kills:20,bosses:1}).ok,true);
   assert.equal(s.hull,80);
   assert.ok(s.credits>credits);
-  assert.equal(s.items.length,items+1);
+  assert.equal(s.items.length,items);assert.equal(s.pendingLoot.length,1);assert.equal(collectLoot(s,s.pendingLoot[0].id).ok,true);assert.equal(s.items.length,items+1);
   assert.equal(completeBattle(s,{victory:true,hull:120,kills:999,bosses:1}).ok,false);
   assert.equal(moveTo(s,'n0').ok,true);
   assert.equal(s.fuel,12);
@@ -160,12 +160,12 @@ test('legacy saves receive one cargo AI gift and preserve progress and depleted 
   s.credits=987;s.hull=73;
   const originalItems=structuredClone(s.items),map=structuredClone(s.map);
   assert.equal(validateState(s),true);
-  const gift=s.items.find(i=>i.type==='ai_basic');assert.ok(gift);assert.equal(gift.x,null);assert.equal(gift.y,null);
-  assert.equal(s.credits,987);assert.equal(s.hull,73);assert.deepEqual(s.map,map);assert.deepEqual(s.items.slice(0,-1),originalItems);
+  const gift=s.pendingLoot.find(i=>i.type==='ai_basic');assert.ok(gift);assert.equal(gift.x,null);assert.equal(gift.y,null);
+  assert.equal(s.credits,987);assert.equal(s.hull,73);assert.deepEqual(s.map,map);assert.deepEqual(s.items,originalItems);
   assert.equal(getShop(s).some(i=>i.type==='beam'),false,'sold-out legacy stock remains sold out');
   for(const type of ['ai_basic','ai_tactical'])assert.ok(getShop(s).some(i=>i.type===type));
   const count=s.items.length;assert.equal(validateState(s),true);assert.equal(s.items.length,count);
-  assert.equal(transact(s,{sellIds:[gift.id]}).ok,true);
+  assert.equal(collectLoot(s,gift.id).ok,true);assert.equal(transact(s,{sellIds:[gift.id]}).ok,true);
   const imported=JSON.parse(JSON.stringify(s));assert.equal(validateState(imported),true);assert.equal(imported.items.some(i=>CATALOG[i.type].category==='ai'),false,'selling a granted module does not grant another on import');
   const values=new Map();globalThis.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};
   assert.equal(saveGame(imported),true);assert.equal(loadGame().items.some(i=>CATALOG[i.type].category==='ai'),false);
@@ -184,7 +184,7 @@ test('all AI tiers are purchasable and survive trade and persistence',()=>{
   const values=new Map();globalThis.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};
   saveGame(s);const loaded=loadGame();assert.equal(computeStats(loaded).aiLevel,3);
   assert.equal(getShop(loaded,'blackmarket').some(i=>i.id===advanced.id),false,'loading does not restock purchased AI');
-  const credits=loaded.credits;assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,true);assert.equal(loaded.credits,credits+Math.floor(15200*.6));assert.equal(computeStats(loaded).aiLevel,1);
+  const credits=loaded.credits;assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,false);assert.equal(toCargo(loaded,owned.id).ok,true);assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,true);assert.equal(loaded.credits,credits+Math.floor(15200*.6));assert.equal(computeStats(loaded).aiLevel,1);
   saveGame(loaded);assert.equal(loadGame().items.some(i=>i.type==='ai_advanced'),false);
   delete globalThis.localStorage;
 });

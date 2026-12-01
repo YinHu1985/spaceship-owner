@@ -1,5 +1,6 @@
 /** Pure game systems. Rendering and combat simulation live in separate modules. */
 import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
+import { PLAYER_CARGO, SHOP_CARGO, NPC_CARGO, cargoShape, canFitCargo, findCargoPlacement, packCargo, packCargoPartial, validCargoLayout } from './cargo.js';
 import { getCommercialNpcs, getNpc } from './npcs.js';
 import { resolveItem, normalizeItemInstance, defaultItemMode, isItemModeAllowed } from './equipment.js';
 import { generateWorld, ensureWorldMetadata, SECTOR_MAP_VERSION } from './world.js';
@@ -18,18 +19,8 @@ const bad = message => ({ ok:false,message });
 function hash(value) { let h=2166136261; for (const c of String(value)) { h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 function rng(seed) { let a=hash(seed); return () => { a+=0x6D2B79F5; let t=a; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
 function log(state,message) { state.log.unshift({day:state.day,message}); state.log=state.log.slice(0,30); }
-function instance(state,type,x=null,y=null,rotation=0,source={}) { return {id:`i-${state.seed}-${state.nextId++}`,type,x,y,rotation,upgradeLevel:source.upgradeLevel||0,statBonuses:{...(source.statBonuses||{})},mode:source.mode===undefined?defaultItemMode(type):source.mode}; }
-export function getShape(type,rotation=0) {
-  const key=typeof type==='string'?type:type?.type;
-  if (!knownType(key)) return [];
-  const def=CATALOG[key];
-  let shape=def.shape.map(p=>[...p]);
-  // Rotation is expressed in quarter turns (0, 1, 2, 3).
-  const turns=((Math.trunc(rotation)%4)+4)%4;
-  for(let i=0;i<turns;i++) shape=shape.map(([x,y])=>[-y,x]);
-  const minX=Math.min(...shape.map(p=>p[0])),minY=Math.min(...shape.map(p=>p[1]));
-  return shape.map(([x,y])=>[x-minX,y-minY]);
-}
+function instance(state,type,x=null,y=null,rotation=0,source={}) { return {id:`i-${state.seed}-${state.nextId++}`,type,x,y,cargoX:null,cargoY:null,rotation,upgradeLevel:source.upgradeLevel||0,statBonuses:{...(source.statBonuses||{})},mode:source.mode===undefined?defaultItemMode(type):source.mode}; }
+export const getShape=cargoShape;
 export function isCellAvailable(state,x,y) {
   const {gridWidth:w,gridHeight:h}=state.ship;
   return Number.isInteger(x)&&Number.isInteger(y)&&x>=0&&y>=0&&x<w&&y<h&&!((x===0||x===w-1)&&(y===0||y===h-1));
@@ -51,18 +42,65 @@ export function placeItem(state,id,x,y,rotation=0) {
   if(!item) return bad('没有找到这件模块。');
   if(CATALOG[item.type].cargoOnly)return bad('贸易商品只能放在货仓，不能装入舰载格仓。');
   if(!canPlace(state,item,x,y,rotation)) return bad('这里放不下：模块不能重叠或超出舰载舱。');
-  item.x=x; item.y=y; item.rotation=((rotation%4)+4)%4;
+  item.x=x; item.y=y; item.rotation=((rotation%4)+4)%4;item.cargoX=null;item.cargoY=null;
   log(state,`已安装${CATALOG[item.type].name}`);
   return good(`${CATALOG[item.type].name}已接入舰船系统。`);
 }
-export function toCargo(state,id) {
-  if(state.encounter) return bad('遭遇期间无法卸载模块。');
-  const item=state.items.find(i=>i.id===id);
-  if(!item) return bad('没有找到这件模块。');
-  item.x=null; item.y=null;
+export function getCargoSize(state) {return {width:state.cargo?.width??PLAYER_CARGO.width,height:state.cargo?.height??PLAYER_CARGO.height};}
+export function getShopCargoSize(state,npcId='standard') {return {...(resolveTrader(state,npcId)?.kind==='standard'?SHOP_CARGO:NPC_CARGO)};}
+export function getCargoItems(state) {return state.items.filter(item=>item.x===null&&item.y===null);}
+export function canPlaceCargo(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {return canFitCargo(getCargoItems(state),getCargoSize(state),item,x,y,rotation,ignoreId);}
+export function placeCargoItem(state,id,x,y,rotation=0) {
+  if(state.encounter)return bad('遭遇期间无法调整货仓或卸载模块。');
+  const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
+  if(!canPlaceCargo(state,item,x,y,rotation))return bad('货仓没有足够空间：物品不能重叠或超出货仓。');
+  item.x=null;item.y=null;item.cargoX=x;item.cargoY=y;item.rotation=rotation;
   state.hull=Math.min(state.hull,computeStats(state).maxHull);
-  return good('模块已移入货仓，不再提供属性。');
+  return good(`${CATALOG[item.type].name}已放入货仓。`);
 }
+export function toCargo(state,id) {
+  if(state.encounter)return bad('遭遇期间无法卸载模块。');
+  const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件模块。');
+  if(item.x===null&&item.y===null&&canPlaceCargo(state,item,item.cargoX,item.cargoY,item.rotation))return good('物品已在货仓中。');
+  const position=findCargoPlacement(getCargoItems(state),getCargoSize(state),item);
+  if(!position)return bad('货仓没有足够空间，请先整理或丢弃物品。');
+  return placeCargoItem(state,id,position.cargoX,position.cargoY,position.rotation);
+}
+export function autoArrangeCargo(state) {
+  if(state.encounter)return bad('遭遇期间无法整理货仓。');
+  const items=getCargoItems(state),placements=packCargo(items,getCargoSize(state));
+  if(!placements)return bad('没有找到可容纳所有物品的布局，请手动整理货仓。');
+  const byId=new Map(placements.map(p=>[p.id,p]));for(const item of items)Object.assign(item,byId.get(item.id));
+  return good('货仓整理完成。');
+}
+export function discardItem(state,id) {
+  if(state.encounter)return bad('遭遇期间无法丢弃装备。');
+  const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
+  state.items=state.items.filter(i=>i.id!==id);state.hull=Math.min(state.hull,computeStats(state).maxHull);
+  const message=`已丢弃${CATALOG[item.type].name}。`;log(state,message);return good(message,{discarded:[id]});
+}
+export function collectLoot(state,id,placement) {
+  if(state.encounter)return bad('请先处理当前遭遇。');
+  const item=state.pendingLoot?.find(i=>i.id===id);if(!item)return bad('这件待收取物品已不存在。');
+  if(state.items.length>=5000)return bad('存档物品容量已满，请先丢弃部分物品。');
+  const position=placement?{cargoX:placement.x,cargoY:placement.y,rotation:placement.rotation??item.rotation}:findCargoPlacement(getCargoItems(state),getCargoSize(state),item);
+  if(!position||!canPlaceCargo(state,item,position.cargoX,position.cargoY,position.rotation))return bad('货仓没有足够空间，请整理货仓或丢弃不需要的物品。');
+  Object.assign(item,{x:null,y:null,cargoX:position.cargoX,cargoY:position.cargoY,rotation:position.rotation});
+  state.items.push(item);state.pendingLoot=state.pendingLoot.filter(i=>i.id!==id);
+  return good(`${CATALOG[item.type].name}已收入货仓。`,{item});
+}
+export function discardPendingLoot(state,ids) {
+  if(state.encounter)return bad('请先处理当前遭遇。');
+  const pending=state.pendingLoot||[],chosen=ids===undefined?pending.map(i=>i.id):ids;
+  if(!Array.isArray(chosen)||new Set(chosen).size!==chosen.length||chosen.some(id=>!pending.some(i=>i.id===id)))return bad('待收取物品已变化，请重新选择。');
+  const selected=new Set(chosen);state.pendingLoot=pending.filter(i=>!selected.has(i.id));
+  return good(`已丢弃 ${chosen.length} 件未装入货仓的物品。`,{discarded:chosen});
+}
+function queueLoot(state,item) {
+  if(!state.pendingLoot)state.pendingLoot=[];
+  Object.assign(item,{x:null,y:null,cargoX:null,cargoY:null});state.pendingLoot.push(item);return item;
+}
+function hasPendingLoot(state) {return !!state.pendingLoot?.length;}
 /** Switching operating modes never moves, rotates, or replaces an instance. */
 export function setItemMode(state,id,mode) {
   const item=state.items.find(i=>i.id===id);
@@ -123,14 +161,16 @@ export function computeStats(state) {
 export function generateMap(seed=Date.now(),sector=1) {return generateWorld(seed,sector);}
 
 export function createGame(seed=Math.floor(Date.now()%1000000000)) {
-  const state={version:1,seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
+  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
   state.campaign=createCampaign();state.sectorMaps={1:state.map};
   for(const args of [['beam',1,0],['cannon',5,0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',3,5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
+  autoArrangeCargo(state);
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
   return state;
 }
 function atStation(state) { return !state.encounter&&state.map.nodes.find(n=>n.id===state.map.currentId)?.type==='station'; }
 export function moveTo(state,nodeId) {
+  if(hasPendingLoot(state))return bad('请先将待收取物品装入货仓，或丢弃后再出发。');
   if(state.encounter) return bad('需要先处理当前遭遇。');
   const target=state.map.nodes.find(n=>n.id===nodeId);
   if(!target) return bad('未知的星区坐标。');
@@ -140,14 +180,15 @@ export function moveTo(state,nodeId) {
   const sectorInfo=getSectorInfo(state.sector);
   state.map.currentId=nodeId; state.day++; target.visited=true;
   const activityReady=firstVisit||state.day-(target.lastActivityDay||0)>=3;
+  const income={credits:0,scrap:0,fuel:0};
   let message=`抵达${target.name}。`;
   if(state.fuel>0) state.fuel--; else { state.day++; message+='应急帆航耗费了额外一天。'; }
-  if(target.type==='station') {state.fuel=state.maxFuel; message+='港口已补满燃料，可以交易和整备。';}
+  if(target.type==='station') {income.fuel+=Math.max(0,state.maxFuel-state.fuel);state.fuel=state.maxFuel; message+='港口已补满燃料，可以交易和整备。';}
   if(target.type==='salvage'&&activityReady) {
     const credits=Math.round((70+Math.floor(random()*80))*sectorInfo.rewardScale),scrap=Math.round((5+Math.floor(random()*7))*Math.sqrt(sectorInfo.rewardScale));
-    state.credits+=credits; state.scrap+=scrap;
+    state.credits+=credits; state.scrap+=scrap;income.credits+=credits;income.scrap+=scrap;
     message+=`回收 ${credits} 信用点、${scrap} 合金。`;
-    if(random()<.65) {const type=randomModule(random,'salvage');state.items.push(instance(state,type));message+=`找到${CATALOG[type].name}，已存入货仓。`;}
+    if(random()<.65) {const type=randomModule(random,'salvage');queueLoot(state,instance(state,type));message+=`找到${CATALOG[type].name}，请选择装入货仓或丢弃。`;}
     target.cleared=true;target.lastActivityDay=state.day;
   }
   let ambush=false;
@@ -155,7 +196,7 @@ export function moveTo(state,nodeId) {
     target.lastActivityDay=state.day;
     ambush=random()<.35;
     if(ambush)message+='信标是海盗布下的诱饵，遭遇伏击！';
-    else {const scrap=Math.round((9+Math.floor(random()*8))*Math.sqrt(sectorInfo.rewardScale));state.scrap+=scrap;state.fuel=Math.min(state.maxFuel,state.fuel+3);target.cleared=true;message+=`解析远古信号，获得 ${scrap} 合金与 3 格燃料。`;}
+    else {const scrap=Math.round((9+Math.floor(random()*8))*Math.sqrt(sectorInfo.rewardScale));state.scrap+=scrap;income.scrap+=scrap;income.fuel+=Math.min(3,state.maxFuel-state.fuel);state.fuel=Math.min(state.maxFuel,state.fuel+3);target.cleared=true;message+=`解析远古信号，获得 ${scrap} 合金与 ${income.fuel} 格燃料。`;}
   }
   if(ambush||(target.type==='combat'&&(!target.cleared||activityReady))) {
     const danger=Math.max(1,Math.min(5,target.danger));
@@ -166,7 +207,7 @@ export function moveTo(state,nodeId) {
   if(target.type==='gate') {const access=getGateAccess(state,target);message+=access.open?`星门通往第 ${target.targetSector} 星区 · ${getSectorInfo(target.targetSector).name}。`:access.reason;}
   if(['salvage','anomaly','combat'].includes(target.type)&&!activityReady&&!state.encounter)message+=`区域仍在恢复，约 ${Math.max(0,3-(state.day-target.lastActivityDay))} 天后可能出现新物资或巡逻。`;
   log(state,message);
-  return good(message,{encounter:state.encounter});
+  return good(message,{encounter:state.encounter,loot:[...(state.pendingLoot||[])],income});
 }
 export function escapeEncounter(state) {
   if(!state.encounter) return bad('当前没有敌对遭遇。');
@@ -190,15 +231,16 @@ export function completeBattle(state,result) {
     state.credits+=credits;state.scrap+=scrap;state.victories++;
     if(node){node.cleared=true;node.lastActivityDay=state.day;}
     const random=rng(`${encounter.seed}:loot`);
-    const item=instance(state,randomModule(random,encounter.danger>=3?'adventurer':'patrol'));state.items.push(item);
+    const item=queueLoot(state,instance(state,randomModule(random,encounter.danger>=3?'adventurer':'patrol')));
     const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 合金与${CATALOG[item.type].name}。`;
-    log(state,message);return good(message,{credits,scrap,loot:[item]});
+    log(state,message);return good(message,{credits,scrap,loot:[item],income:{credits,scrap}});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
+  const refueled=Math.max(0,state.maxFuel-state.fuel);
   state.hull=Math.ceil(stats.maxHull*.55);state.fuel=state.maxFuel;
   const station=state.map.nodes.find(n=>n.type==='station');state.map.currentId=station.id;station.visited=true;state.day++;
   const message=`救援队将游隼拖回港口，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%。`;
-  log(state,message);return good(message,{defeat:true,credits:-lost,scrap:0,loot:[]});
+  log(state,message);return good(message,{defeat:true,credits:-lost,scrap:0,loot:[],income:{fuel:refueled}});
 }
 const RARITY_RATES={
   standard:[['white',.55],['green',.32],['blue',.13]],
@@ -290,6 +332,13 @@ function migrateShopCaches(state) {
   }
   state.shopCatalogVersion=5;
 }
+function fitShopCargo(stock,npc) {
+  const size=npc.kind==='standard'?SHOP_CARGO:NPC_CARGO;
+  if(validCargoLayout(stock,size))return stock;
+  const {placements,rejected}=packCargoPartial(stock,size),byId=new Map(placements.map(p=>[p.id,p])),reject=new Set(rejected.map(i=>i.id));
+  for(let i=stock.length-1;i>=0;i--)if(reject.has(stock[i].id))stock.splice(i,1);else Object.assign(stock[i],byId.get(stock[i].id),{x:null,y:null});
+  return stock;
+}
 /** An NPC owns one stock per station/day. Legacy kind aliases address the same NPC. */
 export function getShop(state,npcId='standard') {
   const npc=resolveTrader(state,npcId);if(!npc||!atStation(state))return [];
@@ -306,46 +355,71 @@ export function getShop(state,npcId='standard') {
     // Historical days cannot be revisited; keep every NPC's current stock intact.
     for(const old of Object.keys(state.shops))if(!old.startsWith(`${state.sector}:${state.map.currentId}:${state.day}:`))delete state.shops[old];
   }
-  return refreshStockPrices(state,npc,filterStock(state.shops[key],npc.stockRule));
+  return refreshStockPrices(state,npc,fitShopCargo(filterStock(state.shops[key],npc.stockRule),npc));
 }
 export function quoteTrade(state,{buyIds=[],sellIds=[],npcId,kind='standard'}={}) {
   const fail=message=>({...bad(message),buyTotal:0,sellTotal:0,net:0});
   const npc=resolveTrader(state,npcId??kind);
   if(!npc||!atStation(state))return fail('这位交易对象当前不在空间站，无法交易。');
+  if(hasPendingLoot(state))return fail('请先将待收取物品装入货仓，或丢弃后再交易。');
   if(!Array.isArray(buyIds)||!Array.isArray(sellIds))return fail('交易清单格式无效。');
   const shop=getShop(state,npc.id),buySet=new Set(buyIds),sellSet=new Set(sellIds);
-  if(buySet.size!==buyIds.length||sellSet.size!==sellIds.length)return fail('交易中不能重复选择同一件模块。');
+  if(buySet.size!==buyIds.length||sellSet.size!==sellIds.length)return fail('交易中不能重复选择同一件物品。');
   const buys=shop.filter(i=>buySet.has(i.id)),sells=state.items.filter(i=>sellSet.has(i.id));
   if(buys.length!==buySet.size||sells.length!==sellSet.size)return fail('交易物品已变化，请重新选择。');
-  const buyTotal=buys.reduce((s,i)=>s+i.price,0),sellTotal=sells.reduce((s,i)=>s+getTradePrice(state,i,'sell',npc.id),0);
-  return {ok:true,message:'',npcId:npc.id,buyTotal,sellTotal,net:buyTotal-sellTotal};
+  const buyTotal=buys.reduce((sum,i)=>sum+i.price,0),sellTotal=sells.reduce((sum,i)=>sum+getTradePrice(state,i,'sell',npc.id),0);
+  const result={ok:true,message:'',npcId:npc.id,buyTotal,sellTotal,net:buyTotal-sellTotal,discardedByShop:[]};
+  const reject=message=>({...result,ok:false,message});
+  if(sells.some(item=>item.x!==null||item.y!==null))return reject('已安装的装备不能交易，请先卸入货仓。');
+  const cargoRemaining=getCargoItems(state).filter(i=>!sellSet.has(i.id));
+  const cargoPlacements=packCargo(buys,getCargoSize(state),cargoRemaining);
+  if(!cargoPlacements)return reject('我方货仓没有足够空间，无法完成交易。请整理货仓、出售或丢弃部分物品。');
+  const remaining=shop.filter(i=>!buySet.has(i.id)),eligible=sells.filter(i=>allowedStock(i.type,npc.stockRule));
+  let shopPlacements;
+  if(npc.kind==='standard'){
+    const fit=packCargoPartial(eligible,SHOP_CARGO,remaining);shopPlacements=fit.placements;
+    const kept=new Set(shopPlacements.map(p=>p.id));result.discardedByShop=sells.filter(i=>!kept.has(i.id)).map(i=>i.id);
+  }else{
+    if(eligible.length!==sells.length)return reject('对方无法接收这类物品，可以卖给商店。');
+    shopPlacements=packCargo(sells,NPC_CARGO,remaining);
+    if(!shopPlacements)return reject('对方货仓没有足够空间，拒绝交易。可以减少出售数量，或将物品卖给商店。');
+  }
+  return {...result,cargoPlacements,shopPlacements};
 }
 export function transact(state,selection={}) {
   if(!atStation(state))return bad('只有停靠空间站时可以交易。');
   const {buyIds=[],sellIds=[],npcId,kind='standard'}=selection;
   if(!Array.isArray(buyIds)||!Array.isArray(sellIds))return bad('交易清单格式无效。');
-  if(!buyIds.length&&!sellIds.length)return bad('先将模块放入中间的交易区。');
+  if(!buyIds.length&&!sellIds.length)return bad('先将物品放入中间的交易区。');
   const quote=quoteTrade(state,selection);if(!quote.ok)return quote;
   if(quote.net>state.credits)return bad(`信用点不足，还差 ${quote.net-state.credits}。`);
-  if(state.items.length-sellIds.length+buyIds.length>5000)return bad('货仓已达到 5000 件物品的存档容量，请先出售部分物资。');
-  const shop=getShop(state,npcId??kind),buySet=new Set(buyIds),sellSet=new Set(sellIds);
-  const trader=resolveTrader(state,npcId??kind),sold=state.items.filter(i=>sellSet.has(i.id));
-  if(shop.length-buyIds.length+sold.filter(item=>allowedStock(item.type,trader.stockRule)).length>60)return bad('对方货仓最多陈列 60 件物品，请先购入一些货物腾出空间。');
-  const bought=shop.filter(i=>buySet.has(i.id)).map(i=>instance(state,i.type,null,null,i.rotation,i));
+  if(state.items.length-sellIds.length+buyIds.length>5000)return bad('存档物品容量已满，请先出售部分物资。');
+  const shop=getShop(state,npcId??kind),buySet=new Set(buyIds),sellSet=new Set(sellIds),trader=resolveTrader(state,npcId??kind);
+  const ownedPlacement=new Map(quote.cargoPlacements.map(p=>[p.id,p])),stockPlacement=new Map(quote.shopPlacements.map(p=>[p.id,p]));
+  const sold=state.items.filter(i=>sellSet.has(i.id));
+  const bought=shop.filter(i=>buySet.has(i.id)).map(source=>{
+    const position=ownedPlacement.get(source.id),item=instance(state,source.type,null,null,position.rotation,source);
+    item.cargoX=position.cargoX;item.cargoY=position.cargoY;return item;
+  });
   state.items=state.items.filter(i=>!sellSet.has(i.id)).concat(bought);
   for(let i=shop.length-1;i>=0;i--)if(buySet.has(shop[i].id))shop.splice(i,1);
-  for(const item of sold)if(allowedStock(item.type,trader.stockRule)){const offered={...item,x:null,y:null,statBonuses:{...(item.statBonuses||{})}};normalizeItemInstance(offered);offered.price=stockPrice(state,trader,offered);shop.push(offered);}
-  state.credits-=quote.net;state.hull=Math.min(state.hull,computeStats(state).maxHull);
-  const message=`交易完成：买入 ${buyIds.length} 件，售出 ${sellIds.length} 件，${quote.net>=0?'支付':'获得'} ${Math.abs(quote.net)} 信用点。`;
-  log(state,message);return good(message,{buyTotal:quote.buyTotal,sellTotal:quote.sellTotal,net:quote.net,bought});
+  for(const item of sold){
+    const position=stockPlacement.get(item.id);if(!position)continue;
+    const offered={...item,...position,x:null,y:null,statBonuses:{...(item.statBonuses||{})}};normalizeItemInstance(offered);offered.price=stockPrice(state,trader,offered);shop.push(offered);
+  }
+  state.credits-=quote.net;
+  const disposed=quote.discardedByShop.length;
+  const message=`交易完成：买入 ${buyIds.length} 件，售出 ${sellIds.length} 件，${quote.net>=0?'支付':'获得'} ${Math.abs(quote.net)} 信用点。${disposed?`商店已回收处理 ${disposed} 件无法陈列的物品。`:''}`;
+  log(state,message);return good(message,{buyTotal:quote.buyTotal,sellTotal:quote.sellTotal,net:quote.net,bought,discardedByShop:quote.discardedByShop,income:{credits:Math.max(0,-quote.net)}});
 }
 export function repair(state) {
   if(!atStation(state))return bad('请在空间站维修舰船。');
   const missing=Math.max(0,computeStats(state).maxHull-state.hull),cost=Math.ceil(missing*1.3);
   if(!missing)return bad('舰体状态完好，无需维修。');
   if(state.credits<cost)return bad(`维修需要 ${cost} 信用点。`);
+  const refueled=Math.max(0,state.maxFuel-state.fuel);
   state.credits-=cost;state.hull=computeStats(state).maxHull;state.fuel=state.maxFuel;
-  return good(`维修完成，支付 ${cost} 信用点。`);
+  return good(`维修完成，支付 ${cost} 信用点。`,{income:{fuel:refueled}});
 }
 export const UPGRADES={hull:{name:'舰体结构',description:'每级最大舰体 +35',baseCredits:260,baseScrap:12,max:5},grid:{name:'舰载舱扩容',description:'每级增加一行有效舱位',baseCredits:420,baseScrap:20,max:3},scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,baseScrap:10,max:5}};
 export function upgradeCost(state,key) { if(!Object.hasOwn(UPGRADES,key))return null;const def=UPGRADES[key];const level=state.ship.upgrades[key]||0;return {credits:def.baseCredits*(level+1),scrap:def.baseScrap*(level+1),level,max:def.max}; }
@@ -361,6 +435,7 @@ export function upgrade(state,key) {
   const message=`${def.name}升至 ${state.ship.upgrades[key]} 级。`;log(state,message);return good(message);
 }
 export function newSector(state) {
+  if(hasPendingLoot(state))return bad('请先处理待收取物品，再使用星门。');
   if(state.encounter)return bad('请先完成遭遇。');
   const gate=state.map.nodes.find(n=>n.id===state.map.currentId);
   if(gate?.type!=='gate')return bad('先前往连接目标星区的跃迁门。');
@@ -373,8 +448,9 @@ export function newSector(state) {
   if(!visited)for(const node of destination.nodes)node.visited=false;
   state.sectorMaps[previousSector]=state.map;
   state.sector=targetSector;state.map=destination;state.sectorMaps[targetSector]=destination;
+  const refueled=Math.max(0,state.maxFuel-state.fuel);
   state.map.currentId=arrival.id;arrival.visited=true;state.fuel=state.maxFuel;state.day++;state.shops={};
-  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector).name}。`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id});
+  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector).name}。`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id,income:{fuel:refueled}});
 }
 export function saveGame(state) {try{if(!globalThis.localStorage)return false;globalThis.localStorage.setItem(SAVE_KEY,JSON.stringify(state));return true;}catch{return false;}}
 function validSectorMap(map,sector,seed,day) {
@@ -434,6 +510,11 @@ function validSave(s) {
   if(s.ship.gridHeight!==7+s.ship.upgrades.grid)return false;
   if(!validCampaign(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
+  const legacyCargo=s.cargo===undefined;
+  if(legacyCargo)s.cargo={...PLAYER_CARGO,version:1};
+  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==PLAYER_CARGO.width||s.cargo.height!==PLAYER_CARGO.height)return false;
+  if(s.pendingLoot===undefined)s.pendingLoot=[];
+  if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
   const ids=new Set();
   for(const item of s.items) {
     if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
@@ -441,6 +522,12 @@ function validSave(s) {
     if(item.x===null&&item.y===null)continue;
     if(!canPlace(s,item,item.x,item.y,item.rotation,item.id))return false;
   }
+  for(const item of s.pendingLoot){
+    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3||item.x!==null||item.y!==null)return false;
+    if(item.cargoX!=null||item.cargoY!=null)return false;
+    item.cargoX=null;item.cargoY=null;ids.add(item.id);
+  }
+  if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
   if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type)||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
@@ -457,9 +544,9 @@ function validSave(s) {
   // Keep version-1 campaigns intact. The grant and stock migration each run once,
   // including imported exports, so selling the gift never causes a new gift.
   if(s.aiModuleGrant!==true){
-    if(!s.items.some(item=>CATALOG[item.type].category==='ai')){
-      s.items.push(instance(s,'ai_basic'));
-      log(s,`舰载系统更新：${CATALOG.ai_basic.name}已送入备用货仓，安装后可开启自动驾驶。`);
+    if(![...s.items,...s.pendingLoot].some(item=>CATALOG[item.type].category==='ai')&&s.pendingLoot.length<5000){
+      queueLoot(s,instance(s,'ai_basic'));
+      log(s,`舰载系统更新：获得${CATALOG.ai_basic.name}，请在收取窗口装入货仓。`);
     }
     s.aiModuleGrant=true;
   }
@@ -473,6 +560,18 @@ function validSave(s) {
     }
   }
   migrateShopCaches(s);
+  if(legacyCargo){
+    const cargo=getCargoItems(s),fit=packCargoPartial(cargo,getCargoSize(s)),byId=new Map(fit.placements.map(p=>[p.id,p])),overflow=new Set(fit.rejected.map(i=>i.id));
+    for(const item of cargo)if(byId.has(item.id))Object.assign(item,byId.get(item.id));
+    s.items=s.items.filter(item=>!overflow.has(item.id));
+    for(const item of fit.rejected)queueLoot(s,item);
+    if(overflow.size)log(s,`货仓更新：${overflow.size} 件旧物品等待整理，物品已保留，请选择装入或丢弃。`);
+  }
+  for(const [key,items]of Object.entries(s.shops)){
+    const match=/^(\d+):(n\d+):(\d+):npc:(.+)$/.exec(key);if(!match)continue;
+    const [,sector,nodeId,day,npcId]=match,context={...s,sector:Number(sector),day:Number(day),encounter:null,map:{...s.map,currentId:nodeId}},npc=resolveTrader(context,npcId);
+    if(npc)fitShopCargo(items,npc);
+  }
   s.hull=clamp(s.hull,1,computeStats(s).maxHull);s.maxFuel=12;s.fuel=clamp(s.fuel,0,12);s.victories=finite(s.victories);
   return true;
 }

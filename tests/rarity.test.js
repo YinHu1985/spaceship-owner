@@ -102,7 +102,7 @@ test('salvage and both patrol reward tiers never randomly award red modules',()=
   const battleRarities=new Set(),salvageRarities=new Set();
   for(let seed=0;seed<500;seed++){
     const salvage=createGame(seed),count=salvage.items.length;moveTo(salvage,'n1');
-    for(const item of salvage.items.slice(count)){salvageRarities.add(CATALOG[item.type].rarity);assert.ok(RARITIES[CATALOG[item.type].rarity].order<=2);}
+    for(const item of salvage.pendingLoot){salvageRarities.add(CATALOG[item.type].rarity);assert.ok(RARITIES[CATALOG[item.type].rarity].order<=2);}
     for(const danger of [1,3]){
       const s=createGame(seed);moveTo(s,'n2');s.encounter.danger=danger;
       const result=completeBattle(s,{victory:true,hull:80,kills:20,bosses:1});assert.equal(result.ok,true);
