@@ -8,12 +8,14 @@ export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
   {id:'gunship',name:'双联炮艇',role:'双炮齐射',description:'宽肩并列炮座，同时射出两枚实弹。',attackType:'kinetic',boss:false,defenseType:null,hull:1.1,speed:.92,weave:18,frequency:1,interval:3.15,damage:.65,pattern:'twin'},
   {id:'bomber',name:'导弹轰炸机',role:'双舱导弹',description:'两侧大型发射舱，成对投射制导弹。',attackType:'missile',boss:false,defenseType:null,hull:1.1,speed:.8,weave:20,frequency:.8,interval:3.7,damage:.8,pattern:'missile-pair'},
   {id:'suppressor',name:'压制机',role:'扇形压制',description:'三叉炮口和展开翼面，以三联扇形弹幕覆盖航道。',attackType:'kinetic',boss:false,defenseType:null,hull:1,speed:.9,weave:27,frequency:1.1,interval:3.8,damage:.5,pattern:'fan'},
+  {id:'courier',name:'武装运输机',role:'装备运输',description:'两侧方形集装舱和中央货箱标识。击毁后掉落装备或货物，拾取后在战斗胜利时送入战利品整理窗口。',attackType:'kinetic',boss:false,supply:true,defenseType:null,hull:1.6,speed:.9,weave:35,frequency:.8,interval:4.5,damage:.55,pattern:'supply'},
   {id:'prism',name:'棱镜巡航舰',role:'光束散射',description:'宽翼与环形护盾发生器，交替发射窄幅和宽幅光束弹幕。',attackType:'beam',boss:true,defenseType:'beam',pattern:'prism'},
   {id:'bastion',name:'堡垒重炮舰',role:'重炮齐射',description:'厚重分层装甲与三座前炮，采用双炮齐射和扇形重弹。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'bastion'},
   {id:'hive',name:'蜂巢指挥舰',role:'密集导弹',description:'六边形巢舱与外围防空阵列，分批释放制导弹群。',attackType:'missile',boss:true,defenseType:'missile',pattern:'hive'},
   {id:'lance',name:'轴炮巡洋舰',role:'轴向重击',description:'沿舰体贯通的长炮管，短暂瞄准后发射高速重光束。',attackType:'beam',boss:true,defenseType:'beam',pattern:'lance'},
   {id:'arsenal',name:'武库母舰',role:'交替舷射',description:'双体武库以连接桥相连，两侧导弹舱交替发射。',attackType:'missile',boss:true,defenseType:'missile',pattern:'arsenal'},
   {id:'scythe',name:'镰翼突击舰',role:'横扫弹幕',description:'弯曲镰形翼与分布炮口，沿横向航迹发射连续扫射弹幕。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'scythe'},
+  {id:'siege',name:'攻城主炮舰',role:'蓄力主炮',description:'大型散热翼围绕轴向炮管。主炮依次蓄力、锁定航道、持续照射；避开预警带，趁冷却时集中攻击暴露的核心。',attackType:'beam',boss:true,major:true,defenseType:'beam',pattern:'siege'},
 ].map(model=>[model.id,Object.freeze(model)])));
 
 export const ENEMY_RANKS = Object.freeze([

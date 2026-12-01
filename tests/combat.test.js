@@ -113,23 +113,23 @@ test('live capacities clamp on shrink, never refill on expansion, and recharge u
   battle.destroy();
 }));
 
-test('turning off every AI module stops autopilot and acceleration; re-enabling only unlocks it', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+test('removing AI modules preserves baseline autopilot and acceleration; manual input still takes over', () => withBattleEnvironment(({ canvas, frame, fire }) => {
   const stats = { ...starter, weapons: [], aiLevel: 2 };
   const battle = startCombat(canvas, { stats, hull: 120, autopilot: true, simulationSpeed: 4 });
   frame();
   battle.updateLoadout({ ...stats, aiLevel: 0, speed: 0 });
-  const stopped = battle.snapshot();
-  assert.equal(stopped.autopilot, false); assert.equal(stopped.speedMultiplier, 1); assert.equal(stopped.aiLevel, 0);
-  frame();
-  assert.deepEqual(battle.snapshot().player, stopped.player, 'the previous AI target must not continue steering');
+  assert.equal(battle.snapshot().autopilot, true);
+  assert.equal(battle.snapshot().speedMultiplier, 4);
+  assert.equal(battle.snapshot().aiLevel, 1);
   fire('window', 'keydown', { key: 'd' });
-  frame();
-  assert.ok(Math.abs(battle.snapshot().player.x - stopped.player.x - 160 / 60) < 1e-8);
-  fire('window', 'keyup', { key: 'd' });
-  battle.updateLoadout({ ...stats, aiLevel: 3 });
-  assert.equal(battle.snapshot().autopilot, false); assert.equal(battle.snapshot().speedMultiplier, 1); assert.equal(battle.snapshot().aiLevel, 3);
-  assert.equal(battle.setAutopilot(true), true);
-  assert.equal(battle.setSpeed(4), 4);
+  const before=battle.snapshot().player;frame();
+  assert.equal(battle.snapshot().autopilot,false);
+  assert.ok(Math.abs(battle.snapshot().player.x-before.x-160/60)<1e-8);
+  fire('window','keyup',{key:'d'});
+  battle.updateLoadout({...stats,aiLevel:3});
+  assert.equal(battle.snapshot().autopilot,false);
+  assert.equal(battle.setAutopilot(true),true);
+  assert.equal(battle.setSpeed(4),4);
   battle.destroy();
 }));
 
@@ -151,7 +151,7 @@ test('real equipment modes integrate with the live combat controller without res
   setItemMode(state, battery.id, 'on'); battle.updateLoadout(computeStats(state));
   assert.equal(battle.snapshot().maxEnergy, 100); assert.equal(battle.snapshot().energy, 0);
   setItemMode(state, ai.id, 'off'); battle.updateLoadout(computeStats(state));
-  assert.equal(battle.snapshot().aiLevel, 0); assert.equal(battle.snapshot().autopilot, false); assert.equal(battle.snapshot().speedMultiplier, 1);
+  assert.equal(battle.snapshot().aiLevel, 1); assert.equal(battle.snapshot().autopilot, true); assert.equal(battle.snapshot().speedMultiplier, 4);
   battle.destroy();
 }));
 
@@ -550,12 +550,12 @@ for (const level of [1, 2, 3]) {
   }));
 }
 
-test('AI module gates automation; manual keyboard or pointer input immediately cancels time acceleration', () => withBattleEnvironment(({ canvas, frame, fire }) => {
+test('baseline automation needs no AI module; manual keyboard or pointer input immediately cancels time acceleration', () => withBattleEnvironment(({ canvas, frame, fire }) => {
   const noAi = startCombat(canvas, { stats: starter, hull: 120, autopilot: true, simulationSpeed: 4 });
-  assert.equal(noAi.snapshot().autopilot, false);
-  assert.equal(noAi.snapshot().speedMultiplier, 1);
-  assert.equal(noAi.setAutopilot(true), false);
-  assert.equal(noAi.setSpeed(4), 1);
+  assert.equal(noAi.snapshot().autopilot, true);
+  assert.equal(noAi.snapshot().speedMultiplier, 4);
+  assert.equal(noAi.setAutopilot(true), true);
+  assert.equal(noAi.setSpeed(4), 4);
   noAi.destroy();
   const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4 });
   assert.equal(battle.snapshot().speedMultiplier, 4);

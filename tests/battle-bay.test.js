@@ -53,7 +53,7 @@ test('disabled modules retain rarity styling and cannot fire before telemetry ar
 
 test('expanded grids and rotated artwork keep real dimensions and valid selection fallback',()=>{
   const state=createGame(9),armor=state.items.find(i=>i.type==='armor');
-  assert.equal(placeItem(state,armor.id,7,1,1).ok,true);
+  assert.equal(placeItem(state,armor.id,0,1,1).ok,true);
   state.ship.gridHeight=10;state.ship.upgrades.grid=3;
   const html=renderBattleBay(state,'missing');
   assert.ok(html.includes('data-cols="8" data-rows="10"'));

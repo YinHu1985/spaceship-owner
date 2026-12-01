@@ -24,24 +24,24 @@ test('missing legacy modes default by category without changing instance identit
 });
 
 test('disabled modules contribute no properties or adjacency, including defense weighting and AI',()=>{
-  const state=createGame(102),battery=byType(state,'battery'),reactor=byType(state,'reactor');
-  assert.equal(computeStats(state).beam,21.6);
+  const state=createGame(102),battery=byType(state,'battery'),reactor=byType(state,'reactor');state.items=state.items.filter(i=>i.type!=='siegebeam');
+  assert.equal(computeStats(state).beam,23.328);
   assert.equal(setItemMode(state,battery.id,'off').ok,true);
   let stats=computeStats(state);
-  assert.equal(stats.beam,18);assert.equal(stats.energy,0);assert.equal(stats.regen,13);
+  assert.equal(stats.beam,19.44);assert.equal(stats.energy,0);assert.equal(stats.regen,13);
   assert.ok(stats.synergies.every(s=>!s.ids.includes(battery.id)));
   setItemMode(state,reactor.id,'off');stats=computeStats(state);
   assert.equal(stats.regen,0);assert.equal(stats.shield,70);assert.ok(stats.synergies.every(s=>!s.ids.includes(reactor.id)));
-  const ai=byType(state,'ai_basic');assert.equal(stats.aiLevel,1);
-  setItemMode(state,ai.id,'off');assert.equal(computeStats(state).aiLevel,0);
-  setItemMode(state,ai.id,'on');assert.equal(computeStats(state).aiLevel,1);
+  const ai=byType(state,'ai_basic');assert.equal(stats.aiLevel,2);
+  setItemMode(state,ai.id,'off');assert.equal(computeStats(state).aiLevel,1);
+  setItemMode(state,ai.id,'on');assert.equal(computeStats(state).aiLevel,2);
   state.items=[module('shield-high','shield_purple',1,1),module('shield-low','shield',5,4,'off')];
   stats=computeStats(state);assert.equal(stats.shield,CATALOG.shield_purple.stats.shield);assert.equal(stats.shieldReduction,8);
   setItemMode(state,'shield-high','off');stats=computeStats(state);assert.equal(stats.shield,0);assert.equal(stats.shieldReduction,0);
 });
 
 test('manual weapons remain active while off weapons retain stable descriptors without synergy',()=>{
-  const state=createGame(103),beam=byType(state,'beam'),initial=computeStats(state),ids=initial.weapons.map(w=>w.id);
+  const state=createGame(103);state.items=state.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));const beam=byType(state,'beam'),initial=computeStats(state),ids=initial.weapons.map(w=>w.id);
   assert.equal(initial.installedWeaponCount,2);assert.equal(initial.autoWeaponCount,2);assert.equal(initial.manualWeaponCount,0);
   assert.equal(initial.fireEnergyPerSecond,6.7);
   assert.equal(setItemMode(state,beam.id,'manual').ok,true);
@@ -63,8 +63,8 @@ test('all installed module categories can be disabled without retaining hidden s
   state.items=[module('beam','beam',1,0),module('battery','battery',2,1),module('reactor','reactor',2,3),module('shield','shield',4,3),module('thruster','thruster',3,5),module('ai','ai_basic',6,4),module('armor','armor',5,0),module('scanner','scanner',0,3),module('repair','repairbot',6,2)];
   for(const item of state.items)assert.equal(setItemMode(state,item.id,'off').ok,true);
   const stats=computeStats(state);
-  for(const key of ['beam','kinetic','missile','energy','regen','shield','armor','antiAir','armorReduction','shieldReduction','antiAirReduction','scanner','repair','aiLevel','weaponCount','autoWeaponCount','manualWeaponCount','fireEnergyPerSecond'])assert.equal(stats[key],0,key);
-  assert.equal(stats.maxHull,120);assert.equal(stats.speed,2.4);assert.deepEqual(stats.synergies,[]);assert.equal(stats.installedWeaponCount,1);
+  for(const key of ['beam','kinetic','missile','energy','regen','shield','armor','antiAir','armorReduction','shieldReduction','antiAirReduction','scanner','repair','aiDamageBonus','weaponCount','autoWeaponCount','manualWeaponCount','fireEnergyPerSecond'])assert.equal(stats[key],0,key);
+  assert.equal(stats.aiLevel,1);assert.equal(stats.maxHull,120);assert.equal(stats.speed,2.4);assert.deepEqual(stats.synergies,[]);assert.equal(stats.installedWeaponCount,1);
 });
 
 test('in-battle mode changes preserve positions and refuse cargo access or assembly changes',()=>{

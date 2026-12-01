@@ -11,7 +11,7 @@ test('starter modules fit and cargo provides no active attributes',()=>{
   assert.equal(computeStats(s).energy,100);
 });
 test('rotation normalizes L shapes and placement rejects collisions and clipped corners',()=>{
-  const s=createGame(42),armor=s.items.find(i=>i.type==='armor');
+  const s=createGame(42),armor=s.items.find(i=>i.type==='armor');toCargo(s,s.items.find(i=>i.type==='siegebeam').id);
   assert.deepEqual(getShape('reactor',1),[[1,0],[0,0],[0,1]]);
   assert.equal(canPlace(s,armor,0,0),false);
   assert.equal(canPlace(s,armor,1,1),false);
@@ -21,7 +21,7 @@ test('rotation normalizes L shapes and placement rejects collisions and clipped 
   assert.equal(computeStats(s).armor,0);
 });
 test('synergy uses orthogonal shape edges, and removal removes its bonus',()=>{
-  const s=createGame(42),battery=s.items.find(i=>i.type==='battery');
+  const s=createGame(42),battery=s.items.find(i=>i.type==='battery');s.items=s.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));
   const before=computeStats(s);
   assert.equal(before.beam,21.6);
   assert.equal(before.regen,16.25);
@@ -141,17 +141,17 @@ test('defense capacities add while equal-grade fixed reduction remains unchanged
   s.items=Array.from({length:4},(_,i)=>({id:`defense-${i}`,type:'pointdefense',x:1+(i%2)*3,y:1+Math.floor(i/2)*2,rotation:0}));
   assert.equal(computeStats(s).antiAir,88);assert.equal(computeStats(s).antiAirReduction,3);
 });
-test('AI modules use only the highest installed tier and do not change combat attributes',()=>{
-  const s=createGame(42),before=computeStats(s);
-  assert.equal(before.aiLevel,1);
+test('automatic combat is innate and AI modules use highest planning and fire-control bonuses',()=>{
+  const s=createGame(42),gift=s.items.find(i=>i.type==='siegebeam');toCargo(s,gift.id);
+  const before=computeStats(s);assert.equal(before.aiLevel,2);assert.equal(before.aiDamageBonus,.08);
   s.items.push({id:'test-tactical',type:'ai_tactical',x:null,y:null,rotation:0},{id:'test-advanced',type:'ai_advanced',x:null,y:null,rotation:0});
-  assert.equal(computeStats(s).aiLevel,1,'cargo AI is inactive');
-  assert.equal(placeItem(s,'test-tactical',6,1).ok,true);assert.equal(computeStats(s).aiLevel,2);
-  assert.equal(placeItem(s,'test-advanced',0,3).ok,true);assert.equal(computeStats(s).aiLevel,3,'levels do not add to six');
-  const after=computeStats(s);delete before.aiLevel;delete after.aiLevel;assert.deepEqual(after,before);
-  toCargo(s,'test-advanced');assert.equal(computeStats(s).aiLevel,2);
+  assert.equal(computeStats(s).aiLevel,2,'cargo AI is inactive');
+  assert.equal(placeItem(s,'test-tactical',6,1).ok,true);assert.equal(computeStats(s).aiLevel,3);assert.equal(computeStats(s).aiDamageBonus,.16);
+  assert.equal(placeItem(s,'test-advanced',0,3).ok,true);assert.equal(computeStats(s).aiLevel,3);assert.equal(computeStats(s).aiDamageBonus,.25);
+  assert.equal(computeStats(s).weapons.find(w=>w.type==='beam').damage,27);
+  toCargo(s,'test-advanced');assert.equal(computeStats(s).aiDamageBonus,.16);
   for(const item of s.items.filter(i=>CATALOG[i.type].category==='ai'))toCargo(s,item.id);
-  assert.equal(computeStats(s).aiLevel,0);
+  assert.equal(computeStats(s).aiLevel,1);assert.equal(computeStats(s).aiDamageBonus,0);
 });
 test('legacy saves receive one cargo AI gift and preserve progress and depleted shop stock',()=>{
   const s=createGame(42);getShop(s,'standard');getShop(s,'blackmarket');
@@ -175,7 +175,7 @@ test('all AI tiers are purchasable and survive trade and persistence',()=>{
   const s=createGame(9);s.credits=50000;
   const standard=getShop(s),basic=standard.find(i=>i.type==='ai_basic'),tactical=standard.find(i=>i.type==='ai_tactical');
   assert.equal(basic.price,360);assert.equal(tactical.price,1680);
-  assert.equal(transact(s,{buyIds:[tactical.id]}).ok,true);assert.equal(computeStats(s).aiLevel,1,'purchased AI stays in cargo');
+  assert.equal(transact(s,{buyIds:[tactical.id]}).ok,true);assert.equal(computeStats(s).aiLevel,2,'purchased AI stays in cargo');
   let advanced;
   for(let i=0;i<1000&&!advanced;i++){advanced=getShop(s,'blackmarket').find(item=>item.type==='ai_advanced');if(!advanced)s.day++;}
   assert.ok(advanced,'adventurer inventories can include the predictive core');assert.ok(advanced.price>=Math.round(15200*.78)&&advanced.price<=Math.round(15200*1.06));
@@ -184,7 +184,7 @@ test('all AI tiers are purchasable and survive trade and persistence',()=>{
   const values=new Map();globalThis.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};
   saveGame(s);const loaded=loadGame();assert.equal(computeStats(loaded).aiLevel,3);
   assert.equal(getShop(loaded,'blackmarket').some(i=>i.id===advanced.id),false,'loading does not restock purchased AI');
-  const credits=loaded.credits;assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,false);assert.equal(toCargo(loaded,owned.id).ok,true);assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,true);assert.equal(loaded.credits,credits+Math.floor(15200*.6));assert.equal(computeStats(loaded).aiLevel,1);
+  const credits=loaded.credits;assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,false);assert.equal(toCargo(loaded,owned.id).ok,true);assert.equal(transact(loaded,{sellIds:[owned.id]}).ok,true);assert.equal(loaded.credits,credits+Math.floor(15200*.6));assert.equal(computeStats(loaded).aiLevel,2);
   saveGame(loaded);assert.equal(loadGame().items.some(i=>i.type==='ai_advanced'),false);
   delete globalThis.localStorage;
 });

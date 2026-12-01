@@ -16,9 +16,9 @@ const BASE_CATALOG = {
   scanner: { name: '多谱段扫描仪', category: 'utility', color: '#a7a0df', shape: [[0,0],[1,0]], price: 210, description: '增强制导、近防模块，并略微提高逃离概率。', stats: { scanner: 1 }, synergy: '相邻制导武器 +20%；近防处理量 +8' },
   repairbot: { name: '舰体维修机器人', category: 'utility', color: '#a7a0df', shape: [[0,0],[0,1]], price: 280, description: '战斗胜利后自动恢复 15 点舰体，可叠加。', stats: { repair: 15 }, synergy: '战后自动维护，无需相邻模块' },
   prism: { name: '聚焦棱镜', category: 'utility', color: '#a7a0df', shape: [[0,0]], price: 190, description: '紧凑的光学增强模块。紧邻光束武器时生效。', stats: {}, synergy: '相邻光束炮：光束伤害 +25%' },
-  ai_basic: { name: '反应式导航计算机', category: 'ai', color: '#6de0ce', shape: [[0,0]], price: 180, description: '解锁一级自动驾驶：对齐攻击目标，规避附近弹体。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 1 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
-  ai_tactical: { name: '弹道预测计算机', category: 'ai', color: '#79bfdc', shape: [[0,0],[0,1]], price: 420, description: '解锁二级自动驾驶：预测来袭弹道，并规避敌机碰撞。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 2 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
-  ai_advanced: { name: '航迹规划计算机', category: 'ai', color: '#8ea6e8', shape: [[0,0],[0,1],[1,1]], price: 760, description: '解锁三级自动驾驶：更长时间预测、多路径规划与安全拾取。只影响驾驶决策，不增强战斗属性。', stats: { aiLevel: 3 }, synergy: '多个 AI 核心只取已安装的最高等级，不叠加' },
+  ai_basic: { name: '反应式导航计算机', category: 'ai', color: '#6de0ce', shape: [[0,0]], price: 180, description: '改善自动驾驶的弹道预测与闪避，火控校正使武器伤害提高 8%。无需模块也可自动战斗。', stats: { aiLevel: 2, aiDamageBonus: .08 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
+  ai_tactical: { name: '弹道预测计算机', category: 'ai', color: '#79bfdc', shape: [[0,0],[0,1]], price: 420, description: '改善自动驾驶的远程弹道预测、路径规划与安全拾取，火控校正使武器伤害提高 16%。', stats: { aiLevel: 3, aiDamageBonus: .16 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
+  ai_advanced: { name: '航迹规划计算机', category: 'ai', color: '#8ea6e8', shape: [[0,0],[0,1],[1,1]], price: 760, description: '增强自动驾驶的路径规划与安全拾取，精密火控校正使武器伤害提高 25%。', stats: { aiLevel: 3, aiDamageBonus: .25 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
 };
 
 export const RARITIES = {
@@ -77,6 +77,13 @@ for(const [family,base]of Object.entries(BASE_CATALOG)){
     CATALOG[type]={...base,family,rarity,color:RARITIES[rarity].color,name:numeric?NAMES[family][order]:base.name,stats,shape:base.shape.map(cell=>[...cell]),whiteBasePrice:base.price,priceMultiplier:PRICE_SCALE[order],price:Math.round(base.price*PRICE_SCALE[order]),description:original?base.description:describeModuleStats(family,stats)};
   }
 }
+
+// Long-charge tactical weapons use their own profiles instead of projectile defaults.
+for(const [index,rarity]of Object.keys(RARITIES).entries()){
+  const type=rarity==='white'?'emp':`emp_${rarity}`,interval=[60,52,44,36,28,20][index];
+  CATALOG[type]={family:'emp',name:['电磁脉冲发生器','高功率电磁脉冲器','宽频电磁脉冲器','定向场脉冲器','相位脉冲发生器','零点场脉冲器'][index],rarity,category:'weapon',color:RARITIES[rarity].color,shape:[[0,0],[1,0],[0,1],[1,1]],price:300*PRICE_SCALE[index],whiteBasePrice:300,priceMultiplier:PRICE_SCALE[index],stats:{beam:180},defaultMode:'manual',weapon:{behavior:'emp',attackType:'beam',interval,energyCost:0},description:`释放清屏脉冲：清除敌弹、击毁普通敌机，对首领造成 180 点光束伤害。独立充能 ${interval} 秒，不消耗舰船电能。`,synergy:'独立充能，不需要相邻模块'};
+}
+CATALOG.siegebeam={family:'siegebeam',name:'高能粒子光矛',rarity:'red',category:'weapon',color:RARITIES.red.color,shape:[[0,0],[0,1],[0,2],[1,1]],price:0,whiteBasePrice:0,priceMultiplier:1000,stats:{beam:30},defaultMode:'manual',untradeable:true,protected:true,weapon:{behavior:'sustained',attackType:'beam',interval:45,energyCost:0,duration:3,tickInterval:.15,width:64},description:'持续照射 3 秒，每 0.15 秒独立结算 30 点光束伤害。独立充能 45 秒，不消耗舰船电能。专属武器，不可出售或丢弃。',synergy:'专属武器：独立实例，可卸载；不参与商店刷新'};
 
 export const COMMODITY_TYPES=['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
 for(const [type,name,rarity,price,shape,description]of [

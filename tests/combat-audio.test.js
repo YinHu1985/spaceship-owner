@@ -82,7 +82,7 @@ function replay({ callback = 'record', speed = 1, fps = 60, defenses = 0, weapon
     let result;
     const battle = startCombat(canvas, {
       stats: { ...base, shield: defenses > 0 ? 100 : 0, aiLevel: 1, armorReduction: defenses, shieldReduction: defenses, antiAirReduction: defenses, weapons }, hull: 9999,
-      encounter: { seed: 42, bossCount: 1, danger: 1 }, autopilot: speed !== 1, simulationSpeed: speed,
+      encounter: { seed: 42, bossCount: 1, danger: 1, supplyRun:false }, autopilot: speed !== 1, simulationSpeed: speed,
       onSound: callback === 'absent' ? undefined : event => { sounds.push(event); if (callback === 'throw') throw new Error('Disconnected audio device'); },
       onComplete: value => { result = value; },
     });

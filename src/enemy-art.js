@@ -64,6 +64,20 @@ const HULLS = {
     R(-2,11,4,11,'metal','dark',.6),...pair(P('-21,5 -18,4 -14,15 -17,16','metal','dark',.6)),
     L('-9,1 -17,3 -21,0','dark',.8),L('9,1 17,3 21,0','dark',.8),
   ]},
+  courier: {extent:42,engines:[[-23,-23,4],[23,-23,4],[0,-22,3]],parts:[
+    P('-32,-23 -15,-23 -10,-14 10,-14 15,-23 32,-23 35,17 28,25 16,25 10,14 -10,14 -16,25 -28,25 -35,17','dark','edge',1.1),
+    R(-27,-8,54,15,'body','edge',.8),
+    ...pair(R(-31,-20,16,40,'body','edge',1)),
+    ...pair(R(-28,-16,10,13,'dark','metal',.7)),
+    ...pair(R(-28,2,10,13,'dark','metal',.7)),
+    ...pair(L('-30,-8 -16,-8','edge',1.4)),...pair(L('-30,9 -16,9','edge',1.4)),
+    ...pair(R(-25,20,4,6,'metal','dark',.6)),
+    P('-9,-21 9,-21 12,-12 10,17 0,27 -10,17 -12,-12'),
+    P('-5,-17 5,-17 6,-9 -6,-9','glass','metal',.6),
+    P('0,-3 -7,1 -7,10 0,14 7,10 7,1','glass','engine',1),
+    L('-7,1 0,5 7,1','engine',1),L('0,5 0,14','engine',1),
+    ...pair(L('-11,-9 -14,-5 -14,11 -10,16','edge',.8)),
+  ]},
   prism: {extent:87,engines:[[-29,-33,7],[29,-33,7]],parts:[
     P('0,-52 18,-29 43,-39 68,-7 57,16 31,12 19,38 0,61 -19,38 -31,12 -57,16 -68,-7 -43,-39 -18,-29','dark','edge',1.5),
     ...pair(P('-63,-7 -43,-32 -21,-23 -29,6 -53,10','body','edge',1.1)),
@@ -145,6 +159,21 @@ const HULLS = {
     ...pair(P('-42,-9 -37,-11 -30,7 -35,9','metal','dark',1)),
     ...pair(L('-31,-39 -21,-29','metal',1)),
   ]},
+  siege: {extent:116,engines:[[-68,-53,8],[-23,-67,7],[23,-67,7],[68,-53,8]],parts:[
+    P('-24,-72 24,-72 38,-43 64,-60 89,-49 101,-18 94,37 74,57 48,41 31,17 20,65 10,91 -10,91 -20,65 -31,17 -48,41 -74,57 -94,37 -101,-18 -89,-49 -64,-60 -38,-43','dark','edge',1.8),
+    ...pair(P('-94,-18 -83,-44 -65,-51 -43,-35 -35,-11 -49,28 -73,48 -86,31')),
+    ...pair(P('-85,-18 -77,-35 -65,-40 -51,-29 -44,-10 -57,21 -72,35 -79,24','glass','metal',1)),
+    ...pair(L('-76,-30 -50,-16','edge',2)),...pair(L('-81,-18 -49,-5','edge',2)),
+    ...pair(L('-80,-5 -54,6','edge',2)),...pair(L('-79,8 -61,17','edge',2)),
+    ...pair(P('-38,-33 -27,-58 -18,-61 -12,-34 -18,20 -28,28 -35,5','body','edge',1.1)),
+    P('-18,-66 18,-66 27,-40 22,34 14,70 -14,70 -22,34 -27,-40'),
+    R(-12,-49,24,111,'edge','dark',1.2),R(-6,-40,12,118,'glass','metal',1),
+    R(-19,-37,38,10,'body','edge',1.2),R(-19,-10,38,10,'body','edge',1.2),R(-17,17,34,10,'body','edge',1.2),
+    P('-12,49 -7,81 -10,89 -18,64','body','edge',1.2),P('12,49 7,81 10,89 18,64','body','edge',1.2),
+    E(0,-20,10,13,'dark','metal',1.3),E(0,-20,5,7,'glass','edge',1),
+    ...pair(R(-75,37,7,19,'metal','dark',1)),
+    ...pair(P('-28,-63 -24,-69 -15,-64 -18,-53','edge',null)),
+  ]},
 };
 
 const DEFENSE_COLORS = {beam:'#7cf5ee',kinetic:'#ffcb7b',missile:'#ff857b'};
@@ -172,9 +201,9 @@ function shapeSvg(shape,colors) {
   const style=`fill="${shape.fill?colors[shape.fill]||shape.fill:'none'}" stroke="${shape.stroke?colors[shape.stroke]||shape.stroke:'none'}" stroke-width="${shape.width}" stroke-linejoin="round" stroke-linecap="round"`;
   return shape.kind==='ellipse'?`<ellipse cx="${shape.x}" cy="${shape.y}" rx="${shape.rx}" ry="${shape.ry}" ${style}/>`:`<${shape.open?'polyline':'polygon'} points="${shape.points.map(p=>p.join(',')).join(' ')}" ${style}/>`;
 }
-function defenseMarkCanvas(ctx,type,boss,shieldActive) {
+function defenseMarkCanvas(ctx,type,boss,shieldActive,major=false) {
   if(!DEFENSE_PARTS[type])return;
-  const x=boss?64:25,y=boss?-48:-23;
+  const x=major?94:boss?64:25,y=major?-64:boss?-48:-23;
   ctx.save();ctx.translate(x,y);
   ctx.fillStyle='#061019';ctx.strokeStyle=DEFENSE_COLORS[type];ctx.lineWidth=.8;
   ctx.beginPath();ctx.arc(0,0,9,0,Math.PI*2);ctx.fill();ctx.stroke();
@@ -202,8 +231,12 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
     ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
   paintCanvas(ctx,hull.parts,colors);
-  if(defense==='beam'&&e.shield>0){ctx.strokeStyle='#7cf5ee55';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,model.boss?77:29,model.boss?76:31,0,0,Math.PI*2);ctx.stroke();}
-  defenseMarkCanvas(ctx,defense,model.boss,e.shield>0);
+  if(model.major){
+    const cooling=e.attackPhase==='cooling',charge=Math.max(0,Math.min(1,e.charge||0));
+    if(cooling||charge>0){ctx.strokeStyle=cooling?'#96f4ca':'#ffd89b';ctx.fillStyle=cooling?'#96f4ca55':'#ffd89b44';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(0,cooling?-20:76,cooling?11:4+charge*4,cooling?14:7,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
+  }
+  if(defense==='beam'&&e.shield>0){ctx.strokeStyle='#7cf5ee55';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,model.major?106:model.boss?77:29,model.major?103:model.boss?76:31,0,0,Math.PI*2);ctx.stroke();}
+  defenseMarkCanvas(ctx,defense,model.boss,e.shield>0,model.major);
   ctx.restore();
 }
 
@@ -211,8 +244,8 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
 export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true}={}) {
   const model=getEnemyModel(modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(rank)],defense=defenseType??model.defenseType;
   const engine=hull.engines.map(([x,y,size])=>`<path d="M${x-size} ${y}L${x} ${y-size*2.5}L${x+size} ${y}Z" fill="${colors.color}"/><path d="M${x-size*.45} ${y}L${x} ${y-size*1.65}L${x+size*.45} ${y}Z" fill="${colors.engine}"/>`).join('');
-  const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${model.boss?77:29}" ry="${model.boss?76:31}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
-  const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${model.boss?64:25} ${model.boss?-48:-23})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
+  const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${model.major?106:model.boss?77:29}" ry="${model.major?103:model.boss?76:31}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
+  const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${model.major?94:model.boss?64:25} ${model.major?-64:model.boss?-48:-23})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
   const extent=hull.extent;
   return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}">${engine}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${shield}${marker}</svg>`;
 }

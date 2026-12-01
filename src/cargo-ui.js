@@ -17,13 +17,14 @@ export function renderCargoGrid({id='cargo-grid',items=[],width=8,height=6,selec
   const columns=Number.isInteger(width)&&width>0?width:8,rows=Number.isInteger(height)&&height>0?height:6;
   const visible=items.filter(item=>!hidden.has(item.id)&&resolveItem(item)&&Number.isInteger(item.cargoX)&&Number.isInteger(item.cargoY));
   const modules=visible.map(item=>{
+    const unsellable=trade&&side==='sell'&&resolveItem(item).untradeable;
     const shape=getShape(item.type,item.rotation),title=`${itemName(item)} · ${rarity(item).label} · ${shape.length} 格`;
     const amount=trade?priceFor(prices,item):null,price=Number.isFinite(amount)?Math.round(amount).toLocaleString('zh-CN'):null;
     const [px,py]=lowerRight(shape);
-    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} rarity-surface`,tag:trade?'button':'div',selected:selectedId===item.id,
-      attributes:{...(trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id},
-      label:`${itemName(item)}，${rarity(item).label}，${trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}`,title:`${title}${price!==null?' · '+price+' 信用点':''}`,
-      after:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
+    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} rarity-surface`,tag:trade?'button':'div',selected:selectedId===item.id,
+      attributes:{...(trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id,...(unsellable?{'aria-disabled':'true'}:{})},
+      label:`${itemName(item)}，${rarity(item).label}，${unsellable?'不可出售':trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}`,title:`${title}${price!==null?' · '+price+' 信用点':''}`,
+      after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
   }).join('');
   const selected=rotate&&!trade?visible.find(item=>item.id===selectedId):null;
   const corner=selected?upperRight(getShape(selected.type,selected.rotation)):null;
@@ -41,6 +42,6 @@ export function renderLootChoices(items=[],selectedId=null){
   return `<div class="loot-choices" aria-label="待收取物品">${items.map(item=>{
     const d=resolveItem(item);if(!d)return '';
     const shape=getShape(item.type,item.rotation),r=rarity(item);
-    return `<button type="button" class="loot-choice rarity-surface ${item.id===selectedId?'selected':''}" data-action="loot-select" data-module-id="${esc(item.id)}" data-loot-item="${esc(item.id)}" draggable="false" aria-pressed="${item.id===selectedId}" style="${rarityStyle(item)}"><span class="loot-choice-art">${moduleArt(item.type)}</span><span class="loot-choice-copy"><strong>${esc(itemName(item))}</strong><small>${r.label} · ${shape.length} 格${d.cargoOnly?' · 贸易货物':''}</small></span>${footprint(shape)}</button>`;
+    return `<button type="button" class="loot-choice rarity-surface ${item.id===selectedId?'selected':''}" data-action="loot-select" data-module-id="${esc(item.id)}" data-loot-item="${esc(item.id)}" draggable="false" aria-pressed="${item.id===selectedId}" style="${rarityStyle(item)}"><span class="loot-choice-art">${moduleArt(item.type)}</span><span class="loot-choice-copy"><strong>${esc(itemName(item))}</strong><small>${r.label} · ${shape.length} 格${d.cargoOnly?' · 贸易货物':d.untradeable?' · 特殊物品':''}</small></span>${footprint(shape)}</button>`;
   }).join('')||'<p class="loot-empty">所有物品已处理</p>'}</div>`;
 }

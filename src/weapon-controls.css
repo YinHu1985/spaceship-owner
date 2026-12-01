@@ -1,0 +1,24 @@
+.weapon-binding-controls { border-top:1px solid #43535a;margin-top:14px;padding-top:12px; }
+.weapon-binding-controls>div:first-child { display:flex;align-items:center;justify-content:space-between;margin-bottom:8px; }
+.weapon-binding-controls h3 { margin:0;font-size:14px;color:#ced9d8; }
+.weapon-binding-controls>[role=group] { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px; }
+.weapon-binding-controls>[role=group]>button { min-height:42px;border:1px solid #587073;background:#12232c;color:#c7d4d7;font:600 16px monospace; }
+.weapon-binding-controls>[role=group]>button[aria-pressed=true] { background:#35483e;border-color:#dbc085;color:#f1dbad; }
+.weapon-binding-controls small { display:block;font:10px sans-serif;margin-top:3px; }
+.game-shell .combat-arena { display:flex;flex-direction:column; }
+.game-shell #combat-canvas { flex:1;min-height:0;height:0;width:100%; }
+.weapon-hotbar { flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:7px;background:#101a22;border-top:2px solid #6e7b72;z-index:4; }
+.weapon-hotkey { position:relative;overflow:hidden;display:grid;grid-template-columns:25px minmax(0,1fr);grid-template-rows:22px 20px;align-items:center;gap:3px;padding:6px;min-height:63px;border:1px solid var(--rarity-color,#637879);background:var(--rarity-bg,#17242e);text-align:left;color:#e1e8e7;touch-action:manipulation; }
+.weapon-hotkey:disabled { cursor:default;opacity:.72; }
+.weapon-hotkey.ready { box-shadow:inset 0 0 0 1px var(--rarity-color); }
+.weapon-hotkey kbd { position:absolute;top:4px;left:5px;font:600 12px monospace;z-index:1;color:#fff; }
+.hotkey-art { grid-column:1;grid-row:1/-1;width:28px;height:42px;opacity:.65; }
+.hotkey-art svg { width:100%;height:100%; }
+.weapon-hotkey strong { grid-column:2;grid-row:1;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.hotkey-state { grid-column:2;grid-row:2;font-size:11px;color:#d0d4c8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.hotkey-charge { position:absolute;bottom:0;left:0;height:3px;width:0;background:var(--rarity-color); }
+.special-item-tag { display:inline-block;margin:6px 0;padding:3px 6px;border:1px solid #ad727c;color:#f5b5b9;font-size:12px; }
+.cargo-grid-item.untradeable { cursor:not-allowed; }
+.cargo-grid-item .cargo-price.unsellable { color:#ffd1ce;background:#42242d; }
+.boss-phase { display:block;color:#e8c58b;margin:5px 0; }
+@media(max-width:650px) { .weapon-hotbar { gap:4px;padding:5px; }.weapon-hotkey { grid-template-columns:17px minmax(0,1fr);padding:5px 3px;min-height:59px; }.weapon-hotkey strong { font-size:10px; }.hotkey-state { font-size:10px; }.hotkey-art { width:22px; }.weapon-hotkey kbd { left:3px;font-size:11px; }.game-shell .battle-layout { grid-template-rows:123px clamp(350px,51dvh,470px) auto; } }

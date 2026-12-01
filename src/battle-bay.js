@@ -1,12 +1,13 @@
 import * as G from './game.js';
 import { icon, moduleArt } from './art.js';
 import { renderSlotGrid, renderSlotItem } from './slot-grid.js';
+import { renderWeaponBindings } from './weapon-controls.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const installed = item => Number.isInteger(item.x) && Number.isInteger(item.y) && G.CATALOG[item.type] && !G.CATALOG[item.type].cargoOnly;
 const labels = {auto:'自动',manual:'手动',off:'关闭',on:'启用'};
 const categories = {weapon:'武器控制',energy:'能源系统',defense:'防御系统',engine:'推进系统',utility:'辅助系统',ai:'驾驶智能'};
-const statLabels = {beam:'光束伤害',kinetic:'实弹伤害',missile:'制导伤害',energy:'电能容量',regen:'恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'拦截处理量',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶等级'};
+const statLabels = {beam:'光束伤害',kinetic:'实弹伤害',missile:'制导伤害',energy:'电能容量',regen:'恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'拦截处理量',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶等级',aiDamageBonus:'火控伤害加成'};
 const number = value => Number.isInteger(value) ? value : Number(value.toFixed(2));
 
 /** Legacy instances use the same defaults as the simulation. This never mutates an item. */
@@ -44,13 +45,14 @@ export function renderBattleModuleControls(state,id) {
   const def=G.resolveItem(item),mode=battleModuleMode(item),weapon=def.category==='weapon',quality=G.RARITIES[def.rarity]||G.RARITIES.white;
   const modes=weapon?['off','auto','manual']:['off','on'];
   const weaponStats=weapon?G.computeStats(state).weapons.find(entry=>entry.id===item.id):null;
-  const values=weaponStats?[['单发伤害',weaponStats.damage],['电能 / 发',weaponStats.energyCost],['射击间隔',`${number(weaponStats.interval)}s`]]:Object.entries(def.stats).filter(([key,value])=>statLabels[key]&&value).slice(0,2).map(([key,value])=>[statLabels[key],value]);
+  const values=weaponStats?[[weaponStats.behavior==='sustained'?'每段伤害':weaponStats.behavior==='emp'?'首领伤害':'单发伤害',weaponStats.damage],['电能 / 发',weaponStats.energyCost],[weaponStats.behavior?'充能时间':'射击间隔',`${number(weaponStats.interval)}s`],...(weaponStats.behavior==='sustained'?[['照射 / 结算',`${weaponStats.duration}s / ${weaponStats.tickInterval}s`]]:[])]:Object.entries(def.stats).filter(([key,value])=>statLabels[key]&&value).slice(0,2).map(([key,value])=>[statLabels[key],key==='aiDamageBonus'?`${Math.round(value*100)}%`:value]);
   return `<section class="bay-module-controls mode-${mode}" id="battle-module-controls" data-selected-module="${escape(item.id)}" style="${rarityStyle(item)}">
     <div class="bay-control-heading"><span class="bay-control-art">${moduleArt(item.type)}</span><div><small>${categories[def.category]||'模块控制'} · ${quality.label}</small><h3>${escape(itemName(item,def))}</h3></div></div>
     <div class="bay-control-status"><i></i><span ${weapon?`data-weapon-status="${escape(item.id)}"`:`data-module-status="${escape(item.id)}"`}>${initialStatus(mode,weapon)}</span><b data-module-mode="${escape(item.id)}">${labels[mode]}</b></div>
     <div class="bay-mode-controls" role="group" aria-label="${escape(def.name)}运行模式">${modes.map(value=>`<button type="button" data-action="module-mode" data-module-id="${escape(item.id)}" data-mode="${value}" aria-pressed="${value===mode}" class="mode-${value}">${value==='off'?icon('pause',13):value==='manual'?icon('target',14):icon('bolt',14)}${labels[value]}</button>`).join('')}</div>
     ${weapon?`<div class="bay-ready-track" role="progressbar" aria-label="武器冷却" aria-valuemin="0" aria-valuemax="100"><i data-weapon-cooldown="${escape(item.id)}" style="width:0%"></i></div>${fireButton(item,{mode})}`:''}
     ${values.length?`<div class="bay-selected-stats">${values.map(([label,value])=>`<span>${label}<b>${typeof value==='number'?number(value):escape(value)}</b></span>`).join('')}</div>`:''}
+    ${renderWeaponBindings(state,item)}${def.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}
     <span class="bay-control-serial">${escape(item.id)} · ${G.getShape(item.type).length} 格</span>
   </section>`;
 }

@@ -26,6 +26,11 @@
 .enemy-guide-model-copy>p { margin:9px 0 11px;font-size:11px;line-height:1.7;color:#8fa6b5;min-height:38px; }
 .enemy-guide-defense { display:flex;align-items:center;min-height:25px;border-top:1px solid #263a47;padding-top:8px; }.enemy-defense-none { font-size:10px;color:#6e8797; }
 .enemy-guide-footer { display:flex;justify-content:flex-end;margin-top:20px;border-top:1px solid #3a4e5a;padding-top:15px; }.enemy-guide-footer .btn { font-size:11px;min-height:33px; }
+.enemy-guide-card.major { border-color:#8b6a48; }.enemy-guide-card.supply { border-color:#587562; }
+.enemy-guide-class { position:absolute;top:10px;left:10px;padding:4px 7px;border:1px solid #856446;background:#201b15e6;color:#efc68c;font-size:12px; }
+.enemy-tactical-details { margin-top:10px;border-top:1px solid #344752;padding-top:8px; }
+.enemy-tactical-details summary { cursor:pointer;color:#d7c28f;font-size:14px;min-height:30px;line-height:30px; }
+.enemy-tactical-details p { color:#b0c1ca;font-size:14px;line-height:1.65;margin:7px 0 2px; }
 @media(max-width:800px) { .modal.enemy-guide-modal { padding:24px 18px; }.enemy-guide-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }.enemy-guide-paint { gap:13px;padding:11px; }.enemy-guide-ranks { gap:4px; }.enemy-guide-ranks button { font-size:10px;gap:5px; }.enemy-guide-model-heading { align-items:flex-start;flex-direction:column;gap:5px; }.enemy-guide-model-copy>p { min-height:55px; } }
 @media(max-width:480px) {
   .game-shell .enemy-catalog-panel { padding:12px; }

@@ -8,12 +8,12 @@ const original={
   missile:[360,{missile:20},[[0,0],[1,0],[0,1],[1,1]]],drone:[410,{missile:15},[[0,0],[1,0],[2,0],[1,1]]],battery:[180,{energy:100},[[0,0],[1,0],[0,1],[1,1]]],
   capacitor:[120,{energy:55},[[0,0],[0,1]]],reactor:[420,{regen:13},[[0,0],[0,1],[1,1]]],armor:[160,{armor:45,armorReduction:2},[[0,0],[1,0],[2,0]]],shield:[320,{shield:70,shieldReduction:2},[[0,0],[1,0],[0,1],[1,1]]],
   thruster:[240,{speed:1.8},[[0,0],[1,0],[0,1],[1,1]]],pointdefense:[350,{antiAir:22,antiAirReduction:3},[[0,0],[1,0],[1,1]]],booster:[390,{speed:2.6},[[0,0],[0,1],[0,2]]],
-  scanner:[210,{scanner:1},[[0,0],[1,0]]],repairbot:[280,{repair:15},[[0,0],[0,1]]],prism:[190,{},[[0,0]]],ai_basic:[180,{aiLevel:1},[[0,0]]],ai_tactical:[420,{aiLevel:2},[[0,0],[0,1]]],ai_advanced:[760,{aiLevel:3},[[0,0],[0,1],[1,1]]],
+  scanner:[210,{scanner:1},[[0,0],[1,0]]],repairbot:[280,{repair:15},[[0,0],[0,1]]],prism:[190,{},[[0,0]]],ai_basic:[180,{aiLevel:2,aiDamageBonus:.08},[[0,0]]],ai_tactical:[420,{aiLevel:3,aiDamageBonus:.16},[[0,0],[0,1]]],ai_advanced:[760,{aiLevel:3,aiDamageBonus:.25},[[0,0],[0,1],[1,1]]],
 };
 test('all numeric module families have six distinct named increasing tiers',()=>{
-  assert.equal(Object.keys(CATALOG).length,90);assert.equal(NUMERIC_FAMILIES.length,13);
+  assert.equal(Object.keys(CATALOG).length,97);assert.equal(NUMERIC_FAMILIES.length,13);
   assert.deepEqual(Object.keys(RARITIES),['white','green','blue','purple','orange','red']);
-  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,90);
+  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,97);
   for(const family of NUMERIC_FAMILIES){
     const variants=Object.values(CATALOG).filter(d=>d.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
     assert.equal(variants.length,6);
@@ -35,7 +35,7 @@ test('legacy item IDs retain white-equivalent base prices, stats and occupied ce
   for(const key of Object.keys(resources))assert.equal(s[key],resources[key]);
 });
 test('variant adjacency uses family relationships and proportional source stats',()=>{
-  const s=createGame(5);
+  const s=createGame(5);s.items=s.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));s.weaponBindings.q=null;
   for(const item of s.items)if(['beam','battery','reactor','shield'].includes(item.type))item.type={beam:'beam_orange',battery:'battery_blue',reactor:'reactor_purple',shield:'shield_green'}[item.type];
   const stats=computeStats(s),round=n=>Math.round(n*10000)/10000;
   assert.equal(stats.beam,round(CATALOG.beam_orange.stats.beam*1.2));
@@ -45,11 +45,11 @@ test('variant adjacency uses family relationships and proportional source stats'
   assert.ok(stats.synergies.some(s=>s.name==='闭环供电'));
   assert.equal(validateState(s),true);
 });
-test('standard traders cap stock at blue and guarantee basic and tactical AI',()=>{
+test('standard traders cap stock at blue and guarantee AI modules plus a basic EMP',()=>{
   for(let seed=0;seed<80;seed++){
     const s=createGame(seed),npc=getCommercialNpcs(s).find(n=>n.kind==='standard'),stock=getShop(s,npc.id);
     assert.equal(stock.length,15);assert.ok(stock.filter(i=>!CATALOG[i.type].cargoOnly).every(i=>RARITIES[CATALOG[i.type].rarity].order<=2));
-    for(const type of ['ai_basic','ai_tactical'])assert.ok(stock.some(i=>i.type===type));
+    for(const type of ['ai_basic','ai_tactical','emp'])assert.ok(stock.some(i=>i.type===type));
     assert.strictEqual(getShop(s,'standard'),stock);
   }
 });

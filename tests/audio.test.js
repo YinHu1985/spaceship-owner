@@ -2,6 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameAudio, createCombatSoundQueue, DEFAULT_AUDIO_SETTINGS, AUDIO_STORAGE_KEY } from '../src/audio.js';
 
+test('special activations retain distinct cues and outrank their simultaneous clear-screen explosions',()=>{
+  const queue=createCombatSoundQueue();
+  for(let i=0;i<40;i++)queue.push({type:'explosion'},0);
+  queue.push({type:'weapon',attackType:'beam',behavior:'emp'},0);
+  const cue=queue.take(.05);assert.equal(cue.behavior,'emp');
+  assert.equal(queue.take(.1),null,'special weapons still obey the global real-time rate limit');
+  queue.clear();queue.push({type:'weapon',attackType:'beam',behavior:'sustained'},1);
+  assert.equal(queue.take(1.05).behavior,'sustained');
+});
+
 function environment(saved){
   let factories=0,clock=0,nextTimer=1;
   const intervals=new Map(),listeners=new Map(),data=new Map(saved===undefined?[]:[[AUDIO_STORAGE_KEY,JSON.stringify(saved)]]);

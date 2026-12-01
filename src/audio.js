@@ -3,7 +3,7 @@ export const AUDIO_STORAGE_KEY='frontier-audio-v1';
 export const DEFAULT_AUDIO_SETTINGS=Object.freeze({muted:false,music:.35,effects:.55});
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const midi=note=>440*2**((note-69)/12);
-const COOLDOWNS=Object.freeze({'weapon:beam':.24,'weapon:kinetic':.2,'weapon:missile':.42,impact:.32,explosion:.46});
+const COOLDOWNS=Object.freeze({'weapon:beam':.24,'weapon:kinetic':.2,'weapon:missile':.42,'weapon:emp':.8,'weapon:sustained':.8,impact:.32,explosion:.46});
 
 /** A bounded wall-clock queue: a volley is one cue, regardless of gun count. */
 export function createCombatSoundQueue(){
@@ -12,11 +12,12 @@ export function createCombatSoundQueue(){
   function clear(){pending.clear();last.clear();recent=[];lastAny=-Infinity;}
   function push(event,now){
     if(!event||!Number.isFinite(now))return false;
-    const key=event.type==='weapon'&&['beam','kinetic','missile'].includes(event.attackType)?`weapon:${event.attackType}`:['impact','explosion'].includes(event.type)?event.type:null;
+    const behavior=['emp','sustained'].includes(event.behavior)?event.behavior:null;
+    const key=event.type==='weapon'&&['beam','kinetic','missile'].includes(event.attackType)?`weapon:${behavior||event.attackType}`:['impact','explosion'].includes(event.type)?event.type:null;
     if(!key)return false;
     const previous=pending.get(key);
     if(previous){previous.lastAt=now;previous.boss ||= !!event.boss;return true;}
-    pending.set(key,{key,type:event.type,attackType:event.attackType,boss:!!event.boss,firstAt:now,lastAt:now});
+    pending.set(key,{key,type:event.type,attackType:event.attackType,...(behavior?{behavior}:{}),boss:!!event.boss,firstAt:now,lastAt:now});
     return true;
   }
   function take(now){
@@ -26,10 +27,10 @@ export function createCombatSoundQueue(){
     // At most eight short cues per real second, including impacts/explosions.
     if(now-lastAny<.11||recent.length>=8)return null;
     const eligible=[...pending.values()].filter(event=>now-event.firstAt>=.045&&now-(last.get(event.key)??-Infinity)>=COOLDOWNS[event.key]);
-    eligible.sort((a,b)=>((b.boss?2:0)+(b.type==='impact'?1:0))-((a.boss?2:0)+(a.type==='impact'?1:0))||a.firstAt-b.firstAt||a.key.localeCompare(b.key));
+    eligible.sort((a,b)=>((b.behavior?3:0)+(b.boss?2:0)+(b.type==='impact'?1:0))-((a.behavior?3:0)+(a.boss?2:0)+(a.type==='impact'?1:0))||a.firstAt-b.firstAt||a.key.localeCompare(b.key));
     const selected=eligible[0];if(!selected)return null;
     pending.delete(selected.key);last.set(selected.key,now);lastAny=now;recent.push(now);
-    return {type:selected.type,attackType:selected.attackType,boss:selected.boss};
+    return {type:selected.type,attackType:selected.attackType,boss:selected.boss,...(selected.behavior?{behavior:selected.behavior}:{})};
   }
   return {push,take,clear};
 }
@@ -131,6 +132,8 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
   }
   function combatCue(event){
     if(event.type==='weapon'){
+      if(event.behavior==='emp')return tone({frequency:90,to:520,wave:'sine',duration:.55,attack:.02,volume:.075,cutoff:1400});
+      if(event.behavior==='sustained')return tone({frequency:150,to:390,wave:'triangle',duration:.65,attack:.14,volume:.065,cutoff:1100});
       if(event.attackType==='beam')return tone({frequency:1140,to:360,wave:'sine',duration:.115,volume:.045,cutoff:1900});
       if(event.attackType==='kinetic')return tone({frequency:165,to:65,wave:'triangle',duration:.075,volume:.065,cutoff:1000});
       return tone({noise:true,duration:.21,attack:.025,volume:.055,cutoff:750});

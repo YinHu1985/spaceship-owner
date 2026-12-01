@@ -65,6 +65,13 @@ export function moduleArt(type) {
   let shadow = '<ellipse cx="50" cy="86" rx="30" ry="5" fill="#000" opacity=".2"/>';
   let art = '';
   switch (type) {
+    case 'emp':
+      art = body('M26 18h48l10 15v42L68 88H32L16 75V33Z')+`<circle cx="50" cy="51" r="24" fill="#122832" stroke="${edge}" stroke-width="5"/><circle cx="50" cy="51" r="15" fill="#1f454c" stroke="${teal}" stroke-width="3"/><circle cx="50" cy="51" r="6" fill="${teal}"/>`+line('M50 18v15m0 36v17M16 51h16m36 0h16',teal,3)+ribs(27,22,2)+ribs(61,76,2);
+      break;
+    case 'siegebeam':
+      viewBox='0 0 60 200';shadow='';
+      art=body('M20 7h20v100l10 21v53l-10 12H20l-10-12v-53l10-21Z')+body('M12 55h10v76H12Zm26 0h10v76H38Z')+`<path d="M26 11h8v99h-8Z" fill="#eaa1b4"/><path d="M25 130h10v45H25Z" fill="#601b3d" stroke="${teal}" stroke-width="2"/><circle cx="30" cy="153" r="9" fill="#e99fbb"/>`+line('M20 12h20M17 139h26m-26 39h26',teal,3)+ribs(8,64,11)+ribs(40,64,11)+bolt(16,135)+bolt(44,135)+bolt(16,183)+bolt(44,183);
+      break;
     case 'ore_titanium':
       art = body('m24 29 28-13 25 12 10 29-14 25-38 4-22-23Z')
         +`<path d="m24 29 27 11 1-24 25 12-8 23 18 6-29 9 15 16-38 4 7-26-29 3Z" fill="#526a76"/><path d="m27 36 11 5 5 16-12-4Zm30 13 10 3-6 12-11-6Zm2-24 9 5-6 10-8-6Z" fill="#9bb5bb"/>`

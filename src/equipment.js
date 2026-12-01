@@ -1,13 +1,13 @@
 import {CATALOG,NUMERIC_FAMILIES,describeModuleStats} from './catalog.js';
 
 const LIMITS={beam:10000,kinetic:10000,missile:10000,energy:10000,regen:1000,shield:10000,armor:10000,antiAir:1000,speed:20,scanner:5,repair:500,armorReduction:100,shieldReduction:100,antiAirReduction:100};
-const NO_UPGRADE_SCALE=new Set(['armorReduction','shieldReduction','antiAirReduction','aiLevel']);
+const NO_UPGRADE_SCALE=new Set(['armorReduction','shieldReduction','antiAirReduction','aiLevel','aiDamageBonus']);
 const round=value=>Math.round(value*10000)/10000;
 
 /** Missing modes in older saves preserve the previously always-on behavior. */
 export function defaultItemMode(type) {
   const def=CATALOG[type];
-  return def?.cargoOnly?'off':def?.category==='weapon'?'auto':'on';
+  return def?.cargoOnly?'off':def?.defaultMode||(def?.category==='weapon'?'auto':'on');
 }
 
 export function isItemModeAllowed(type,mode) {
@@ -21,9 +21,12 @@ export function normalizeItemInstance(item) {
   if(!item||!Object.hasOwn(CATALOG,item.type))return false;
   const def=CATALOG[item.type],level=item.upgradeLevel===undefined?0:item.upgradeLevel,bonuses=item.statBonuses===undefined?{}:item.statBonuses,mode=item.mode===undefined?defaultItemMode(item.type):item.mode;
   if(!isItemModeAllowed(item.type,mode))return false;
+  if(['untradeable','protected'].some(key=>item[key]!==undefined&&typeof item[key]!=='boolean'))return false;
   if(!Number.isInteger(level)||level<0||level>10||!bonuses||typeof bonuses!=='object'||Array.isArray(bonuses))return false;
   if(Object.entries(bonuses).some(([key,value])=>!Object.hasOwn(LIMITS,key)||!Object.hasOwn(def.stats,key)||!Number.isFinite(value)||value<0||value>LIMITS[key]))return false;
   if(def.cargoOnly&&(level!==0||Object.keys(bonuses).length))return false;
+  if(item.untradeable!==undefined||def.untradeable)item.untradeable=!!(item.untradeable||def.untradeable);
+  if(item.protected!==undefined||def.protected)item.protected=!!(item.protected||def.protected);
   item.upgradeLevel=level;item.statBonuses={...bonuses};item.mode=mode;return true;
 }
 
@@ -33,6 +36,6 @@ export function resolveItem(itemOrType) {
   if(!normalizeItemInstance(item))return null;
   const def=CATALOG[item.type],scale=1+item.upgradeLevel*.1;
   const stats=Object.fromEntries(Object.entries(def.stats).map(([key,value])=>[key,round(value*(NO_UPGRADE_SCALE.has(key)?1:scale)+(item.statBonuses[key]||0))]));
-  const description=NUMERIC_FAMILIES.includes(def.family)?describeModuleStats(def.family,stats):def.family==='repairbot'?`战斗胜利后自动恢复 ${stats.repair} 点舰体，可叠加。`:def.family==='scanner'?`扫描等级 +${stats.scanner}，增强相邻制导与近防；逃离概率增加 ${round(stats.scanner*4)} 个百分点，受总上限限制。`:def.description;
-  return {...def,id:item.id,type:item.type,upgradeLevel:item.upgradeLevel,statBonuses:{...item.statBonuses},mode:item.mode,stats,description,shape:def.shape.map(cell=>[...cell]),price:Math.round(def.price*(1+item.upgradeLevel*.2))};
+  const description=def.family==='emp'?`释放清屏脉冲：清除敌弹、击毁普通敌机，对首领造成 ${stats.beam} 点光束伤害。独立充能 ${def.weapon.interval} 秒，不消耗舰船电能。`:def.family==='siegebeam'?`持续照射 ${def.weapon.duration} 秒，每 ${def.weapon.tickInterval} 秒独立结算 ${stats.beam} 点光束伤害。独立充能 ${def.weapon.interval} 秒，不消耗舰船电能。专属武器，不可出售或丢弃。`:NUMERIC_FAMILIES.includes(def.family)?describeModuleStats(def.family,stats):def.family==='repairbot'?`战斗胜利后自动恢复 ${stats.repair} 点舰体，可叠加。`:def.family==='scanner'?`扫描等级 +${stats.scanner}，增强相邻制导与近防；逃离概率增加 ${round(stats.scanner*4)} 个百分点，受总上限限制。`:def.description;
+  return {...def,...(def.weapon?{weapon:{...def.weapon}}:{}),untradeable:!!item.untradeable,protected:!!item.protected,id:item.id,type:item.type,upgradeLevel:item.upgradeLevel,statBonuses:{...item.statBonuses},mode:item.mode,stats,description,shape:def.shape.map(cell=>[...cell]),price:Math.round(def.price*(1+item.upgradeLevel*.2))};
 }

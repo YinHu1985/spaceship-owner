@@ -27,7 +27,7 @@ test('cargo is finite and manual moves, unloading, rotation and discard are atom
   const before=snapshot(s);assert.equal(G.toCargo(s,weapon.id).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.placeCargoItem(s,'single-0',1,0,0).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.discardItem(s,'single-0').ok,true);assert.equal(G.discardItem(s,'single-8').ok,true);assert.equal(G.discardItem(s,'single-16').ok,true);
-  assert.equal(G.placeCargoItem(s,weapon.id,0,0,0).ok,true);assert.equal(weapon.x,null);assert.equal(weapon.cargoX,0);assert.equal(G.computeStats(s).beam,0);
+  assert.equal(G.placeCargoItem(s,weapon.id,0,0,0).ok,true);assert.equal(weapon.x,null);assert.equal(weapon.cargoX,0);assert.ok(G.computeStats(s).weapons.every(w=>w.id!==weapon.id));
   assert.equal(G.placeCargoItem(s,weapon.id,0,0,1).ok,false);assert.equal(weapon.rotation,0);
   const credits=s.credits;assert.equal(G.discardItem(s,weapon.id).ok,true);assert.equal(s.credits,credits);assert.ok(!s.items.some(i=>i.id===weapon.id));
   assert.equal(G.validateState(s),true);

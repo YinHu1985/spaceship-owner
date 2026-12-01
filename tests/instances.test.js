@@ -6,7 +6,7 @@ const module=(id,type,x,y,statBonuses={})=>({id,type,x,y,rotation:0,upgradeLevel
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} versus ${expected}`);
 
 test('each weapon instance resolves its own upgrade and bonuses without changing siblings or templates',()=>{
-  const s=createGame(42),first=s.items.find(i=>i.type==='beam');
+  const s=createGame(42),first=s.items.find(i=>i.type==='beam');s.items=s.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));
   first.upgradeLevel=1;first.statBonuses={beam:2};s.items.push(module('second-beam','beam',6,0));
   const stats=computeStats(s),weapons=stats.weapons.filter(w=>w.attackType==='beam');
   assert.equal(weapons.length,2);assert.equal(stats.weaponCount,3);

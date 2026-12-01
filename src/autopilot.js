@@ -120,12 +120,22 @@ function assistance(player, target, bullets, enemies, speed, width, height) {
 }
 
 /** Selects a bounded movement goal from current observations. No input is mutated. */
-export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], stats = {}, speed = 260, width = 720, height = 900, previous = null } = {}) {
+export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = 720, height = 900, previous = null } = {}) {
   level = clamp(Math.floor(level || 0), 0, 3);
   speed = Math.max(1, Number(speed) || 260);
   if (!player) throw new TypeError('Autopilot requires the current player position');
   if (!level) return { x: player.x, y: player.y, decision: '手动驾驶', target: null, path: [] };
   const target = selectTarget(level, player, enemies, stats, width, height);
+  // A locked beam lane is a visible warning, not knowledge of future spawns.
+  // Every pilot can leave it; modules retain their richer bullet planning.
+  const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>h.y-25&&Math.abs(player.x-h.x)<h.width/2+30);
+  if(lane){
+    const left=lane.x-lane.width/2-48,right=lane.x+lane.width/2+48;
+    const x=left<35?right:right>width-35?left:Math.abs(player.x-left)<=Math.abs(player.x-right)?left:right;
+    const goal=within({x,y:player.y},width,height);
+    return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
+  }
+
   if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height);
   const horizon = level === 3 ? 1.2 : .65;
   const threats = relevantBullets(bullets, player, horizon, speed);
@@ -134,7 +144,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   let seekingPickup = null;
   if (level === 3) {
     for (const pickup of pickups) {
-      const useful = pickup.type === 'hull' ? player.hull < (stats.maxHull || 120) * .72 : player.energy < (stats.energy || 100) * .32;
+      const useful = pickup.type === 'equipment' || (pickup.type === 'hull' ? player.hull < (stats.maxHull || 120) * .72 : player.energy < (stats.energy || 100) * .32);
       if (!useful || pickup.life <= 0 || pickup.y < 0 || pickup.y > height - 45) continue;
       const distance = length(pickup.x - player.x, pickup.y - player.y);
       if (distance < 260 && (!seekingPickup || distance < seekingPickup.distance)) seekingPickup = { ...pickup, distance };

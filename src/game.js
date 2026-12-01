@@ -21,7 +21,8 @@ const bad = message => ({ ok:false,message });
 function hash(value) { let h=2166136261; for (const c of String(value)) { h^=c.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 function rng(seed) { let a=hash(seed); return () => { a+=0x6D2B79F5; let t=a; t=Math.imul(t^(t>>>15),t|1); t^=t+Math.imul(t^(t>>>7),t|61); return ((t^(t>>>14))>>>0)/4294967296; }; }
 function log(state,message) { state.log.unshift({day:state.day,message}); state.log=state.log.slice(0,30); }
-function instance(state,type,x=null,y=null,rotation=0,source={}) { return {id:`i-${state.seed}-${state.nextId++}`,type,x,y,cargoX:null,cargoY:null,rotation,upgradeLevel:source.upgradeLevel||0,statBonuses:{...(source.statBonuses||{})},mode:source.mode===undefined?defaultItemMode(type):source.mode}; }
+function instance(state,type,x=null,y=null,rotation=0,source={}) { return {
+  ...(source.untradeable||CATALOG[type].untradeable?{untradeable:true}:{}),...(source.protected||CATALOG[type].protected?{protected:true}:{}),id:`i-${state.seed}-${state.nextId++}`,type,x,y,cargoX:null,cargoY:null,rotation,upgradeLevel:source.upgradeLevel||0,statBonuses:{...(source.statBonuses||{})},mode:source.mode===undefined?defaultItemMode(type):source.mode}; }
 export const getShape=cargoShape;
 export function isCellAvailable(state,x,y) {
   const {gridWidth:w,gridHeight:h}=state.ship;
@@ -78,7 +79,8 @@ export function autoArrangeCargo(state) {
 export function discardItem(state,id) {
   if(state.encounter)return bad('遭遇期间无法丢弃装备。');
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
-  state.items=state.items.filter(i=>i.id!==id);state.hull=Math.min(state.hull,computeStats(state).maxHull);
+  if(resolveItem(item).protected)return bad('这件专属物品不可丢弃，可以卸入货仓。');
+  clearWeaponBinding(state,id);state.items=state.items.filter(i=>i.id!==id);state.hull=Math.min(state.hull,computeStats(state).maxHull);
   const message=`已丢弃${CATALOG[item.type].name}。`;log(state,message);return good(message,{discarded:[id]});
 }
 export function collectLoot(state,id,placement) {
@@ -95,6 +97,7 @@ export function discardPendingLoot(state,ids) {
   if(state.encounter)return bad('请先处理当前遭遇。');
   const pending=state.pendingLoot||[],chosen=ids===undefined?pending.map(i=>i.id):ids;
   if(!Array.isArray(chosen)||new Set(chosen).size!==chosen.length||chosen.some(id=>!pending.some(i=>i.id===id)))return bad('待收取物品已变化，请重新选择。');
+  if(pending.some(item=>chosen.includes(item.id)&&resolveItem(item).protected))return bad('专属物品不可丢弃，请腾出货仓空间后收取。');
   const selected=new Set(chosen);state.pendingLoot=pending.filter(i=>!selected.has(i.id));
   return good(`已丢弃 ${chosen.length} 件未装入货仓的物品。`,{discarded:chosen});
 }
@@ -115,13 +118,25 @@ export function setItemMode(state,id,mode) {
   const label={off:'关闭',on:'开启',auto:'自动开火',manual:'手动开火'}[mode];
   return good(`${CATALOG[item.type].name}已设为${label}。`,{id,mode});
 }
+export const WEAPON_SHORTCUTS=Object.freeze(['q','e','r','t']);
+function clearWeaponBinding(state,id) {if(state.weaponBindings)for(const key of WEAPON_SHORTCUTS)if(state.weaponBindings[key]===id)state.weaponBindings[key]=null;}
+/** Bind a physical installed instance; a cargo-bound slot remains inert until reinstalled. */
+export function bindWeapon(state,key,id=null) {
+  if(!WEAPON_SHORTCUTS.includes(key))return bad('未知武器快捷键。');
+  const item=id===null?null:state.items.find(item=>item.id===id);
+  if(id!==null&&(!item||CATALOG[item.type]?.category!=='weapon'||!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('只能绑定已安装的武器。');
+  if(!state.weaponBindings)state.weaponBindings=Object.fromEntries(WEAPON_SHORTCUTS.map(key=>[key,null]));
+  if(item){clearWeaponBinding(state,id);item.mode='manual';}
+  state.weaponBindings[key]=id;
+  return good(item?`${key.toUpperCase()} 已绑定${CATALOG[item.type].name}，切换为手动开火。`:`已清除 ${key.toUpperCase()} 快捷槽。`,{key,id});
+}
 function adjacent(a,b) {
   const ac=getShape(a.type,a.rotation).map(([x,y])=>[x+a.x,y+a.y]);
   const bc=getShape(b.type,b.rotation).map(([x,y])=>[x+b.x,y+b.y]);
   return ac.some(([x,y])=>bc.some(([bx,by])=>Math.abs(x-bx)+Math.abs(y-by)===1));
 }
 export function computeStats(state) {
-  const stats={maxHull:120+(state.ship.upgrades.hull||0)*35,beam:0,kinetic:0,missile:0,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:0,weaponCount:0,installedWeaponCount:0,autoWeaponCount:0,manualWeaponCount:0,weapons:[],fireEnergyPerSecond:0,synergies:[]};
+  const stats={maxHull:120+(state.ship.upgrades.hull||0)*35,beam:0,kinetic:0,missile:0,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weaponCount:0,installedWeaponCount:0,autoWeaponCount:0,manualWeaponCount:0,weapons:[],fireEnergyPerSecond:0,synergies:[]};
   const installed=state.items.filter(item=>Number.isInteger(item.x)&&Number.isInteger(item.y)).map(item=>({item,def:resolveItem(item)})).filter(entry=>entry.def&&!entry.def.cargoOnly).map(entry=>({...entry,stats:{...entry.def.stats}}));
   function apply(a,b,key,amount,name,description){a.stats[key]=(a.stats[key]||0)+amount;stats.synergies.push({name,description,ids:[a.item.id,b.item.id]});}
   for(const a of installed)for(const b of installed){
@@ -141,19 +156,21 @@ export function computeStats(state) {
     const active=entry.def.mode!=='off';
     if(active){
       for(const [key,value]of Object.entries(entry.stats)){
-        if(key==='aiLevel')stats.aiLevel=Math.max(stats.aiLevel,value);
+        if(key==='aiLevel'||key==='aiDamageBonus')stats[key]=Math.max(stats[key],value);
         else if(!key.endsWith('Reduction'))stats[key]=(stats[key]||0)+value;
       }
       for(const key of Object.keys(weighted))weighted[key]+=(entry.stats[key]||0)*(entry.stats[key+'Reduction']||0);
     }
     if(entry.def.category==='weapon'){
-      const attackType=entry.def.family==='beam'?'beam':['cannon','railgun'].includes(entry.def.family)?'kinetic':'missile';
-      const interval={beam:.25,kinetic:.32,missile:1.15}[attackType],energyCost={beam:1.05,kinetic:.8,missile:4}[attackType];
-      stats.weapons.push({id:entry.item.id,type:entry.item.type,family:entry.def.family,mode:entry.def.mode,attackType,damage:Math.round(entry.stats[attackType]*10000)/10000,interval,energyCost});
+      const profile=entry.def.weapon||{},attackType=profile.attackType||(entry.def.family==='beam'?'beam':['cannon','railgun'].includes(entry.def.family)?'kinetic':'missile');
+      const interval=profile.interval??{beam:.25,kinetic:.32,missile:1.15}[attackType],energyCost=profile.energyCost??{beam:1.05,kinetic:.8,missile:4}[attackType];
+      stats.weapons.push({...profile,id:entry.item.id,type:entry.item.type,family:entry.def.family,mode:entry.def.mode,attackType,damage:Math.round(entry.stats[attackType]*10000)/10000,interval,energyCost});
       if(entry.def.mode==='auto'){stats.autoWeaponCount++;stats.fireEnergyPerSecond+=energyCost/interval;}
       if(entry.def.mode==='manual')stats.manualWeaponCount++;
     }
   }
+  for(const weapon of stats.weapons)weapon.damage=Math.round(weapon.damage*(1+stats.aiDamageBonus)*10000)/10000;
+  for(const key of ['beam','kinetic','missile'])stats[key]*=1+stats.aiDamageBonus;
   for(const key of Object.keys(weighted))stats[key+'Reduction']=stats[key]>0?weighted[key]/stats[key]:0;
   stats.maxHull+=stats.armor;stats.installedWeaponCount=stats.weapons.length;stats.weaponCount=stats.autoWeaponCount+stats.manualWeaponCount;
   stats.escapeChance=clamp(.25+stats.speed*.075+stats.scanner*.04-(state.encounter?.danger??1)*.055,.15,.92);
@@ -163,9 +180,10 @@ export function computeStats(state) {
 export function generateMap(seed=Date.now(),sector=1) {return generateWorld(seed,sector);}
 
 export function createGame(seed=Math.floor(Date.now()%1000000000)) {
-  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',configuration:'balanced',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,shopCatalogVersion:5};
+  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',configuration:'balanced',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:5};
   state.campaign=createCampaign();state.sectorMaps={1:state.map};
   for(const args of [['beam',1,0],['cannon',5,0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',3,5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
+  const gift=instance(state,'siegebeam',6,0);state.items.push(gift);state.weaponBindings.q=gift.id;
   autoArrangeCargo(state);
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
   return state;
@@ -234,8 +252,9 @@ export function completeBattle(state,result) {
     if(node){node.cleared=true;node.lastActivityDay=state.day;}
     const random=rng(`${encounter.seed}:loot`);
     const item=queueLoot(state,instance(state,randomModule(random,encounter.danger>=3?'adventurer':'patrol')));
-    const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 合金与${CATALOG[item.type].name}。`;
-    log(state,message);return good(message,{credits,scrap,loot:[item],income:{credits,scrap}});
+    const recovered=(Array.isArray(result.recoveredDrops)?result.recoveredDrops:[]).slice(0,12).filter(type=>knownType(type)&&!CATALOG[type].untradeable&&CATALOG[type].rarity!=='red').map(type=>queueLoot(state,instance(state,type)));
+    const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 合金与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件特殊敌机掉落物。`:''}`;
+    log(state,message);return good(message,{credits,scrap,loot:[item,...recovered],recoveredLoot:recovered,income:{credits,scrap}});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
   const refueled=Math.max(0,state.maxFuel-state.fuel);
@@ -250,7 +269,7 @@ const RARITY_RATES={
   salvage:[['white',.70],['green',.24],['blue',.06]],
   patrol:[['white',.55],['green',.32],['blue',.12],['purple',.01]],
 };
-const rarityPools=Object.fromEntries(Object.keys(RARITIES).map(rarity=>[rarity,Object.keys(CATALOG).filter(type=>CATALOG[type].rarity===rarity&&!CATALOG[type].cargoOnly)]));
+const rarityPools=Object.fromEntries(Object.keys(RARITIES).map(rarity=>[rarity,Object.keys(CATALOG).filter(type=>CATALOG[type].rarity===rarity&&!CATALOG[type].cargoOnly&&!CATALOG[type].untradeable)]));
 function randomModule(random,rule) {
   const rates=RARITY_RATES[rule]||RARITY_RATES.patrol,roll=random();let cumulative=0,rarity=rates.at(-1)[0];
   for(const [candidate,chance]of rates){cumulative+=chance;if(roll<cumulative){rarity=candidate;break;}}
@@ -269,8 +288,8 @@ function legacyBrokerSuccessor(state,npcId) {
   return npcId===expected?roster.filter(npc=>npc.kind==='traveler')[3]||null:null;
 }
 function stockKey(state,npc) {return `${state.sector}:${state.map.currentId}:${state.day}:npc:${npc.id}`;}
-function allowedStock(type,rule) {return knownType(type)&&(CATALOG[type].cargoOnly||(CATALOG[type].rarity!=='red'&&(rule!=='standard'||RARITIES[CATALOG[type].rarity].order<=2)));}
-function filterStock(stock,rule) {for(let i=stock.length-1;i>=0;i--)if(!allowedStock(stock[i].type,rule)||!normalizeItemInstance(stock[i]))stock.splice(i,1);return stock;}
+function allowedStock(type,rule) {return knownType(type)&&!CATALOG[type].untradeable&&(CATALOG[type].cargoOnly||(CATALOG[type].rarity!=='red'&&(rule!=='standard'||RARITIES[CATALOG[type].rarity].order<=2)));}
+function filterStock(stock,rule) {for(let i=stock.length-1;i>=0;i--)if(!allowedStock(stock[i].type,rule)||!normalizeItemInstance(stock[i])||stock[i].untradeable)stock.splice(i,1);return stock;}
 export function getStationSpecialties(state,nodeId=state.map.currentId) {
   const node=state.map.nodes.find(n=>n.id===nodeId);
   return node?.type==='station'&&Array.isArray(node.specialties)?[...new Set(node.specialties.filter(type=>COMMODITY_TYPES.includes(type)))]:[];
@@ -284,7 +303,7 @@ function resolvedTradePrice(state,itemOrType,resolved,side,npc) {
   return Math.round(resolved.price*(.78+random()*.28));
 }
 export function getTradePrice(state,itemOrType,side='buy',npcId) {
-  const resolved=resolveItem(itemOrType);if(!resolved||!['buy','sell'].includes(side))return 0;
+  const resolved=resolveItem(itemOrType);if(!resolved||!['buy','sell'].includes(side)||resolved.untradeable)return 0;
   return resolvedTradePrice(state,itemOrType,resolved,side,resolveTrader(state,npcId??'standard'));
 }
 function stockPrice(state,npc,item) {
@@ -349,7 +368,7 @@ export function getShop(state,npcId='standard') {
   const key=stockKey(state,npc);
   if(!Object.hasOwn(state.shops,key)) {
     const random=rng(`${state.seed}:${key}`);
-    const types=npc.stockRule==='standard'?['beam','cannon','battery','reactor','armor','shield','thruster','ai_basic','ai_tactical']:[];
+    const types=npc.stockRule==='standard'?['beam','cannon','battery','reactor','armor','shield','thruster','ai_basic','ai_tactical','emp']:[];
     const count=npc.stockRule==='standard'?12:8;
     while(types.length<count)types.push(randomModule(random,npc.stockRule));
     types.push(...commodityOffers(state,npc));
@@ -369,6 +388,7 @@ export function quoteTrade(state,{buyIds=[],sellIds=[],npcId,kind='standard'}={}
   if(buySet.size!==buyIds.length||sellSet.size!==sellIds.length)return fail('交易中不能重复选择同一件物品。');
   const buys=shop.filter(i=>buySet.has(i.id)),sells=state.items.filter(i=>sellSet.has(i.id));
   if(buys.length!==buySet.size||sells.length!==sellSet.size)return fail('交易物品已变化，请重新选择。');
+  if(sells.some(item=>resolveItem(item).untradeable))return fail('特殊物品不可出售，请从交易清单中移除。');
   const buyTotal=buys.reduce((sum,i)=>sum+i.price,0),sellTotal=sells.reduce((sum,i)=>sum+getTradePrice(state,i,'sell',npc.id),0);
   const result={ok:true,message:'',npcId:npc.id,buyTotal,sellTotal,net:buyTotal-sellTotal,discardedByShop:[]};
   const reject=message=>({...result,ok:false,message});
@@ -403,6 +423,7 @@ export function transact(state,selection={}) {
     const position=ownedPlacement.get(source.id),item=instance(state,source.type,null,null,position.rotation,source);
     item.cargoX=position.cargoX;item.cargoY=position.cargoY;return item;
   });
+  for(const id of sellIds)clearWeaponBinding(state,id);
   state.items=state.items.filter(i=>!sellSet.has(i.id)).concat(bought);
   for(let i=shop.length-1;i>=0;i--)if(buySet.has(shop[i].id))shop.splice(i,1);
   for(const item of sold){
@@ -558,6 +579,14 @@ function validSave(s) {
     if(item.cargoX!=null||item.cargoY!=null)return false;
     item.cargoX=null;item.cargoY=null;ids.add(item.id);
   }
+  if(s.weaponBindings===undefined)s.weaponBindings={q:null,e:null,r:null,t:null};
+  if(!s.weaponBindings||typeof s.weaponBindings!=='object'||Array.isArray(s.weaponBindings)||Object.keys(s.weaponBindings).some(key=>!WEAPON_SHORTCUTS.includes(key)))return false;
+  const bound=new Set();
+  for(const key of WEAPON_SHORTCUTS){
+    const id=s.weaponBindings[key]??null;if(id!==null&&!safeId(id))return false;
+    if(id!==null&&(!s.items.some(item=>item.id===id&&CATALOG[item.type].category==='weapon')||bound.has(id)))s.weaponBindings[key]=null;
+    else {s.weaponBindings[key]=id;if(id!==null)bound.add(id);}
+  }
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
   if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type)||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
@@ -580,6 +609,15 @@ function validSave(s) {
       log(s,`舰载系统更新：获得${CATALOG.ai_basic.name}，请在收取窗口装入货仓。`);
     }
     s.aiModuleGrant=true;
+  }
+  // The unique weapon is granted once, through the normal visible collection flow.
+  if(s.siegebeamGrant!==true){
+    const hasGift=[...s.items,...s.pendingLoot].some(item=>item.type==='siegebeam');
+    if(!hasGift&&s.pendingLoot.length<5000){
+      queueLoot(s,instance(s,'siegebeam'));
+      log(s,'舰载系统更新：获得专属高能粒子光矛，请在收取窗口装入货仓。');
+    }
+    s.siegebeamGrant=hasGift||s.pendingLoot.some(item=>item.type==='siegebeam');
   }
   if((s.shopCatalogVersion||0)<2){
     for(const [key,items] of Object.entries(s.shops)){
