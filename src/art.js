@@ -1,5 +1,6 @@
 /** Lightweight, self-contained vector art. No external assets or fonts. */
 import { CATALOG } from './catalog.js';
+import { renderPlayerShip } from './player-art.js';
 
 let svgId = 0;
 
@@ -207,57 +208,7 @@ export function moduleArt(type) {
   return `<svg class="module-art" viewBox="${viewBox}" fill="none" aria-hidden="true"><defs><linearGradient id="${id}-steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8ba0a3"/><stop offset=".38" stop-color="#60777f"/><stop offset=".42" stop-color="#40565f"/><stop offset="1" stop-color="#253a44"/></linearGradient></defs>${shadow}${art}</svg>`;
 }
 
-export function shipArt() {
-  const id = `ship-${++svgId}`;
-  const mirrored = (markup) => `${markup}<g transform="translate(460 0) scale(-1 1)">${markup}</g>`;
-  const wing = `<path d="m173 224-37 51-23 53-66 81-19 91 27 28 49-16 44-76 30 12Z" fill="url(#${id}-wing)" stroke="#69818b" stroke-width="1.5"/>
-    <path d="m146 298-24 52-57 70-17 73 12 12 32-13 44-76 29 12" fill="#243642" stroke="#526b75"/>
-    <path d="m146 323-20 42-47 59-12 55 13-4 38-71 28-12Z" fill="#516871"/>
-    <path d="m119 383-31 44-8 32m42-83 13-27" stroke="#99d5d5" stroke-width="3" fill="none"/>
-    <path d="m49 490 9 10 35-15M72 418l20 6m-30 22 18 5m-24 20 17 5" stroke="#172b36" stroke-width="3" fill="none"/>
-    <path d="m115 429 9 24-27 46-9-12Z" fill="#738990" stroke="#9aacac"/>
-    <path d="M123 300h13v84h-13Z" fill="#1d303c" stroke="#78929a"/>
-    <path d="M127 270h5v60h-5Z" fill="#95aeaf"/><path d="M128 266h3v28h-3Z" fill="#76ded3"/>
-    <path d="m148 454-25 52v94l16 31h38l13-33-1-109Z" fill="url(#${id}-metal)" stroke="#718a91" stroke-width="1.5"/>
-    <path d="M135 518h42v65h-42Z" fill="#213340" stroke="#637b84"/>
-    <path d="M141 526h30m-30 9h30m-30 9h30m-30 9h30m-30 9h30m-30 9h30" stroke="#55727c" stroke-width="3"/>
-    <path d="m133 592 44 0-5 30h-33Z" fill="#182f3d" stroke="#76969e"/><path d="M140 601h30v10h-30Z" fill="#73e5dc"/>
-    <path d="m142 625 26 0-4 34-9 22-9-22Z" fill="url(#${id}-flame)"/>
-    <path d="M145 625h20l-7 36h-6Z" fill="#b6ffed" opacity=".7"/>
-    <path d="M132 490h8v16h-8Z" fill="#db9d68"/><path d="m147 470 8-12 18 32-1 19h-16Z" fill="#4e6872" stroke="#82999e"/>
-    <circle cx="144" cy="596" r="2" fill="#bacaca"/><circle cx="169" cy="596" r="2" fill="#bacaca"/>`;
-  return `<svg class="ship-art" viewBox="0 0 460 720" fill="none" aria-label="游隼级探索舰俯视图" role="img"><defs>
-    <linearGradient id="${id}-metal" x1="125" y1="200" x2="310" y2="500" gradientUnits="userSpaceOnUse"><stop stop-color="#a9babe"/><stop offset=".3" stop-color="#8299a1"/><stop offset=".31" stop-color="#627b86"/><stop offset=".7" stop-color="#3c5360"/><stop offset="1" stop-color="#718894"/></linearGradient>
-    <linearGradient id="${id}-wing" x1="40" y1="310" x2="180" y2="420" gradientUnits="userSpaceOnUse"><stop stop-color="#324a57"/><stop offset=".6" stop-color="#617a83"/><stop offset="1" stop-color="#344b58"/></linearGradient>
-    <linearGradient id="${id}-center" x1="197" y1="290" x2="263" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="#405969"/><stop offset=".48" stop-color="#93abb3"/><stop offset=".5" stop-color="#aec1c4"/><stop offset=".52" stop-color="#687f8b"/><stop offset="1" stop-color="#304b5d"/></linearGradient>
-    <linearGradient id="${id}-glass" x1="211" y1="100" x2="246" y2="254" gradientUnits="userSpaceOnUse"><stop stop-color="#a8d9dd"/><stop offset=".2" stop-color="#2e6a7b"/><stop offset=".6" stop-color="#132e42"/><stop offset="1" stop-color="#48999f"/></linearGradient>
-    <linearGradient id="${id}-flame" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#75f7e5" stop-opacity=".8"/><stop offset="1" stop-color="#3b93c8" stop-opacity="0"/></linearGradient>
-  </defs>
-  <ellipse cx="230" cy="388" rx="155" ry="255" fill="#07121b" opacity=".35"/>
-  ${mirrored(wing)}
-  <path d="m230 40 20 71 18 99 32 87-12 151-26 98-32 41-32-41-26-98-12-151 32-87 18-99Z" fill="url(#${id}-metal)" stroke="#9bb1b6" stroke-width="1.5"/>
-  <path d="m230 51 12 64 13 100 25 88-12 139-21 92-17 27-17-27-21-92-12-139 25-88 13-100Z" fill="url(#${id}-center)" stroke="#405e70"/>
-  <path d="m230 104 13 76 6 51-19 27-19-27 6-51Z" fill="url(#${id}-glass)" stroke="#9cb7bd" stroke-width="1.5"/>
-  <path d="m230 113 0 134m-14-43 28 0m-24-28 20 0" stroke="#70afb7" opacity=".45"/>
-  <path d="m230 43 3 55h-6Z" fill="#c9d7d7"/>
-  <path d="m198 215-18 81 14 16 12-84m56-13 18 81-14 16-12-84" fill="#223c4e" stroke="#77959f"/>
-  <path d="m195 241-10 49m80-49 10 49" stroke="#75dfd0" stroke-width="3"/>
-  <path d="m210 273 20-11 20 11 15 63-13 58h-44l-13-58Z" fill="#2c4759" stroke="#91aab1"/>
-  <path d="m216 285 14-8 14 8 9 43-9 40h-28l-9-40Z" fill="#152e40" stroke="#66848f"/>
-  <path d="M222 290h16v47h-16Z" fill="#5e7b88"/><path d="M227 294h6v34h-6Z" fill="#8ae3d4"/>
-  <path d="M216 347h28m-26 8h24m-22 8h20" stroke="#a8bec1" stroke-width="2"/>
-  <path d="M202 402h56l-7 39h-42Z" fill="#233d4f" stroke="#758f9a"/><path d="M211 412h38m-36 8h34m-33 8h32" stroke="#526d7a" stroke-width="4"/>
-  <path d="m210 452 20 6 20-6-8 60-12 17-12-17Z" fill="#152f40" stroke="#809ba4"/><path d="M224 467h12v37h-12Z" fill="#d79d66"/><path d="M228 472h4v27h-4Z" fill="#f0c290"/>
-  <path d="m213 531 17 25 17-25-5 32-12 16-12-16Z" fill="#132c3d" stroke="#7e9ba7"/><path d="M222 546h16v7h-16Z" fill="#85e5d4"/>
-  <path d="m221 570 18 0-5 46-4 16-4-16Z" fill="url(#${id}-flame)"/>
-  <path d="m168 322 15 10-3 50-12 19m124-79-15 10 3 50 12 19" stroke="#8da5ad" stroke-width="2"/>
-  <path d="M176 339h8m-8 8h8m-8 8h8m92-16h8m-8 8h8m-8 8h8" stroke="#263e50" stroke-width="3"/>
-  <path d="m191 398 9 45 6 2m63-47-9 45-6 2M206 463l6 40m42-40-6 40" stroke="#a0b4b7" stroke-width="1.3"/>
-  <path d="M190 317h8m64 0h8M206 388h8m32 0h8M217 447h7m12 0h7" stroke="#e0b082" stroke-width="2"/>
-  <g fill="#c2d2d1">${[[196,325],[264,325],[199,379],[261,379],[207,408],[253,408],[215,449],[245,449],[219,518],[241,518],[183,302],[277,302]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="1.5"/>`).join('')}</g>
-  <path d="M101 353v-23m-6 6 6-6 6 6M359 353v-23m-6 6 6-6 6 6" stroke="#8ba6af" stroke-width="1" opacity=".55"/>
-  </svg>`;
-}
+export function shipArt(ship = {}) { return renderPlayerShip(ship); }
 
 export function portraitArt(kind = 'captain') {
   const id = `portrait-${++svgId}`;

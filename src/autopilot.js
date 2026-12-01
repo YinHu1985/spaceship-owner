@@ -13,6 +13,12 @@ const directions = [
   [.7071067811865476, .7071067811865476], [-.7071067811865476, .7071067811865476],
 ];
 
+// Simulation ticks, not wall time: accelerated play has the same reaction limits.
+// The test pilot retains the previous ten decisions per simulated second.
+export function autopilotDecisionTicks(level = 1, testAutopilot = false) {
+  return testAutopilot === true ? 6 : [24, 24, 18, 14][clamp(Math.floor(level || 1), 1, 3)];
+}
+
 function within(point, width, height) {
   return { x: clamp(point.x, 35, width - 35), y: clamp(point.y, 80, height - 52) };
 }
@@ -36,7 +42,7 @@ function selectTarget(level, player, enemies, stats, width, height) {
   }
   return target;
 }
-function relevantBullets(bullets, player, horizon, speed) {
+function relevantBullets(bullets, player, horizon, speed, limit = 64) {
   return bullets.filter(b => !b.friendly && !b.dead).map((bullet, index) => {
     const dx = bullet.x - player.x, dy = bullet.y - player.y;
     const v2 = bullet.vx * bullet.vx + bullet.vy * bullet.vy;
@@ -45,7 +51,7 @@ function relevantBullets(bullets, player, horizon, speed) {
     return { bullet, distance, index };
   }).filter(entry => entry.distance < speed * horizon + 180)
     .sort((a, b) => a.distance - b.distance || a.index - b.index)
-    .slice(0, 64).map(entry => entry.bullet);
+    .slice(0, limit).map(entry => entry.bullet);
 }
 function routeFor(player, first, second, speed, horizon) {
   const route = [{ x: player.x, y: player.y, t: 0 }];
@@ -94,17 +100,20 @@ function riskFor(route, bullets, enemies, horizon, level) {
   }
   return risk;
 }
-function assistance(player, target, bullets, enemies, speed, width, height) {
+function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot) {
   const desired = { x: target?.x ?? width / 2, y: height * .84 };
   let dx = clamp(desired.x - player.x, -100, 100), dy = clamp(desired.y - player.y, -50, 50);
   let evading = false;
-  for (const b of bullets) {
+  const awareness = testAutopilot ? 112 : 82;
+  const observed = testAutopilot ? bullets : bullets.filter(b => !b.friendly && !b.dead)
+    .sort((a,b) => length(a.x-player.x,a.y-player.y)-length(b.x-player.x,b.y-player.y)).slice(0,3);
+  for (const b of observed) {
     if (b.friendly || b.dead) continue;
     const rx = player.x - b.x, ry = player.y - b.y;
     const distance = length(rx, ry);
-    if (distance >= 112 || b.y > player.y + 40) continue;
+    if (distance >= awareness || b.y > player.y + 40) continue;
     evading = true;
-    const push = (112 - distance) * 2.7;
+    const push = (awareness - distance) * (testAutopilot ? 2.7 : 2.1);
     dx += (Math.abs(rx) < 4 ? (player.x < width / 2 ? 1 : -1) : rx / Math.max(1, distance)) * push;
     dy += ry / Math.max(1, distance) * push * .3;
   }
@@ -120,7 +129,8 @@ function assistance(player, target, bullets, enemies, speed, width, height) {
 }
 
 /** Selects a bounded movement goal from current observations. No input is mutated. */
-export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = 720, height = 900, previous = null } = {}) {
+export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = 720, height = 900, previous = null, testAutopilot = false } = {}) {
+  testAutopilot = testAutopilot === true;
   level = clamp(Math.floor(level || 0), 0, 3);
   speed = Math.max(1, Number(speed) || 260);
   if (!player) throw new TypeError('Autopilot requires the current player position');
@@ -136,9 +146,9 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
   }
 
-  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height);
-  const horizon = level === 3 ? 1.2 : .65;
-  const threats = relevantBullets(bullets, player, horizon, speed);
+  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot);
+  const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
+  const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);
   const relevantEnemies = enemies.filter(e => !e.dead && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
   let desired = within({ x: target?.x ?? width / 2, y: height * .82 }, width, height);
   let seekingPickup = null;
@@ -157,18 +167,18 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     if (second) second = within(second, width, height);
     candidates.push({ first, second });
   };
-  const firstDistance = speed * (level === 3 ? .34 : .48);
+  const firstDistance = speed * (testAutopilot ? (level === 3 ? .34 : .48) : (level === 3 ? .26 : .24));
   add(approach(player, desired, firstDistance));
   add({ x: player.x, y: player.y });
   if (previous && Number.isFinite(previous.x) && Number.isFinite(previous.y)) add(approach(player, previous, firstDistance));
-  for (const [dx, dy] of directions) {
+  for (const [dx, dy] of !testAutopilot && level === 2 ? directions.slice(0,4) : directions) {
     const first = within({ x: player.x + dx * firstDistance, y: player.y + dy * firstDistance }, width, height);
-    if (level === 3) {
+    if (level === 3 && testAutopilot) {
       add(first, approach(first, desired, speed * .55));
       add(first, { x: first.x + dx * speed * .55, y: first.y + dy * speed * .55 });
     } else add(first);
   }
-  if (level === 3) {
+  if (level === 3 && testAutopilot) {
     add(approach(player, desired, firstDistance), desired);
     if (target) add({ x: target.x, y: player.y }, { x: target.x, y: height * .82 });
   }

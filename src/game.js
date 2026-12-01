@@ -1,6 +1,7 @@
 /** Pure game systems. Rendering and combat simulation live in separate modules. */
 import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
 import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
+import { SHIP_COLORS, normalizeShipIdentity } from './player-art.js';
 export { SHIP_CONFIGURATIONS } from './ship-config.js';
 import { PLAYER_CARGO, SHOP_CARGO, NPC_CARGO, cargoShape, canFitCargo, findCargoPlacement, packCargo, packCargoPartial, validCargoLayout } from './cargo.js';
 import { getCommercialNpcs, getNpc } from './npcs.js';
@@ -179,11 +180,15 @@ export function computeStats(state) {
 }
 export function generateMap(seed=Date.now(),sector=1,source) {return generateWorld(seed,sector,source);}
 
-export function createGame(seed=Math.floor(Date.now()%1000000000),config) {
+export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOptions={}) {
   const campaign=createCampaign(config);
-  const state={version:1,cargo:{...PLAYER_CARGO,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{name:'游隼',configuration:'balanced',gridWidth:8,gridHeight:7,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed,1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:5};
+  const identity=normalizeShipIdentity(shipOptions),dimensions=configurationDimensions(identity.configuration);
+  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(seed,1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:5};
   state.campaign=campaign;state.sectorMaps={1:state.map};
-  for(const args of [['beam',1,0],['cannon',5,0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',3,5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
+  // Freight starters use a compact factory layout; later configuration changes
+  // still retain the player's exact positions and refuse an overflowing bay.
+  const compact=identity.configuration==='freight';
+  for(const args of [['beam',1,0],['cannon',compact?0:5,compact?1:0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',compact?4:3,compact?1:5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(instance(state,...args));
   const gift=instance(state,'siegebeam',6,0);state.items.push(gift);state.weaponBindings.q=gift.id;
   autoArrangeCargo(state);
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
@@ -578,6 +583,8 @@ function validSave(s) {
   if(!['credits','scrap','hull','fuel','day','sector'].every(k=>Number.isFinite(s[k])&&s[k]>=0))return false;
   if(!['day','sector'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=1)||s.credits>1e12||s.scrap>1e12)return false;
   if(typeof s.ship.name!=='string'||s.ship.name.length>80)return false;
+  if(s.ship.color===undefined)s.ship.color='teal';
+  if(typeof s.ship.color!=='string'||!Object.hasOwn(SHIP_COLORS,s.ship.color))return false;
   if(s.ship.configuration===undefined)s.ship.configuration='balanced';
   if(!Object.hasOwn(SHIP_CONFIGURATIONS,s.ship.configuration)||s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
   if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;

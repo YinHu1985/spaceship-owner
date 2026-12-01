@@ -6,4 +6,16 @@
 .audio-volume input{width:100%;min-width:0;accent-color:#b9c9a5;cursor:pointer;}
 .audio-volume output{text-align:right;color:#dfc58a;font:13px monospace;}
 .audio-volume input:focus-visible{outline:2px solid #d5c18b;outline-offset:5px;}
+.flight-settings-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px;}
+.flight-settings-heading h3{margin:0;}
+.flight-setting-toggle{display:flex;align-items:center;gap:12px;width:100%;padding:13px 14px;color:#c9d3cf;background:#101b23;border:1px solid #536267;text-align:left;font:inherit;cursor:pointer;}
+.flight-setting-state{margin-left:auto;white-space:nowrap;font-size:12px;color:#8c9ca4;}
+.flight-setting-track{position:relative;flex:0 0 36px;height:20px;border:1px solid #65737a;background:#26323b;border-radius:12px;}
+.flight-setting-track:after{content:'';position:absolute;width:12px;height:12px;top:3px;left:3px;background:#7b898f;border-radius:50%;}
+.flight-setting-toggle[aria-pressed=true]{border-color:#c9a858;}
+.flight-setting-toggle[aria-pressed=true] .flight-setting-state,.test-pilot-active{color:#f2c66e!important;}
+.flight-setting-toggle[aria-pressed=true] .flight-setting-track:after{left:19px;background:#f2c66e;}
+.flight-setting-toggle:focus-visible{outline:2px solid #d5c18b;outline-offset:3px;}
+.test-pilot-badge{border:1px solid #a4864f;color:#f2c66e;padding:3px 7px;font-size:11px;white-space:nowrap;}
+@media(max-width:450px){.flight-setting-toggle{font-size:12px;padding:12px 10px;gap:8px;}.flight-options-heading:has(.test-pilot-badge){flex-wrap:wrap;}}
 @media(max-width:650px){.audio-settings-heading{align-items:flex-start;}.audio-settings-heading .btn{font-size:11px;padding:8px;}.audio-volume{grid-template-columns:70px minmax(60px,1fr) 36px;gap:10px;}}

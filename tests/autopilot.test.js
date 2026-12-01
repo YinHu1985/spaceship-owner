@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planAutopilot } from '../src/autopilot.js';
+import { planAutopilot, autopilotDecisionTicks } from '../src/autopilot.js';
 
 const pilot = { x: 360, y: 750, hull: 120, energy: 100 };
 const shipStats = { beam: 21.6, kinetic: 13, missile: 0, maxHull: 120, energy: 100,
@@ -13,29 +13,45 @@ function deepFreeze(value) {
   return value;
 }
 
-test('no AI module leaves the ship in manual control', () => {
+test('an explicit level zero requests manual control from the planner', () => {
   const plan = planAutopilot({ ...scene, level: 0 });
   assert.deepEqual(plan, { x: pilot.x, y: pilot.y, decision: '手动驾驶', target: null, path: [] });
 });
 
 test('all AI tiers are deterministic and do not mutate observed state', () => {
   const input = deepFreeze(structuredClone(scene));
-  for (const level of [1, 2, 3]) {
-    const first = planAutopilot({ ...input, level });
-    for (let i = 0; i < 4; i++) assert.deepEqual(planAutopilot({ ...input, level }), first);
+  for (const level of [1, 2, 3]) for(const testAutopilot of [false,true]) {
+    const first = planAutopilot({ ...input, level, testAutopilot });
+    for (let i = 0; i < 4; i++) assert.deepEqual(planAutopilot({ ...input, level, testAutopilot }), first);
     const previous = deepFreeze(structuredClone(first));
-    assert.deepEqual(planAutopilot({ ...input, level, previous }), planAutopilot({ ...input, level, previous }));
+    assert.deepEqual(planAutopilot({ ...input, level, previous, testAutopilot }), planAutopilot({ ...input, level, previous, testAutopilot }));
   }
   assert.deepEqual(input, scene);
 });
 
-test('predictive tiers sidestep a future hit before local assistance reacts', () => {
-  const assisted = planAutopilot({ ...scene, level: 1 });
+test('test pilot retains the original early prediction and two-segment route planning', () => {
+  const assisted = planAutopilot({ ...scene, level: 1, testAutopilot:true });
   assert.equal(assisted.x, pilot.x);
   for (const level of [2, 3]) {
-    const plan = planAutopilot({ ...scene, level });
+    const plan = planAutopilot({ ...scene, level, testAutopilot:true });
     assert.ok(Math.abs(plan.x - pilot.x) > 50);
     assert.match(plan.decision, /弹道/);
+  }
+  assert.ok(planAutopilot({...scene,level:3,testAutopilot:true}).path.length>1);
+});
+
+test('normal pilot has bounded attention and shorter forecasts while AI upgrades improve its reaction rate', () => {
+  assert.ok(autopilotDecisionTicks(1)>autopilotDecisionTicks(2));
+  assert.ok(autopilotDecisionTicks(2)>autopilotDecisionTicks(3));
+  for(const level of [1,2,3]){
+    assert.ok(autopilotDecisionTicks(level)>autopilotDecisionTicks(level,true));
+    assert.equal(autopilotDecisionTicks(level,true),6);
+  }
+  for(const level of [2,3]){
+    assert.equal(planAutopilot({...scene,level}).x,pilot.x,'distant fire is outside the short planning horizon');
+    const close=planAutopilot({...scene,level,bullets:[{...incoming,y:690}]});
+    assert.notEqual(close.x,pilot.x,'near threats still trigger real evasive movement');
+    assert.ok(close.path.length<=1,'normal pilot commits to one movement at a time');
   }
 });
 
@@ -44,7 +60,7 @@ test('predictive steering avoids an isolated approaching bullet at the real ship
     const player = { ...pilot }, bullet = { ...incoming };
     let previous = null, closest = Infinity;
     for (let tick = 0; tick < 80; tick++) {
-      if (tick % 6 === 0) previous = planAutopilot({ ...scene, level, tick, player, bullets: [bullet], previous });
+      if (tick % autopilotDecisionTicks(level) === 0) previous = planAutopilot({ ...scene, level, tick, player, bullets: [bullet], previous });
       const dx = previous.x - player.x, dy = previous.y - player.y;
       const distance = Math.hypot(dx, dy), factor = Math.min(1, 260 / 60 / (distance || 1));
       player.x += dx * factor; player.y += dy * factor;

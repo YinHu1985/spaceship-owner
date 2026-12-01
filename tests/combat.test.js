@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat } from '../src/combat.js';
+import { ENEMY_MODELS } from '../src/enemy-types.js';
 import { createGame, computeStats, setItemMode } from '../src/game.js';
 
 const starter = { maxHull: 120, beam: 21.6, kinetic: 13, missile: 0, energy: 100, regen: 13, shield: 70, shieldReduction: 2, armorReduction: 0, antiAirReduction: 0, speed: 4.2, armor: 0, antiAir: 0,
@@ -433,11 +434,11 @@ test('an unpowered ship cannot fire and damage eventually produces one defeat', 
 }));
 
 
-function replayAuto({ frameTimes = [1000 / 60], multiplier = 1, quality = 'high', mutateViewport = false, pause = false, aiLevel = 2, seed = 42, danger = 1, bossCount = 1, sector = 1 } = {}) {
+function replayAuto({ frameTimes = [1000 / 60], multiplier = 1, quality = 'high', mutateViewport = false, pause = false, aiLevel = 2, seed = 42, danger = 1, bossCount = 1, sector = 1, testAutopilot = false } = {}) {
   return withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
     let result;
     let frameIndex = 0;
-    const battle = startCombat(canvas, { stats: { ...starter, aiLevel }, hull: 120, encounter: { seed, danger, bossCount, sector }, autopilot: true, simulationSpeed: multiplier, onComplete: data => { result = data; } });
+    const battle = startCombat(canvas, { stats: { ...starter, aiLevel }, hull: 120, encounter: { seed, danger, bossCount, sector }, autopilot: true, testAutopilot, simulationSpeed: multiplier, onComplete: data => { result = data; } });
     battle.setQuality(quality);
     const trace = [];
     const advanceWall = seconds => {
@@ -635,9 +636,9 @@ test('the outermost sector preserves legacy encounters and ignores caller-suppli
   assert.deepEqual(observeSector(1, { enemyScale: 999999 }), observeSector(1));
 });
 
-test('all ten sectors progressively raise actual enemy damage, boss hull and specialized defenses', () => {
+test('all ten sectors scale actual hits, boss hull and specialized defenses while allowing denser formations', () => {
   const outer = observeSector(1);
-  assert.ok(outer.firstHit, 'the stationary ship is hit by the same early patrol in every sector');
+  assert.ok(outer.firstHit, 'the stationary ship is exposed to the early patrol');
   assert.ok(outer.snapshot.boss);
   let previous = outer;
   for (let sector = 2; sector <= 10; sector++) {
@@ -645,18 +646,24 @@ test('all ten sectors progressively raise actual enemy damage, boss hull and spe
     const scale = 1 + (sector - 1) * .32;
     assert.equal(inner.snapshot.sector, sector);
     assert.ok(Math.abs(inner.snapshot.enemyScale - scale) < 1e-10);
-    assert.equal(inner.firstHit.tick, outer.firstHit.tick, 'sector progression does not alter shot timing or speed');
-    assert.ok(inner.firstHit.damage > previous.firstHit.damage);
-    assert.ok(Math.abs(inner.firstHit.damage - outer.firstHit.damage * scale) < 1e-8);
+    assert.ok(inner.firstHit);
+    const baseHits=[13,...Object.values(ENEMY_MODELS).filter(m=>!m.boss&&!m.supply).map(m=>6*m.damage)];
+    assert.ok(baseHits.some(damage=>Math.abs(inner.firstHit.damage-damage*scale)<1e-8),'actual incoming hit uses its weapon damage times regional scale');
     assert.ok(inner.snapshot.boss.maxHull > previous.snapshot.boss.maxHull);
     assert.ok(Math.abs(inner.snapshot.boss.maxHull - outer.snapshot.boss.maxHull * scale) < 1e-8);
-    assert.ok(Math.abs(inner.snapshot.boss.maxShield - outer.snapshot.boss.maxShield * scale) < 1e-8);
-    for (const key of ['armorReduction', 'shieldReduction', 'antiAirReduction']) {
-      assert.ok(Math.abs(inner.snapshot.boss[key] - outer.snapshot.boss[key] * (1 + (scale - 1) * .4)) < 1e-8);
+    const defenseType=ENEMY_MODELS[inner.snapshot.boss.modelId].defenseType;
+    assert.ok(Math.abs(inner.snapshot.boss.maxShield - (defenseType==='beam'?125*scale:0)) < 1e-8);
+    for (const [key,type] of [['armorReduction','kinetic'], ['shieldReduction','beam'], ['antiAirReduction','missile']]) {
+      assert.ok(Math.abs(inner.snapshot.boss[key] - (type===defenseType?5*(1+(scale-1)*.4):0)) < 1e-8);
     }
-    assert.equal(inner.snapshot.projectiles.hostile, outer.snapshot.projectiles.hostile, 'progression does not increase the projectile count');
+    assert.ok(inner.snapshot.projectiles.hostile<=160,'denser battles retain the hostile projectile budget');
     previous = inner;
   }
+});
+
+test('the retained strong test pilot also replays identically across 1/2/4x and visual settings',()=>{
+  const baseline=replayAuto({testAutopilot:true,sector:10});
+  for(const variant of [{multiplier:2,frameTimes:[1000/30],quality:'low'},{multiplier:4,frameTimes:[11,29,7,43,18],mutateViewport:true,pause:true}])assert.deepEqual(replayAuto({...variant,testAutopilot:true,sector:10}),baseline);
 });
 
 test('core-sector autopilot replays remain deterministic across speed, framerate and quality', () => {
@@ -704,11 +711,15 @@ test('all six patrol hulls and all six command hulls can appear in real seeded b
   assert.equal(patrol.size,6);assert.equal(command.size,6);
 });
 
-test('painting stronger enemies preserves hull role selection and adds real numerical strength',()=>{
+test('stronger formations retain hull-defined weapon roles while paint and durability reflect difficulty',()=>{
   const outer=observeEnemyRoster(42,1).roster,inner=observeEnemyRoster(42,10).roster;
-  assert.deepEqual(inner.map(e=>[e.modelId,e.type,e.boss,e.special]),outer.map(e=>[e.modelId,e.type,e.boss,e.special]));
-  for(let i=0;i<outer.length;i++){
-    assert.equal(outer[i].rank,0);assert.equal(inner[i].rank,5);
-    assert.ok(inner[i].maxHp>outer[i].maxHp);
+  const innerByRole=new Map(inner.map(e=>[`${e.modelId}:${e.special}`,e]));
+  for(const enemy of inner){assert.equal(enemy.rank,5);assert.equal(enemy.type,ENEMY_MODELS[enemy.modelId].attackType);assert.equal(enemy.boss,ENEMY_MODELS[enemy.modelId].boss);}
+  for(const enemy of outer){
+    assert.equal(enemy.rank,0);
+    if(enemy.boss)continue; // Different formation sizes consume the seeded roster stream differently.
+    const stronger=innerByRole.get(`${enemy.modelId}:${enemy.special}`);
+    assert.ok(stronger,`the ${enemy.modelId} role remains available`);
+    assert.ok(stronger.maxHp>enemy.maxHp);
   }
 });

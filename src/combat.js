@@ -1,12 +1,13 @@
-import { planAutopilot } from './autopilot.js';
+import { planAutopilot, autopilotDecisionTicks } from './autopilot.js';
 import { resolveHit } from './combat-damage.js';
 import { getSectorInfo, getDifficultyInfo } from './campaign.js';
 import { ENEMY_MODELS, ENEMY_RANKS, getEnemyRank } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import { CATALOG } from './catalog.js';
+import { drawPlayerShip, normalizeShipIdentity } from './player-art.js';
 
 /** Fixed-step vertical shooter. Presentation never changes simulation state. */
-export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onSound = () => {}, autopilot = false, simulationSpeed = 1 }) {
+export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onSound = () => {}, autopilot = false, simulationSpeed = 1, testAutopilot = false, shipAppearance = {} }) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
@@ -19,7 +20,14 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   const patrolModels = ['dart','skimmer','lancer','gunship','bomber','suppressor'];
   const bossModels = ['prism','bastion','hive','lance','arsenal','scythe'];
   const bossMovement={prism:[.48,195],bastion:[.36,160],hive:[.42,170],lance:[.28,135],arsenal:[.4,180],scythe:[.65,205],siege:[.22,125],warden:[.18,115]};
-  // Keep the number and motion of projectiles stable as equipment improves.
+  // Regional difficulty changes encounter pressure as well as durability.
+  // Weapon roles and readable charge windows remain intact at every level.
+  const pressure = (difficulty - 1) / 9;
+  const waveExtra = Math.floor((difficulty - 1) / 4);
+  const waveInterval = Math.max(2.1, (4.1 - danger * .17) * (1 - pressure * .22));
+  const fireIntervalScale = 1 - pressure * .18;
+  const patrolLimit = 22 + Math.floor(pressure * 4);
+  const bossFanExtra = difficulty >= 6 ? 1 : 0;
   // Reduction grows more slowly than hull so weaker weapons still have uses.
   const defenseScale = 1 + (enemyScale - 1) * .4;
   const bossCount = finalEncounter?1:Math.max(1, Math.min(2, Number(encounter.bossCount) || 1));
@@ -37,8 +45,10 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   const W = 720, H = 900, STEP = 1 / 60, MAX_STEPS_PER_FRAME = 32;
   stats = copyStats(stats);
+  const appearance = normalizeShipIdentity(shipAppearance);
   let aiLevel = clamp(Math.floor(Number(stats.aiLevel) || 1), 1, 3);
   let autoEnabled = Boolean(autopilot);
+  testAutopilot = testAutopilot === true;
   let speedMultiplier = autoEnabled && [1, 2, 4].includes(simulationSpeed) ? simulationSpeed : 1;
   let aiPlan = null;
   let aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : '手动驾驶';
@@ -57,6 +67,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   let lastUpdateWall = -Infinity;
   let spawnAt = 0.8;
   let waveIndex = 0;
+  let patrolSpawned = 0, hostileShotsFired = 0;
   let bossesSpawned = 0;
   const spawnedBossModels = new Set();
   let kills = 0;
@@ -122,7 +133,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
     return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
-      sector, difficulty, enemyScale, finalEncounter, finalBossDefeated, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
+      sector, difficulty, enemyScale, finalEncounter, finalBossDefeated, testAutopilot, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
       maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
@@ -191,6 +202,14 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     notify();
     return autoEnabled;
   }
+  function setTestAutopilot(enabled) {
+    if (!alive || done) return testAutopilot;
+    testAutopilot = enabled === true;
+    aiPlan = null;
+    aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : '手动驾驶';
+    notify();
+    return testAutopilot;
+  }
   function setSpeed(multiplier) {
     if (!alive || done) return speedMultiplier;
     speedMultiplier = autoEnabled && [1, 2, 4].includes(multiplier) ? multiplier : 1;
@@ -230,7 +249,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return true;
   }
   function enemyBullet(e, angle, type, damage = 8, speed = 210, offset = 0) {
-    if(bullet({ x: e.x + offset, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) e.shots=(e.shots||0)+1;
+    if(bullet({ x: e.x + offset, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) {e.shots=(e.shots||0)+1;hostileShotsFired++;}
   }
   function fire() {
     // Oldest ready weapon gets the next energy allocation. Reserving for it
@@ -273,9 +292,11 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return true;
   }
   function spawnWave() {
-    if ((finalEncounter&&bossesSpawned>0)||elapsed > duration - 4 || enemies.filter(e => !e.boss).length > 17) return;
+    const activePatrols=enemies.filter(e => !e.dead&&!e.boss&&!e.supply).length;
+    if ((finalEncounter&&bossesSpawned>0)||elapsed > duration - 4 || activePatrols >= patrolLimit) return;
     waveIndex++;
-    const count = Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3));
+    const count = Math.min(patrolLimit-activePatrols,7,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra);
+    patrolSpawned+=count;
     const center = 150 + random() * (W - 300);
     for (let i = 0; i < count; i++) {
       const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
@@ -304,42 +325,44 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     const model=ENEMY_MODELS[e.modelId],angle=e.aimAngle??aimEnemy(e),damage=(5+danger)*model.damage;
     const speed=e.type==='missile'?155:model.pattern==='heavy'?250:195;
     if(model.pattern==='twin'||model.pattern==='missile-pair') {
-      for(const side of [-1,1])enemyBullet(e,angle+side*.055,e.type,damage,speed,side*9);
+      const barrels=difficulty>=9?[-3,-1,1,3]:difficulty>=5?[-1,0,1]:[-1,1];
+      for(const side of barrels)enemyBullet(e,angle+side*.055,e.type,damage,speed,side*9);
     }else if(model.pattern==='fan') {
-      for(let i=-1;i<=1;i++)enemyBullet(e,angle+i*.2,e.type,damage,speed);
+      const width=1+waveExtra;
+      for(let i=-width;i<=width;i++)enemyBullet(e,angle+i*.2,e.type,damage,speed);
     }else enemyBullet(e,angle,e.type,damage,speed);
-    e.shotAt=e.age+model.interval-Math.min(.65,danger*.12);e.charge=0;e.aimAngle=null;
+    e.shotAt=e.age+(model.interval-Math.min(.65,danger*.12))*fireIntervalScale;e.charge=0;e.aimAngle=null;
   }
   function fireBoss(e) {
     const model=ENEMY_MODELS[e.modelId],aim=e.aimAngle??aimEnemy(e,1.3),damage=8+danger;
-    const accelerated=danger>3?.85:1;
+    const accelerated=(danger>3?.85:1)*fireIntervalScale;
     e.salvo++;
     switch(model.pattern) {
       case 'prism': {
-        const width=e.salvo%3===0?3:1;
+        const width=(e.salvo%3===0?3:1)+bossFanExtra;
         for(let i=-width;i<=width;i++)enemyBullet(e,aim+i*.18,e.type,damage,200+danger*8);
         e.shotAt=e.age+1.3*accelerated;break;
       }
       case 'bastion':
-        if(e.salvo%3===0){for(let i=-2;i<=2;i++)enemyBullet(e,aim+i*.19,e.type,damage,185+danger*8);}
+        if(e.salvo%3===0){for(let i=-2-bossFanExtra;i<=2+bossFanExtra;i++)enemyBullet(e,aim+i*.19,e.type,damage,185+danger*8);}
         else for(const side of [-1,1])enemyBullet(e,aim+side*.06,e.type,damage*1.2,215+danger*8,side*21);
         e.shotAt=e.age+1.65*accelerated;break;
       case 'hive': {
-        const width=e.salvo%3===0?2:1;
+        const width=(e.salvo%3===0?2:1)+bossFanExtra;
         for(let i=-width;i<=width;i++)enemyBullet(e,aim+i*.23,e.type,damage*.85,165+danger*5);
         e.shotAt=e.age+1.8*accelerated;break;
       }
       case 'lance':
-        for(let i=-1;i<=1;i++)enemyBullet(e,aim+i*.055,e.type,damage*1.6,285+danger*5);
+        for(let i=-1-bossFanExtra;i<=1+bossFanExtra;i++)enemyBullet(e,aim+i*.055,e.type,damage*1.6,285+danger*5);
         e.shotAt=e.age+2.2*accelerated;break;
       case 'arsenal': {
         const side=e.salvo%2?1:-1;
-        for(let i=-1;i<=1;i++)enemyBullet(e,aim+i*.15,e.type,damage*.9,175+danger*5,side*33);
+        for(let i=-1-bossFanExtra;i<=1+bossFanExtra;i++)enemyBullet(e,aim+i*.15,e.type,damage*.9,175+danger*5,side*33);
         e.shotAt=e.age+1.5*accelerated;break;
       }
       case 'scythe': {
         const sweep=Math.sin(e.salvo*.6)*.55;
-        for(let i=-1;i<=1;i++)enemyBullet(e,sweep+i*.19,e.type,damage*.7,205+danger*5);
+        for(let i=-1-bossFanExtra;i<=1+bossFanExtra;i++)enemyBullet(e,sweep+i*.19,e.type,damage*.7,205+danger*5);
         e.shotAt=e.age+.95*accelerated;break;
       }
     }
@@ -441,11 +464,11 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     shake = Math.max(0, shake - dt * 15);
     flash = Math.max(0, flash - dt);
     if (autoEnabled) {
-      if (!aiPlan || simTick % 6 === 1) {
-        aiPlan = planAutopilot({ level: aiLevel, player, enemies: enemies.filter(e => !e.dead && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
+      if (!aiPlan || simTick % autopilotDecisionTicks(aiLevel,testAutopilot) === 1) {
+        aiPlan = planAutopilot({ level: aiLevel, testAutopilot, player, enemies: enemies.filter(e => !e.dead && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
         // Keep a cleared, locked beam lane as a movement barrier. Without this
         // clamp a fast ship could resume target alignment and cross back into
-        // the beam between the planner's six-tick observations.
+        // the beam between the planner's observations.
         for(const hazard of visibleHazards()){
           if(!['locked','firing'].includes(hazard.phase)||player.y<hazard.y-25)continue;
           const left=hazard.x-hazard.width/2-32,right=hazard.x+hazard.width/2+32;
@@ -475,7 +498,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt);
     fire();
     if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
-    if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + Math.max(2.7, 4.1 - danger * .17); }
+    if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + waveInterval; }
     if (bossesSpawned === 0 && elapsed >= (finalEncounter?8:16)) spawnBoss();
     if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
     for (const e of enemies) {
@@ -573,16 +596,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   function drawPlayer() {
     ctx.save(); ctx.translate(player.x, player.y);
     if (elapsed - player.hitAt < .12) ctx.globalAlpha = .7;
-    const flame = 14 + Math.sin(elapsed * 38) * 6;
-    polygon([[-8, 20], [-4, 20 + flame], [0, 44 + flame], [4, 20 + flame], [8, 20]], '#80efe1');
-    polygon([[-4, 20], [0, 32 + flame], [4, 20]], '#effffb');
-    polygon([[-30, 21], [-27, -2], [-13, -14], [-7, -32], [0, -42], [7, -32], [13, -14], [27, -2], [30, 21], [15, 14], [10, 24], [-10, 24], [-15, 14]], '#93b6bd', '#e4f3ed');
-    polygon([[-25, 13], [-21, 1], [-12, -8], [-12, 15]], '#35565e', '#4d737a');
-    polygon([[25, 13], [21, 1], [12, -8], [12, 15]], '#35565e', '#4d737a');
-    polygon([[-8, 16], [-6, -27], [0, -36], [6, -27], [8, 16]], '#d7e3db');
-    polygon([[-5, -10], [-4, -23], [0, -29], [4, -23], [5, -10]], '#63e5db', '#b5fff4');
-    ctx.fillStyle = '#f2be78'; ctx.fillRect(-24, 5, 5, 4); ctx.fillRect(19, 5, 5, 4);
-    ctx.fillStyle = '#243d47'; ctx.fillRect(-6, 15, 12, 7);
+    drawPlayerShip(ctx,appearance,{detail:quality,thrust:.85+Math.sin(elapsed*38)*.15});
     if (player.shield > 0) {
       ctx.globalAlpha = .1 + player.shield / Math.max(1, maxShield) * .25;
       ctx.strokeStyle = '#83f1eb'; ctx.lineWidth = 1.1;
@@ -801,6 +815,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     pause: () => setPaused(true),
     resume: () => setPaused(false),
     setAutopilot,
+    setTestAutopilot,
     setSpeed,
     updateLoadout,
     manualFire,
