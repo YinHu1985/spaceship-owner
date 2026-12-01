@@ -1,4 +1,4 @@
-import { getSectorInfo } from './campaign.js';
+import { getSectorInfo, getDifficultyInfo } from './campaign.js';
 
 /** Hulls describe a combat role; strength paint is deliberately independent. */
 export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
@@ -16,6 +16,7 @@ export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
   {id:'arsenal',name:'武库母舰',role:'交替舷射',description:'双体武库以连接桥相连，两侧导弹舱交替发射。',attackType:'missile',boss:true,defenseType:'missile',pattern:'arsenal'},
   {id:'scythe',name:'镰翼突击舰',role:'横扫弹幕',description:'弯曲镰形翼与分布炮口，沿横向航迹发射连续扫射弹幕。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'scythe'},
   {id:'siege',name:'攻城主炮舰',role:'蓄力主炮',description:'大型散热翼围绕轴向炮管。主炮依次蓄力、锁定航道、持续照射；避开预警带，趁冷却时集中攻击暴露的核心。',attackType:'beam',boss:true,major:true,defenseType:'beam',pattern:'siege'},
+  {id:'warden',name:'归零者',role:'航道防卫中枢',description:'环形控制核心与四组侧翼阵列。主炮先追踪蓄力，再锁定航道照射，散热时暴露核心；船体降至一半后进入过载，在主炮停止后追加侧翼扇形弹幕。击毁后解除航道封锁，仍可继续探索。',attackType:'beam',boss:true,major:true,final:true,defenseType:'beam',pattern:'warden'},
 ].map(model=>[model.id,Object.freeze(model)])));
 
 export const ENEMY_RANKS = Object.freeze([
@@ -28,9 +29,9 @@ export const ENEMY_RANKS = Object.freeze([
 ].map(rank=>Object.freeze(rank)));
 
 /** This paint tier reads only the encounter's numerical strength, never its role. */
-export function getEnemyRank(sector=1,danger=1) {
+export function getEnemyRank(sector=1,danger=1,difficulty) {
   const localDanger=Math.max(1,Math.min(5,Number(danger)||1));
-  const strength=getSectorInfo(sector).enemyScale*(1+(localDanger-1)*.08);
+  const strength=(Number.isInteger(difficulty)&&difficulty>=1&&difficulty<=10?getDifficultyInfo(difficulty):getSectorInfo(sector)).enemyScale*(1+(localDanger-1)*.08);
   const thresholds=[1,1.45,2.05,2.65,3.25,3.88];
   let index=0;for(let i=1;i<thresholds.length;i++)if(strength>=thresholds[i])index=i;
   return ENEMY_RANKS[index];

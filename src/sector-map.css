@@ -1,4 +1,8 @@
 /* Static orbital chart: no animated filters or runtime drawing loop. */
+.sector-map-viewport { overflow:auto;max-width:100%;min-height:0;scrollbar-width:thin;scrollbar-color:#76958c #0a1720; }
+.sector-map-stage.dense-sectors { min-width:1050px;height:650px; }
+.dense-sectors .sector-map-node { width:30px;height:30px; }
+.dense-sectors .sector-map-node:not(.current):not(.selected):not(:hover):not(:focus-visible) .sector-map-node-label { display:none; }
 .sector-map-stage { display:flex;flex:1;flex-direction:column;min-height:460px;min-width:0;position:relative;isolation:isolate;background:#060d16; }
 .sector-map-chart { position:relative;flex:1;min-height:410px;overflow:hidden;background:radial-gradient(ellipse at 52% 50%,#4c393923,transparent 40%),radial-gradient(ellipse at 25% 45%,#284d5920,transparent 55%),#060d16; }
 .sector-map-art { position:absolute;inset:0;width:100%;height:100%;pointer-events:none; }

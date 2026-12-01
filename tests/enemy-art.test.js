@@ -5,7 +5,7 @@ import {ENEMY_MODELS,ENEMY_RANKS} from '../src/enemy-types.js';
 
 const geometry = svg => [...svg.matchAll(/<(?:polygon|polyline) points="([^"]+)"/g)].map(match=>match[1]).join('|');
 
-test('all fourteen hulls have distinct geometry which is unchanged by strength paint',()=>{
+test('all fifteen hulls have distinct geometry which is unchanged by strength paint',()=>{
   const silhouettes=new Set();
   for(const model of Object.values(ENEMY_MODELS)){
     const base=enemyArt(model.id,0),signature=geometry(base);silhouettes.add(signature);
@@ -17,7 +17,7 @@ test('all fourteen hulls have distinct geometry which is unchanged by strength p
       assert.ok(variant.includes(`fill="${rank.body}"`),'rank tint must cover actual hull panels');
     }
   }
-  assert.equal(silhouettes.size,14);
+  assert.equal(silhouettes.size,15);
   assert.equal(geometry(enemyArt('nonexistent',999)),geometry(enemyArt('dart',0)));
 });
 

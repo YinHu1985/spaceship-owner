@@ -114,7 +114,7 @@ test('map route preview highlights the full route and draws travel at the source
   const html=renderStarMap(state,'d',{routeIds:['a','b','c','d'],travel:{fromId:'a',toId:'b'}});
   assert.equal((html.match(/class="starmap-route [^"]*chosen/g)||[]).length,3);
   assert.ok(html.includes('class="starmap-traveler"'));assert.ok(html.includes('data-from="a" data-to="b" style="left:10%;top:20%"'));
-  assert.ok(html.includes('a，敌对巡逻，当前位置'));assert.equal(JSON.stringify(state),before);
+  assert.ok(html.includes('a，敌对巡逻，难度 1，当前位置'));assert.equal(JSON.stringify(state),before);
 });
 
 function animationStage(){

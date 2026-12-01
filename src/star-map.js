@@ -1,4 +1,5 @@
 import { icon } from './art.js';
+import { getLocationInfo, getCampaignConfig } from './campaign.js';
 
 const LABELS={station:'贸易空间站',combat:'敌对巡逻',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -40,6 +41,7 @@ function nodeCore(type) {
 /** The map stage only; the caller owns the panel heading and destination actions. */
 export function renderStarMap(state,selectedId=state.map.currentId,{routeIds=[],travel=null}={}) {
   const map=state.map,currentId=map.currentId,selected=map.nodes.some(n=>n.id===selectedId)?selectedId:currentId;
+  const expanded=map.nodes.length>16,chartWidth=Math.max(900,Math.ceil(Math.sqrt(map.nodes.length)*120)),single=getCampaignConfig(state).mode==='single';
   const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
   const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected),mobileSides=labelSides(map.nodes,currentId,selected,true);
   const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
@@ -49,20 +51,21 @@ export function renderStarMap(state,selectedId=state.map.currentId,{routeIds=[],
     const active=a===currentId||b===currentId,chosen=planned.size?planned.has([a,b].sort().join('\0')):active&&(a===selected||b===selected)&&selected!==currentId,visited=start.visited&&end.visited;
     return `<line class="starmap-route ${active?'reachable':''} ${chosen?'chosen':''} ${visited?'travelled':''}" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/>`;
   }).join('');
-  return `<div class="star-map-stage${travel?' is-traveling':''}" id="galaxy" role="group" aria-label="自由航行星图，所有航道均可双向往返">
+  return `<div class="starmap-viewport${expanded?' expanded-map':''}"><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" ${expanded?`style="--chart-width:${chartWidth}px;--chart-height:${Math.round(chartWidth*.72)}px"`: ''} role="group" aria-label="自由航行星图，所有航道均可双向往返">
     <div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>
     <svg class="starmap-stars" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true">${stars(`${state.seed}:${state.sector}`)}</svg>
     <svg class="starmap-orbits" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><ellipse cx="50" cy="50" rx="19" ry="25"/><ellipse cx="50" cy="50" rx="34" ry="44"/><path d="M50 4v92M4 50h92"/><path d="M8 8h7m-7 0v7m77-7h7v7M8 85v7h7m70 0h7v-7" class="starmap-corners"/></svg>
     ${regionLabels.map(r=>`<span class="starmap-region" style="left:${r.x}%;top:${r.y}%">${escape(r.name)}</span>`).join('')}
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{
+      const difficulty=getLocationInfo(state,n).difficulty;
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
-      return `<button class="starmap-node ${n.type}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%" data-node="${escape(n.id)}" data-label="${sides.get(n.id)}" data-mobile-label="${mobileSides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(n.name)}，${LABELS[n.type]}${current?'，当前位置':reachable?'，可直接抵达':''}"><span class="starmap-node-ring">${nodeCore(n.type)}</span><span class="starmap-label"><strong>${escape(n.name)}</strong><small>${current?'当前位置':reachable?'可直接抵达':n.type==='station'?'贸易港口':n.type==='gate'?`${n.targetSector<state.sector?'返程':'前进'} · ${String(n.targetSector).padStart(2,'0')} 星区`:n.visited?'已探索':LABELS[n.type]}</small></span>${current?'<span class="starmap-player-pip"></span>':''}</button>`;
+      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${difficulty}" data-node="${escape(n.id)}" data-label="${sides.get(n.id)}" data-mobile-label="${mobileSides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(n.name)}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${difficulty}${current?'，当前位置':reachable?'，可直接抵达':''}"><span class="starmap-node-ring">${n.finalBoss?`<span class="starmap-core">${icon('target',20)}</span>`:nodeCore(n.type)}</span><span class="starmap-label"><strong>${escape(n.name)}</strong><small>${current?'当前位置':reachable?'可直接抵达':n.type==='station'?'贸易港口':n.type==='gate'?`${n.targetSector<state.sector?'返程':'前进'} · ${String(n.targetSector).padStart(2,'0')} 星区`:n.visited?'已探索':LABELS[n.type]}</small></span>${single?`<span class="starmap-level">${difficulty}</span>`:''}${current?'<span class="starmap-player-pip"></span>':''}</button>`;
     }).join('')}
     ${travel?travelerMarkup(map,travel):''}
     <div class="starmap-topnote"><span>星区 ${String(state.sector||1).padStart(2,'0')}</span><button type="button" class="context-help" data-action="context-help" data-topic="map" aria-label="星图说明">${icon('help',15)}</button></div>
     <div class="starmap-scale"><i></i><span>2.4 LY</span></div><span class="starmap-coordinate">NAV / ${String(state.sector||1).padStart(2,'0')} · ${String(state.seed>>>0).slice(-6).padStart(6,'0')}</span>
-  </div>`;
+  </div></div>`;
 }
 
 const TRAVELER_ART='<svg viewBox="0 0 32 40" aria-hidden="true"><path class="map-ship-exhaust" d="M12 28h8l-4 12z"/><path class="map-ship-hull" d="M16 2 23 20l7 10-10-3-4 5-4-5-10 3 7-10z"/><path class="map-ship-cockpit" d="m16 9 3 11h-6z"/></svg>';

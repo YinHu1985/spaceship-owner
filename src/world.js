@@ -1,5 +1,5 @@
 /** Seeded, bidirectional sandbox sector. No column or story-progression ordering. */
-import { SECTOR_COUNT, getSectorInfo } from './campaign.js';
+import { getCampaignConfig, getSectorCount, getSectorInfo } from './campaign.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
 export const SPECIALTY_GOODS = ['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
@@ -31,7 +31,8 @@ function routes(seed,sector) {
 }
 
 /** Upgrade old linear charts once, retaining IDs, existing routes and all progress. */
-export function ensureWorldMetadata(map, seed = 0, sector = 1) {
+export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
+  const config=getCampaignConfig(source);
   if(!map || !Array.isArray(map.nodes))return map;
   const migrating=!Number.isInteger(map.worldVersion)||map.worldVersion<WORLD_VERSION;
   if(migrating) {
@@ -51,26 +52,29 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1) {
     if(migrating||typeof node.regionId!=='string')node.regionId=central?'inner':`region-${r}`;
     if(migrating||typeof node.region!=='string')node.region=central?'环星商路':REGION_NAMES[r];
     if(node.type==='station') {
-      const stationIndex=STATION_IDS.indexOf(node.id);
+      const stationIndex=map.expanded?map.nodes.filter(n=>n.type==='station').findIndex(n=>n.id===node.id):STATION_IDS.indexOf(node.id);
       const valid=Array.isArray(node.specialties)&&node.specialties.length>0&&node.specialties.every(id=>SPECIALTY_GOODS.includes(id));
       if(!valid)node.specialties=[...pools[((stationIndex<0?hash(node.id):stationIndex)+shift)%pools.length]];
     }else if(!Array.isArray(node.specialties))node.specialties=[];
     if(typeof node.lastActivityDay!=='number')node.lastActivityDay=0;
   }
   map.worldVersion=WORLD_VERSION;
-  if(typeof map.name!=='string')map.name=getSectorInfo(sector).name;
+  if(typeof map.name!=='string')map.name=getSectorInfo(sector,config).name;
   if(!Array.isArray(map.regions))map.regions=[{id:'inner',name:'环星商路',x:50,y:49},...REGION_NAMES.map((name,i)=>({id:`region-${i}`,name,x:[76,25,24,76][i],y:[81,81,18,18][i]}))];
-  return ensureSectorGates(map,sector);
+  ensureSectorGates(map,sector,config);
+  return ensureCampaignObjectives(map,sector,config);
 }
 
 /** Add return gates once, retaining all old destinations and exploration records. */
-export function ensureSectorGates(map,sector) {
+export function ensureSectorGates(map,sector,source) {
+  const count=getSectorCount(source);
+  if(count===1){map.sectorVersion=SECTOR_MAP_VERSION;return map;}
   if(map.sectorVersion===SECTOR_MAP_VERSION)return map;
   const gate=map.nodes.find(node=>node?.id==='n14');
   if(!gate||gate.type!=='gate')return map;
-  gate.targetSector=sector===SECTOR_COUNT?sector-1:sector+1;
-  gate.name=sector===SECTOR_COUNT?'外向跃迁门':'内向跃迁门';
-  if(sector>1&&sector<SECTOR_COUNT&&!map.nodes.some(node=>node?.id==='n15')) {
+  gate.targetSector=sector===count?sector-1:sector+1;
+  gate.name=sector===count?'外向跃迁门':'内向跃迁门';
+  if(sector>1&&sector<count&&!map.nodes.some(node=>node?.id==='n15')) {
     map.nodes.push({id:'n15',name:'外向跃迁门',type:'gate',targetSector:sector-1,x:+clamp(100-gate.x).toFixed(2),y:+clamp(100-gate.y).toFixed(2),danger:0,visited:false,cleared:false,lastActivityDay:0,regionId:'inner',region:'返程航道',specialties:[]});
     map.edges.push(['n1','n15'],['n12','n15']);
   }
@@ -78,7 +82,9 @@ export function ensureSectorGates(map,sector) {
   return map;
 }
 
-export function generateWorld(seed = Date.now(), sector = 1) {
+export function generateWorld(seed = Date.now(), sector = 1, source) {
+  const config=getCampaignConfig(source);
+  if(config.mode==='single'||config.sectorSize!==15)return generateExpandedWorld(seed,sector,config);
   const random=rng(`${seed}:${sector}:world`),layout=positions(seed,sector);
   const types=['station','salvage','combat','anomaly','station',...Array.from({length:5},()=>['combat','salvage','anomaly'][Math.floor(random()*3)]),'station',...Array.from({length:3},()=>['combat','salvage','anomaly'][Math.floor(random()*3)]),'gate'];
   const hotAngle=random()*Math.PI*2,hotspot={x:50+Math.cos(hotAngle)*32,y:50+Math.sin(hotAngle)*32};
@@ -88,5 +94,97 @@ export function generateWorld(seed = Date.now(), sector = 1) {
     return{id:`n${i}`,name:NAMES[i],type,x:+nx.toFixed(2),y:+ny.toFixed(2),danger:risk,visited:i===0,cleared:false,lastActivityDay:0};
   });
   // Short cross-links turn the outer circuit into several returnable trade loops.
-  return ensureWorldMetadata({nodes,edges:routes(seed,sector),currentId:'n0',hotspot,worldVersion:WORLD_VERSION},seed,sector);
+  return ensureWorldMetadata({nodes,edges:routes(seed,sector),currentId:'n0',hotspot,worldVersion:WORLD_VERSION},seed,sector,config);
+}
+
+/** Compact maps retain the original extra return gate; expanded sizes include every node. */
+export function expectedSectorNodeCount(sector,source) {
+  const config=getCampaignConfig(source);
+  return config.sectorSize+(config.mode==='sectors'&&config.sectorSize===15&&sector>1&&sector<config.sectorCount?1:0);
+}
+
+function ensureCampaignObjectives(map,sector,config) {
+  map.originId=typeof map.originId==='string'?map.originId:'n0';
+  const origin=map.nodes.find(node=>node?.id===map.originId)||map.nodes[0];
+  if(!origin)return map;
+  // Difficulty follows actual chart distance, not node ID or shortest-path shortcuts.
+  if(config.mode==='single') {
+    const furthest=Math.max(1,...map.nodes.map(node=>Math.hypot(node.x-origin.x,node.y-origin.y)));
+    for(const node of map.nodes)node.difficulty=Math.min(10,1+Math.floor(Math.hypot(node.x-origin.x,node.y-origin.y)/furthest*10));
+  }else {
+    const difficulty=getSectorInfo(sector,config).difficulty;
+    for(const node of map.nodes)node.difficulty=difficulty;
+  }
+  if(map.finalBossVersion!==1) {
+    if(config.mode==='single'||sector===config.sectorCount) {
+      const eligible=map.nodes.filter(node=>node.id!==origin.id&&node.type!=='station'&&node.type!=='gate');
+      const target=eligible.sort((a,b)=>Math.hypot(b.x-origin.x,b.y-origin.y)-Math.hypot(a.x-origin.x,a.y-origin.y)||a.id.localeCompare(b.id))[0];
+      if(target){target.type='combat';target.finalBoss=true;target.name='静默中枢';target.danger=5;target.difficulty=10;target.specialties=[];}
+    }
+    map.finalBossVersion=1;
+  }
+  return map;
+}
+
+/** Best-candidate sampling gives irregular constellations with predictable spacing. */
+function expandedPositions(seed,sector,config) {
+  const random=rng(`${seed}:${sector}:${config.mode}:${config.sectorSize}:expanded-positions`);
+  const layout=[config.mode==='single'?{x:8,y:50}:{x:49,y:48}];
+  for(let i=1;i<config.sectorSize;i++) {
+    let best=null,bestDistance=-1;
+    for(let attempt=0;attempt<50;attempt++) {
+      const candidate={x:8+random()*84,y:8+random()*84};
+      const distance=Math.min(...layout.map(point=>Math.hypot(point.x-candidate.x,point.y-candidate.y)));
+      if(distance>bestDistance){best=candidate;bestDistance=distance;}
+    }
+    layout.push({x:+best.x.toFixed(2),y:+best.y.toFixed(2)});
+  }
+  return layout;
+}
+function expandedRoutes(layout) {
+  const edges=[],seen=new Set(),visited=new Set([0]);
+  const distance=(a,b)=>Math.hypot(layout[a].x-layout[b].x,layout[a].y-layout[b].y);
+  const add=(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b),key=`${lo}:${hi}`;if(a!==b&&!seen.has(key)){seen.add(key);edges.push([`n${lo}`,`n${hi}`]);}};
+  // First form a short spanning tree, then add local return loops at every system.
+  while(visited.size<layout.length) {
+    let best=null;
+    for(const a of visited)for(let b=0;b<layout.length;b++)if(!visited.has(b)) {
+      const d=distance(a,b);if(!best||d<best.d)best={a,b,d};
+    }
+    add(best.a,best.b);visited.add(best.b);
+  }
+  for(let a=0;a<layout.length;a++) {
+    const nearest=layout.map((_,b)=>({b,d:distance(a,b)})).filter(e=>e.b!==a).sort((x,y)=>x.d-y.d||x.b-y.b);
+    nearest.slice(0,2).forEach(({b})=>add(a,b));
+  }
+  return edges;
+}
+function generateExpandedWorld(seed,sector,config) {
+  const random=rng(`${seed}:${sector}:${config.mode}:${config.sectorSize}:expanded-world`),layout=expandedPositions(seed,sector,config),origin=layout[0];
+  const farthest=layout.map((p,i)=>({i,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).sort((a,b)=>b.d-a.d||a.i-b.i)[0].i;
+  const stations=[0],stationCount=Math.max(3,Math.ceil(config.sectorSize/12));
+  // A second safe port near home keeps the initial trade loop within low difficulty.
+  const close=layout.map((p,i)=>({i,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).filter(p=>p.i!==0&&p.i!==farthest).sort((a,b)=>Math.abs(a.d-22)-Math.abs(b.d-22)||a.i-b.i)[0];
+  if(close)stations.push(close.i);
+  while(stations.length<stationCount) {
+    let best=-1,score=-1;
+    for(let i=1;i<layout.length;i++)if(i!==farthest&&!stations.includes(i)) {
+      const d=Math.min(...stations.map(j=>Math.hypot(layout[i].x-layout[j].x,layout[i].y-layout[j].y)));
+      if(d>score){best=i;score=d;}
+    }
+    stations.push(best);
+  }
+  const gates=new Map();
+  if(config.mode==='sectors') {
+    const candidates=layout.map((p,i)=>({i,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).filter(p=>!stations.includes(p.i)&&p.i!==farthest).sort((a,b)=>b.d-a.d||a.i-b.i);
+    if(sector<config.sectorCount)gates.set(candidates[0].i,sector+1);
+    if(sector>1){const first=candidates[0].i;const back=sector===config.sectorCount?first:candidates.slice(1).sort((a,b)=>Math.hypot(layout[b.i].x-layout[first].x,layout[b.i].y-layout[first].y)-Math.hypot(layout[a.i].x-layout[first].x,layout[a.i].y-layout[first].y)||a.i-b.i)[0].i;gates.set(back,sector-1);}
+  }
+  const nodes=layout.map(({x,y},i)=>{
+    const type=stations.includes(i)?'station':gates.has(i)?'gate':i===farthest?'combat':['combat','salvage','anomaly'][Math.floor(random()*3)];
+    const targetSector=gates.get(i),safe=['station','salvage','gate'].includes(type);
+    const name=i===0?'星环中继站':type==='station'?`${['铸造港','补给港','科研港','贸易港'][stations.indexOf(i)%4]} ${String(stations.indexOf(i)).padStart(2,'0')}`:type==='gate'?(targetSector<sector?'外向跃迁门':'内向跃迁门'):`${NAMES[1+i%13]} ${String(i).padStart(2,'0')}`;
+    return {id:`n${i}`,name,type,x,y,danger:safe?0:1+Math.floor(random()*3),visited:i===0,cleared:false,lastActivityDay:0,...(targetSector?{targetSector}:{})};
+  });
+  return ensureWorldMetadata({nodes,edges:expandedRoutes(layout),currentId:'n0',originId:'n0',worldVersion:WORLD_VERSION,sectorVersion:SECTOR_MAP_VERSION,expanded:true},seed,sector,config);
 }

@@ -174,6 +174,23 @@ const HULLS = {
     ...pair(R(-75,37,7,19,'metal','dark',1)),
     ...pair(P('-28,-63 -24,-69 -15,-64 -18,-53','edge',null)),
   ]},
+  warden: {extent:139,engines:[[-91,-58,5],[-43,-97,5],[43,-97,5],[91,-58,5]],parts:[
+    P('-34,-102 34,-102 52,-66 86,-84 119,-47 114,13 83,57 50,47 23,106 -23,106 -50,47 -83,57 -114,13 -119,-47 -86,-84 -52,-66','dark','edge',2),
+    ...pair(P('-117,-45 -86,-76 -64,-60 -72,-29 -59,13 -83,47 -104,6','body','edge',1.5)),
+    ...pair(P('-104,-44 -87,-61 -78,-53 -87,-23 -76,10 -84,27 -94,2','glass','metal',1)),
+    ...pair(R(-103,-25,18,9,'edge','dark',1)),...pair(R(-96,-5,17,8,'edge','dark',1)),
+    ...pair(P('-54,-69 -43,-96 -23,-98 -17,-68 -30,-49','body','edge',1.4)),
+    E(0,-7,58,62,'body','edge',2),E(0,-7,46,49,'dark','metal',1.2),
+    ...pair(P('-42,-41 -20,-55 -14,-38 -29,-22 -42,-23','edge','dark',1)),
+    ...pair(P('-44,0 -31,3 -19,23 -27,38 -44,19','body','edge',1)),
+    E(0,-8,24,26,'glass','edge',2),E(0,-8,15,17,'body','metal',1.5),E(0,-8,7,9,'glass','edge',1),
+    P('-17,30 17,30 22,60 12,101 -12,101 -22,60','body','edge',1.5),
+    R(-7,36,14,66,'edge','dark',1.1),R(-3,41,6,65,'glass','metal',.8),
+    ...pair(P('-48,35 -59,52 -56,73 -46,80 -37,51','body','edge',1.2)),
+    ...pair(R(-56,60,8,23,'metal','dark',1)),
+    L('-26,-72 26,-72','metal',2),L('-17,23 17,23','metal',2),
+    ...pair(L('-78,-54 -94,-39','edge',1.4)),...pair(L('-76,28 -93,10','edge',1.4)),
+  ]},
 };
 
 const DEFENSE_COLORS = {beam:'#7cf5ee',kinetic:'#ffcb7b',missile:'#ff857b'};
@@ -235,6 +252,7 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
     const cooling=e.attackPhase==='cooling',charge=Math.max(0,Math.min(1,e.charge||0));
     if(cooling||charge>0){ctx.strokeStyle=cooling?'#96f4ca':'#ffd89b';ctx.fillStyle=cooling?'#96f4ca55':'#ffd89b44';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(0,cooling?-20:76,cooling?11:4+charge*4,cooling?14:7,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
   }
+  if(model.final&&e.combatPhase===2){ctx.strokeStyle='#ffb192';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(0,-8,27,29,0,0,Math.PI*2);ctx.stroke();}
   if(defense==='beam'&&e.shield>0){ctx.strokeStyle='#7cf5ee55';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,0,model.major?106:model.boss?77:29,model.major?103:model.boss?76:31,0,0,Math.PI*2);ctx.stroke();}
   defenseMarkCanvas(ctx,defense,model.boss,e.shield>0,model.major);
   ctx.restore();

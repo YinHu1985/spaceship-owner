@@ -1,4 +1,18 @@
 /* Static, GPU-cheap deep-space chart. All routes are undirected. */
+.starmap-viewport { overflow:auto;max-width:100%;scrollbar-width:thin;scrollbar-color:#76958c #0a1720; }
+.starmap-viewport.expanded-map { height:560px;overscroll-behavior:contain; }
+.game-shell .starmap-viewport>.star-map-stage.dense-map { width:var(--chart-width);height:var(--chart-height);min-height:var(--chart-height);max-height:none; }
+.dense-map .starmap-node { width:34px;height:34px; }
+.dense-map .starmap-node:not(.station):not(.gate):not(.final-boss):not(.current):not(.selected):not(:hover):not(:focus-visible) .starmap-label { display:none; }
+.starmap-level { position:absolute;bottom:-7px;right:-9px;min-width:18px;padding:2px 3px;border:1px solid hsl(calc(150 - var(--node-difficulty)*14) 40% 54%);background:#0b1922;color:#d6ddd0;font:10px monospace; }
+.starmap-node.final-boss { --node-color:#ef9695;z-index:4; }
+.starmap-node.final-boss .starmap-node-ring { border:2px solid #e78f96;border-radius:3px;background:#351f2de8; }
+.starmap-node.final-boss .starmap-core { background:none;width:23px;height:23px;box-shadow:none; }
+.starmap-node.final-boss .starmap-core:after { display:none; }
+.starmap-node.final-boss .starmap-label strong { color:#f3afb3; }
+.final-objective { display:flex;align-items:center;gap:8px;margin:15px 0;color:#edb4ab;font-size:13px; }
+.final-objective .context-help { margin-left:auto; }
+@media(max-width:720px) { .starmap-viewport.expanded-map { height:465px; }.dense-map .starmap-node:not(.current):not(.selected):not(.final-boss):not(:focus-visible) .starmap-label { display:none; }.dense-map .starmap-node { width:34px;height:34px; } }
 .star-map-stage { position:relative;isolation:isolate;height:590px;min-height:510px;overflow:hidden;background:radial-gradient(ellipse at 47% 50%,#12303970,transparent 54%),#07131f; }
 .star-map-stage .starmap-nebula { position:absolute;pointer-events:none;z-index:-1; }
 .nebula-teal { inset:-20% -10% 0 -10%;background:radial-gradient(ellipse at 29% 65%,#1c636d25,transparent 24%),radial-gradient(ellipse at 43% 50%,#3a7c7929,transparent 21%),radial-gradient(ellipse at 57% 37%,#224d782e,transparent 27%);transform:rotate(-25deg); }

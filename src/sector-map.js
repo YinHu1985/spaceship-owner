@@ -1,5 +1,5 @@
 import { icon } from './art.js';
-import { SECTORS, getSectorInfo } from './campaign.js';
+import { getSectorCount, getSectorInfo } from './campaign.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 const LABEL_SIDES = ['bottom','bottom','top','top','right','right','right','bottom','bottom','left'];
@@ -33,23 +33,25 @@ function stars(seed) {
 
 /** Selectable overview only: crossing sectors is still performed at a local gate. */
 export function renderSectorMap(state, selectedSector = state.sector) {
-  const selected = SECTORS.some(sector => sector.id === Number(selectedSector)) ? Number(selectedSector) : state.sector;
+  const sectors=Array.from({length:getSectorCount(state)},(_,i)=>getSectorInfo(i+1,state));
+  const steps=Math.max(1,sectors.length-1);
+  const selected = sectors.some(sector => sector.id === Number(selectedSector)) ? Number(selectedSector) : state.sector;
   const visited = sector => sector === state.sector || Boolean(state.sectorMaps?.[sector]);
-  const current = getSectorInfo(state.sector);
-  const nodes = SECTORS.map((sector, index) => {
-    const position = spiral(index / (SECTORS.length - 1)), isCurrent = sector.id === state.sector, isSelected = sector.id === selected;
+  const current = getSectorInfo(state.sector,state);
+  const nodes = sectors.map((sector, index) => {
+    const position = spiral(index / (steps)), isCurrent = sector.id === state.sector, isSelected = sector.id === selected;
     const status = isCurrent ? '当前位置' : visited(sector.id) ? '已探索' : '未探索';
-    return `<button type="button" class="sector-map-node${isCurrent?' current':''}${isSelected?' selected':''}${visited(sector.id)?' visited':''}" style="left:${position.x.toFixed(3)}%;top:${position.y.toFixed(3)}%;--sector-color:${COLORS[index]}" data-sector-select="${sector.id}" data-label="${LABEL_SIDES[index]}" aria-pressed="${isSelected}"${isCurrent?' aria-current="location"':''} aria-label="第 ${sector.id} 星区，${escape(sector.name)}，${status}，敌方强度 ${Number(sector.enemyScale).toFixed(2)} 倍">
+    return `<button type="button" class="sector-map-node${isCurrent?' current':''}${isSelected?' selected':''}${visited(sector.id)?' visited':''}" style="left:${position.x.toFixed(3)}%;top:${position.y.toFixed(3)}%;--sector-color:${COLORS[sector.difficulty-1]}" data-sector-select="${sector.id}" data-label="${sectors.length===10?LABEL_SIDES[index]:(position.x<52?'left':'right')}" aria-pressed="${isSelected}"${isCurrent?' aria-current="location"':''} aria-label="第 ${sector.id} 星区，${escape(sector.name)}，${status}，敌方强度 ${Number(sector.enemyScale).toFixed(2)} 倍">
       <span class="sector-map-node-ring"><b>${String(sector.id).padStart(2,'0')}</b></span>
-      <span class="sector-map-node-label"><strong>${escape(sector.name)}</strong><small>${status}</small></span>
+      <span class="sector-map-node-label"><strong>${escape(sector.name)}</strong><small>${status} · 难度 ${sector.difficulty}</small></span>
       ${isCurrent?'<i class="sector-map-position" aria-hidden="true"></i>':''}
     </button>`;
   }).join('');
-  const routes = SECTORS.slice(0,-1).map((sector,index) => {
-    const travelled = visited(sector.id) && visited(SECTORS[index+1].id), adjacent = sector.id === state.sector || SECTORS[index+1].id === state.sector;
-    return `<g class="sector-map-link${travelled?' travelled':''}${adjacent?' adjacent':''}" style="--route-color:${COLORS[index]}"><path d="${path(index/(SECTORS.length-1),(index+1)/(SECTORS.length-1))}"/>${routeArrows((index+.5)/(SECTORS.length-1))}</g>`;
+  const routes = sectors.slice(0,-1).map((sector,index) => {
+    const travelled = visited(sector.id) && visited(sectors[index+1].id), adjacent = sector.id === state.sector || sectors[index+1].id === state.sector;
+    return `<g class="sector-map-link${travelled?' travelled':''}${adjacent?' adjacent':''}" style="--route-color:${COLORS[sector.difficulty-1]}"><path d="${path(index/(steps),(index+1)/(steps))}"/>${routeArrows((index+.5)/(steps))}</g>`;
   }).join('');
-  return `<div class="sector-map-stage" role="group" aria-label="十星区悬臂总览，从边境向核心逐渐增强，星门双向通行">
+  return `<div class="sector-map-viewport"><div class="sector-map-stage${sectors.length>12?' dense-sectors':''}" role="group" aria-label="${sectors.length} 星区悬臂总览，从边境向核心逐渐增强，星门双向通行">
     <div class="sector-map-chart">
       <svg class="sector-map-art" viewBox="0 0 1000 700" preserveAspectRatio="none" aria-hidden="true">
         <defs><radialGradient id="sector-core-glow"><stop stop-color="#f3ca85" stop-opacity=".24"/><stop offset=".32" stop-color="#b47b68" stop-opacity=".1"/><stop offset="1" stop-color="#ab6676" stop-opacity="0"/></radialGradient></defs>
@@ -62,12 +64,12 @@ export function renderSectorMap(state, selectedSector = state.sector) {
         <g class="sector-map-links">${routes}</g>
         <path class="sector-map-brackets" d="M19 47V19h28M953 19h28v28M19 653v28h28M953 681h28v-28"/>
       </svg>
-      <div class="sector-map-topline"><span>悬臂航线 <b>${String(SECTORS.length).padStart(2,'0')}</b></span><button type="button" class="context-help" data-action="context-help" data-topic="sectors" aria-label="星区总览说明">${icon('help',15)}</button></div>
+      <div class="sector-map-topline"><span>悬臂航线 <b>${String(sectors.length).padStart(2,'0')}</b></span><button type="button" class="context-help" data-action="context-help" data-topic="sectors" aria-label="星区总览说明">${icon('help',15)}</button></div>
       <span class="sector-map-core-label">银河核心</span>
       ${nodes}
       <div class="sector-map-gradient" aria-label="敌方强度由边境向核心递增"><span>边境</span><i></i><span>核心</span></div>
-      <span class="sector-map-coordinate">当前星区 ${String(current.id).padStart(2,'0')} / ${String(SECTORS.length).padStart(2,'0')}</span>
+      <span class="sector-map-coordinate">当前星区 ${String(current.id).padStart(2,'0')} / ${String(sectors.length).padStart(2,'0')}</span>
     </div>
     <div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span><span><b>↔</b>双向星门</span></div>
-  </div>`;
+  </div></div>`;
 }
