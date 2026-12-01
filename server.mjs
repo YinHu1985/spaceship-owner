@@ -3,13 +3,13 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 const root = process.cwd();
 const port = Number(process.env.PORT || 4173);
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json; charset=utf-8' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json; charset=utf-8' };
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const name = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
     const file = path.resolve(root, '.' + name);
-    if (!file.startsWith(root + path.sep) || name.split('/').some(p => p.startsWith('.')) || !['.html','.js','.css','.svg','.png','.json'].includes(path.extname(file))) {
+    if (!file.startsWith(root + path.sep) || name.split('/').some(p => p.startsWith('.')) || !Object.hasOwn(mime,path.extname(file))) {
       res.writeHead(403); return res.end('Forbidden');
     }
     if (!(await stat(file)).isFile()) throw new Error('not found');

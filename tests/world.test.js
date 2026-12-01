@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateWorld, ensureWorldMetadata, SPECIALTY_GOODS, WORLD_VERSION } from '../src/world.js';
 import { renderStarMap, renderMapLegend } from '../src/star-map.js';
+import { getCelestialBody } from '../src/celestial-art.js';
 
 function connected(map,start='n0') {
   const seen=new Set([start]);let change=true;
@@ -87,4 +88,17 @@ test('map markup exposes all destinations, selected route and escaped user-facin
   assert.equal((html.match(/starmap-route reachable chosen/g)||[]).length,1);
   assert.ok(renderMapLegend().includes('双向航道'));
   assert.doesNotThrow(()=>renderStarMap(state,'nonexistent'));
+});
+
+test('local charts keep the same celestial destinations and routes across independent display layers',()=>{
+  const state={map:generateWorld(52),seed:52,sector:1},before=JSON.stringify(state);
+  for(const options of [{names:'none',markers:false,difficulty:false,routes:false,regions:false},{names:'all',markers:false,difficulty:true,routes:true,regions:false}]){
+    const html=renderStarMap(state,'n4',options);
+    for(const [key,value]of Object.entries(options))assert.ok(html.includes(`data-map-${key}="${value}"`));
+    assert.equal((html.match(/data-node=/g)||[]).length,state.map.nodes.length);
+    assert.equal((html.match(/<line class="starmap-route /g)||[]).length,state.map.edges.length);
+    for(const node of state.map.nodes)assert.ok(html.includes(`data-node="${node.id}" data-celestial-type="${getCelestialBody(state,node).type}"`));
+    assert.match(html,/data-map-viewport="local"/);assert.match(html,/data-map-surface/);assert.match(html,/data-map-width="\d+" data-map-height="\d+"/);
+  }
+  assert.equal(JSON.stringify(state),before);
 });

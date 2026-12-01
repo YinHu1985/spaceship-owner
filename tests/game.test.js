@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,CATALOG,getShape,canPlace,placeItem,toCargo,computeStats,moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot} from '../src/game.js';
+import {createGame,CATALOG,getShape,canPlace,placeItem,toCargo,computeStats,moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot,discardPendingLoot} from '../src/game.js';
 
 test('starter modules fit and cargo provides no active attributes',()=>{
   const s=createGame(42);
@@ -163,7 +163,7 @@ test('legacy saves receive one cargo AI gift and preserve progress and depleted 
   const gift=s.pendingLoot.find(i=>i.type==='ai_basic');assert.ok(gift);assert.equal(gift.x,null);assert.equal(gift.y,null);
   assert.equal(s.credits,987);assert.equal(s.hull,73);assert.deepEqual(s.map,map);assert.deepEqual(s.items,originalItems);
   assert.equal(getShop(s).some(i=>i.type==='beam'),false,'sold-out legacy stock remains sold out');
-  for(const type of ['ai_basic','ai_tactical'])assert.ok(getShop(s).some(i=>i.type===type));
+  assert.equal(getShop(s).some(i=>i.type==='ai_tactical'),false,'opening a persistent inventory does not restore missing stock');
   const count=s.items.length;assert.equal(validateState(s),true);assert.equal(s.items.length,count);
   assert.equal(collectLoot(s,gift.id).ok,true);assert.equal(transact(s,{sellIds:[gift.id]}).ok,true);
   const imported=JSON.parse(JSON.stringify(s));assert.equal(validateState(imported),true);assert.equal(imported.items.some(i=>CATALOG[i.type].category==='ai'),false,'selling a granted module does not grant another on import');
@@ -177,7 +177,7 @@ test('all AI tiers are purchasable and survive trade and persistence',()=>{
   assert.equal(basic.price,360);assert.equal(tactical.price,1680);
   assert.equal(transact(s,{buyIds:[tactical.id]}).ok,true);assert.equal(computeStats(s).aiLevel,2,'purchased AI stays in cargo');
   let advanced;
-  for(let i=0;i<1000&&!advanced;i++){advanced=getShop(s,'blackmarket').find(item=>item.type==='ai_advanced');if(!advanced)s.day++;}
+  for(let i=0;i<1000&&!advanced;i++){advanced=getShop(s,'blackmarket').find(item=>item.type==='ai_advanced');if(!advanced){assert.equal(moveTo(s,s.map.currentId==='n0'?'n1':'n0').ok,true);if(s.encounter)completeBattle(s,{victory:true,hull:80,kills:20,bosses:1});for(const item of [...s.pendingLoot])discardPendingLoot(s,[item.id]);}}
   assert.ok(advanced,'adventurer inventories can include the predictive core');assert.ok(advanced.price>=Math.round(15200*.78)&&advanced.price<=Math.round(15200*1.06));
   assert.equal(transact(s,{buyIds:[advanced.id],kind:'blackmarket'}).ok,true);
   const owned=s.items.find(i=>i.type==='ai_advanced');assert.equal(placeItem(s,owned.id,0,3).ok,true);

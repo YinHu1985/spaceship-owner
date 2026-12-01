@@ -78,6 +78,40 @@ const HULLS = {
     L('-7,1 0,5 7,1','engine',1),L('0,5 0,14','engine',1),
     ...pair(L('-11,-9 -14,-5 -14,11 -10,16','edge',.8)),
   ]},
+  turret: {extent:36,engines:[],parts:[
+    E(2,4,27,25,'#00000055',null),
+    P('-14,-24 14,-24 24,-14 24,14 14,24 -14,24 -24,14 -24,-14','dark','metal',1.2),
+    P('-12,-20 12,-20 20,-12 20,12 12,20 -12,20 -20,12 -20,-12','body','edge',1),
+    ...pair(R(-21,-8,7,16,'dark','metal',.7)),
+    ...pair(L('-14,-17 -17,-14','metal',2)),...pair(L('-14,17 -17,14','metal',2)),
+    R(-8,-21,16,6,'dark','metal',.7),R(-8,15,16,6,'dark','metal',.7),
+    E(0,0,15,15,'dark','metal',1.2),E(0,0,11,11,'body','edge',.8),
+  ],turret:[
+    R(-4,4,8,24,'dark','edge',.8),R(-2,9,4,20,'metal','dark',.6),
+    R(-5,22,10,6,'body','edge',.7),R(-3,27,6,3,'glass','metal',.6),
+    P('-10,-10 7,-12 13,-5 11,7 5,12 -9,9 -13,2','body','edge',1),
+    P('-8,-7 5,-9 9,-4 7,4 -6,5 -10,0','edge','dark',.7),
+    R(-6,-5,7,6,'dark','metal',.6),R(6,-4,4,6,'glass','metal',.6),
+    L('-7,8 3,10','dark',1.4),
+  ]},
+  crawler: {extent:40,engines:[],parts:[
+    E(3,4,34,23,'#00000055',null),
+    P('-27,-20 24,-20 30,-14 30,-9 24,-5 -27,-5 -32,-10 -32,-15','dark','metal',1),
+    P('-27,5 24,5 30,10 30,15 24,20 -27,20 -32,15 -32,10','dark','metal',1),
+    ...[-24,-16,-8,0,8,16,24].flatMap(x=>[L(`${x},-18 ${x},-7`,'metal',1),L(`${x},7 ${x},18`,'metal',1)]),
+    P('-26,-11 20,-11 28,-5 28,5 20,11 -26,11 -30,5 -30,-5','body','edge',1.1),
+    P('-24,-7 -14,-7 -14,7 -24,7 -27,3 -27,-3','dark','metal',.8),
+    L('-23,-5 -16,-5','edge',1),L('-23,-1 -16,-1','edge',1),L('-23,3 -16,3','edge',1),
+    P('19,-8 25,-4 25,4 19,8 15,6 15,-6','edge','dark',.7),
+    R(23,-3,4,6,'glass','metal',.5),E(0,0,12,12,'dark','metal',1),
+  ],turret:[
+    P('-10,-10 10,-10 13,-5 10,10 -10,10 -13,-5','body','edge',1),
+    R(-13,-9,9,23,'body','edge',.9),R(4,-9,9,23,'body','edge',.9),
+    R(-11,-6,5,13,'dark','metal',.6),R(6,-6,5,13,'dark','metal',.6),
+    R(-11,9,5,7,'glass','metal',.7),R(6,9,5,7,'glass','metal',.7),
+    R(-3,-6,6,13,'edge','dark',.7),E(0,-2,2,3,'glass',null),
+    L('-12,-10 -5,-10','metal',1.6),L('5,-10 12,-10','metal',1.6),
+  ]},
   prism: {extent:87,engines:[[-29,-33,7],[29,-33,7]],parts:[
     P('0,-52 18,-29 43,-39 68,-7 57,16 31,12 19,38 0,61 -19,38 -31,12 -57,16 -68,-7 -43,-39 -18,-29','dark','edge',1.5),
     ...pair(P('-63,-7 -43,-32 -21,-23 -29,6 -53,10','body','edge',1.1)),
@@ -248,6 +282,16 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
     ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
   paintCanvas(ctx,hull.parts,colors);
+  if(hull.turret){
+    ctx.save();ctx.rotate(-(e.turretAngle??e.aimAngle??0));
+    if(e.charge>0){
+      const charge=Math.min(1,e.charge),nose=model.id==='turret'?30:17;
+      ctx.save();ctx.globalAlpha*=.3+charge*.45;ctx.strokeStyle='#f5cba0';ctx.lineWidth=1;
+      ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,nose);ctx.lineTo(0,nose+90);ctx.stroke();ctx.setLineDash([]);
+      ctx.fillStyle='#ffe9bb';ctx.beginPath();ctx.arc(0,nose,2+charge*2,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    paintCanvas(ctx,hull.turret,colors);ctx.restore();
+  }
   if(model.major){
     const cooling=e.attackPhase==='cooling',charge=Math.max(0,Math.min(1,e.charge||0));
     if(cooling||charge>0){ctx.strokeStyle=cooling?'#96f4ca':'#ffd89b';ctx.fillStyle=cooling?'#96f4ca55':'#ffd89b44';ctx.lineWidth=1.5;ctx.beginPath();ctx.ellipse(0,cooling?-20:76,cooling?11:4+charge*4,cooling?14:7,0,0,Math.PI*2);ctx.fill();ctx.stroke();}
@@ -259,13 +303,14 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
 }
 
 /** Recognition cards use exactly the same hull geometry and paint as combat. */
-export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true}={}) {
+export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true,turretAngle=0}={}) {
   const model=getEnemyModel(modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(rank)],defense=defenseType??model.defenseType;
   const engine=hull.engines.map(([x,y,size])=>`<path d="M${x-size} ${y}L${x} ${y-size*2.5}L${x+size} ${y}Z" fill="${colors.color}"/><path d="M${x-size*.45} ${y}L${x} ${y-size*1.65}L${x+size*.45} ${y}Z" fill="${colors.engine}"/>`).join('');
   const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${model.major?106:model.boss?77:29}" ry="${model.major?103:model.boss?76:31}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
   const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${model.major?94:model.boss?64:25} ${model.major?-64:model.boss?-48:-23})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
   const extent=hull.extent;
-  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}">${engine}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${shield}${marker}</svg>`;
+  const turret=hull.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${hull.turret.map(p=>shapeSvg(p,colors)).join('')}</g>`:'';
+  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}">${engine}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${turret}${shield}${marker}</svg>`;
 }
 
 export function defenseBadgeArt(type) {

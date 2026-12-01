@@ -81,7 +81,7 @@ for(const [family,base]of Object.entries(BASE_CATALOG)){
 // Long-charge tactical weapons use their own profiles instead of projectile defaults.
 for(const [index,rarity]of Object.keys(RARITIES).entries()){
   const type=rarity==='white'?'emp':`emp_${rarity}`,interval=[60,52,44,36,28,20][index];
-  CATALOG[type]={family:'emp',name:['电磁脉冲发生器','高功率电磁脉冲器','宽频电磁脉冲器','定向场脉冲器','相位脉冲发生器','零点场脉冲器'][index],rarity,category:'weapon',color:RARITIES[rarity].color,shape:[[0,0],[1,0],[0,1],[1,1]],price:300*PRICE_SCALE[index],whiteBasePrice:300,priceMultiplier:PRICE_SCALE[index],stats:{beam:180},defaultMode:'manual',weapon:{behavior:'emp',attackType:'beam',interval,energyCost:0},description:`释放清屏脉冲：清除敌弹、击毁普通敌机，对首领造成 180 点光束伤害。独立充能 ${interval} 秒，不消耗舰船电能。`,synergy:'独立充能，不需要相邻模块'};
+  CATALOG[type]={family:'emp',name:['电磁脉冲发生器','高功率电磁脉冲器','宽频电磁脉冲器','定向场脉冲器','相位脉冲发生器','零点场脉冲器'][index],rarity,category:'weapon',color:RARITIES[rarity].color,shape:[[0,0],[1,0],[0,1],[1,1]],price:300*PRICE_SCALE[index],whiteBasePrice:300,priceMultiplier:PRICE_SCALE[index],stats:{beam:180},defaultMode:'manual',weapon:{behavior:'emp',attackType:'beam',interval,energyCost:0},description:`释放清屏脉冲：清除敌弹、击毁非首领单位，对首领造成 180 点光束伤害。独立充能 ${interval} 秒，不消耗舰船电能。`,synergy:'独立充能，不需要相邻模块'};
 }
 CATALOG.siegebeam={family:'siegebeam',name:'高能粒子光矛',rarity:'red',category:'weapon',color:RARITIES.red.color,shape:[[0,0],[0,1],[0,2],[1,1]],price:0,whiteBasePrice:0,priceMultiplier:1000,stats:{beam:30},defaultMode:'manual',untradeable:true,protected:true,weapon:{behavior:'sustained',attackType:'beam',interval:45,energyCost:0,duration:3,tickInterval:.15,width:64},description:'持续照射 3 秒，每 0.15 秒独立结算 30 点光束伤害。独立充能 45 秒，不消耗舰船电能。专属武器，不可出售或丢弃。',synergy:'专属武器：独立实例，可卸载；不参与商店刷新'};
 

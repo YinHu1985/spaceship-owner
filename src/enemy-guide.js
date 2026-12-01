@@ -16,9 +16,9 @@ function defenseLabel(type) {
 }
 
 function modelCard(model,rank,embedded=false) {
-  return `<article class="enemy-guide-card${model.boss?' boss':''}${model.major?' major':''}${model.supply?' supply':''}" data-enemy-model="${model.id}">
+  return `<article class="enemy-guide-card${model.boss?' boss':''}${model.major?' major':''}${model.supply?' supply':''}${model.surface?' surface':''}" data-enemy-model="${model.id}">
     <div class="enemy-guide-model-art">${enemyArt(model.id,rank,{defenseType:model.defenseType,shieldActive:true})}<span class="enemy-guide-fire-type">${icon(model.supply?'cargo':model.attackType,13)}${model.supply?'战利品运输':ATTACK_NAMES[model.attackType]}</span>${model.major?`<span class="enemy-guide-class">${model.final?'最终 Boss':'大型 Boss'}</span>`:''}</div>
-    <div class="enemy-guide-model-copy"><div class="enemy-guide-model-heading"><h4>${escape(model.name)}</h4><span>${escape(model.role)}</span></div>${embedded?'':`<p>${escape(model.description)}</p>`}<div class="enemy-guide-defense">${defenseLabel(model.defenseType)}</div>${embedded&&(model.major||model.supply)?`<details class="enemy-tactical-details"><summary>${model.major?'攻击阶段':'掉落规则'}</summary><p>${escape(model.description)}</p></details>`:''}</div>
+    <div class="enemy-guide-model-copy"><div class="enemy-guide-model-heading"><h4>${escape(model.name)}</h4><span>${escape(model.role)}</span></div>${embedded?'':`<p>${escape(model.description)}</p>`}<div class="enemy-guide-defense">${defenseLabel(model.defenseType)}</div>${embedded&&(model.major||model.supply||model.surface)?`<details class="enemy-tactical-details"><summary>${model.major?'攻击阶段':model.surface?'地面行为':'掉落规则'}</summary><p>${escape(model.description)}</p></details>`:''}</div>
   </article>`;
 }
 
@@ -26,10 +26,15 @@ function modelCard(model,rank,embedded=false) {
 export function renderEnemyGuide(rank=0,{embedded=false}={}) {
   const selected=ENEMY_RANKS[Number.isInteger(rank)&&rank>=0&&rank<ENEMY_RANKS.length?rank:0];
   const models=Object.values(ENEMY_MODELS);
+  const groups=[
+    {title:'普通敌机',short:'巡逻机 / 运输机',note:'空中单位是敌军主力；普通机可附带特化防御，运输机携带额外物资。',models:models.filter(model=>!model.boss&&!model.surface)},
+    {title:'地面防御',short:'固定炮台 / 机动车辆',note:'少量部署于平台或陆地，舰船可从上空飞越；底座固定，炮塔追踪目标。',models:models.filter(model=>model.surface)},
+    {title:'Boss 舰船',short:'指挥舰 / 大型 / 最终',note:'六类指挥舰，以及具有独立攻击阶段的重型主炮舰与最终防卫中枢。',models:models.filter(model=>model.boss)},
+  ];
   return `<div class="enemy-guide${embedded?' enemy-guide-embedded':''}" style="--enemy-rank-color:${selected.color}">${embedded?'':`<div class="enemy-guide-heading"><span class="eyebrow">COMBAT / IDENTIFICATION</span><h2>敌舰识别</h2><p>轮廓识别职能，机体涂装表示强度；弹丸颜色仍表示攻击类别。</p></div>`}
     <div class="enemy-guide-paint"><div class="enemy-guide-paint-label"><span>强度涂装</span><small>弱 → 强</small></div><div class="enemy-guide-ranks" role="group" aria-label="预览敌舰强度涂装">${ENEMY_RANKS.map(tier=>`<button type="button" data-action="enemy-guide-rank" data-rank="${tier.index}" style="--rank-color:${tier.color}" aria-pressed="${tier.index===selected.index}" aria-label="预览${escape(tier.name)}涂装"><i aria-hidden="true"></i><span>${escape(tier.name)}</span></button>`).join('')}</div></div>
     <div class="enemy-guide-defense-legend"><span>独立防御标识</span>${Object.keys(DEFENSES).map(defenseLabel).join('')}</div>
-    ${[[false,'普通敌机','普通机可出现附带防御标识的特化版本；运输机携带额外物资。'],[true,'Boss 舰船','保留六类指挥舰；重型主炮舰与最终防卫中枢有独立攻击阶段。']].map(([boss,title,note])=>`<section class="enemy-guide-group" aria-label="${title}"><div class="enemy-guide-group-heading"><h3>${title}<b>${models.filter(model=>model.boss===boss).length}</b></h3><span>${embedded?(boss?'指挥舰 / 大型 / 最终':'巡逻机 / 运输机'):note}</span></div><div class="enemy-guide-grid">${models.filter(model=>model.boss===boss).map(model=>modelCard(model,selected.index,embedded)).join('')}</div></section>`).join('')}
+    ${groups.map(group=>`<section class="enemy-guide-group" aria-label="${group.title}"><div class="enemy-guide-group-heading"><h3>${group.title}<b>${group.models.length}</b></h3><span>${embedded?group.short:group.note}</span></div><div class="enemy-guide-grid">${group.models.map(model=>modelCard(model,selected.index,embedded)).join('')}</div></section>`).join('')}
     ${embedded?'':`<nav class="enemy-guide-footer" aria-label="相关说明"><button type="button" class="btn subtle context-help" data-action="context-help" data-topic="battle">${icon('help',15)}战斗操作说明</button></nav>`}
   </div>`;
 }

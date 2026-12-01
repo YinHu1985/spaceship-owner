@@ -53,7 +53,7 @@ test('standard traders cap stock at blue and guarantee AI modules plus a basic E
     assert.strictEqual(getShop(s,'standard'),stock);
   }
 });
-test('all four adventurers share rarity rates, orange is about one percent, red absent',()=>{
+test('all four adventurers share level-based stock rules, orange stays rare and red is absent',()=>{
   const counts=Array.from({length:4},()=>({total:0,orange:0,purple:0}));
   for(let seed=0;seed<500;seed++){
     const s=createGame(seed);
@@ -63,8 +63,8 @@ test('all four adventurers share rarity rates, orange is about one percent, red 
     }
   }
   for(const count of Object.values(counts)){
-    assert.ok(count.orange/count.total>.005&&count.orange/count.total<.016,JSON.stringify(count));
-    assert.ok(count.purple/count.total>.06&&count.purple/count.total<.12,JSON.stringify(count));
+    assert.ok(count.orange/count.total>.005&&count.orange/count.total<.04,JSON.stringify(count));
+    assert.ok(count.purple/count.total>.06&&count.purple/count.total<.19,JSON.stringify(count));
   }
 });
 test('NPC stock is deterministic, separate, and cannot refresh through aliases or unavailable NPC IDs',()=>{
@@ -78,25 +78,9 @@ test('NPC stock is deterministic, separate, and cannot refresh through aliases o
   assert.strictEqual(getShop(s,'traveler'),visitorStock);
   const before=JSON.stringify(s.items),credits=s.credits;
   assert.equal(transact(s,{npcId:traveler.id,buyIds:[stock[0].id]}).ok,false);assert.equal(JSON.stringify(s.items),before);assert.equal(s.credits,credits);
-  s.day++;assert.deepEqual(getShop(s,supplier.id),[]);assert.equal(transact(s,{npcId:supplier.id,sellIds:[s.items[0].id]}).ok,false);
-  assert.equal(quoteTrade(s,{npcId:supplier.id}).ok,false);
+  s.day++;assert.strictEqual(getShop(s,supplier.id),stock,'calendar changes do not replace a persistent NPC');assert.equal(transact(s,{npcId:supplier.id,sellIds:[s.items[0].id]}).ok,false);
+  assert.equal(quoteTrade(s,{npcId:supplier.id}).ok,true);
   moveTo(s,'n2');assert.deepEqual(getShop(s,'standard'),[]);assert.deepEqual(getShop(s,traveler.id),[]);
-});
-test('legacy cache migration preserves depleted stocks and rejects illegal supplier/red offerings',()=>{
-  const s=createGame(4);s.shopCatalogVersion=2;
-  const entry=(id,type)=>({id,type,x:null,y:null,rotation:0,price:CATALOG[type].price});
-  s.shops={'1:n0:1:standard':[], '1:n0:1:blackmarket':[entry('legacy-prism','prism'),entry('legacy-red','beam_red')], '1:n0:1:traveler':[entry('legacy-traveler','shield_orange')]};
-  assert.equal(validateState(s),true);assert.equal(s.shopCatalogVersion,5);
-  assert.deepEqual(getShop(s,'standard').filter(i=>!CATALOG[i.type].cargoOnly),[],'empty equipment stock remains sold out');
-  assert.deepEqual(getShop(s,'blackmarket').filter(i=>!CATALOG[i.type].cargoOnly).map(i=>i.id),['legacy-prism']);
-  assert.equal(getShop(s,'traveler')[0].type,'shield_orange');
-  const supplier=getCommercialNpcs(s)[0],key=Object.keys(s.shops).find(k=>k.endsWith(supplier.id));
-  s.shops[key].push(entry('illegal-purple','prism'),entry('legal-blue','beam_blue'));
-  assert.equal(validateState(s),true);assert.deepEqual(getShop(s,'standard').filter(i=>!CATALOG[i.type].cargoOnly).map(i=>i.type),['beam_blue']);
-  s.credits=10000;const buy=getShop(s,'standard').find(i=>i.type==='beam_blue');assert.equal(transact(s,{npcId:supplier.id,buyIds:[buy.id]}).ok,true);
-  const values=new Map();globalThis.localStorage={setItem:(k,v)=>values.set(k,v),getItem:k=>values.get(k)};
-  saveGame(s);const loaded=loadGame();assert.ok(loaded);assert.deepEqual(getShop(loaded,supplier.id).filter(i=>!CATALOG[i.type].cargoOnly),[]);
-  delete globalThis.localStorage;
 });
 test('salvage and both patrol reward tiers never randomly award red modules',()=>{
   const battleRarities=new Set(),salvageRarities=new Set();

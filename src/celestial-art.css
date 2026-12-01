@@ -1,0 +1,5 @@
+/* Static observational light sources: sharp cores, fading coronas, restrained structures. */
+.celestial-body { display:block;width:100%;height:100%;overflow:visible;pointer-events:none; }
+.celestial-body--detail { width:180px;max-width:100%;height:100%; }
+.celestial-body:not(.celestial-body--detail) .celestial-structure { opacity:clamp(.12,calc((var(--map-zoom,1) - .3) * 1.2),.8); }
+.celestial-body:not(.celestial-body--detail) .celestial-diffraction { opacity:clamp(.04,calc(var(--map-zoom,1) * .2),.3); }

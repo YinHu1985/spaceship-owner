@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import {ENEMY_MODELS,ENEMY_RANKS,getEnemyModel,getEnemyRank} from '../src/enemy-types.js';
 import {renderEnemyGuide} from '../src/enemy-guide.js';
 
-test('six patrol and six command hulls retain roles alongside a supply carrier, major boss and final guardian',()=>{
+test('six patrol and six command hulls retain roles alongside supply, ground defense and major bosses',()=>{
   const models=Object.values(ENEMY_MODELS);
-  assert.equal(models.filter(m=>!m.boss&&!m.supply).length,6);assert.equal(models.filter(m=>m.boss&&!m.major).length,6);
+  assert.equal(models.filter(m=>!m.boss&&!m.supply&&!m.surface).length,6);assert.equal(models.filter(m=>m.boss&&!m.major).length,6);
   assert.equal(models.filter(m=>m.supply).length,1);assert.equal(models.filter(m=>m.major).length,2);
-  assert.equal(new Set(models.map(m=>m.name)).size,15);
+  assert.deepEqual(models.filter(m=>m.surface).map(m=>m.id),['turret','crawler']);
+  assert.equal(new Set(models.map(m=>m.name)).size,17);
   for(const model of models){
     assert.equal(getEnemyModel(model.id),model);
     assert.ok(model.role&&model.description);
@@ -18,12 +19,18 @@ test('six patrol and six command hulls retain roles alongside a supply carrier, 
   assert.equal(new Set(models.filter(m=>m.boss).map(m=>m.pattern)).size,8);
 });
 
-test('embedded encyclopedia includes collapsible supply and charge-stage information',()=>{
+test('embedded encyclopedia separates ground defense and includes collapsible tactical information',()=>{
   const guide=renderEnemyGuide(2,{embedded:true});
-  assert.equal((guide.match(/<article /g)||[]).length,15);
+  assert.equal((guide.match(/<article /g)||[]).length,17);
   assert.match(guide,/data-enemy-model="courier"/);assert.match(guide,/data-enemy-model="siege"/);assert.match(guide,/data-enemy-model="warden"/);assert.match(guide,/最终 Boss/);
   assert.match(guide,/<summary>掉落规则<\/summary>/);assert.match(guide,/战斗胜利/);
   assert.match(guide,/<summary>攻击阶段<\/summary>/);assert.match(guide,/锁定航道/);assert.match(guide,/冷却/);
+  assert.match(guide,/<summary>地面行为<\/summary>/);assert.match(guide,/横向移动/);
+  const groundGroup=guide.match(/<section[^>]+aria-label="地面防御"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(groundGroup);assert.match(groundGroup,/data-enemy-model="turret"/);assert.match(groundGroup,/data-enemy-model="crawler"/);
+  assert.doesNotMatch(groundGroup,/data-enemy-model="dart"/);
+  const airGroup=guide.match(/<section[^>]+aria-label="普通敌机"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(airGroup);assert.doesNotMatch(airGroup,/data-enemy-model="(?:turret|crawler)"/);
 });
 
 test('six paint grades follow numerical encounter strength independently of weapon roles',()=>{

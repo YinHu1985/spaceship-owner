@@ -58,15 +58,6 @@ test('a real bidirectional route supports export profit and return travel',()=>{
   travel(s,source);assert.equal(s.map.currentId,source);assert.equal(validateState(s),true);
 });
 
-test('old sold-out equipment stocks receive commodities only once and same-day reopen never restocks them',()=>{
-  const s=createGame(5);s.shopCatalogVersion=4;s.credits=100000;
-  const supplier=getCommercialNpcs(s)[0],key=`${s.sector}:${s.map.currentId}:${s.day}:npc:${supplier.id}`;s.shops={[key]:[]};
-  assert.equal(validateState(s),true);assert.equal(s.shopCatalogVersion,5);
-  const stock=getShop(s);assert.equal(stock.length,3);assert.ok(stock.every(i=>CATALOG[i.type].cargoOnly));
-  assert.equal(transact(s,{buyIds:stock.map(i=>i.id)}).ok,true);assert.deepEqual(getShop(s),[]);
-  assert.equal(validateState(s),true);assert.deepEqual(getShop(s),[]);
-});
-
 test('salvage and patrols refresh after three travel days without resetting exploration',()=>{
   const s=createGame(42),go=id=>{discardPendingLoot(s);return moveTo(s,id);};go('n1');const salvage=s.map.nodes.find(n=>n.id==='n1');assert.equal(salvage.lastActivityDay,2);
   go('n0');const before=s.credits;go('n1');assert.equal(s.credits,before);assert.equal(salvage.lastActivityDay,2);

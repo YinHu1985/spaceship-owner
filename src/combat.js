@@ -5,6 +5,7 @@ import { ENEMY_MODELS, ENEMY_RANKS, getEnemyRank } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import { CATALOG } from './catalog.js';
 import { drawPlayerShip, normalizeShipIdentity } from './player-art.js';
+import { createBattleEnvironment, getSurfacePatches, getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
 
 /** Fixed-step vertical shooter. Presentation never changes simulation state. */
 export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onSound = () => {}, autopilot = false, simulationSpeed = 1, testAutopilot = false, shipAppearance = {} }) {
@@ -16,6 +17,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   const sector = Math.max(1,Math.floor(Number(encounter.sector)||1)), difficulty=sectorInfo.difficulty||sectorInfo.id, enemyScale = sectorInfo.enemyScale;
   const enemyRank = getEnemyRank(sector, danger, difficulty).index;
   const finalEncounter=encounter.finalBoss===true;
+  const environment = createBattleEnvironment(encounter);
   let finalBossDefeated=false;
   const patrolModels = ['dart','skimmer','lancer','gunship','bomber','suppressor'];
   const bossModels = ['prism','bastion','hive','lance','arsenal','scythe'];
@@ -68,13 +70,15 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   let spawnAt = 0.8;
   let waveIndex = 0;
   let patrolSpawned = 0, hostileShotsFired = 0;
+  let surfaceSpawned = 0;
+  const defendedPatches = new Set(), surfaceWrecks = [];
   let bossesSpawned = 0;
   const spawnedBossModels = new Set();
   let kills = 0;
   let bosses = 0;
   let shake = 0;
   let flash = 0;
-  let banner = { title: '进入交战区域', subtitle: autoEnabled ? `AI ${aiLevel} / 自动驾驶` : '手动驾驶', until: 3.5 };
+  let banner = { title: environment.name, subtitle: autoEnabled ? `AI ${aiLevel} / 自动驾驶` : '手动驾驶', until: 3.5 };
   let maxHull = Math.max(1, Number(stats.maxHull) || 120);
   let maxShield = Math.max(0, Number(stats.shield) || 0);
   let maxEnergy = Math.max(0, Number(stats.energy) || 0);
@@ -133,7 +137,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
     return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
-      sector, difficulty, enemyScale, finalEncounter, finalBossDefeated, testAutopilot, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
+      sector, difficulty, enemyScale, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
       maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
@@ -198,7 +202,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     if (!autoEnabled) speedMultiplier = 1;
     aiPlan = null;
     aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : '手动驾驶';
-    keys.clear(); target = null; dragging = false;
+    keys.clear(); clearPointerInput();
     notify();
     return autoEnabled;
   }
@@ -224,7 +228,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     paused = value;
     previous = performance.now();
     keys.clear();
-    target = null;
+    clearPointerInput();
     notify();
   }
   function finish(victory) {
@@ -249,7 +253,9 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return true;
   }
   function enemyBullet(e, angle, type, damage = 8, speed = 210, offset = 0) {
-    if(bullet({ x: e.x + offset, y: e.y + e.r * .65, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) {e.shots=(e.shots||0)+1;hostileShotsFired++;}
+    const x = e.surface ? e.x + Math.sin(angle) * e.r * .8 + Math.cos(angle) * offset : e.x + offset;
+    const y = e.surface ? e.y + Math.cos(angle) * e.r * .8 - Math.sin(angle) * offset : e.y + e.r * .65;
+    if(bullet({ x, y, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) {e.shots=(e.shots||0)+1;hostileShotsFired++;}
   }
   function fire() {
     // Oldest ready weapon gets the next energy allocation. Reserving for it
@@ -292,7 +298,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return true;
   }
   function spawnWave() {
-    const activePatrols=enemies.filter(e => !e.dead&&!e.boss&&!e.supply).length;
+    const activePatrols=enemies.filter(e => !e.dead&&!e.boss&&!e.supply&&!e.surface).length;
     if ((finalEncounter&&bossesSpawned>0)||elapsed > duration - 4 || activePatrols >= patrolLimit) return;
     waveIndex++;
     const count = Math.min(patrolLimit-activePatrols,7,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra);
@@ -306,6 +312,50 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
       enemies.push({ x, y: -65 - Math.abs(i - (count - 1) / 2) * 38, baseX: x, r: special ? 22 : 17, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType:special?type:null, special, boss: false, age: 0, phase: random() * 6.28, speed: (48 + danger * 6 + random() * 18)*model.speed, shotAt: 1.1 + random() * 1.5, shots:0, dead: false,
         ...enemyDefense(special ? type : null, special ? 2 + danger * .5 : 0, special ? 24 + danger * 6 : 0), contactAt: 0, hitAt: -20 });
     }
+  }
+  function spawnSurfaceDefenders() {
+    if (!environment.surface || elapsed > duration - 10 || finalBossDefeated || surfaceSpawned >= 6) return;
+    // Additional ground support never replaces the regular flight formations.
+    // Even an unarmed run spawns at least five patrol aircraft per ground unit.
+    let available = Math.min(3 - enemies.filter(e => e.surface && !e.dead).length, 6 - surfaceSpawned, Math.floor(patrolSpawned / 5) - surfaceSpawned);
+    if (available < 1) return;
+    for (const patch of getSurfacePatches(environment, elapsed)) {
+      if (patch.index < 0 || defendedPatches.has(patch.index)) continue;
+      const bounds = patch.localSupport, localY = bounds.y + bounds.height * .5;
+      if (patch.y + localY < -45) continue;
+      if (patch.y + localY > -23) { defendedPatches.add(patch.index); continue; }
+      const count = Math.min(available, difficulty >= 6 ? 2 : 1);
+      defendedPatches.add(patch.index);
+      for (let i = 0; i < count; i++) {
+        const modelId = (patch.index + i) % 2 ? 'crawler' : 'turret', model = ENEMY_MODELS[modelId];
+        const laneWidth = bounds.width / count;
+        const left = bounds.x + i * laneWidth + 30, right = bounds.x + (i + 1) * laneWidth - 30;
+        const localX = (left + right) / 2, hp = (24 + danger * 5) * enemyScale * model.hull;
+        enemies.push({ x: patch.x + localX, y: patch.y + localY, r: 23, hp, maxHp: hp, type: model.attackType, modelId, rank: enemyRank,
+          surface: true, patchIndex: patch.index, localX, localY, laneLeft: left, laneRight: Math.max(left, right),
+          defenseType: null, special: false, boss: false, age: 0, phase: patch.index * 1.7 + i, speed: environment.scrollSpeed,
+          shotAt: 2.2 + i * .8, shots: 0, charge: 0, dead: false, ...enemyDefense(null, 0, 0), contactAt: 0, hitAt: -20 });
+        surfaceSpawned++;
+      }
+      available -= count;
+      if (available < 1) break;
+    }
+  }
+  function updateSurfaceEnemy(e) {
+    const patch = getSurfacePatch(environment, e.patchIndex, elapsed);
+    if (e.modelId === 'crawler') e.localX = (e.laneLeft + e.laneRight) / 2 + Math.sin(e.age * .65 + e.phase) * (e.laneRight - e.laneLeft) / 2;
+    e.x = patch.x + e.localX; e.y = patch.y + e.localY;
+    const canFire = e.y > 25 && e.y < Math.min(H - 190, player.y - 70);
+    if (!canFire) { e.shotAt = Math.max(e.shotAt, e.age + .9); e.aimAngle = null; e.charge = 0; }
+    else {
+      if (e.age >= e.shotAt - .6) {
+        e.aimAngle ??= aimEnemy(e, 1.15);
+        e.charge = clamp(1 - (e.shotAt - e.age) / .6, 0, 1);
+      }
+      if (e.age >= e.shotAt) firePatrol(e);
+    }
+    e.turretAngle = e.aimAngle ?? aimEnemy(e, 1.15);
+    if (e.y > H + 65) e.dead = true;
   }
   function spawnBoss() {
     let modelIndex=(bossesSpawned+Math.floor(random()*bossModels.length))%bossModels.length;
@@ -381,6 +431,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   function destroyEnemy(e,cause='weapon') {
     if(e.dead)return;
     e.dead=true;kills++;
+    if(e.surface && surfaceWrecks.length < 6) surfaceWrecks.push({patchIndex:e.patchIndex,x:e.localX,y:e.localY});
     if(e.boss){bosses++;shake=3.5;if(e.final)finalBossDefeated=true;banner={title:e.final?'归零者已停止运转':e.major?'重型旗舰已击毁':'精英舰船已击毁',subtitle:e.final?'航道封锁解除':'继续突破封锁',until:elapsed+2.5};}
     sound({type:'explosion',boss:!!e.boss,modelId:e.modelId,cause});
     burst(e.x,e.y,e.boss?'#ffb46e':'#8cced9',e.boss?45:15,e.boss?1.8:1);
@@ -499,6 +550,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     fire();
     if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
     if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + waveInterval; }
+    spawnSurfaceDefenders();
     if (bossesSpawned === 0 && elapsed >= (finalEncounter?8:16)) spawnBoss();
     if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
     for (const e of enemies) {
@@ -510,7 +562,8 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
         if(e.aimAngle==null)e.aimAngle=aimEnemy(e,e.boss?1.3:.8);
         e.charge=clamp(1-(e.shotAt-e.age)/chargeTime,0,1);
       }
-      if (e.boss) {
+      if (e.surface) updateSurfaceEnemy(e);
+      else if (e.boss) {
         const desiredY = Math.min(145, H * .2);
         e.y += (desiredY - e.y) * Math.min(1, dt * 1.7);
         const movement=bossMovement[e.modelId];
@@ -523,7 +576,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
         if (e.age >= e.shotAt && e.y > 10 && e.y < H - 180) firePatrol(e);
         if (e.y > H + 65) e.dead = true;
       }
-      if (elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
+      if (!e.surface && elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
         e.contactAt = elapsed + .6;
         damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: (e.boss ? 23 : 13) * enemyScale });
         if (done || !alive) return;
@@ -624,22 +677,23 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     ctx.fillStyle = '#040b13'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(viewport.scale, 0, 0, viewport.scale, viewport.x, viewport.y);
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
-    ctx.fillStyle = '#07121d'; ctx.fillRect(0, 0, W, H);
-    const grad = ctx.createRadialGradient(W * .7, H * .22, 30, W * .7, H * .22, W * .9);
-    grad.addColorStop(0, '#102e3a'); grad.addColorStop(.5, '#0b1d2b'); grad.addColorStop(1, '#07121d');
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
     ctx.save();
     if (shake > 0 && quality) ctx.translate(Math.sin(elapsed * 117) * shake * .5, Math.cos(elapsed * 91) * shake * .5);
-    ctx.strokeStyle = '#92b9b908'; ctx.lineWidth = 1;
-    const gridOffset = elapsed * 16 % 90;
-    ctx.beginPath();
-    for (let x = 45; x < W; x += 90) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
-    for (let y = gridOffset; y < H; y += 90) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
-    ctx.stroke();
-    for (const star of stars) {
-      const y = (star.y + elapsed * (18 + star.z * 42)) % (H + 10);
-      ctx.fillStyle = `rgba(183,218,221,${star.z * .65})`;
-      ctx.fillRect(star.x, y, star.z > .75 ? 1.8 : 1, star.z > .75 ? 3.3 : 1.5);
+    drawBattleEnvironment(ctx, environment, elapsed, { width: W, height: H, quality, stars });
+    for (const wreck of surfaceWrecks) {
+      const patch = getSurfacePatch(environment, wreck.patchIndex, elapsed), x = patch.x + wreck.x, y = patch.y + wreck.y;
+      if (y < -40 || y > H + 40) continue;
+      ctx.fillStyle = '#0b1118a0'; ctx.beginPath(); ctx.ellipse(x, y, 30, 20, .3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#343b3c'; ctx.fillRect(x - 14, y - 9, 18, 14); ctx.fillRect(x + 7, y - 3, 9, 11);
+      ctx.strokeStyle = '#654d3b'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 9, y - 12); ctx.lineTo(x + 4, y + 6); ctx.stroke();
+    }
+    for (const e of enemies) if (e.surface && !e.dead) drawEnemy(e);
+    if (environment.surface) {
+      ctx.fillStyle = '#03091138';
+      for (const e of enemies) if (!e.surface && !e.dead) {
+        ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.beginPath(); ctx.ellipse(player.x + 20, player.y + 28, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.strokeStyle = '#73909d22'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(20, H); ctx.moveTo(W - 20, 0); ctx.lineTo(W - 20, H); ctx.stroke();
@@ -660,7 +714,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
       if(firing){ctx.fillStyle='#ffe8c9a0';ctx.fillRect(hazard.x-12,hazard.y,24,H-hazard.y);}
       ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillStyle=locked?'#ffb591':'#e9d2a3';ctx.fillText(firing?'轴炮照射':locked?'航道锁定':'轴炮蓄力',hazard.x,H-105);
     }
-    for (const e of enemies) drawEnemy(e);
+    for (const e of enemies) if (!e.surface && !e.dead) drawEnemy(e);
     for(const w of weaponStates)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>simTick){
       ctx.fillStyle='#e3647e24';ctx.fillRect(player.x-w.width/2,0,w.width,Math.max(0,player.y-25));
       ctx.fillStyle='#fa7dabb0';ctx.fillRect(player.x-w.width*.23,0,w.width*.46,Math.max(0,player.y-25));
@@ -755,7 +809,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     if (alive && !done) raf = requestAnimationFrame(loop);
   }
   function keyDown(event) {
-    if (!alive || done || event.defaultPrevented || (event.target !== canvas && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
+    if (!alive || done || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.target !== canvas && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
       || event.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')))) return;
     const key = event.key.toLowerCase();
     // Equipment buttons keep native Enter/Space activation. Flight shortcuts
@@ -775,7 +829,8 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     return { x: clamp((event.clientX - rect.left - xOffset) / scale, 32, W - 32), y: clamp((event.clientY - rect.top - yOffset) / scale, 55, H - 45) };
   }
   function pointerDown(event) {
-    if (!alive || done) return;
+    if (!alive || done || event.isPrimary === false || (event.button !== undefined && event.button !== 0)
+      || (pointerId !== null && pointerId !== event.pointerId)) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     manualTakeover();
@@ -786,17 +841,23 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     canvas.setPointerCapture?.(event.pointerId);
   }
   function pointerMove(event) { if (dragging && event.pointerId === pointerId) target = pointerPoint(event); }
-  function pointerUp(event) {
-    if (event.pointerId !== pointerId) return;
+  function clearPointerInput() {
+    const captured = pointerId;
     dragging = false;
     target = null;
     pointerId = null;
+    // Reset ownership before releasing capture; browsers may dispatch its loss synchronously.
+    try { if (captured !== null && canvas.hasPointerCapture?.(captured)) canvas.releasePointerCapture?.(captured); } catch { /* The browser may already have released it. */ }
+  }
+  function pointerUp(event) {
+    if (event.pointerId !== pointerId) return;
+    clearPointerInput();
   }
   function visibilityChange() {
     if (document.hidden && !paused) { autoPaused = true; setPaused(true); }
     else if (!document.hidden && autoPaused) { autoPaused = false; previous = performance.now(); }
   }
-  function blur() { keys.clear(); dragging = false; target = null; if (!paused) setPaused(true); }
+  function blur() { keys.clear(); clearPointerInput(); if (!paused) setPaused(true); }
   window.addEventListener('keydown', keyDown);
   window.addEventListener('keyup', keyUp);
   window.addEventListener('blur', blur);
@@ -804,6 +865,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
   canvas.addEventListener('pointermove', pointerMove);
   canvas.addEventListener('pointerup', pointerUp);
   canvas.addEventListener('pointercancel', pointerUp);
+  canvas.addEventListener('lostpointercapture', pointerUp);
   document.addEventListener('visibilitychange', visibilityChange);
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(canvas);
@@ -834,8 +896,10 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
       canvas.removeEventListener('pointermove', pointerMove);
       canvas.removeEventListener('pointerup', pointerUp);
       canvas.removeEventListener('pointercancel', pointerUp);
+      canvas.removeEventListener('lostpointercapture', pointerUp);
       document.removeEventListener('visibilitychange', visibilityChange);
       keys.clear();
+      clearPointerInput();
     }
   };
 }

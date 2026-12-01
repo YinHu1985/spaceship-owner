@@ -217,6 +217,50 @@ test('combat keyboard shortcuts ignore editable fields and preserve native butto
   battle.destroy();
 }));
 
+test('browser modifier shortcuts and IME composition do not take flight controls or pause the battle', () => withBattleEnvironment(({canvas,fire}) => {
+  const battle=startCombat(canvas,{stats:{...starter,weapons:[]},hull:120,autopilot:true,simulationSpeed:4});
+  let prevented=0;
+  for(const modifier of ['ctrlKey','metaKey','altKey','isComposing'])for(const key of ['s','a','p','Escape']){
+    fire('window','keydown',{key,[modifier]:true,preventDefault:()=>{prevented++;}});
+  }
+  assert.equal(prevented,0,'browser and text-composition commands retain their default behavior');
+  assert.equal(battle.snapshot().autopilot,true);
+  assert.equal(battle.snapshot().speedMultiplier,4);
+  assert.equal(battle.snapshot().paused,false);
+  battle.destroy();
+}));
+
+test('touch flight keeps its first pointer until release and ignores secondary mouse buttons', () => withBattleEnvironment(({canvas,fire,frame,bounds}) => {
+  bounds.width=720;bounds.height=900;
+  const battle=startCombat(canvas,{stats:{...starter,weapons:[]},hull:120,autopilot:true});
+  fire('canvas','pointerdown',{pointerId:9,button:2,clientX:650,clientY:780});
+  assert.equal(battle.snapshot().autopilot,true,'opening a context menu must not take over flight');
+  fire('canvas','pointerdown',{pointerId:1,isPrimary:true,button:0,clientX:100,clientY:780});
+  fire('canvas','pointerdown',{pointerId:2,isPrimary:false,button:0,clientX:650,clientY:780});
+  const before=battle.snapshot().player;frame();
+  assert.ok(battle.snapshot().player.x<before.x,'a second finger cannot steal the held flight target');
+  fire('canvas','pointerup',{pointerId:2});
+  const first=battle.snapshot().player;frame();assert.ok(battle.snapshot().player.x<first.x);
+  fire('canvas','pointerup',{pointerId:1});
+  const stopped=battle.snapshot().player;frame();assert.deepEqual(battle.snapshot().player,stopped);
+  battle.destroy();
+}));
+
+test('lost pointer capture, pause and controller disposal release a held flight command', () => withBattleEnvironment(({canvas,fire,frame,bounds}) => {
+  bounds.width=720;bounds.height=900;
+  const captures=new Set();canvas.setPointerCapture=id=>captures.add(id);canvas.hasPointerCapture=id=>captures.has(id);canvas.releasePointerCapture=id=>captures.delete(id);
+  const battle=startCombat(canvas,{stats:{...starter,weapons:[]},hull:120});
+  const press=id=>fire('canvas','pointerdown',{pointerId:id,button:0,clientX:100,clientY:780});
+  press(1);frame();fire('canvas','lostpointercapture',{pointerId:1});
+  const stopped=battle.snapshot().player;frame();assert.deepEqual(battle.snapshot().player,stopped);
+  assert.equal(captures.size,0);
+  press(2);battle.pause();assert.equal(captures.size,0);
+  battle.resume();fire('canvas','pointermove',{pointerId:2,clientX:650,clientY:780});
+  frame();assert.deepEqual(battle.snapshot().player,stopped,'a stale held pointer cannot resume steering after pause');
+  press(3);battle.setAutopilot(true);assert.equal(captures.size,0);
+  press(4);battle.destroy();assert.equal(captures.size,0);
+}));
+
 test('WASD, arrows and pause shortcuts still work while an equipment button or its child has focus', () => withBattleEnvironment(({ canvas, frame, fire }) => {
   const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4 });
   const button = { tagName: 'BUTTON' }, child = { tagName: 'SPAN', closest: selector => selector.includes('button') ? button : null };

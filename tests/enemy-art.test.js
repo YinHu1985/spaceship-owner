@@ -5,7 +5,7 @@ import {ENEMY_MODELS,ENEMY_RANKS} from '../src/enemy-types.js';
 
 const geometry = svg => [...svg.matchAll(/<(?:polygon|polyline) points="([^"]+)"/g)].map(match=>match[1]).join('|');
 
-test('all fifteen hulls have distinct geometry which is unchanged by strength paint',()=>{
+test('all seventeen hulls have distinct geometry which is unchanged by strength paint',()=>{
   const silhouettes=new Set();
   for(const model of Object.values(ENEMY_MODELS)){
     const base=enemyArt(model.id,0),signature=geometry(base);silhouettes.add(signature);
@@ -17,8 +17,23 @@ test('all fifteen hulls have distinct geometry which is unchanged by strength pa
       assert.ok(variant.includes(`fill="${rank.body}"`),'rank tint must cover actual hull panels');
     }
   }
-  assert.equal(silhouettes.size,15);
+  assert.equal(silhouettes.size,17);
   assert.equal(geometry(enemyArt('nonexistent',999)),geometry(enemyArt('dart',0)));
+});
+
+test('ground units have no exhaust and aim their turret independently of the fixed chassis',()=>{
+  for(const modelId of ['turret','crawler']){
+    const base=enemyArt(modelId),aimed=enemyArt(modelId,0,{turretAngle:Math.PI/2});
+    assert.doesNotMatch(base,/<path /,'ground hulls have no engine flame');
+    assert.match(aimed,/data-enemy-turret="" transform="rotate\(-90\)"/);
+    assert.equal(geometry(base),geometry(aimed),'aiming rotates the mount, not the chassis geometry');
+    const {ctx,commands,states}=context();
+    drawEnemyHull(ctx,{modelId,rank:0,turretAngle:.5,aimAngle:.1,charge:.6},{quality:false});
+    assert.deepEqual(commands.filter(c=>c[0]==='rotate'),[['rotate',-.5]]);
+    assert.ok(commands.some(c=>c[0]==='setLineDash'&&c[1]?.[0]===3),'ground warning survives low quality');
+    assert.equal(states.length,0);
+  }
+  assert.match(enemyArt('dart'),/<path /,'flight hulls retain exhaust');
 });
 
 test('defense badges remain local, use matching shape legends, and do not recolor the hull',()=>{

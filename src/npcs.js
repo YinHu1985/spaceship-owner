@@ -1,8 +1,12 @@
-/** Shared NPC identities and dialogue entry points; independent of trade inventories. */
+/** Persistent NPC identities, travel clock and scene-aware dialogue entry points. */
+import {getLocationInfo} from './campaign.js';
+
+export const NPC_REFRESH_STEPS=12;
+export const NPC_STATE_VERSION=1;
 const SUPPLIERS = [
-  {id:'sera',name:'塞拉·温恩',role:'轨道物资官',portrait:'vendor',accent:'#8bbfd3',bio:'经营经过港口检验的常规舰装，补给目录每天更新。',greeting:'欢迎靠港。我的清单里都是登记在册的舰装，品质从白色到蓝色。先检查你的货仓，我们可以一起结算差价。',rumor:'商店的货品按港口供货规则更新，最多到蓝色。想找更稀有的东西，可以和旁边刚返航的船长聊聊。'},
+  {id:'sera',name:'塞拉·温恩',role:'轨道物资官',portrait:'vendor',accent:'#8bbfd3',bio:'经营经过港口检验的常规舰装，定期接收运输船送来的补给。',greeting:'欢迎靠港。我的清单里都是登记在册的舰装，品质从白色到蓝色。先检查你的货仓，我们可以一起结算差价。',rumor:'商店的货品按港口供货规则更新，最多到蓝色。想找更稀有的东西，可以和旁边刚返航的船长聊聊。'},
   {id:'orin',name:'奥林·凯',role:'联合补给站长',portrait:'vendor',accent:'#8bbfd3',bio:'熟悉每条补给航线，总会备好实用的武装与能源模块。',greeting:'船长，补给单已经到了。常规装备与驾驶核心都在货架上，你的闲置模块也可以折价交换。',rumor:'装进舰载格仓的模块才会工作。备用货仓只是仓库，再好的反应堆放在那里也不会多发一度电。'},
-  {id:'naia',name:'奈雅·沃斯',role:'船员合作社理事',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，白、绿、蓝色模块明码标价。',greeting:'合作社今天照常营业。白、绿、蓝色的常规货都有机会入库，挑好了我们再算总价。',rumor:'稀有度不是装配的全部。把电池放在光束炮旁边、让反应堆贴着电池，有限的格子也能多做不少事。'},
+  {id:'naia',name:'奈雅·沃斯',role:'船员合作社理事',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，白、绿、蓝色模块明码标价。',greeting:'合作社照常营业。白、绿、蓝色的常规货都有机会入库，挑好了我们再算总价。',rumor:'稀有度不是装配的全部。把电池放在光束炮旁边、让反应堆贴着电池，有限的格子也能多做不少事。'},
 ];
 
 const ADVENTURERS = [
@@ -33,43 +37,81 @@ function randomFor(seed) {
   };
 }
 
-function currentStation(state) {
+const SURNAMES=['温恩','凯','沃斯','雷恩','索尔'];
+const npcSeed=state=>hash(state.seed).toString(36);
+export const npcStockKey=npc=>`npc:${typeof npc==='string'?npc:npc.id}`;
+export function npcBaseCredits(npc){return Math.round((npc.kind==='standard'?18000:12000)*(1+(npc.level-1)*.6));}
+function supplierId(state,sector,nodeId){return `npc-${npcSeed(state)}-s${sector}-${nodeId}`;}
+function createRecord(state,id,profile,kind,level,home=null,index=0){
+  return {id,profileId:profile.id,kind,level,relationship:'friendly',credits:npcBaseCredits({kind,level}),lastRefreshStep:state.npcs.steps,home,name:kind==='traveler'?`${profile.name}·${SURNAMES[Math.floor(index/ADVENTURERS.length)]}`:`${['艾琳','卡尔','莱娜','诺亚','赛拉','伊森','米娅','奥林','奈雅','罗恩','艾达','洛克','维拉','西恩','莉娅','尤恩'][hash(`${id}:name`)%16]}·${['温恩','凯','沃斯','雷恩','索尔','洛维','诺瓦','柯林','罗夏','伊利','沃德','森特','卡恩','菲恩','格雷','艾尔'][hash(`${id}:surname`)%16]}`};
+}
+/** Called by game creation, migration and travel, never by dialogue rendering. */
+export function ensureNpcState(state){
+  if(!state.npcs)state.npcs={version:NPC_STATE_VERSION,steps:0,records:{}};
+  for(let i=0;i<40;i++){
+    const id=`npc-${npcSeed(state)}-t${i}`;
+    if(!Object.hasOwn(state.npcs.records,id))state.npcs.records[id]=createRecord(state,id,ADVENTURERS[i%ADVENTURERS.length],'traveler',1+i%10,null,i);
+  }
+  const maps={...(state.sectorMaps||{}),[state.sector]:state.map};
+  for(const [sector,map]of Object.entries(maps))for(const node of map.nodes||[]){
+    if(node.type!=='station')continue;
+    const id=supplierId(state,sector,node.id);
+    if(!Object.hasOwn(state.npcs.records,id)){
+      const profile=SUPPLIERS[hash(`${state.seed}:${sector}:${node.id}:supplier`)%SUPPLIERS.length];
+      state.npcs.records[id]=createRecord(state,id,profile,'standard',getLocationInfo({...state,sector:Number(sector),map},node).difficulty,{sector:Number(sector),nodeId:node.id});
+    }
+  }
+  return state.npcs;
+}
+/** Only successful navigation consumes a turn, including a star gate crossing. */
+export function advanceNpcTravel(state){
+  ensureNpcState(state);state.npcs.steps++;
+  for(const npc of Object.values(state.npcs.records))if(state.npcs.steps-npc.lastRefreshStep>=NPC_REFRESH_STEPS){
+    npc.lastRefreshStep=state.npcs.steps; npc.credits=npcBaseCredits(npc);
+    delete state.shops[npcStockKey(npc)];
+  }
+}
+export function getNpcRecord(state,id){return state.npcs?.records?.[id]||null;}
+function currentLocation(state){
   if(!state||state.encounter||!Number.isSafeInteger(state.day)||state.day<1||!Number.isSafeInteger(state.sector)||state.sector<1)return null;
-  const node=state.map?.nodes?.find(n=>n.id===state.map.currentId);
-  return node?.type==='station'?node:null;
+  return state.map?.nodes?.find(n=>n.id===state.map.currentId)||null;
 }
-
-/** New object instances on every call: UI callers cannot alter future rosters. */
-export function getCommercialNpcs(state) {
-  const station=currentStation(state);
-  if(!station)return [];
-  const locationSeed=`${state.seed}:${state.sector}:${station.id}`;
-  const random=randomFor(`${locationSeed}:${state.day}:visitors`);
-  const visitors=[...ADVENTURERS];
-  // Fisher-Yates uses a seeded stream, never a random sort comparator.
-  for(let i=visitors.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[visitors[i],visitors[j]]=[visitors[j],visitors[i]];}
-  const profiles=[
-    [SUPPLIERS[hash(`${locationSeed}:supplier`)%SUPPLIERS.length],'standard'],
-    ...visitors.slice(0,4).map(profile=>[profile,'traveler']),
-  ];
-  return profiles.map(([profile,kind])=>({
-    ...profile,
-    profileId:profile.id,
-    id:`npc-${hash(state.seed).toString(36)}-${state.sector}-${hash(station.id).toString(36)}-${state.day}-${profile.id}`,
-    kind,
-    stockRule:kind==='standard'?'standard':'adventurer',
-    scene:'station',
-    locationId:station.id,
-    locationName:station.name,
-    availableDay:state.day,
-    stockLabel:kind==='standard'?'港口供货 · 白 / 绿 / 蓝':'远航货源 · 偶见紫色 / 极少橙色',
-  }));
+function projectNpc(state,npc,node){
+  const profiles=npc.kind==='standard'?SUPPLIERS:ADVENTURERS,profile=profiles.find(p=>p.id===npc.profileId)||profiles[0];
+  return {...profile,id:npc.id,name:npc.name,profileId:npc.profileId,kind:npc.kind,stockRule:npc.kind==='standard'?'standard':'adventurer',scene:node.type==='station'?'station':'wild',locationId:node.id,locationName:node.name,availableDay:state.day,credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(state.npcs.steps-npc.lastRefreshStep)),stockLabel:npc.kind==='standard'?'港口供货 · 白 / 绿 / 蓝':'远航货源 · 偶见紫色 / 极少橙色'};
 }
-
-/** Stale IDs, people at another station and people during combat are inaccessible. */
-export function getNpc(state,npcId) {
+/** Weighted sampling is deterministic per visit; reads never reroll or mutate NPCs. */
+export function getCommercialNpcs(state){
+  const node=currentLocation(state);if(!node||!state.npcs)return [];
+  const random=randomFor(`${state.seed}:${state.sector}:${node.id}:${state.npcs.steps}:visitors`),difficulty=getLocationInfo(state,node).difficulty;
+  const records=Object.values(state.npcs.records),visitors=records.filter(n=>n.kind==='traveler');
+  const count=node.type==='station'?4:random()<.5?0:random()<.7?1:2;
+  const chosen=[];
+  for(let i=0;i<count&&visitors.length;i++){
+    const weights=visitors.map(n=>.025+Math.exp(-Math.abs(n.level-difficulty)*.85));
+    let roll=random()*weights.reduce((sum,w)=>sum+w,0),index=weights.length-1;
+    for(let j=0;j<weights.length;j++){roll-=weights[j];if(roll<=0){index=j;break;}}
+    chosen.push(visitors.splice(index,1)[0]);
+  }
+  const supplier=node.type==='station'?getNpcRecord(state,supplierId(state,state.sector,node.id)):null;
+  return [...(supplier?[supplier]:[]),...chosen].map(npc=>projectNpc(state,npc,node));
+}
+export function getNpc(state,npcId){
   if(typeof npcId!=='string')return null;
   return getCommercialNpcs(state).find(npc=>npc.id===npcId)||null;
+}
+/** Strict validation protects persistent funds and the travel-only refresh clock. */
+export function validNpcState(state){
+  if(state.npcs===undefined)return false;
+  const n=state.npcs;
+  if(!n||n.version!==NPC_STATE_VERSION||!Number.isSafeInteger(n.steps)||n.steps<0||n.steps>state.day-1||!n.records||typeof n.records!=='object'||Array.isArray(n.records)||Object.keys(n.records).length>1000)return false;
+  for(const [id,r]of Object.entries(n.records)){
+    if(!r||r.id!==id||!/^npc-[a-z0-9]+-(?:t\d+|s\d+-n\d+)$/.test(id)||!['standard','traveler'].includes(r.kind)||!Number.isInteger(r.level)||r.level<1||r.level>10||!Number.isSafeInteger(r.credits)||r.credits<0||r.credits>1e12||!Number.isSafeInteger(r.lastRefreshStep)||r.lastRefreshStep<0||r.lastRefreshStep>n.steps||typeof r.name!=='string'||r.name.length>80||r.relationship!=='friendly')return false;
+    const profiles=r.kind==='standard'?SUPPLIERS:ADVENTURERS;if(!profiles.some(p=>p.id===r.profileId))return false;
+    if(r.kind==='standard'&&(!r.home||!Number.isInteger(r.home.sector)||r.home.sector<1||!/^n\d+$/.test(r.home.nodeId)||id!==supplierId(state,r.home.sector,r.home.nodeId)))return false;
+    if(r.kind==='traveler'&&(!new RegExp(`^npc-${npcSeed(state)}-t(?:[0-9]|[1-3][0-9])$`).test(id)||r.home!==null))return false;
+  }
+  ensureNpcState(state);return true;
 }
 
 /** Scene policy is shared by every dialogue entry, including future wilderness scenes. */

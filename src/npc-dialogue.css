@@ -1,0 +1,63 @@
+/* Conversation frame is independent of the old one-line NPC modal layout. */
+.modal.npc-dialogue-modal { width:min(920px,100%);max-width:920px;padding:0;overflow:auto;border-color:#7c8e93;background:#101a24; }
+.npc-dialogue-modal>.modal-close { top:10px;right:12px;z-index:3;width:30px;height:30px; }
+.npc-conversation { --npc-accent:#8bbfd3;--captain-accent:#97c8bb;min-width:0; }
+.npc-conversation-channel { display:flex;align-items:center;gap:18px;justify-content:space-between;min-height:51px;padding:10px 57px 10px 23px;border-bottom:1px solid #536772;background:linear-gradient(90deg,#263843,#17232d);font-size:11px;letter-spacing:1px;color:#a3b6bf; }
+.npc-conversation-channel>span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.npc-conversation-channel>span:first-child { display:flex;align-items:center;gap:8px;flex:none;color:#c5d5d6; }
+.npc-conversation-channel i,.npc-contact-relation i { width:5px;height:5px;flex:none;background:#9cceb8;display:inline-block; }
+.npc-conversation-layout { display:grid;grid-template-columns:230px minmax(0,1fr);min-height:420px; }
+.npc-contact { display:flex;flex-direction:column;min-width:0;border-right:1px solid #52616b;background:linear-gradient(#22313b,#14232c); }
+.npc-contact-portrait { position:relative;min-height:264px;flex:1;overflow:hidden;background:radial-gradient(ellipse at 50% 40%,color-mix(in srgb,var(--npc-accent) 22%,#182730),#0d1923 77%);border-bottom:1px solid #52616b; }
+.npc-contact-portrait>.npc-portrait-svg { position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:100%;height:100%;max-height:360px;object-fit:contain; }
+.npc-contact-portrait::after { content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 5px,#04101916 5px 6px);box-shadow:inset 0 -25px 24px #101e2866; }
+.npc-contact-corner { position:absolute;top:13px;left:13px;width:16px;height:16px;border-left:2px solid var(--npc-accent);border-top:2px solid var(--npc-accent);opacity:.7; }
+.npc-contact-identity { padding:20px 20px 21px; }
+.npc-contact-role { display:block;color:#9eafb8;font-size:11px;line-height:1.5; }
+.npc-contact-identity h2 { margin:8px 0 15px;color:#ecede1;font-size:24px;font-weight:500;letter-spacing:1px;overflow-wrap:anywhere; }
+.npc-contact-relation { display:inline-flex;align-items:center;gap:7px;font-size:11px;color:#adcfbb; }
+.npc-conversation-body { display:flex;flex-direction:column;min-width:0;padding:25px 27px 22px;background:radial-gradient(ellipse at 0 0,#2e434927,transparent 75%); }
+.npc-conversation-lines { margin:0;padding:0;list-style:none; }
+.npc-conversation-turn { min-width:0; }
+.npc-conversation-turn.is-player { display:flex;gap:12px;padding-bottom:21px;align-items:flex-start; }
+.npc-captain-portrait { display:block;flex:0 0 44px;width:44px;height:48px;border:1px solid #617c7d;background:#172b35;overflow:hidden; }
+.npc-captain-portrait>.portrait-art { display:block;width:100%;height:100%;border-radius:0; }
+.npc-conversation-turn.is-player>div { min-width:0; }
+.npc-speaker { display:block;font-size:12px;font-weight:500;line-height:1.5;color:var(--npc-accent); }
+.npc-speaker small { font-size:10px;font-weight:400;color:#80969f; }
+.is-player .npc-speaker { color:var(--captain-accent); }
+.npc-conversation-turn p { margin:7px 0 0;font-size:14px;line-height:1.9;color:#d1dbd9;overflow-wrap:anywhere; }
+.npc-conversation-turn.is-player p { font-size:12px;line-height:1.8;color:#9cafb5;margin-top:5px; }
+.npc-conversation-turn.is-contact { padding:18px 19px 20px;border-left:2px solid var(--npc-accent);background:linear-gradient(100deg,#26394388,#15232b33); }
+.npc-conversation-choices { margin-top:auto;padding-top:25px;display:grid;gap:8px; }
+.npc-conversation-option { display:flex;align-items:center;gap:11px;text-align:left;min-height:46px;padding:10px 13px;background:#1b2b35;border:1px solid #415964;color:#b4c4c9;transition:background .12s,border-color .12s;color-scheme:dark; }
+.npc-conversation-option:hover { background:#283e49;border-color:#91acb2;color:#f2f1e5; }
+.npc-conversation-option:focus-visible { outline:2px solid #dfc18a;outline-offset:2px; }
+.npc-conversation-option.is-trade { border-color:#827754;background:linear-gradient(100deg,#3a3b30,#262e2c);color:#e4cc97; }
+.npc-conversation-option.is-trade:hover { border-color:#d3b978;background:linear-gradient(100deg,#4c4936,#343c33); }
+.npc-conversation-option.is-leave { background:transparent;border-color:#33434c;color:#8fa2ab; }
+.npc-option-order { font:10px monospace;color:#77929d;flex:none; }
+.is-trade .npc-option-order { color:#ae9b70; }
+.npc-option-icon { display:flex;flex:none; }
+.npc-option-label { min-width:0;flex:1;font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
+.npc-option-arrow { flex:none;font-size:21px;line-height:1;color:#80979f; }
+.is-trade .npc-option-arrow { color:#d8bc7a; }
+@media(max-width:650px) {
+  .npc-conversation-layout { grid-template-columns:minmax(0,1fr);min-height:0; }
+  .npc-conversation-channel { min-height:47px;padding:10px 54px 10px 16px;gap:10px;font-size:10px;letter-spacing:.3px; }
+  .npc-contact { display:grid;grid-template-columns:91px minmax(0,1fr);border-right:0;border-bottom:1px solid #52616b; }
+  .npc-contact-portrait { min-height:119px;border-bottom:0;border-right:1px solid #52616b; }
+  .npc-contact-portrait>.npc-portrait-svg { height:119px;width:106px;max-width:none; }
+  .npc-contact-corner { top:7px;left:7px;width:10px;height:10px;border-width:1px; }
+  .npc-contact-identity { padding:16px 17px;align-self:center; }
+  .npc-contact-identity h2 { font-size:21px;margin:6px 0 10px; }
+  .npc-contact-role { font-size:10px; }
+  .npc-conversation-body { padding:18px 17px; }
+  .npc-conversation-turn.is-player { padding-bottom:16px;gap:10px; }
+  .npc-captain-portrait { width:38px;height:42px;flex-basis:38px; }
+  .npc-conversation-turn.is-contact { padding:13px 14px 15px; }
+  .npc-conversation-turn p { font-size:13px; }
+  .npc-conversation-choices { padding-top:18px;gap:7px; }
+  .npc-conversation-option { min-height:44px;padding:9px 11px;gap:10px; }
+}
+@media(prefers-reduced-motion:reduce) { .npc-conversation-option { transition:none; } }

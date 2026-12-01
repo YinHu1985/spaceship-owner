@@ -1,0 +1,59 @@
+/* Shared chart controls and camera; the two maps retain their own artwork. */
+.map-toolbar { position:relative;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:7px 11px;border-bottom:1px solid #34434d;background:linear-gradient(90deg,#14202a,#101922); }
+.map-zoom-controls { display:flex;align-items:center;gap:3px; }
+.map-toolbar button,.map-display-menu>summary { min-width:30px;min-height:29px;padding:4px 8px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid #3b4b55;background:#18242d;color:#b9cbd2;font:11px var(--font);cursor:pointer; }
+.map-toolbar button:hover:not(:disabled),.map-display-menu>summary:hover { background:#243641;color:#f1e3bd;border-color:#a59675; }
+.map-toolbar button:focus-visible,.map-display-menu>summary:focus-visible,.map-toolbar select:focus-visible,.map-toolbar input:focus-visible { outline:2px solid #b9d8c5;outline-offset:2px; }
+.map-toolbar button:disabled { opacity:.35;cursor:default; }
+.map-toolbar .map-zoom-value { min-width:55px;background:#0b151e;font-family:monospace;color:#d6dccb; }
+.map-toolbar .map-fit-control { margin-left:4px;font-size:10px; }
+.map-display-menu { position:relative; }
+.map-display-menu>summary { list-style:none;user-select:none; }
+.map-display-menu>summary::-webkit-details-marker { display:none; }
+.map-display-menu[open]>summary { border-color:#c7b682;color:#f1dfae; }
+.map-display-popover { position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:215px;max-width:calc(100vw - 44px);padding:11px;border:1px solid #72847d;background:#101b24;box-shadow:0 8px 28px #0009,0 0 0 3px #080f15; }
+.map-display-presets { display:flex;gap:5px;margin-bottom:11px; }
+.map-display-presets button { flex:1;font-size:10px; }
+.map-display-presets button[aria-pressed=true] { border-color:#b6c2a2;background:#2c3e39;color:#e4eed4; }
+.map-name-option,.map-display-option { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;font-size:11px;color:#b8cbd1; }
+.map-name-option { padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid #2d414b; }
+.map-name-option select { min-width:119px;padding:5px;border:1px solid #40545c;background:#0a1620;color:#c9ddd9;font:10px var(--font); }
+.map-display-option { cursor:pointer; }
+.map-display-option input { accent-color:#a6d1b7;width:15px;height:15px;cursor:pointer; }
+.game-shell [data-map-viewport] { position:relative;display:flex;overflow:auto;min-width:0;min-height:0;touch-action:none;scroll-behavior:auto;overscroll-behavior:contain;cursor:grab; }
+.game-shell [data-map-viewport].is-panning,.game-shell [data-map-viewport].is-panning * { cursor:grabbing!important;user-select:none; }
+.game-shell [data-map-surface] { position:relative;flex:none;margin:auto;overflow:hidden; }
+.game-shell [data-map-surface]>[data-map-stage] { position:absolute;left:0;top:0;margin:0;min-width:0;min-height:0;max-width:none;max-height:none;flex:none;transform-origin:0 0;overflow:hidden; }
+@media(max-width:650px) { .map-toolbar { padding:6px 8px;gap:6px; }.map-toolbar button,.map-display-menu>summary { min-height:32px; }.map-display-popover { width:205px; } }
+
+/* Counter-scale the HUD, not the celestial artwork or its world position. */
+.game-shell [data-map-viewport] { --map-inverse-zoom:1;--map-hit-size:40px; }
+.game-shell [data-map-stage] :is(.starmap-node,.sector-map-node) { --map-node-width:54px;--map-node-height:54px;width:max(var(--map-node-width),calc(var(--map-hit-size)*var(--map-inverse-zoom)));height:max(var(--map-node-height),calc(var(--map-hit-size)*var(--map-inverse-zoom))); }
+.game-shell [data-map-stage] .sector-map-node { --map-node-width:86px;--map-node-height:66px; }
+.game-shell .dense-sectors .sector-map-node { --map-node-width:70px;--map-node-height:54px; }
+.game-shell .crowded-sectors .sector-map-node { --map-node-width:58px;--map-node-height:45px; }
+.game-shell .starmap-body { inset:auto;left:50%;top:50%;width:62px;height:62px;transform:translate(-50%,-50%); }
+.game-shell .sector-map-node>.sector-region-art { position:absolute;left:50%;top:50%;width:var(--map-node-width);height:var(--map-node-height);transform:translate(-50%,-50%);pointer-events:none; }
+.map-node-hud { position:absolute;left:50%;top:50%;width:max(34px,calc(var(--map-node-width)*var(--map-zoom,1)));height:max(34px,calc(var(--map-node-height)*var(--map-zoom,1)));transform:translate(-50%,-50%) scale(var(--map-inverse-zoom));transform-origin:center;pointer-events:none; }
+.game-shell .starmap-marker { width:22px;height:22px; }
+.game-shell :is(.starmap-label,.sector-map-node-label) strong { font-size:12px; }
+.game-shell :is(.starmap-label,.sector-map-node-label) small { font-size:10px; }
+.game-shell :is(.starmap-level,.sector-map-difficulty) { font-size:11px; }
+.game-shell .sector-map-node-code { font-size:12px; }
+.game-shell [data-map-stage] [data-map-hovered=true] { z-index:6; }
+.game-shell [data-map-stage] [data-map-hovered=true] .starmap-label small { display:block; }
+.game-shell [data-map-stage] [data-map-hovered=true] .starmap-selection { border-color:#d6e9ed; }
+.game-shell [data-map-stage] [data-map-hovered=true] .sector-region-outline { stroke:#ecd5a4;stroke-width:2; }
+.game-shell :is(.starmap-region,.sector-map-core-label) { transform:translate(-50%,-50%) scale(var(--map-inverse-zoom));transform-origin:center; }
+.game-shell :is(.starmap-coordinate,.sector-map-coordinate) { transform:scale(var(--map-inverse-zoom));transform-origin:bottom right; }
+.game-shell .sector-map-gradient { transform:scale(var(--map-inverse-zoom));transform-origin:bottom left; }
+.game-shell .sector-map-topline>span { transform:scale(var(--map-inverse-zoom));transform-origin:top left; }
+.game-shell .sector-map-topline>.context-help { transform:scale(var(--map-inverse-zoom));transform-origin:top right; }
+/* Visibility preserves the label's measurable box for deterministic decluttering. */
+.game-shell [data-map-label-visible=false] :is(.starmap-label,.sector-map-node-label),
+.game-shell [data-map-marker-visible=false] :is(.starmap-marker,.starmap-player-pip,.sector-map-node-code,.sector-map-position,.sector-map-node-status),
+.game-shell [data-map-difficulty-visible=false] :is(.starmap-level,.sector-map-difficulty),
+.game-shell [data-map-regions-visible=false] :is(.starmap-region,.starmap-coordinate,.sector-map-core-label,.sector-map-topline,.sector-map-coordinate,.sector-map-gradient,.sector-map-grid) { visibility:hidden; }
+@media(pointer:coarse) { .game-shell [data-map-viewport] { --map-hit-size:44px; } }
+
+.game-shell [data-map-secondary-visible=false] :is(.starmap-label,.sector-map-node-label) small { display:none; }

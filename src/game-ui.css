@@ -154,13 +154,13 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 .game-shell .map-layout { grid-template-columns:minmax(0,1fr) 274px;gap:13px;min-height:0; }
 .game-shell .map-layout>.map-detail { grid-column:auto;display:flex;flex-direction:column; }
 .game-shell .map-detail>.panel { flex-shrink:0; }
-.game-shell .map-detail>.destination-panel { display:block; }
+.game-shell .map-detail>.destination-panel { display:flex;flex-direction:column; }
 .game-shell .map-detail .destination-art { min-height:0; }
 .game-shell .map-detail .destination-art>span { writing-mode:horizontal-tb; }
 .game-shell .galaxy-panel { min-height:0;background:#070e17; }
 .game-shell .galaxy-panel>.map-topline,.game-shell .galaxy-panel>.map-route-status,.game-shell .galaxy-panel>.starmap-legend { flex-shrink:0; }
 .game-shell .map-topline { padding:12px 15px;font-size:11px;background:#111d26;border-bottom:1px solid #394a53; }.game-shell .map-topline b { font-size:9px; }
-.game-shell .star-map-stage { min-height:0;height:100%;flex:1;background-color:#060d16; }
+.game-shell .star-map-stage { min-height:0;height:100%;flex:1;background-color:#050c14; }
 .game-shell .map-legend { flex-wrap:wrap;gap:13px;padding:11px 15px;font-size:10px;border-color:#3d4c53;background:#111c24; }
 .game-shell .destination-art { height:126px;border-bottom:1px solid #364a52; }.game-shell .destination-art>span { font-size:10px; }.game-shell .destination-body { padding:15px; }.game-shell .destination-body h2 { font-size:19px;margin:7px 0 12px; }.game-shell .destination-body>.eyebrow { font-size:9px; }.game-shell .destination-body>p { font-size:11px;line-height:1.7; }.game-shell .destination-stat { padding:9px 0;font-size:11px; }.game-shell .destination-specialties { margin:10px 0;padding-top:10px; }.game-shell .destination-specialties p { font-size:11px!important; }.game-shell .destination-specialties small { font-size:10px; }.game-shell .destination-body>.btn { margin-top:12px;font-size:11px; }.game-shell .log-panel .panel-heading { padding:10px 13px; }.game-shell .log-entry { padding:9px 13px;font-size:10px;line-height:1.6; }
 .game-shell .commercial-unavailable { min-height:360px;height:100%;background:radial-gradient(ellipse,#21332b55,transparent 55%),#0d161d; }
@@ -353,4 +353,27 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
   .game-shell .equipment-panel>.panel-heading,.game-shell .equipment-toolbar,.game-shell .cargo-heading { flex-shrink:0; }
   .game-shell .grid-surround { min-height:0; }
   .game-shell .cargo-list { height:102px;min-height:102px; }
+}
+
+/* Keep the navigation action reachable while destination details scroll independently. */
+.game-shell .destination-actions { display:flex;flex:none;flex-direction:column;gap:7px;padding:10px 14px;border-top:1px solid #3a4a51;background:#111d26; }
+.game-shell .destination-actions>.btn { width:100%;min-height:37px; }
+.game-shell .destination-actions>.text-button { align-self:flex-end;font-size:10px;padding:2px; }
+.game-shell .destination-art.celestial-preview,.game-shell .destination-art.sector-preview { display:grid;place-items:center;flex:none;height:138px;background:radial-gradient(ellipse at 50% 50%,#26374770,transparent 70%),#08121c; }
+.game-shell .celestial-preview>.celestial-body { width:156px;height:138px; }
+.game-shell .sector-preview>.sector-region-art { width:195px;height:126px; }
+.game-shell .destination-art:is(.celestial-preview,.sector-preview)>span { writing-mode:horizontal-tb;bottom:10px;left:13px;font-size:9px;letter-spacing:1px;color:#9aafba; }
+.game-shell .galaxy-panel>[data-map-legend][hidden],.game-shell .galaxy-panel>.starmap-legend[hidden],.game-shell .galaxy-panel>.sector-map-legend[hidden] { display:none; }
+.route-itinerary { margin:18px 0;padding:0 0 0 26px;max-height:50dvh;overflow:auto; }
+.route-itinerary li { padding:10px 9px;border-bottom:1px solid #2b3a44;color:#c6d5db; }
+.route-itinerary small { display:block;margin-top:5px;color:#829ca9;font-size:11px; }
+@media(min-width:981px) {
+  .game-shell .map-layout>.map-detail { overflow:hidden; }
+  .game-shell .map-detail>.destination-panel { flex:1;min-height:0; }
+  .game-shell .map-detail .destination-body { flex:1;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#4b676a #101922; }
+  .game-shell .map-detail>.log-panel { flex:none;max-height:125px;overflow:auto;scrollbar-width:thin; }
+}
+@media(max-width:650px) {
+  .game-shell .destination-art.celestial-preview,.game-shell .destination-art.sector-preview { height:126px; }
+  .game-shell .destination-actions { position:sticky;bottom:0;z-index:3; }
 }

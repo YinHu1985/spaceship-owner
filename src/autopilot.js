@@ -95,7 +95,7 @@ function riskFor(route, bullets, enemies, horizon, level) {
   let risk = 0;
   for (const b of bullets) risk += threatAlongRoute(route, b, 12 + (b.r || 4) + (level >= 3 ? 9 : 5), horizon);
   for (const e of enemies) {
-    if (e.dead || e.y < -50) continue;
+    if (e.dead || e.surface || e.y < -50) continue;
     risk += threatAlongRoute(route, { x: e.x, y: e.y, vx: 0, vy: e.boss ? 0 : e.speed || 0 }, (e.r || 18) + 18, horizon, true);
   }
   return risk;
@@ -118,6 +118,7 @@ function assistance(player, target, bullets, enemies, speed, width, height, test
     dy += ry / Math.max(1, distance) * push * .3;
   }
   for (const e of enemies) {
+    if (e.dead || e.surface) continue;
     const rx = player.x - e.x, ry = player.y - e.y, distance = length(rx, ry);
     if (distance > (e.r || 18) + 65) continue;
     evading = true;
@@ -149,7 +150,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
   const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);
-  const relevantEnemies = enemies.filter(e => !e.dead && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
+  const relevantEnemies = enemies.filter(e => !e.dead && !e.surface && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
   let desired = within({ x: target?.x ?? width / 2, y: height * .82 }, width, height);
   let seekingPickup = null;
   if (level === 3) {
