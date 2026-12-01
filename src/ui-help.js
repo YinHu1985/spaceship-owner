@@ -15,6 +15,7 @@ export const HELP_TOPICS = Object.freeze({
   trade: '交易与特产',
   upgrade: '船坞与维修',
   catalog: '装备与稀有度',
+  audio: '声音设置',
 });
 
 const TOPIC_SECTIONS = {
@@ -113,7 +114,9 @@ const TOPIC_SECTIONS = {
   ],
   map: [
     ['航行', [
-      '选择星系后，沿相连航路启程。航路可双向往返；每次移动消耗 1 燃料和 1 航行日。',
+      '选择本星区任意目的地，星图会高亮最少跳数的航路。点击启程或自动航行后，舰船沿航线逐站飞行；每次到站才结算移动、消耗 1 燃料和 1 航行日。',
+      '按任意键或点击取消航行，可停止自动前进；正在飞行的这一段会完成，再停在节点。途中遇敌、获得收入或物品、抵达空间站时会停下，供你处理。处理后可再次选择自动航行。',
+      '切换页面、打开说明或设置、将游戏切到后台会中止尚未结算的航段，舰船留在上一个节点。星门跃迁仍需手动选择。',
       '燃料耗尽仍可应急帆航，额外消耗 1 日。抵达空间站免费补满燃料，实际获得的补给显示在结算窗口。到达星门后可跃迁至相邻星区，无需清完当前地图。',
     ]],
     ['区域活动', [
@@ -123,6 +126,13 @@ const TOPIC_SECTIONS = {
     ['特产与路线', [
       '每个贸易港有两种特产，可在星图目标面板和商业区查看。同一种商品在所有本港 NPC 处采用相同产地价格。',
       '在产地购入，运到非产地出售可获得差价；维修等航行支出仍需计入成本。',
+    ]],
+  ],
+  audio: [
+    ['音乐与音效', [
+      '首次点击或按键后启用声音。系统设置中可独立调整背景音乐和音效音量，也可一键静音；设置保存在当前浏览器。战斗中打开设置会暂停战斗，关闭后点继续战斗。',
+      '整备和探索使用舒缓氛围音乐，进入战斗后切换为节奏更明确的配乐。暂停时音乐减弱，游戏切到后台时静音。',
+      '光束、实弹、导弹采用不同音色。同类密集火力会合并播放，所有战斗音效设有频率与并发上限；多装武器不会成倍增加噪声。战斗加速不加快配乐，也不提高音效的播放上限。',
     ]],
   ],
   sectors: [
@@ -192,7 +202,7 @@ const TOPIC_SECTIONS = {
 const RELATED = {
   'enemy-rules': ['battle', 'defense'],
   hangar: ['cargo', 'upgrade', 'modes', 'defense'], cargo: ['hangar', 'trade', 'battle'], defense: ['hangar', 'battle'], modes: ['battle', 'hangar'],
-  battle: ['enemies', 'modes', 'defense', 'cargo'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['cargo', 'map', 'catalog'],
+  battle: ['enemies', 'modes', 'defense', 'cargo', 'audio'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['cargo', 'map', 'catalog'],
   upgrade: ['hangar', 'cargo', 'defense'], catalog: ['hangar', 'trade'],
 };
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));

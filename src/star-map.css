@@ -13,6 +13,19 @@
 .starmap-route.travelled { stroke:#7296a486;stroke-dasharray:none; }
 .starmap-route.reachable { stroke:#81c5bd95;stroke-width:1.4;stroke-dasharray:5 4; }
 .starmap-route.chosen { stroke:#b1e5ce;stroke-width:2;stroke-dasharray:none; }
+.starmap-traveler { position:absolute;z-index:8;width:25px;height:32px;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 0 5px #a0e3d780); }
+.starmap-traveler>svg { display:block;width:100%;height:100%;overflow:visible; }
+.map-ship-hull { fill:#b9d8d5;stroke:#f1f6dc;stroke-width:1.2;stroke-linejoin:round; }
+.map-ship-cockpit { fill:#254f62;stroke:#6babbd;stroke-width:.7; }
+.map-ship-exhaust { fill:#79d5c7;opacity:.75; }
+.star-map-stage.is-traveling .starmap-player-pip { visibility:hidden; }
+.map-route-status { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:45px;padding:10px 14px;border-top:1px solid #42605c;background:#152a2c;color:#c6ddd4;font-size:12px; }
+.map-route-status>span { min-width:0;line-height:1.6; }
+.map-route-status small { display:block;color:#97b2ad; }
+.map-route-status .btn { flex:none;min-height:30px;padding:5px 12px;font-size:11px; }
+.destination-route { display:flex;flex-wrap:wrap;gap:5px 7px;margin:0 0 16px;padding:10px;border-left:2px solid #839f91;background:#182b2b70;font-size:11px;color:#a8c5bd;line-height:1.6; }
+.destination-route i { color:#67867b;font-style:normal; }
+.star-map-stage .starmap-node:disabled { opacity:1;cursor:default; }
 .starmap-region { position:absolute;transform:translate(-50%,-50%);font-size:13px;color:#7694a243;letter-spacing:5px;white-space:nowrap;pointer-events:none;user-select:none; }
 .starmap-node { --node-color:#dc9c82;position:absolute;width:34px;height:34px;border:0;padding:0;background:none;transform:translate(-50%,-50%);z-index:3;color:var(--node-color);overflow:visible;isolation:isolate;cursor:pointer; }
 .starmap-node.station { --node-color:#8cd2c3; }.starmap-node.salvage { --node-color:#d5bc82; }.starmap-node.anomaly { --node-color:#ada0df; }.starmap-node.gate { --node-color:#7ebfdb; }

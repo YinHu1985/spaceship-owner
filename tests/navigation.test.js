@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findRoute, createRouteNavigator } from '../src/navigation.js';
+import { renderStarMap, animateMapHop } from '../src/star-map.js';
+import * as G from '../src/game.js';
+
+const tick=()=>new Promise(resolve=>setTimeout(resolve,0));
+function chart(){return {currentId:'a',nodes:['a','b','c','d'].map((id,i)=>({id,type:'combat',name:id,x:10+i*20,y:20+i*10})),edges:[['a','b'],['b','c'],['c','d']]};}
+function harness({state={map:chart(),encounter:null,pendingLoot:[]},move,result,delay=0}={}){
+  let current=state;const flights=[],moves=[],changes=[],stops=[];
+  const navigator=createRouteNavigator({getState:()=>current,delay,
+    animateStep:step=>new Promise(resolve=>flights.push({...step,resolve})),
+    moveStep:id=>{moves.push(id);current.map.currentId=id;move?.(current,id);return result?.(current,id)||{ok:true,income:{credits:0,scrap:0,fuel:0}};},
+    onChange:change=>changes.push(change),onStop:stop=>stops.push(stop),
+  });
+  return {navigator,flights,moves,changes,stops,state,replace:s=>{current=s;}};
+}
+
+test('shortest routes are undirected, deterministic under edge ordering, and never mutate the chart',()=>{
+  const map=chart();map.edges.push(['a','c'],['b','d'],['a','c'],['no-such-node','a']);
+  const before=JSON.stringify(map);
+  assert.deepEqual(findRoute(map,'d'),['a','b','d']);
+  assert.deepEqual(findRoute({...map,edges:[...map.edges].reverse()},'d'),['a','b','d']);
+  assert.deepEqual(findRoute(map,'a','d'),['d','b','a']);
+  assert.deepEqual(findRoute(map,'a'),['a']);
+  assert.equal(findRoute(map,'missing'),null);
+  assert.equal(findRoute({...map,edges:[]},'d'),null);
+  assert.equal(findRoute(null,'d'),null);
+  assert.equal(JSON.stringify(map),before);
+});
+
+test('automatic navigation animates and commits one adjacent hop at a time',async()=>{
+  const h=harness(),started=h.navigator.start('d');
+  assert.equal(started.ok,true);assert.equal(h.navigator.start('c').reason,'busy');
+  assert.equal(h.flights.length,1);assert.deepEqual(h.moves,[]);assert.equal(h.state.map.currentId,'a');
+  assert.deepEqual(h.navigator.snapshot().routeIds,['a','b','c','d']);
+  h.flights[0].resolve(true);await tick();
+  assert.deepEqual(h.moves,['b']);assert.equal(h.flights.length,2);
+  h.flights[1].resolve(true);await tick();
+  assert.deepEqual(h.moves,['b','c']);assert.equal(h.flights.length,3);
+  h.flights[2].resolve(true);const done=await started.finished;
+  assert.equal(done.reason,'arrived');assert.equal(done.completed,3);assert.equal(h.state.map.currentId,'d');
+  assert.equal(h.navigator.isActive(),false);assert.equal(h.changes.at(-1).active,false);assert.equal(h.stops.length,1);
+});
+
+test('any-key cancellation finishes only the in-flight hop and cancels remaining hops',async()=>{
+  const h=harness(),started=h.navigator.start('d');
+  h.navigator.cancel();assert.equal(h.navigator.snapshot().cancelRequested,true);
+  assert.equal(h.flights[0].signal.aborted,false);assert.equal(h.state.map.currentId,'a');
+  h.flights[0].resolve(true);const done=await started.finished;
+  assert.equal(done.reason,'cancelled');assert.deepEqual(h.moves,['b']);assert.equal(h.flights.length,1);
+  assert.equal(h.navigator.cancel(),false);
+});
+
+test('cancelling between hops stops immediately and no delayed callback starts another hop',async()=>{
+  const h=harness({delay:15}),started=h.navigator.start('d');
+  h.flights[0].resolve(true);await tick();assert.equal(h.navigator.snapshot().hopping,false);
+  h.navigator.cancel('keyboard');const done=await started.finished;
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(done.reason,'keyboard');assert.deepEqual(h.moves,['b']);assert.equal(h.flights.length,1);
+});
+
+test('hard cancellation aborts animation and cannot commit stale work into a replacement journey',async()=>{
+  const h=harness(),first=h.navigator.start('d');
+  h.navigator.cancel('hidden',{abortCurrent:true});assert.equal(h.flights[0].signal.aborted,true);
+  assert.equal((await first.finished).reason,'hidden');
+  const second=h.navigator.start('b');h.flights[0].resolve(true);await tick();
+  assert.deepEqual(h.moves,[]);assert.equal(h.navigator.isActive(),true);
+  h.flights[1].resolve(true);await second.finished;assert.deepEqual(h.moves,['b']);
+  const third=h.navigator.start('d');h.navigator.destroy();h.flights[2].resolve(true);await third.finished;await tick();
+  assert.deepEqual(h.moves,['b']);assert.equal(h.navigator.start('d').reason,'destroyed');
+});
+
+test('replaced state, changed maps, and externally changed positions prevent stale movement',async()=>{
+  for(const change of [h=>h.replace(structuredClone(h.state)),h=>h.state.map=structuredClone(h.state.map),h=>h.state.map.currentId='c']){
+    const h=harness(),started=h.navigator.start('d');change(h);h.flights[0].resolve(true);
+    assert.equal((await started.finished).reason,'state-changed');assert.deepEqual(h.moves,[]);
+  }
+});
+
+test('encounters, every income type, pending loot, and ports interrupt a route at the arrived node',async()=>{
+  const cases=[
+    ['encounter',s=>{s.encounter={seed:1};}],
+    ['loot',s=>{s.pendingLoot=[{id:'reward'}];}],
+    ['station',s=>{s.map.nodes.find(n=>n.id==='b').type='station';}],
+    ...['credits','scrap','fuel'].map(key=>['income',undefined,()=>({ok:true,income:{[key]:1}})]),
+  ];
+  for(const [reason,move,result]of cases){
+    const h=harness({move,result}),started=h.navigator.start('d');h.flights[0].resolve(true);
+    assert.equal((await started.finished).reason,reason);assert.deepEqual(h.moves,['b']);assert.equal(h.flights.length,1);
+  }
+});
+
+test('invalid starts, failed game actions and cancelled animations do not advance routes',async()=>{
+  const h=harness();assert.equal(h.navigator.start('a').reason,'current');assert.equal(h.navigator.start('missing').reason,'unreachable');
+  h.state.encounter={};assert.equal(h.navigator.start('d').reason,'encounter');h.state.encounter=null;
+  h.state.pendingLoot=[{}];assert.equal(h.navigator.start('d').reason,'loot');h.state.pendingLoot=[];
+  const run=h.navigator.start('d');h.flights[0].resolve(false);assert.equal((await run.finished).reason,'interrupted');assert.deepEqual(h.moves,[]);
+  const fail=harness({result:()=>({ok:false,message:'blocked'})}),failed=fail.navigator.start('d');fail.flights[0].resolve(true);
+  assert.equal((await failed.finished).reason,'failed');assert.equal(fail.flights.length,1);
+});
+
+test('real game rules run only after animation and stop at the first reward without skipping fuel or days',async()=>{
+  const state=G.createGame(43),before={fuel:state.fuel,day:state.day,credits:state.credits};let finish;
+  const navigator=createRouteNavigator({getState:()=>state,animateStep:()=>new Promise(resolve=>{finish=resolve;}),moveStep:id=>G.moveTo(state,id),delay:0});
+  const run=navigator.start('n4');assert.equal(state.map.currentId,'n0');assert.equal(state.day,before.day);
+  finish(true);const done=await run.finished;
+  assert.equal(state.map.currentId,'n1');assert.equal(state.day,before.day+1);assert.equal(state.fuel,before.fuel-1);
+  assert.ok(state.credits>before.credits);assert.ok(['income','loot'].includes(done.reason));assert.equal(G.validateState(state),true);
+});
+
+test('map route preview highlights the full route and draws travel at the source without moving the saved position',()=>{
+  const state={seed:1,sector:1,map:chart()},before=JSON.stringify(state);
+  const html=renderStarMap(state,'d',{routeIds:['a','b','c','d'],travel:{fromId:'a',toId:'b'}});
+  assert.equal((html.match(/class="starmap-route [^"]*chosen/g)||[]).length,3);
+  assert.ok(html.includes('class="starmap-traveler"'));assert.ok(html.includes('data-from="a" data-to="b" style="left:10%;top:20%"'));
+  assert.ok(html.includes('a，敌对巡逻，当前位置'));assert.equal(JSON.stringify(state),before);
+});
+
+function animationStage(){
+  const animations=[],classes=new Set(),ship={style:{},remove(){this.removed=true;},animate(frames,options){const animation={frames,options,cancel(){this.cancelled=true;this.oncancel?.();}};animations.push(animation);return animation;}};
+  const stage={isConnected:true,querySelector:()=>ship,classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},getBoundingClientRect:()=>({width:800,height:500})};
+  return {stage,ship,animations,classes};
+}
+test('map animation remains separate from state and releases its animation on finish or hard cancellation',async()=>{
+  const map=chart(),view=animationStage(),before=JSON.stringify(map);
+  const finished=animateMapHop(view.stage,map,'a','b');assert.equal(view.animations[0].options.duration,650);assert.equal(view.ship.style.left,'10%');
+  view.animations[0].onfinish();assert.equal(await finished,true);assert.equal(view.ship.style.left,'30%');assert.equal(view.animations[0].cancelled,true);
+  assert.equal(JSON.stringify(map),before);
+  const aborted=animationStage(),controller=new AbortController(),promise=animateMapHop(aborted.stage,map,'a','b',{signal:controller.signal});
+  controller.abort();assert.equal(await promise,false);assert.equal(aborted.ship.removed,true);assert.equal(aborted.classes.has('is-traveling'),false);assert.equal(aborted.animations[0].cancelled,true);
+  assert.equal(await animateMapHop(null,map,'a','b'),false);
+});

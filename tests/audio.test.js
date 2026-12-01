@@ -1,0 +1,149 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGameAudio, createCombatSoundQueue, DEFAULT_AUDIO_SETTINGS, AUDIO_STORAGE_KEY } from '../src/audio.js';
+
+function environment(saved){
+  let factories=0,clock=0,nextTimer=1;
+  const intervals=new Map(),listeners=new Map(),data=new Map(saved===undefined?[]:[[AUDIO_STORAGE_KEY,JSON.stringify(saved)]]);
+  const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
+  const page={hidden:false,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)};
+  class Param{
+    value=0;events=[];
+    setValueAtTime(value,time){this.value=value;this.events.push(['set',value,time]);}
+    linearRampToValueAtTime(value,time){this.events.push(['linear',value,time]);}
+    exponentialRampToValueAtTime(value,time){this.events.push(['exponential',value,time]);}
+    setTargetAtTime(value,time,duration){this.value=value;this.events.push(['target',value,time,duration]);}
+    cancelScheduledValues(time){this.events.push(['cancel',time]);}
+  }
+  class Node{
+    target=null;disconnected=false;
+    connect(target){this.target=target;return target;}
+    disconnect(){this.disconnected=true;}
+  }
+  class Source extends Node{
+    frequency=new Param();type='sine';
+    start(at){this.started=at;context.starts.push(this);}
+    stop(at=context.currentTime){this.stopsAt=at;}
+  }
+  const context={
+    currentTime:0,sampleRate:8000,state:'suspended',destination:new Node(),starts:[],gains:[],nodes:[],resumeCalls:0,suspendCalls:0,closeCalls:0,
+    createGain(){const gain=Object.assign(new Node(),{gain:new Param()});this.gains.push(gain);this.nodes.push(gain);return gain;},
+    createOscillator(){const source=new Source();this.nodes.push(source);return source;},
+    createBufferSource(){const source=new Source();source.noise=true;this.nodes.push(source);return source;},
+    createBiquadFilter(){const node=Object.assign(new Node(),{frequency:new Param(),Q:new Param()});this.nodes.push(node);return node;},
+    createDynamicsCompressor(){const node=new Node();for(const key of ['threshold','knee','ratio','attack','release'])node[key]=new Param();this.nodes.push(node);return node;},
+    createBuffer:(_channels,length)=>({getChannelData:()=>new Float32Array(length)}),
+    async resume(){this.resumeCalls++;this.state='running';},
+    async suspend(){this.suspendCalls++;this.state='suspended';},
+    async close(){this.closeCalls++;this.state='closed';},
+  };
+  const timers={setInterval:fn=>{const id=nextTimer++;intervals.set(id,fn);return id;},clearInterval:id=>intervals.delete(id)};
+  const audio=createGameAudio({storage,contextFactory:()=>{factories++;return context;},timers,document:page});
+  function advance(seconds){
+    for(let i=0;i<Math.round(seconds/.01);i++){
+      clock+=.01;if(context.state==='running')context.currentTime+=.01;
+      for(const source of context.starts)if(!source.ended&&source.stopsAt<=context.currentTime){source.ended=true;source.onended?.();}
+      if(Math.round(clock*100)%5===0)for(const fn of [...intervals.values()])fn();
+    }
+  }
+  const effects=()=>context.starts.filter(source=>source.target?.target?.target===context.gains[2]);
+  const music=()=>context.starts.filter(source=>source.target?.target?.target===context.gains[1]);
+  return {audio,context,advance,effects,music,intervals,listeners,page,data,factories:()=>factories};
+}
+
+test('construction never creates audio, first gesture resumes one context, and unsupported audio fails silently',async()=>{
+  const e=environment();
+  assert.equal(e.factories(),0);assert.equal(e.audio.play('click'),false);assert.equal(e.factories(),0);
+  const first=e.audio.unlock(),second=e.audio.unlock();e.audio.play('click');
+  await Promise.all([first,second]);assert.equal(e.factories(),1);assert.equal(e.context.resumeCalls,1);assert.equal(e.intervals.size,1);
+  assert.equal(e.effects().length,1,'a click during the first resume is preserved once');
+  e.audio.destroy();assert.equal(e.context.closeCalls,1);assert.equal(e.intervals.size,0);assert.equal(e.listeners.size,0);
+  const unsupported=createGameAudio({storage:null,contextFactory:()=>null,document:null});
+  assert.equal(await unsupported.unlock(),false);assert.equal(unsupported.play('click'),false);unsupported.destroy();
+  const broken=createGameAudio({storage:{getItem(){throw Error('blocked');},setItem(){throw Error('blocked');}},contextFactory:()=>{throw Error('unavailable');},document:null});
+  assert.deepEqual(broken.getSettings(),DEFAULT_AUDIO_SETTINGS);broken.setSettings({music:0});assert.equal(await broken.unlock(),false);broken.destroy();
+});
+
+test('same-type volleys collapse to one cue without increasing gain, while each weapon family has its own timbre',async()=>{
+  const once=environment({music:0}),many=environment({music:0});
+  await once.audio.unlock();await many.audio.unlock();once.audio.setScene('battle');many.audio.setScene('battle');
+  once.audio.combatEvent({type:'weapon',attackType:'beam'});
+  for(let i=0;i<100;i++)many.audio.combatEvent({type:'weapon',attackType:'beam'});
+  once.advance(.1);many.advance(.1);
+  assert.equal(once.effects().length,1);assert.equal(many.effects().length,1);
+  assert.deepEqual(many.effects()[0].target.target.gain.events,once.effects()[0].target.target.gain.events,'100 guns have exactly the single-gun envelope');
+  many.advance(.4);many.audio.combatEvent({type:'weapon',attackType:'kinetic'});many.advance(.1);
+  many.advance(.4);many.audio.combatEvent({type:'weapon',attackType:'missile'});many.advance(.1);
+  const cues=many.effects();assert.equal(cues.length,3);
+  assert.equal(cues[0].type,'sine');assert.equal(cues[1].type,'triangle');assert.equal(cues[2].noise,true);
+  once.audio.destroy();many.audio.destroy();
+});
+
+test('a sustained accelerated event storm respects both the real-second global cap and family cooldowns',()=>{
+  function storm(multiplier){
+    const q=createCombatSoundQueue(),accepted=[];
+    for(let i=0;i<500;i++){
+      const time=i/100;
+      for(let j=0;j<10*multiplier;j++)for(const attackType of ['beam','kinetic','missile'])q.push({type:'weapon',attackType},time);
+      q.push({type:'impact'},time);q.push({type:'explosion'},time);
+      const cue=q.take(time);if(cue)accepted.push({...cue,time});
+    }
+    return accepted;
+  }
+  const normal=storm(1),fast=storm(4);assert.deepEqual(fast,normal,'four times as many events do not accelerate the soundscape');
+  assert.ok(normal.length>15);assert.ok(normal.length<=40);
+  for(const cue of normal)assert.ok(normal.filter(other=>other.time<=cue.time&&other.time>cue.time-1).length<=8);
+  for(const [type,cooldown]of [['beam',.24],['kinetic',.2],['missile',.42]]){
+    const cues=normal.filter(cue=>cue.attackType===type);assert.ok(cues.length>0,`${type} is not starved`);
+    for(let i=1;i<cues.length;i++)assert.ok(cues[i].time-cues[i-1].time>=cooldown-1e-9);
+  }
+});
+
+test('queue drops stale effects, prioritizes hull impacts and boss death, and never replays after clearing',()=>{
+  const q=createCombatSoundQueue();
+  q.push({type:'weapon',attackType:'beam'},0);assert.equal(q.take(.04),null);
+  q.push({type:'explosion',boss:false},.02);q.push({type:'explosion',boss:true},.03);
+  assert.deepEqual(q.take(.08),{type:'explosion',attackType:undefined,boss:true});
+  q.clear();assert.equal(q.take(1),null);
+  q.push({type:'impact'},2);assert.equal(q.take(3),null,'past impacts do not form a playback backlog');
+  assert.equal(q.push({type:'weapon',attackType:'unknown'},3),false);assert.equal(q.push(null,3),false);
+});
+
+test('music is scheduled by AudioContext time, with no catch-up flood and bounded active sources',async()=>{
+  const e=environment();await e.audio.unlock();e.audio.setScene('battle');
+  let peakMusic=0,peakEffects=0;
+  for(let i=0;i<400;i++){
+    for(let shot=0;shot<40;shot++)e.audio.combatEvent({type:'weapon',attackType:['beam','kinetic','missile'][shot%3]});
+    e.audio.play('click');e.advance(.05);
+    peakMusic=Math.max(peakMusic,e.music().filter(source=>!source.ended).length);
+    peakEffects=Math.max(peakEffects,e.effects().filter(source=>!source.ended).length);
+  }
+  assert.ok(e.music().length>30);assert.ok(peakMusic<=12);assert.ok(peakEffects<=5);
+  const before=e.music().length;e.context.currentTime+=60;e.advance(.05);
+  assert.ok(e.music().length-before<=6,'a long stalled frame schedules at most one current music step');
+  e.audio.destroy();assert.equal(e.context.nodes.filter(node=>!node.disconnected).length,0);
+});
+
+test('visibility, pause, music and effects settings clear pending combat sound and restore only after unlocking',async()=>{
+  const e=environment();e.page.hidden=true;e.listeners.get('visibilitychange')();assert.equal(await e.audio.unlock(),false);assert.equal(e.factories(),0);
+  e.page.hidden=false;e.listeners.get('visibilitychange')();assert.equal(e.factories(),0);
+  await e.audio.unlock();e.audio.setScene('battle');e.audio.combatEvent({type:'weapon',attackType:'beam'});e.audio.setPaused(true);e.advance(.2);
+  assert.equal(e.effects().length,0);assert.equal(e.audio.combatEvent({type:'impact'}),false);
+  e.audio.setPaused(false);e.advance(.2);assert.equal(e.effects().length,0,'pause clears pending volley');
+  e.audio.combatEvent({type:'weapon',attackType:'beam'});e.page.hidden=true;e.listeners.get('visibilitychange')();
+  assert.equal(e.context.suspendCalls,1);assert.equal(e.intervals.size,0);const sources=e.context.starts.length;e.advance(10);assert.equal(e.context.starts.length,sources);
+  e.page.hidden=false;e.listeners.get('visibilitychange')();await Promise.resolve();e.advance(.2);assert.equal(e.effects().length,0,'hidden-page effects never replay');
+  e.audio.setSettings({effects:0,music:.2});e.audio.combatEvent({type:'impact'});assert.equal(e.audio.play('click'),false);e.advance(.2);assert.equal(e.effects().length,0);
+  e.audio.setSettings({muted:true});assert.equal(e.intervals.size,0);assert.equal(e.audio.play('click'),false);assert.equal(e.audio.combatEvent({type:'impact'}),false);
+  e.audio.destroy();await e.audio.unlock();e.audio.setHidden(false);e.advance(1);assert.equal(e.factories(),1);assert.equal(e.intervals.size,0);
+});
+
+test('volume settings are clamped, copied and persisted independently of the game save',async()=>{
+  const e=environment({music:4,effects:-2,muted:'bad'});
+  assert.deepEqual(e.audio.getSettings(),{music:1,effects:0,muted:false});
+  const settings=e.audio.setSettings({music:.22,effects:.73,muted:true});settings.music=0;
+  assert.equal(e.audio.getSettings().music,.22);assert.equal(await e.audio.unlock(),false);assert.equal(e.factories(),0);
+  assert.deepEqual(JSON.parse(e.data.get(AUDIO_STORAGE_KEY)),{music:.22,effects:.73,muted:true});
+  e.audio.setSettings({music:NaN,effects:Infinity,unknown:99});assert.equal(e.audio.getSettings().music,.22);assert.equal(e.audio.getSettings().effects,.73);
+  e.audio.setSettings({muted:false});await e.audio.unlock();assert.equal(e.factories(),1);e.audio.destroy();
+});

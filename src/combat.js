@@ -5,7 +5,7 @@ import { ENEMY_MODELS, ENEMY_RANKS, getEnemyRank } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 
 /** Fixed-step vertical shooter. Presentation never changes simulation state. */
-export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, autopilot = false, simulationSpeed = 1 }) {
+export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onSound = () => {}, autopilot = false, simulationSpeed = 1 }) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
@@ -116,6 +116,12 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
   }
   function notify() { onUpdate(snapshot()); }
+  // Sound is presentation only. The mixer coalesces salvos using wall-clock time;
+  // its failure must never affect fixed-step damage, energy or random outcomes.
+  function sound(event) {
+    if (!alive || done || paused || typeof onSound !== 'function') return;
+    try { onSound({ ...event, tick: simTick }); } catch { /* Audio may be unavailable. */ }
+  }
   function updateLoadout(nextStats) {
     if (!alive || done || player.hull <= 0) return { ok: false, message: '战斗已结束，无法调整装备。' };
     if (!nextStats || typeof nextStats !== 'object' || !Array.isArray(nextStats.weapons)
@@ -237,6 +243,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     player.energy = Math.max(0, player.energy - weapon.energyCost);
     weapon.nextTick = simTick + weapon.intervalTicks;
     weapon.shots++;
+    sound({ type: 'weapon', attackType: type, weaponId: weapon.id, damage: weapon.damage });
     return true;
   }
   function spawnWave() {
@@ -337,6 +344,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
     shake = Math.min(4, hit.hullDamage > 0 ? 4 : 1.6);
     flash = hit.hullDamage > 0 ? .14 : .05;
     burst(b.x, b.y, hit.hullDamage > 0 ? '#ff857b' : '#7cf5ee', 7, .6);
+    if (hit.hullDamage + hit.shieldDamage > 0) sound({ type: 'impact', attackType: b.type, damage: hit.hullDamage + hit.shieldDamage, hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
     if (player.hull <= 0) finish(false);
   }
 
@@ -398,7 +406,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
         e.contactAt = elapsed + .6;
         damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: (e.boss ? 23 : 13) * enemyScale });
         if (done || !alive) return;
-        if (!e.boss) { e.dead = true; burst(e.x, e.y, '#ffaf83', 14); }
+        if (!e.boss) { e.dead = true; sound({ type: 'explosion', boss: false, modelId: e.modelId, cause: 'collision' }); burst(e.x, e.y, '#ffaf83', 14); }
       }
     }
     for (const b of bullets) {
@@ -429,6 +437,7 @@ export function startCombat(canvas, { stats, hull, encounter = {}, onUpdate = ()
             e.dead = true;
             kills++;
             if (e.boss) { bosses++; shake = 3.5; banner = { title: '精英舰船已击毁', subtitle: '资源信标已标记 · 继续突破封锁', until: elapsed + 2.5 }; }
+            sound({ type: 'explosion', boss: !!e.boss, modelId: e.modelId, cause: 'weapon' });
             burst(e.x, e.y, e.boss ? '#ffb46e' : '#8cced9', e.boss ? 45 : 15, e.boss ? 1.8 : 1);
             if (e.boss || random() < .19) pickups.push({ x: e.x, y: e.y, type: e.boss ? 'hull' : 'energy', life: 9 });
           }

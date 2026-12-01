@@ -2,7 +2,10 @@ import * as G from './game.js';
 import { icon, moduleArt, shipArt, npcPortrait } from './art.js';
 import { getCommercialNpcs, getNpc, getNpcDialogue } from './npcs.js';
 import { startCombat } from './combat.js';
-import { renderStarMap, renderMapLegend } from './star-map.js';
+import { renderStarMap, renderMapLegend, animateMapHop } from './star-map.js';
+import { findRoute, createRouteNavigator } from './navigation.js';
+import { createGameAudio } from './audio.js';
+import { renderAudioSettings } from './audio-ui.js';
 import { renderSectorMap } from './sector-map.js';
 import { SECTOR_COUNT, getSectorInfo, getGateAccess } from './campaign.js';
 import { previewLoadout, suggestedPlacement } from './loadout-preview.js';
@@ -20,6 +23,24 @@ const ui = { page: 'hangar', selected: null, grab: null, lootSelected: null, inc
 let combat = null, battleHud = null, toastTimer, saveNotice = true;
 let combatStats=null,modalReturnFocus=null;
 let pointerDrag=null,ignoreClickUntil=0,previewKey='',suppressedPointer=null,rotationPressPointer=null;
+const gameAudio=createGameAudio();
+let travelState={active:false,routeIds:[],hopping:false};
+const routeNavigator=createRouteNavigator({
+ getState:()=>state,
+ animateStep:({fromId,toId,map,signal})=>{gameAudio.play('travel');return animateMapHop($('#galaxy'),map,fromId,toId,{duration:700,signal});},
+ moveStep:id=>{const result=G.moveTo(state,id);act(result,{quiet:true});ui.buy=[];ui.sell=[];return result;},
+ onChange:snapshot=>{
+  const sameHop=travelState.hopping&&snapshot.hopping&&travelState.fromId===snapshot.fromId&&travelState.toId===snapshot.toId;
+  travelState=snapshot;
+  if(sameHop){updateTravelStatus();return;}
+  render();
+ },
+ onStop:({reason,result})=>{
+  if(reason==='cancelled')notify('自动航行已取消。');
+  else if(['error','interrupted','state-changed'].includes(reason))notify('航行已中断，请重新选择目的地。',true);
+  else if(result?.ok&&!ui.modal)notify(result.message);
+ },
+});
 const $ = s => document.querySelector(s);
 function readQuality(){try{return localStorage.getItem('frontier-quality')||'high';}catch{return 'high';}}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -41,7 +62,7 @@ const statNames = {beam:'光束火力',kinetic:'实弹火力',missile:'导弹 / 
 const statIcons = {beam:'beam',kinetic:'target',missile:'missile',energy:'bolt',regen:'bolt',shield:'shield',armor:'armor',antiAir:'target',speed:'engine',scanner:'scan',repair:'upgrade',aiLevel:'cpu',shieldReduction:'shield',armorReduction:'armor',antiAirReduction:'target',maxHull:'ship',weaponCount:'target',fireEnergyPerSecond:'bolt'};
 const MODE_NAMES={off:'关闭',on:'启动',auto:'自动发射',manual:'手动发射'};
 const AI_NAMES=['未接入','辅助驾驶','战术规避','预测规划'];
-function notify(text, bad = false) { const el=$('#toast-root'); el.innerHTML=`${icon(bad?'close':'check',18)}<span>${esc(text)}</span>`; el.className=`visible ${bad?'bad':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className='',3600); }
+function notify(text, bad = false) { if(bad)gameAudio.play('error');const el=$('#toast-root'); el.innerHTML=`${icon(bad?'close':'check',18)}<span>${esc(text)}</span>`; el.className=`visible ${bad?'bad':''}`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.className='',3600); }
 function persist() { incomeBaseline=incomeSnapshot();try { const r=G.saveGame(state); if(r===false || r?.ok===false) throw new Error(); } catch { if(saveNotice) notify('浏览器存储不可用，请在设置中导出存档。',true); saveNotice=false; } }
 function act(result, {quiet=false}={}) {
  if(result.ok){
@@ -52,7 +73,7 @@ function act(result, {quiet=false}={}) {
  if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
  return result.ok;
 }
-function navigate(page) { if(combat) return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true); ui.page=page; if(page!=='trade')ui.npcId=null; ui.selected=null; ui.buy=[];ui.sell=[];render();window.scrollTo(0,0); }
+function navigate(page) { if(combat) return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);stopNavigation('navigation'); ui.page=page; if(page!=='trade')ui.npcId=null; ui.selected=null; ui.buy=[];ui.sell=[];render();window.scrollTo(0,0); }
 function resource(name,value,label){return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;}
 function render() {
   const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.slot-grid-scroll'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(n=>({top:n.scrollTop,left:n.scrollLeft}))}));
@@ -62,6 +83,7 @@ function render() {
   document.getElementById('item-tooltip')?.remove();
   if(ui.page==='trade'&&!getNpc(state,ui.npcId)){ui.page='commercial';ui.npcId=null;ui.buy=[];ui.sell=[];}
   const node=currentNode(),st=G.computeStats(state),inBattle=ui.page==='battle';
+  gameAudio.setScene(inBattle?'battle':'ambient');if(!inBattle)gameAudio.setPaused(false);
   $('#app').innerHTML=`<div class="app-shell game-shell page-${ui.page}"><div class="main-shell">
     <header class="topbar"><div class="brand">${icon('ship',24)}<div><strong>边境漫游者</strong><small>FRONTIER DRIFTER</small></div></div><div class="top-location"><span class="signal-dot"></span><b>${esc(node.name)}</b><span class="muted">${typeNames[node.type]}</span></div><div class="resources">${resource('credits',fmt(state.credits),'信用点')}${resource('scrap',fmt(state.scrap),'合金')}${resource('fuel',`${state.fuel}<em> / ${state.maxFuel||12}</em>`,'燃料')}</div><div class="captain"><span>航行日 <b>${state.day}</b></span></div><div class="header-actions"><button class="icon-button" data-action="help" aria-label="游戏说明" title="游戏说明">${icon('help',19)}</button><button class="icon-button" data-action="settings" aria-label="设置" title="设置">${icon('settings',19)}</button></div></header>
     <nav class="game-nav" aria-label="游戏菜单">${[['hangar','ship','舰船'],['map','map','星图'],['commercial','trade','商业区'],['upgrade','upgrade','船坞'],['catalog','catalog','图鉴']].map(([page,i,label],index)=>`<button class="game-nav-item ${(ui.page===page||(page==='commercial'&&ui.page==='trade'))?'active':''}" data-action="nav" data-page="${page}" ${inBattle?'disabled':''} ${ui.page===page?'aria-current="page"':''}><small class="nav-shortcut">0${index+1}</small>${icon(i,18)}<span>${label}</span></button>`).join('')}<span class="game-nav-status"><i class="signal-dot"></i>${inBattle?'交战中':node.type==='station'?'已停靠':'航行中'}</span></nav>
@@ -128,23 +150,24 @@ function moduleModeControls(item){
  return `<div class="hangar-module-controls"><div class="module-control-title"><h3>运行模式</h3>${contextHelp('modes')}</div><div class="bay-mode-controls" role="group" aria-label="${esc(d.name)}运行模式">${modes.map(mode=>`<button data-action="module-mode" data-module-id="${esc(item.id)}" data-mode="${mode}" aria-pressed="${mode===d.mode}">${MODE_NAMES[mode]}</button>`).join('')}</div></div>`;
 }
 
-function connected(id){return state.map.edges.some(([a,b])=>(a===state.map.currentId&&b===id)||(b===state.map.currentId&&a===id));}
 function mapTabs(){
  return `<div class="map-view-tabs" role="group" aria-label="星图层级">${[['local','本区星图'],['sectors','星区总览']].map(([view,label])=>`<button data-action="map-view" data-view="${view}" aria-pressed="${ui.mapView===view}">${label}</button>`).join('')}</div>`;
 }
 function mapPage(st){
  if(ui.mapView==='sectors')return sectorPage();
  const selected=state.map.nodes.find(n=>n.id===ui.node)||currentNode(),specialties=selected.specialties||[],sector=getSectorInfo(state.sector);
+ const route=findRoute(state.map,selected.id),hops=Math.max(0,(route?.length||1)-1);
  const gate=selected.type==='gate'?getGateAccess(state,selected):null;
  const destination=gate?getSectorInfo(gate.targetSector):null;
  const gateAction=gate?button('sector',gate.open?`跃迁至 ${String(destination.id).padStart(2,'0')} 星区`:'星门未解锁','map','primary wide',gate.open?'':'disabled'):'';
  return `${pageHead(`SECTOR ${String(state.sector).padStart(2,'0')} / ${SECTOR_COUNT}`,esc(sector.name),'',mapTabs())}
- <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline"><span>${esc(sector.region)} <b>敌舰强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${renderStarMap(state,selected.id)}${renderMapLegend()}</section>
+ <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline"><span>${esc(sector.region)} <b>敌舰强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${travelState.active?`<div class="map-route-status" role="status"><span data-travel-status>${travelStatusText()}</span>${button('cancel-travel','取消航行','','subtle')}</div>`:''}${renderStarMap(state,selected.id,{routeIds:travelState.active?travelState.routeIds:route||[],travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null})}${renderMapLegend()}</section>
  <aside class="map-detail right-stack"><section class="panel destination-panel"><div class="destination-art ${selected.type}"><div class="big-planet"></div><div class="planet-orbit"></div><span>${typeNames[selected.type]}</span></div><div class="destination-body"><div class="eyebrow">${esc(selected.region||sector.region)} · ${selected.visited?'已探索':'坐标已知'}</div><h2>${esc(selected.name)}</h2><div class="node-services">${({station:['补给','贸易','维修'],combat:['巡逻舰群'],salvage:['残骸打捞'],anomaly:['未知信号'],gate:[gate?.direction==='backward'?'返回外缘':'深入内圈',gate?.open?'星门开放':'星门锁定']}[selected.type]||[]).map(service=>`<span class="tag">${service}</span>`).join('')}</div>
  ${gate?`<div class="gate-destination"><span>连接星区 ${String(destination.id).padStart(2,'0')}</span><strong>${esc(destination.name)}</strong><small>敌舰强度 ×${precise(destination.enemyScale)}</small></div>${gate.open?'':`<p class="gate-lock-reason">${esc(gate.reason)}</p>`}`:''}
  ${specialties.length?`<div class="destination-specialties"><strong>本港特产 · 50% 产地价</strong>${specialties.map(type=>`<p>${esc(G.CATALOG[type]?.name||type)}<br><small>购入 ${fmt(G.CATALOG[type]?.price*.5)} · 本港回收 ${fmt(G.CATALOG[type]?.price*.3)} · 外地回收 ${fmt(G.CATALOG[type]?.price*.6)}</small></p>`).join('')}</div>`:''}
- <div class="destination-stat"><span>当地威胁</span><span class="danger-pips">${Array.from({length:3},(_,i)=>`<i class="${i<selected.danger?'on':''}"></i>`).join('')} ${['安全','低','中','高'][Math.min(3,selected.danger||0)]}</span></div><div class="destination-stat"><span>航行消耗</span><b>${selected.id===state.map.currentId?'已抵达':'1 燃料 / 1 航行日'}</b></div>
- ${selected.id===state.map.currentId?(selected.type==='station'?button('nav','前往商业区','trade','primary wide','data-page="commercial"'):gate?gateAction:button('nav','整备舰船','ship','primary wide','data-page="hangar"')):button('travel',connected(selected.id)?'启程前往':'请沿相邻航路前往','engine','primary wide',connected(selected.id)?'':'disabled')}</div></section>
+ <div class="destination-stat"><span>当地威胁</span><span class="danger-pips">${Array.from({length:3},(_,i)=>`<i class="${i<selected.danger?'on':''}"></i>`).join('')} ${['安全','低','中','高'][Math.min(3,selected.danger||0)]}</span></div><div class="destination-stat"><span>规划航程</span><b>${selected.id===state.map.currentId?'已抵达':route?`${hops} 跳 · 每跳 1 燃料`:'无可用航路'}</b></div>
+ ${route&&hops>1?`<div class="destination-route" aria-label="规划航路">${route.map(id=>`<span>${esc(state.map.nodes.find(n=>n.id===id)?.name||id)}</span>`).join('<i>·</i>')}</div>`:''}
+ ${travelState.active?button('cancel-travel',travelState.cancelRequested?'本段到站后停止':'取消自动航行','close','subtle wide',travelState.cancelRequested?'disabled':''):selected.id===state.map.currentId?(selected.type==='station'?button('nav','前往商业区','trade','primary wide','data-page="commercial"'):gate?gateAction:button('nav','整备舰船','ship','primary wide','data-page="hangar"')):button('travel',hops>1?`自动航行 · ${hops} 跳`:'启程前往','engine','primary wide',route?'':'disabled')}</div></section>
  <section class="panel log-panel">${panelHead('航行日志')}${state.log.slice(0,4).map(l=>`<div class="log-entry"><i></i><span>${esc(l.message||l.text||l)}</span></div>`).join('')||'<p class="muted">暂无记录</p>'}</section></aside></div>`;
 }
 function sectorPage(){
@@ -161,8 +184,23 @@ function sectorPage(){
  ${access&&!access.open?`<p class="gate-lock-reason">${esc(access.reason)}</p>`:''}</div></section><section class="panel sector-navigation-status"><span class="signal-dot"></span><div><small>当前舰船位置</small><strong>${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector).name)}</strong><span>${esc(currentNode().name)}</span></div>${contextHelp('sectors','星区说明')}</section></aside></div>`;
 }
 function bindMap(){
- document.querySelectorAll('[data-node]').forEach(n=>n.onclick=()=>{ui.node=n.dataset.node;render();});
+ document.querySelectorAll('[data-node]').forEach(n=>{n.disabled=travelState.active;n.onclick=()=>{if(travelState.active)return;ui.node=n.dataset.node;render();};});
  document.querySelectorAll('[data-sector-select]').forEach(n=>n.onclick=()=>{ui.sector=Number(n.dataset.sectorSelect);render();});
+}
+function travelStatusText(){
+ const name=state.map.nodes.find(n=>n.id===travelState.destinationId)?.name||'';
+ return `${travelState.cancelRequested?'正在结束当前航段':`自动航行 · ${esc(name)}`}<small>${travelState.completed} / ${travelState.total} 跳 · ${travelState.cancelRequested?'到站后停止':'任意键取消'}</small>`;
+}
+function updateTravelStatus(){
+ const status=$('[data-travel-status]');if(status)status.innerHTML=travelStatusText();
+ document.querySelectorAll('[data-action="cancel-travel"]').forEach(n=>{n.disabled=!!travelState.cancelRequested;if(travelState.cancelRequested)n.textContent='本段到站后停止';});
+}
+function stopNavigation(reason='navigation'){if(routeNavigator.isActive())routeNavigator.cancel(reason,{abortCurrent:true});}
+function beginTravel(){
+ if(ui.modal||combat||document.hidden)return;
+ const result=routeNavigator.start(ui.node);
+ if(result.ok&&window.matchMedia('(max-width:650px)').matches)$('#galaxy')?.scrollIntoView({block:'center',behavior:'auto'});
+ if(!result.ok)notify({busy:'舰船已在航行中。',encounter:'请先处理当前遭遇。',loot:'请先整理待收取物品。',unreachable:'没有连通目的地的航路。',current:'已经抵达这个星系。'}[result.reason]||'当前无法启程。',true);
 }
 function rarityOf(type){return G.RARITIES[G.CATALOG[type]?.rarity||'white'];}
 function rarityStyle(type){const r=rarityOf(type);return `--item-color:${r.color};--rarity-color:${r.color};--rarity-bg:${r.bg}`;}
@@ -300,6 +338,7 @@ function rotateSelection(){
 }
 function openIncome(){
  const receipt=ui.income;if(!receipt)return;ui.income=null;
+ gameAudio.play('income');
  showModal(`<div class="eyebrow">RECEIPT / CARGO</div><h2>收入结算</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金'],['fuel','燃料']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`,'income-modal');
 }
 function openLootDialog(){
@@ -329,6 +368,7 @@ function confirmDiscard(id){
 }
 function closeModal(){ui.modal=null;$('#modal-root').innerHTML='';$('#app').inert=false;if(modalReturnFocus?.isConnected)modalReturnFocus.focus();modalReturnFocus=null;}
 function showModal(body,cls=''){
+ stopNavigation('dialog');
  if(!ui.modal)modalReturnFocus=document.activeElement;
  ui.modal=cls||'generic';$('#app').inert=true;
  $('#modal-root').innerHTML=`<div class="modal-backdrop"><section class="modal ${cls}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button class="modal-close icon-button" data-action="close-modal" aria-label="关闭">${icon('close',22)}</button>${body}</section></div>`;
@@ -342,10 +382,11 @@ function launchBattle(){
   if(!combatStats.aiLevel){ui.autoPreferred=false;ui.battleSpeed=1;}
   ui.battleSelected=(state.items.find(i=>installed(i)&&G.resolveItem(i).mode==='manual')||state.items.find(i=>installed(i)&&G.CATALOG[i.type].category==='weapon')||state.items.find(installed))?.id||null;
   ui.page='battle';render();
-  combat=startCombat($('#combat-canvas'),{stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,simulationSpeed:ui.battleSpeed,onUpdate:updateHud,onComplete:finishBattle});
+  combat=startCombat($('#combat-canvas'),{stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,simulationSpeed:ui.battleSpeed,onUpdate:updateHud,onComplete:finishBattle,onSound:event=>gameAudio.combatEvent(event)});
   combat.setQuality(ui.quality);$('#combat-canvas').focus();
 }
 function updateHud(data){
+  gameAudio.setPaused(!!data.paused);
   battleHud=data;if(!$('#hud-hull'))return;
   const st=data.liveStats||combatStats||G.computeStats(state);
   for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
@@ -403,7 +444,7 @@ function changeModuleMode(id,mode){
  }else{persist();render();}
 }
 
-function finishBattle(result){combat?.destroy();combat=null;const before={credits:state.credits,scrap:state.scrap,count:state.items.length};const r=G.completeBattle(state,result);persist();ui.page='hangar';ui.node=state.map.currentId;render();showModal(`<div class="result-symbol ${result.victory?'':'defeat'}">${icon(result.victory?'check':'shield',40)}</div><div class="eyebrow">${result.victory?'SECTOR SECURED':'RESCUE COMPLETE'}</div><h2>${result.victory?'航道已清理':'已获救返回空间站'}</h2><p>${esc(r.message||'本次航行已记录。')}</p><div class="encounter-facts"><div><span>击毁敌机</span><strong>${result.kills}</strong></div><div><span>击毁首领</span><strong>${result.bosses}</strong></div><div><span>获得模块</span><strong>${r.loot?.length||0}</strong></div></div><div class="loot-summary"><span>${icon('credits',18)} ${state.credits-before.credits>=0?'+':''}${state.credits-before.credits} 信用点</span><span>${icon('scrap',18)} +${Math.max(0,state.scrap-before.scrap)} 合金</span>${r.income?.fuel?`<span>${icon('fuel',18)} +${r.income.fuel} 燃料</span>`:''}</div>${button('close-modal',state.pendingLoot?.length?'整理战利品':'整备舰船','ship','primary wide')}`,'result-modal');}
+function finishBattle(result){combat?.destroy();combat=null;gameAudio.play(result.victory?'victory':'defeat');const before={credits:state.credits,scrap:state.scrap,count:state.items.length};const r=G.completeBattle(state,result);persist();ui.page='hangar';ui.node=state.map.currentId;render();showModal(`<div class="result-symbol ${result.victory?'':'defeat'}">${icon(result.victory?'check':'shield',40)}</div><div class="eyebrow">${result.victory?'SECTOR SECURED':'RESCUE COMPLETE'}</div><h2>${result.victory?'航道已清理':'已获救返回空间站'}</h2><p>${esc(r.message||'本次航行已记录。')}</p><div class="encounter-facts"><div><span>击毁敌机</span><strong>${result.kills}</strong></div><div><span>击毁首领</span><strong>${result.bosses}</strong></div><div><span>获得模块</span><strong>${r.loot?.length||0}</strong></div></div><div class="loot-summary"><span>${icon('credits',18)} ${state.credits-before.credits>=0?'+':''}${state.credits-before.credits} 信用点</span><span>${icon('scrap',18)} +${Math.max(0,state.scrap-before.scrap)} 合金</span>${r.income?.fuel?`<span>${icon('fuel',18)} +${r.income.fuel} 燃料</span>`:''}</div>${button('close-modal',state.pendingLoot?.length?'整理战利品':'整备舰船','ship','primary wide')}`,'result-modal');}
 function help(topic='help',rank=null){
  combat?.pause();
  if(topic==='enemies')ui.enemyRank=rank===null?getEnemyRank(state.sector,state.encounter?.danger||1).index:rank;
@@ -411,7 +452,33 @@ function help(topic='help',rank=null){
 }
 function itemHelp(id){const item=state.items.find(i=>i.id===id);if(!item)return;const d=G.resolveItem(item);showModal(`<div class="eyebrow">MODULE / INFO</div><h2>${esc(itemName(item))}</h2><div class="help-sections"><section><h3>装备效果</h3><p>${esc(d.description)}</p><p>${esc(equipmentEffect(d))}</p></section><section><h3>邻接协同</h3><p>${esc(d.synergy)}</p></section><section><h3>实例</h3><p>序列号 ${esc(item.id)} · 强化 +${item.upgradeLevel||0}</p></section></div><div class="help-topic-nav">${contextHelp(d.cargoOnly?'trade':'modes',d.cargoOnly?'贸易规则':'运行模式说明')}</div>`,'context-help-modal');}
 
-function settings(){showModal(`<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2><div class="settings-section"><h3>战斗画质</h3><p>低画质减少粒子和背景细节，玩法保持一致。</p><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}"`)).join('')}</div></div><div class="settings-section"><h3>本地存档</h3><p>进度自动保存在当前浏览器中。导出可备份或迁移到另一台设备。</p><div class="settings-buttons">${button('export','导出存档','download','subtle')}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div><div class="settings-section danger-zone"><div><h3>开启新航程</h3><p>重置当前舰船、物资和星图。</p></div>${button('reset-confirm','重置进度','reset','danger')}</div>`,'settings-modal');}
+function settings(){
+ combat?.pause();
+ showModal(`<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2>${renderAudioSettings(gameAudio.getSettings())}<div class="settings-section"><h3>战斗画质</h3><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}"`)).join('')}</div></div>${combat?'':`<div class="settings-section"><h3>本地存档</h3><div class="settings-buttons">${button('export','导出存档','download','subtle')}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div><div class="settings-section danger-zone"><div><h3>开启新航程</h3></div>${button('reset-confirm','重置进度','reset','danger')}</div>`}`,'settings-modal');
+}
+
+document.addEventListener('pointerdown',()=>{void gameAudio.unlock();},{capture:true});
+document.addEventListener('keydown',e=>{
+ void gameAudio.unlock();
+ if(routeNavigator.isActive()){
+  routeNavigator.cancel('cancelled');
+  e.preventDefault();e.stopImmediatePropagation();
+ }
+},{capture:true});
+document.addEventListener('click',e=>{
+ const control=e.target.closest('button,[role="button"]');
+ if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&control.dataset.action!=='fire-weapon')gameAudio.play('click');
+});
+document.addEventListener('input',e=>{
+ const key=e.target.dataset.audioSetting;if(!['music','effects'].includes(key))return;
+ gameAudio.setSettings({[key]:Number(e.target.value)/100});
+ const output=e.target.parentElement.querySelector('output');if(output)output.textContent=`${e.target.value}%`;
+});
+document.addEventListener('change',e=>{if(e.target.dataset.audioSetting==='effects')gameAudio.play('confirm');});
+document.addEventListener('visibilitychange',()=>{gameAudio.setHidden(document.hidden);if(document.hidden)stopNavigation('hidden');});
+window.addEventListener('pagehide',()=>{stopNavigation('pagehide');gameAudio.setHidden(true);});
+window.addEventListener('pageshow',()=>gameAudio.setHidden(document.hidden));
+
 
 document.addEventListener('dragstart',e=>{if(e.target.closest('[data-item],[data-loot-item],.exchange-item'))e.preventDefault();});
 // Suppress only the click generated by the pointer that just completed a drag.
@@ -444,9 +511,10 @@ document.addEventListener('click',e=>{
  else if(a==='loot-collect-all'){let count=0;for(const item of [...state.pendingLoot])if(G.collectLoot(state,item.id).ok)count++;persist();ui.lootSelected=null;openLootDialog();notify(count?`已装入 ${count} 件物品。`:'货仓没有能放下剩余物品的空间。',!count);}
  else if(a==='loot-finish'){finishLootCollection();}
  else if(a==='loot-discard-rest'){if(act(G.discardPendingLoot(state),{quiet:true})){ui.lootSelected=null;ui.selected=null;closeModal();render();}}
- else if(a==='travel'){const r=G.moveTo(state,ui.node);act(r);ui.buy=[];ui.sell=[];render();}
+ else if(a==='travel'){beginTravel();}
+ else if(a==='cancel-travel'){routeNavigator.cancel('cancelled');}
  else if(a==='sector'){if(act(G.newSector(state))){ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.buy=[];ui.sell=[];ui.npcId=null;}render();}
- else if(a==='map-view'){ui.mapView=b.dataset.view==='sectors'?'sectors':'local';if(ui.mapView==='sectors')ui.sector=state.sector;render();}
+ else if(a==='map-view'){stopNavigation('navigation');ui.mapView=b.dataset.view==='sectors'?'sectors':'local';if(ui.mapView==='sectors')ui.sector=state.sector;render();}
  else if(a==='locate-gate'){ui.node=b.dataset.nodeId;ui.mapView='local';render();}
  else if(a==='npc-talk'){openNpcDialogue(b.dataset.npc);}
  else if(a==='npc-chat'){openNpcDialogue(b.dataset.npc,'chat');}
@@ -467,7 +535,8 @@ document.addEventListener('click',e=>{
    document.querySelector(`${ui.modal?'#modal-root':'#enemy-catalog'} [data-action="enemy-guide-rank"][data-rank="${rank}"]`)?.focus({preventScroll:true});
  }
  else if(a==='item-info'){itemHelp(b.dataset.moduleId);}
- else if(a==='settings'){if(combat)return notify('请在战斗结束后调整系统设置。');settings();}
+ else if(a==='settings'){settings();}
+ else if(a==='audio-mute'){const muted=!gameAudio.getSettings().muted;gameAudio.setSettings({muted});if(!muted)void gameAudio.unlock();b.setAttribute('aria-pressed',String(muted));b.classList.toggle('primary',!muted);b.classList.toggle('subtle',muted);b.textContent=muted?'已静音 · 开启声音':'声音已开启 · 静音';}
  else if(a==='close-modal'){if(combat)closeModal();else requestModalClose();}
  else if(a==='flight-mode'){ui.autoPreferred=b.dataset.mode==='auto';if(!ui.autoPreferred)ui.battleSpeed=1;openEncounter();}
  else if(a==='flight-speed'){ui.battleSpeed=Number(b.dataset.speed);openEncounter();}
@@ -483,14 +552,14 @@ document.addEventListener('click',e=>{
  else if(a==='pause')combat?.pause();
  else if(a==='resume')combat?.resume();
  else if(a==='retreat'){const r=G.escapeEncounter(state);act(r);persist();if(!state.encounter){combat?.destroy();combat=null;if(battleHud)state.hull=Math.max(1,battleHud.hull);persist();ui.page='map';render();}else {const retreat=document.querySelector('[data-action="retreat"]');if(retreat){retreat.disabled=true;retreat.textContent='航道已锁定';}combat?.resume();}}
- else if(a==='quality'){ui.quality=b.dataset.quality;try{localStorage.setItem('frontier-quality',ui.quality);}catch{}settings();}
+ else if(a==='quality'){ui.quality=b.dataset.quality;combat?.setQuality(ui.quality);try{localStorage.setItem('frontier-quality',ui.quality);}catch{}settings();}
  else if(a==='export'){const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`边境漫游者-第${state.day}日.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify('存档已导出');}
  else if(a==='import'){$('#save-import').click();}
  else if(a==='reset-confirm')showModal(`<div class="eyebrow">NEW VOYAGE</div><h2>开启新的航程？</h2><p>当前舰船、资源与星图将被新存档替换。<br>建议先在设置中导出当前进度。</p><div class="modal-actions">${button('reset','确认重置','','danger')}${button('settings','保留进度','','subtle')}</div>`);
- else if(a==='reset'){state=G.createGame();persist();closeModal();ui.page='hangar';ui.selected=null;ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.npcId=null;ui.buy=[];ui.sell=[];render();notify('新航程已创建');}
+ else if(a==='reset'){stopNavigation('reset');state=G.createGame();persist();closeModal();ui.page='hangar';ui.selected=null;ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.npcId=null;ui.buy=[];ui.sell=[];render();notify('新航程已创建');}
 });
 function showUpgrade(key){const level=state.ship.upgrades[key]||0;const info=G.getUpgradeInfo?.(state,key);const labels={hull:'结构加固',grid:'舱体扩建',scanner:'导航阵列'};showModal(`<div class="eyebrow">SHIPYARD UPGRADE</div><h2>${labels[key]} · 等级 ${level+1}</h2><p>${info?.description||{hull:'增加 35 点最大船体，提高战斗容错。',grid:'永久扩大舰载格仓，安装更多模块。',scanner:'增强导航扫描，提高逃离能力。'}[key]}</p><div class="upgrade-price">${info?`${icon('credits',20)} ${fmt(info.credits??info.cost?.credits)} 信用点 &nbsp; ${icon('scrap',20)} ${fmt(info.scrap??info.cost?.scrap)} 合金`:'点击升级会校验并扣除当前等级所需信用点与合金。'}</div><div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" ${info?.maxed||state.credits<info?.credits||state.scrap<info?.scrap?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`);}
-document.addEventListener('change',async e=>{if(e.target.id!=='save-import'||!e.target.files[0])return;try{const text=await e.target.files[0].text();if(text.length>1000000)throw new Error('文件过大');const imported=JSON.parse(text);if(G.validateState){if(!G.validateState(imported))throw new Error('无效存档');}else if(imported.version!==1||!Array.isArray(imported.items)||!imported.map?.nodes||!imported.ship?.upgrades||!Number.isFinite(imported.credits))throw new Error('无效存档');const previous=state;try{G.computeStats(imported);state=imported;persist();closeModal();ui.page='hangar';ui.selected=null;ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.npcId=null;ui.buy=[];ui.sell=[];render();notify('存档已恢复');}catch(err){state=previous;throw err;}}catch{notify('导入失败：请使用本游戏导出的有效 JSON 存档。',true);}});
+document.addEventListener('change',async e=>{if(e.target.id!=='save-import'||!e.target.files[0])return;try{const text=await e.target.files[0].text();if(text.length>1000000)throw new Error('文件过大');const imported=JSON.parse(text);if(G.validateState){if(!G.validateState(imported))throw new Error('无效存档');}else if(imported.version!==1||!Array.isArray(imported.items)||!imported.map?.nodes||!imported.ship?.upgrades||!Number.isFinite(imported.credits))throw new Error('无效存档');const previous=state;try{G.computeStats(imported);stopNavigation('import');state=imported;persist();closeModal();ui.page='hangar';ui.selected=null;ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.npcId=null;ui.buy=[];ui.sell=[];render();notify('存档已恢复');}catch(err){state=previous;throw err;}}catch{notify('导入失败：请使用本游戏导出的有效 JSON 存档。',true);}});
 persist();render();
 
 function inspectModule(target){
