@@ -1,0 +1,35 @@
+/* Identification stays inside its dialog; these same silhouettes fly in combat. */
+.modal.enemy-guide-modal { width:min(1100px,calc(100vw - 36px));max-width:1100px;padding:25px 28px; }
+.game-shell .enemy-catalog-panel { min-height:0;flex:1;overflow:auto;padding:16px; }
+.enemy-guide-embedded .enemy-guide-model-copy { padding:12px 13px; }.enemy-guide-embedded .enemy-guide-defense { margin-top:10px; }.enemy-guide-embedded .enemy-guide-paint { margin:0; }
+.enemy-guide-heading { padding-right:28px; }.enemy-guide-heading .eyebrow { display:block;margin-bottom:7px;color:#baaa83; }
+.enemy-guide-heading p { margin:11px 0 18px;font-size:12px;color:#acbfc7;line-height:1.7; }
+.enemy-guide-paint { display:flex;align-items:center;gap:24px;padding:13px 15px;border:1px solid #40525e;background:#0c1720; }
+.enemy-guide-paint-label { flex:none;display:flex;flex-direction:column;gap:5px; }.enemy-guide-paint-label>span { font-size:12px;color:#d3d5c9; }.enemy-guide-paint-label small { font-size:10px;color:#8198a5; }
+.enemy-guide-ranks { flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px; }
+.enemy-guide-ranks button { display:flex;align-items:center;justify-content:center;gap:7px;min-height:36px;border:1px solid #364954;background:#15232c;font-size:11px;color:#a9b9c1; }
+.enemy-guide-ranks button i { display:block;width:8px;height:8px;background:var(--rank-color);box-shadow:0 0 0 2px #080f1699; }
+.enemy-guide-ranks button[aria-pressed=true] { border-color:var(--rank-color);color:var(--rank-color);background:color-mix(in srgb,var(--rank-color) 11%,#0d1923);box-shadow:inset 0 -2px 0 var(--rank-color); }
+.enemy-guide-ranks button:hover { border-color:var(--rank-color);color:#e0e8eb; }
+.enemy-guide-defense-legend { display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;margin-top:12px;padding:0 1px;color:#8fa7b4;font-size:10px; }
+.enemy-defense-key { display:inline-flex;align-items:center;gap:6px;color:var(--defense-color);font-size:10px;white-space:nowrap; }.enemy-defense-key svg { flex:none;width:18px;height:18px; }
+.enemy-guide-group { margin-top:25px; }
+.enemy-guide-group-heading { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px; }.enemy-guide-group-heading h3 { display:flex;align-items:center;gap:10px;font-size:14px;color:#ddc793;letter-spacing:1px; }.enemy-guide-group-heading h3 b { font:11px monospace;padding:3px 5px;border:1px solid #4a5760;color:#9fb3bf; }.enemy-guide-group-heading>span { font-size:10px;color:#8ba1af;line-height:1.6; }
+.enemy-guide-grid { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px; }
+.enemy-guide-card { min-width:0;background:#0d1822;border:1px solid #3a4b58; }
+.enemy-guide-model-art { position:relative;display:grid;place-items:center;height:170px;overflow:hidden;background:linear-gradient(0deg,#070f1780,transparent 35%),radial-gradient(ellipse,color-mix(in srgb,var(--enemy-rank-color) 8%,#0d1822),#08121c 72%);border-bottom:1px solid #30434f; }
+.enemy-guide-model-art:before { content:'';position:absolute;inset:13px;border:1px solid #4f6c7a22;pointer-events:none; }
+.enemy-guide-model-art>svg { width:100%;height:148px;max-width:220px;position:relative; }
+.enemy-guide-card.boss .enemy-guide-model-art { height:186px; }.enemy-guide-card.boss .enemy-guide-model-art>svg { height:167px;max-width:250px; }
+.enemy-guide-fire-type { display:flex;align-items:center;gap:5px;position:absolute;right:10px;bottom:9px;font-size:9px;color:#8ca4b1;background:#0b1621d9;padding:3px 5px; }
+.enemy-guide-model-copy { padding:12px 13px; }.enemy-guide-model-heading { display:flex;justify-content:space-between;align-items:center;gap:8px; }.enemy-guide-model-heading h4 { margin:0;font-size:13px;font-weight:500;color:#e0e7e6;letter-spacing:.5px; }.enemy-guide-model-heading>span { font-size:9px;color:#abbbc4;white-space:nowrap; }
+.enemy-guide-model-copy>p { margin:9px 0 11px;font-size:11px;line-height:1.7;color:#8fa6b5;min-height:38px; }
+.enemy-guide-defense { display:flex;align-items:center;min-height:25px;border-top:1px solid #263a47;padding-top:8px; }.enemy-defense-none { font-size:10px;color:#6e8797; }
+.enemy-guide-footer { display:flex;justify-content:flex-end;margin-top:20px;border-top:1px solid #3a4e5a;padding-top:15px; }.enemy-guide-footer .btn { font-size:11px;min-height:33px; }
+@media(max-width:800px) { .modal.enemy-guide-modal { padding:24px 18px; }.enemy-guide-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:10px; }.enemy-guide-paint { gap:13px;padding:11px; }.enemy-guide-ranks { gap:4px; }.enemy-guide-ranks button { font-size:10px;gap:5px; }.enemy-guide-model-heading { align-items:flex-start;flex-direction:column;gap:5px; }.enemy-guide-model-copy>p { min-height:55px; } }
+@media(max-width:480px) {
+  .game-shell .enemy-catalog-panel { padding:12px; }
+  .modal.enemy-guide-modal { width:calc(100vw - 22px);padding:22px 13px; }.enemy-guide-heading p { font-size:11px;margin-top:9px; }
+  .enemy-guide-paint { display:block;padding:10px; }.enemy-guide-paint-label { flex-direction:row;align-items:center;justify-content:space-between;margin-bottom:9px; }.enemy-guide-ranks { grid-template-columns:repeat(3,minmax(0,1fr));gap:6px; }.enemy-guide-ranks button { font-size:11px;min-height:33px; }
+  .enemy-guide-defense-legend { gap:8px 12px; }.enemy-guide-defense-legend>span:first-child { width:100%; }.enemy-guide-group-heading { align-items:flex-start;flex-direction:column;gap:5px; }.enemy-guide-grid { gap:8px; }.enemy-guide-model-art { height:133px; }.enemy-guide-model-art>svg { height:116px; }.enemy-guide-card.boss .enemy-guide-model-art { height:146px; }.enemy-guide-card.boss .enemy-guide-model-art>svg { height:132px; }.enemy-guide-model-copy { padding:10px; }.enemy-guide-model-heading h4 { font-size:12px; }.enemy-guide-model-copy>p { font-size:10px;min-height:68px; }.enemy-guide-fire-type { right:6px;bottom:6px;font-size:8px; }.enemy-guide-fire-type svg { width:11px;height:11px; }
+}

@@ -310,18 +310,18 @@ test('multiple boss projectiles hitting in the same simulation tick all damage t
   bounds.width = 720; bounds.height = 900;
   const battle = startCombat(canvas, { stats: { ...starter, weapons: [], maxHull: 100000, shield: 0 }, hull: 100000, encounter: { seed: 42, danger: 1 } });
   fire('canvas', 'pointerdown', { pointerId: 1, clientX: 360, clientY: 200 });
-  let previous = battle.snapshot(), simultaneous = 0, simultaneousDamage = 0;
+  let previous = battle.snapshot(), simultaneous = 0, simultaneousDamage = 0, rawDamage = 0;
   for (let i = 0; i < 26 * 60; i++) {
     if (previous.boss) fire('canvas', 'pointermove', { pointerId: 1, clientX: previous.boss.x, clientY: previous.boss.y + 55 });
     frame();
     const next = battle.snapshot();
     const hits = next.incomingHits - previous.incomingHits;
-    if (hits > simultaneous) { simultaneous = hits; simultaneousDamage = previous.hull - next.hull; }
+    if (hits > simultaneous) { simultaneous = hits; simultaneousDamage = previous.hull - next.hull; rawDamage = next.incomingDamage - previous.incomingDamage; }
     previous = next;
   }
   battle.destroy();
   assert.ok(simultaneous >= 3, `point-blank boss salvo should land at least three impacts in one tick; got ${simultaneous}`);
-  assert.ok(simultaneousDamage >= simultaneous * 6, 'no global invulnerability window may swallow the remaining hits');
+  assert.ok(Math.abs(simultaneousDamage-rawDamage)<1e-8, 'without defenses, every simultaneous impact must subtract its full damage');
 }));
 
 test('live defense updates protect against the existing battlefield immediately and disabling them restores damage', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
@@ -666,4 +666,49 @@ test('core-sector autopilot replays remain deterministic across speed, framerate
     { frameTimes: [1000 / 144], multiplier: 4, mutateViewport: true },
     { frameTimes: [11, 29, 7, 43, 18], multiplier: 4, quality: 'low', pause: true },
   ]) assert.deepEqual(replayAuto({ ...variant, sector: 10 }), baseline);
+});
+
+function observeEnemyRoster(seed,sector=1) {
+  return withBattleEnvironment(({canvas,frame})=>{
+    const stats={...starter,maxHull:100000,shield:0,weapons:[]};
+    const battle=startCombat(canvas,{stats,hull:stats.maxHull,encounter:{seed,sector,danger:1,bossCount:2}});
+    const roster=new Map();let maxHostile=0;
+    for(let tick=0;tick<26*60;tick++){
+      frame();const snapshot=battle.snapshot();maxHostile=Math.max(maxHostile,snapshot.projectiles.hostile);
+      for(const enemy of snapshot.enemies)roster.set(`${enemy.modelId}:${enemy.special}`,enemy);
+    }
+    const snapshot=battle.snapshot();
+    if(snapshot.enemies.length){snapshot.enemies[0].hp=-999;assert.ok(battle.snapshot().enemies[0].hp>=0,'roster snapshots must not mutate live enemies');}
+    battle.destroy();return {roster:[...roster.values()],maxHostile};
+  });
+}
+
+test('all six patrol hulls and all six command hulls can appear in real seeded battles',()=>{
+  const patrol=new Set(),command=new Set();
+  for(let seed=1;seed<=20;seed++){
+    const {roster,maxHostile}=observeEnemyRoster(seed);
+    assert.ok(maxHostile<=160);
+    for(const enemy of roster){
+      (enemy.boss?command:patrol).add(enemy.modelId);
+      assert.equal(enemy.rank,0,'every role in the same weak encounter uses the same paint');
+      if(!enemy.boss&&!enemy.special){
+        assert.equal(enemy.defenseType,null);
+        assert.deepEqual([enemy.shieldReduction,enemy.armorReduction,enemy.antiAirReduction],[0,0,0]);
+      }else{
+        assert.equal(enemy.defenseType,enemy.type);
+        const fields={beam:'shieldReduction',kinetic:'armorReduction',missile:'antiAirReduction'};
+        assert.ok(enemy[fields[enemy.defenseType]]>0);
+      }
+    }
+  }
+  assert.equal(patrol.size,6);assert.equal(command.size,6);
+});
+
+test('painting stronger enemies preserves hull role selection and adds real numerical strength',()=>{
+  const outer=observeEnemyRoster(42,1).roster,inner=observeEnemyRoster(42,10).roster;
+  assert.deepEqual(inner.map(e=>[e.modelId,e.type,e.boss,e.special]),outer.map(e=>[e.modelId,e.type,e.boss,e.special]));
+  for(let i=0;i<outer.length;i++){
+    assert.equal(outer[i].rank,0);assert.equal(inner[i].rank,5);
+    assert.ok(inner[i].maxHp>outer[i].maxHp);
+  }
 });

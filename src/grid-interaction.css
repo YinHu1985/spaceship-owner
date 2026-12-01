@@ -1,0 +1,131 @@
+/* Match the hit grid and visible footprint, including the spaces between cells. */
+#ship-grid {
+  --slot-gap:3px;
+  gap:var(--slot-gap);
+  grid-template-columns:repeat(var(--cols),minmax(0,1fr));
+  grid-template-rows:repeat(var(--rows),minmax(0,1fr));
+}
+.game-shell .grid-surround {
+  flex:1 0 auto;
+  min-height:min-content;
+  overflow:visible;
+}
+#ship-grid .grid-item {
+  display:grid;
+  grid-template-columns:repeat(var(--iw),minmax(0,1fr));
+  grid-template-rows:repeat(var(--ih),minmax(0,1fr));
+  gap:var(--slot-gap);
+  pointer-events:none;
+}
+#ship-grid .grid-item>.item-tile,
+#drag-ghost.grid-drag-ghost>.item-tile {
+  position:relative;
+  inset:auto;
+  width:auto;
+  height:auto;
+  min-width:0;
+  min-height:0;
+}
+#ship-grid .item-art,
+#ship-grid .item-indicator,
+#ship-grid .hangar-mode-badge { pointer-events:none; }
+
+/* The selected module owns a small, independent touch control. */
+.component-rotate {
+  display:grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  padding:0;
+  border:1px solid #c7a563;
+  border-radius:3px;
+  background:#27302bea;
+  color:#f5d79a;
+  box-shadow:inset 0 0 0 2px #111b1d99,0 2px 5px #0007;
+  cursor:pointer;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  pointer-events:auto;
+}
+.component-rotate svg { display:block;width:17px;height:17px;pointer-events:none; }
+.component-rotate:hover { background:#4b4530;border-color:#ffe2a3;color:#fff0cb; }
+.component-rotate:active { background:#74613b;box-shadow:inset 0 0 0 2px #111b1d99; }
+.component-rotate:focus-visible { outline:2px solid #ffe3a5;outline-offset:2px; }
+.component-rotate:disabled { cursor:not-allowed;opacity:.4; }
+.component-rotate[hidden] { display:none; }
+#ship-grid>.component-rotate.grid-rotate {
+  position:relative;
+  z-index:8;
+  align-self:start;
+  justify-self:end;
+  min-width:0;
+  min-height:0;
+  max-width:70%;
+  max-height:70%;
+}
+.game-shell .module-card-shell {
+  position:relative;
+  display:flex;
+  flex:0 0 104px;
+  width:104px;
+  min-height:94px;
+}
+.game-shell .module-card-shell>.module-card {
+  width:100%;
+  height:100%;
+  flex:1 1 auto;
+  margin:0;
+}
+.module-card-shell>.component-rotate.cargo-rotate {
+  position:absolute;
+  top:2px;
+  right:2px;
+  z-index:8;
+}
+
+/* Dragging keeps the actual silhouette beneath the original grab point. */
+#drag-ghost.grid-drag-ghost {
+  --slot-gap:3px;
+  z-index:250;
+  display:grid;
+  grid-template-columns:repeat(var(--iw),minmax(0,1fr));
+  grid-template-rows:repeat(var(--ih),minmax(0,1fr));
+  gap:var(--slot-gap);
+  align-items:stretch;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:none;
+  box-shadow:none;
+  overflow:visible;
+  pointer-events:none;
+}
+#drag-ghost.grid-drag-ghost>.item-tile { pointer-events:none; }
+#drag-ghost.grid-drag-ghost>.item-art {
+  position:absolute;
+  inset:auto;
+  z-index:2;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+}
+#drag-ghost.grid-drag-ghost>.item-art svg { display:block;width:100%;height:100%;max-height:none; }
+#drag-ghost.grid-drag-ghost>.component-rotate.drag-rotate {
+  position:absolute;
+  top:calc(100% + 8px);
+  right:0;
+  z-index:3;
+  width:44px;
+  height:44px;
+  pointer-events:auto;
+  touch-action:none;
+}
+#drag-ghost.grid-drag-ghost .component-rotate svg { width:17px;height:17px; }
+#drag-ghost.grid-drag-ghost.placement-valid>.item-tile { border-color:#a1d6ad;box-shadow:inset 0 0 0 1px #a1d6ad55; }
+#drag-ghost.grid-drag-ghost.placement-invalid>.item-tile { border-color:#ed9a8d;box-shadow:inset 0 0 0 1px #ed9a8d77;background:color-mix(in srgb,var(--rarity-color) 12%,#503039); }
+.drag-source .item-art,.drag-source .item-tile { opacity:.25; }
+.module-card.drag-source>.module-art { opacity:.25; }
+@media(max-width:720px) {
+  #ship-grid { --slot-gap:2px; }
+}

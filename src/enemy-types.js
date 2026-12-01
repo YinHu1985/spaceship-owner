@@ -1,0 +1,37 @@
+import { getSectorInfo } from './campaign.js';
+
+/** Hulls describe a combat role; strength paint is deliberately independent. */
+export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
+  {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，快速突入并发射瞄准实弹。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.95,pattern:'single'},
+  {id:'skimmer',name:'游击机',role:'横向游击',description:'后掠翼与分离机身，横向游移并发射光束。',attackType:'beam',boss:false,defenseType:null,hull:1,speed:1,weave:48,frequency:1.4,interval:2.7,damage:1,pattern:'single'},
+  {id:'lancer',name:'长矛炮艇',role:'慢速重炮',description:'狭长轴向炮管，低速接近并发射高伤害光束。',attackType:'beam',boss:false,defenseType:null,hull:1.15,speed:.82,weave:12,frequency:.9,interval:3.6,damage:1.6,pattern:'heavy'},
+  {id:'gunship',name:'双联炮艇',role:'双炮齐射',description:'宽肩并列炮座，同时射出两枚实弹。',attackType:'kinetic',boss:false,defenseType:null,hull:1.1,speed:.92,weave:18,frequency:1,interval:3.15,damage:.65,pattern:'twin'},
+  {id:'bomber',name:'导弹轰炸机',role:'双舱导弹',description:'两侧大型发射舱，成对投射制导弹。',attackType:'missile',boss:false,defenseType:null,hull:1.1,speed:.8,weave:20,frequency:.8,interval:3.7,damage:.8,pattern:'missile-pair'},
+  {id:'suppressor',name:'压制机',role:'扇形压制',description:'三叉炮口和展开翼面，以三联扇形弹幕覆盖航道。',attackType:'kinetic',boss:false,defenseType:null,hull:1,speed:.9,weave:27,frequency:1.1,interval:3.8,damage:.5,pattern:'fan'},
+  {id:'prism',name:'棱镜巡航舰',role:'光束散射',description:'宽翼与环形护盾发生器，交替发射窄幅和宽幅光束弹幕。',attackType:'beam',boss:true,defenseType:'beam',pattern:'prism'},
+  {id:'bastion',name:'堡垒重炮舰',role:'重炮齐射',description:'厚重分层装甲与三座前炮，采用双炮齐射和扇形重弹。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'bastion'},
+  {id:'hive',name:'蜂巢指挥舰',role:'密集导弹',description:'六边形巢舱与外围防空阵列，分批释放制导弹群。',attackType:'missile',boss:true,defenseType:'missile',pattern:'hive'},
+  {id:'lance',name:'轴炮巡洋舰',role:'轴向重击',description:'沿舰体贯通的长炮管，短暂瞄准后发射高速重光束。',attackType:'beam',boss:true,defenseType:'beam',pattern:'lance'},
+  {id:'arsenal',name:'武库母舰',role:'交替舷射',description:'双体武库以连接桥相连，两侧导弹舱交替发射。',attackType:'missile',boss:true,defenseType:'missile',pattern:'arsenal'},
+  {id:'scythe',name:'镰翼突击舰',role:'横扫弹幕',description:'弯曲镰形翼与分布炮口，沿横向航迹发射连续扫射弹幕。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'scythe'},
+].map(model=>[model.id,Object.freeze(model)])));
+
+export const ENEMY_RANKS = Object.freeze([
+  {index:0,name:'常规',color:'#d3dde1',body:'#7f939f',edge:'#d6e2e5',dark:'#354955'},
+  {index:1,name:'改进',color:'#9ddd9d',body:'#628b6a',edge:'#b1dcb4',dark:'#2c4b39'},
+  {index:2,name:'强化',color:'#87bcec',body:'#507b9f',edge:'#a9d4ef',dark:'#263e5a'},
+  {index:3,name:'精锐',color:'#c5a1ef',body:'#8364a3',edge:'#ddc0f2',dark:'#493557'},
+  {index:4,name:'王牌',color:'#efb56f',body:'#a77a49',edge:'#f5d1a1',dark:'#5d3f29'},
+  {index:5,name:'禁卫',color:'#ef8e8c',body:'#aa5b62',edge:'#f2b2b2',dark:'#5d303a'},
+].map(rank=>Object.freeze(rank)));
+
+/** This paint tier reads only the encounter's numerical strength, never its role. */
+export function getEnemyRank(sector=1,danger=1) {
+  const localDanger=Math.max(1,Math.min(5,Number(danger)||1));
+  const strength=getSectorInfo(sector).enemyScale*(1+(localDanger-1)*.08);
+  const thresholds=[1,1.45,2.05,2.65,3.25,3.88];
+  let index=0;for(let i=1;i<thresholds.length;i++)if(strength>=thresholds[i])index=i;
+  return ENEMY_RANKS[index];
+}
+
+export function getEnemyModel(id) {return ENEMY_MODELS[id]||ENEMY_MODELS.dart;}

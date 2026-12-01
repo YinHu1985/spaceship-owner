@@ -1,10 +1,14 @@
 /** Contextual rules are shown on request rather than occupying the game HUD. */
+import { renderEnemyGuide } from './enemy-guide.js';
+
 export const HELP_TOPICS = Object.freeze({
   help: '操作说明',
   hangar: '舰船装配',
   defense: '伤害与防御',
   modes: '装备运行模式',
   battle: '战斗控制',
+  enemies: '敌舰识别',
+  'enemy-rules': '敌舰识别规则',
   map: '星图与航行',
   sectors: '星区与星门',
   trade: '交易与特产',
@@ -13,9 +17,20 @@ export const HELP_TOPICS = Object.freeze({
 });
 
 const TOPIC_SECTIONS = {
+  'enemy-rules': [
+    ['机型与火力', [
+      '舰体轮廓对应战斗职能：炮管、炮舱、翼面和发射阵列用于辨认重炮、齐射、制导与散射等攻击方式。普通敌机与 Boss 各有六种机型。',
+      '同一种机型在不同强度下保持相同外形。白、绿、蓝、紫、橙、红六档涂装由弱到强，取决于所在星区和当地威胁；预览涂装不会修改战斗难度。',
+    ]],
+    ['独立防御标识', [
+      '青色盾形表示护盾特化，琥珀叠板表示装甲特化，珊瑚红准星表示防空特化。它们独立于大面积的机身涂装，颜色和形状同时提供识别。',
+      '普通敌机默认没有固定减伤，只有少量带标识的特化机启用防御。护盾耗尽后护盾光圈消失；武器弹丸颜色仍对应光束、实弹和导弹类型。',
+    ]],
+  ],
   hangar: [
     ['装配操作', [
-      '拖动装备到主格仓，或先选中装备，再点击目标格。按 R 或点击旋转按钮调整朝向。装备不能重叠，也不能超出有效格子。',
+      '拖动装备到主格仓，或先选中装备，再点击目标格。拖动会保持开始按住的位置，鼠标或手指始终抓住组件的同一点。装备不能重叠，也不能超出有效格子。',
+      '选中组件后，可点组件上的旋转按钮调整朝向，也可按 R。触屏拖动时保持第一根手指按住，用第二根手指点拖动组件下方的旋转按钮；旋转后仍保持抓取位置。',
       '主格仓内启用的装备提供属性；备用货仓只存储物品。把已安装装备拖入备用货仓，或点击收入货仓，可以卸载。',
     ]],
     ['属性预览', [
@@ -142,16 +157,18 @@ const TOPIC_SECTIONS = {
 };
 
 const RELATED = {
+  'enemy-rules': ['battle', 'defense'],
   hangar: ['modes', 'defense'], defense: ['hangar', 'battle'], modes: ['battle', 'hangar'],
-  battle: ['modes', 'defense'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['map', 'catalog'],
+  battle: ['enemies', 'modes', 'defense'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['map', 'catalog'],
   upgrade: ['hangar', 'defense'], catalog: ['hangar', 'trade'],
 };
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
 const topicButton = topic => `<button type="button" class="btn subtle context-help" data-action="context-help" data-topic="${topic}">${HELP_TOPICS[topic]}</button>`;
 
 /** Returns a dialog body. The owning UI supplies the dialog, close control and focus trap. */
-export function renderHelpContent(topic = 'hangar') {
+export function renderHelpContent(topic = 'hangar', { enemyRank = 0 } = {}) {
   const key = Object.hasOwn(HELP_TOPICS, topic) ? topic : 'help';
-  if (key === 'help') return `<div class="context-help-content"><h2>${HELP_TOPICS.help}</h2><nav class="help-topic-nav" aria-label="说明分类">${Object.keys(TOPIC_SECTIONS).map(topicButton).join('')}</nav></div>`;
+  if (key === 'enemies') return renderEnemyGuide(enemyRank);
+  if (key === 'help') return `<div class="context-help-content"><h2>${HELP_TOPICS.help}</h2><nav class="help-topic-nav" aria-label="说明分类">${Object.keys(HELP_TOPICS).filter(topic=>topic!=='help').map(topicButton).join('')}</nav></div>`;
   return `<div class="context-help-content"><h2>${HELP_TOPICS[key]}</h2><div class="help-sections">${TOPIC_SECTIONS[key].map(([title,paragraphs]) => `<section><h3>${escape(title)}</h3><ul>${paragraphs.map(paragraph => `<li>${escape(paragraph)}</li>`).join('')}</ul></section>`).join('')}</div><nav class="help-topic-nav" aria-label="相关说明">${['help', ...RELATED[key]].map(topicButton).join('')}</nav></div>`;
 }
