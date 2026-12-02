@@ -20,7 +20,6 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
       const ui=getUI(),item=inventory.inventoryItem(button.dataset.moduleId);if(!item)return;
       ui.selected=null;ui.lootSelected=item.id;ui.rotation=item.rotation||0;ui.grab=inventory.defaultGrab(item,ui.rotation);dialogs.openLootDialog();
     },
-    'loot-collect'(button) { if(act(G.collectLoot(getState(),button.dataset.moduleId),{quiet:true})){getUI().lootSelected=null;dialogs.openLootDialog();} },
     'loot-collect-all'() {
       const state=getState();let count=0;
       for(const item of [...state.pendingLoot])if(G.collectLoot(state,item.id).ok)count++;
