@@ -259,3 +259,16 @@
 }
 #drag-ghost.grid-drag-ghost>.slot-item-cell { pointer-events:none; }
 #drag-ghost.grid-drag-ghost>.slot-item-art>svg { filter:drop-shadow(0 2px 2px #0009); }
+
+/* A small bridge joins occupied tiles within the same module. The actual
+   hit areas stay on the existing tiles, including the holes in an L shape. */
+.slot-item-cell[data-join~="right"]::after,
+.slot-item-cell[data-join~="below"]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--rarity-color) 33%, var(--rarity-bg));
+}
+.slot-item-cell[data-join~="right"]::after { top: 27%; bottom: 27%; left: 100%; width: 5px; }
+.slot-item-cell[data-join~="below"]::before { left: 27%; right: 27%; top: 100%; height: 5px; }

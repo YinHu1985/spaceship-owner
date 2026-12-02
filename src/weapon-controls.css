@@ -22,3 +22,80 @@
 .cargo-grid-item .cargo-price.unsellable { color:#ffd1ce;background:#42242d; }
 .boss-phase { display:block;color:#e8c58b;margin:5px 0; }
 @media(max-width:650px) { .weapon-hotbar { gap:4px;padding:5px; }.weapon-hotkey { grid-template-columns:17px minmax(0,1fr);padding:5px 3px;min-height:59px; }.weapon-hotkey strong { font-size:10px; }.hotkey-state { font-size:10px; }.hotkey-art { width:22px; }.weapon-hotkey kbd { left:3px;font-size:11px; }.game-shell .battle-layout { grid-template-rows:123px clamp(350px,51dvh,470px) auto; } }
+
+/* Equipment controls use the same physical bay at every screen width. */
+.game-shell .battle-bay .bay-selected-stats {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px 10px;
+}
+.bay-selected-stats b,.combat-arena kbd { font-variant-numeric:tabular-nums; }
+.battle-tactical-status .boss-phase { color:#e7c98d; }
+.battle-tactical-status .boss-card:is([data-attack-phase="locked"],[data-attack-phase="firing"]) .boss-phase { color:#ffad96; }
+
+@media(max-width:650px) {
+  .game-shell .battle-layout { grid-template-rows:158px clamp(350px,51dvh,470px) auto; }
+  .game-shell .battle-layout>.battle-side {
+    height:auto;
+    grid-template-rows:44px 48px minmax(24px,1fr);
+    grid-template-columns:minmax(0,1fr) 82px;
+    row-gap:6px;
+  }
+  .game-shell .battle-side>.autopilot-panel {
+    grid-template-rows:29px minmax(0,1fr);
+    gap:2px 8px;
+    padding-top:3px;
+  }
+  .game-shell .battle-side .speed-controls {
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  .game-shell .battle-side .speed-controls>button { min-width:0; padding-inline:0; }
+  .game-shell .battle-side>.battle-tactical-status {
+    display:grid;
+    grid-row:3;
+    grid-column:1/-1;
+    align-items:center;
+    min-width:0;
+    overflow:hidden;
+    border-top:1px solid #35464d;
+  }
+  .battle-tactical-status #boss-intel:empty,
+  .battle-tactical-status #boss-intel:not(:empty)+.encounter-progress { display:none; }
+  .game-shell .battle-tactical-status .encounter-progress {
+    display:grid;
+    grid-template-columns:auto 1fr;
+    align-items:center;
+    gap:10px;
+    margin:0;
+    font-size:10px;
+  }
+  .game-shell .battle-tactical-status .encounter-progress .progress-track { margin:0; }
+  .game-shell .battle-tactical-status .boss-card {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) repeat(2,minmax(0,.68fr));
+    grid-template-rows:auto auto;
+    gap:2px 7px;
+    align-items:center;
+    margin:0;
+    padding:0;
+    background:none;
+    border:0;
+  }
+  .game-shell .battle-tactical-status .boss-card strong {
+    grid-area:1/1;
+    margin:0;
+    font-size:11px;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+  }
+  .game-shell .battle-tactical-status .boss-card:not(:has(.boss-shield-value)) { grid-template-columns:minmax(0,1fr) minmax(0,.65fr); }
+  .game-shell .battle-tactical-status .boss-card .boss-phase { grid-area:2/1; margin:0; font-size:9px; line-height:1.1; }
+  .game-shell .battle-tactical-status .boss-card .boss-shield-value { grid-area:1/2; }
+  .game-shell .battle-tactical-status .boss-card .boss-hull-value { grid-area:1/-2; }
+  .game-shell .battle-tactical-status .boss-card :is(.boss-hull-value,.boss-shield-value) { margin:0; font-size:9px; }
+  .game-shell .battle-tactical-status .boss-card .progress-track.blue { grid-area:2/2; }
+  .game-shell .battle-tactical-status .boss-card .progress-track.red { grid-area:2/-2; }
+  .game-shell .battle-tactical-status .boss-card .progress-track { align-self:start; height:3px; margin:0; }
+}

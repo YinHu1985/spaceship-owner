@@ -11,12 +11,12 @@ export function renderNpcDialogue(npc,{player={},topic='greeting'}={}) {
   const ship=normalizeShipIdentity(player),chatting=dialogue.topic==='rumor';
   const accent=/^#[\da-f]{3,8}$/i.test(npc.accent||'')?npc.accent:'#8bbfd3';
   const playerLine=chatting?'最近航路上有什么消息？':`我是「${ship.name}」号的舰长，方便聊两句吗？`;
-  const options=dialogue.actions.map((action,index)=>{
+  const options=dialogue.actions.map(action=>{
     const isTrade=action.id==='trade',isChat=action.id==='chat';
     const event=isTrade?'npc-trade':isChat?(chatting?'npc-talk':'npc-chat'):'close-modal';
     const label=isChat&&chatting?'回到正题':action.label;
     const glyph=isTrade?'trade':isChat?'scan':'close';
-    return `<button type="button" class="npc-conversation-option${isTrade?' is-trade':''}${action.id==='leave'?' is-leave':''}" data-action="${event}" data-npc="${escape(npc.id)}"><span class="npc-option-order" aria-hidden="true">${String(index+1).padStart(2,'0')}</span><span class="npc-option-icon" aria-hidden="true">${icon(glyph,18)}</span><span class="npc-option-label">${escape(label)}</span><span class="npc-option-arrow" aria-hidden="true">›</span></button>`;
+    return `<button type="button" class="npc-conversation-option${isTrade?' is-trade':''}${action.id==='leave'?' is-leave':''}" data-action="${event}" data-npc="${escape(npc.id)}"><span class="npc-option-icon" aria-hidden="true">${icon(glyph,18)}</span><span class="npc-option-label">${escape(label)}</span><span class="npc-option-arrow" aria-hidden="true">›</span></button>`;
   }).join('');
   return `<div class="npc-conversation" style="--npc-accent:${accent};--captain-accent:${SHIP_COLORS[ship.color].light}">
     <header class="npc-conversation-channel"><span><i aria-hidden="true"></i>${npc.scene==='wild'?'近距通讯':'站内频道'}</span><span>${escape(npc.locationName||'本地通讯')}</span></header>

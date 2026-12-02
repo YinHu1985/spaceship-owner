@@ -26,7 +26,14 @@ export function renderSlotGrid({id,columns,rows,label='',className='',kind='ship
 export function renderSlotItemContents(item,{rotation=item.rotation||0,shape=getShape(item.type,rotation),tileClass='item-tile',artClass='item-art',selector=null,label=''}={}) {
   if(!shape.length)return '';
   const {width:w,height:h}=bounds(shape);
-  const tiles=shape.map(([dx,dy])=>`<span class="${esc(tileClass)} slot-item-cell" style="grid-column:${dx+1};grid-row:${dy+1}"></span>`).join('');
+  const occupied = new Set(shape.map(([x, y]) => `${x},${y}`));
+  const tiles = shape.map(([x, y]) => {
+    const joins = [];
+    if (occupied.has(`${x+1},${y}`)) joins.push('right');
+    if (occupied.has(`${x},${y+1}`)) joins.push('below');
+    const connections = joins.length ? ` data-join="${joins.join(' ')}"` : '';
+    return `<span class="${esc(tileClass)} slot-item-cell" style="grid-column:${x+1};grid-row:${y+1}"${connections}></span>`;
+  }).join('');
   const selection=selector?`<button type="button" class="${esc(selector.className||'')} slot-item-select" ${attrs({...selector.attributes,'aria-label':selector.label||label})}>${tiles}${selector.content||''}</button>`:tiles;
   const art=`<span class="${esc(artClass)} slot-item-art" style="left:50%;top:50%;width:calc(100% * ${(rotation%2?h:w)/w} - 12px);height:calc(100% * ${(rotation%2?w:h)/h} - 12px);transform:translate(-50%,-50%) rotate(${rotation*90}deg)">${moduleArt(item.type)}</span>`;
   return selection+art;

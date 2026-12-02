@@ -29,7 +29,7 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
   }
   function trapFocus(event) {
     if (!getUI().modal || event.key !== 'Tab') return false;
-    const focusable = [...$('#modal-root').querySelectorAll('button:not(:disabled),input:not([hidden]),a[href],[tabindex="0"]')].filter(node => node.getClientRects().length);
+    const focusable = [...$('#modal-root').querySelectorAll('button:enabled,input:enabled:not([type="hidden"]),select:enabled,textarea:enabled,a[href],summary,[tabindex="0"]')].filter(node => node.getClientRects().length);
     const first = focusable[0], last = focusable.at(-1);
     if ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last)) {
       event.preventDefault();

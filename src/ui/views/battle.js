@@ -27,7 +27,18 @@ export function renderBattlePage({state,ui,stats:st}) {
       <div class="battle-tactical-status"><div id="boss-intel"></div><div class="encounter-progress"><span>航道清理进度</span><div class="progress-track"><i id="bar-progress"></i></div></div></div>
 
     </aside>
-    <section class="combat-arena"><div class="arena-topline"><span id="arena-mode">FLIGHT CONTROL</span><span id="arena-speed">1× / LIVE</span></div><canvas id="combat-canvas" aria-label="纵版射击战场，方向键或拖动手动接管，Q E R T 快捷开火，P 暂停" tabindex="0"></canvas>${renderWeaponHotbar(state)}<div id="battle-pause" class="pause-cover" hidden><div><span class="eyebrow">FLIGHT SUSPENDED</span><h2>航行已暂停</h2>${button('resume','继续战斗','play','primary')}${button('retreat',state.encounter?.escapeAttempted?'航道已锁定':'尝试撤离','engine','subtle',state.encounter?.escapeAttempted?'disabled':'')}${button('battle-report','战斗统计','','subtle battle-report-trigger')}${button('rescue','呼叫救援','','text-button')}${button('main-menu','返回主菜单','home','text-button')}<p>撤离概率 <b id="escape-probability">${pct(st.escapeChance)}%</b></p><div class="pause-help">${contextHelp('enemies','敌舰识别')}</div></div></div></section>
+    <section class="combat-arena"><div class="arena-topline"><span id="arena-mode">FLIGHT CONTROL</span><span id="arena-speed">1× / LIVE</span></div><canvas id="combat-canvas" aria-label="纵版射击战场，方向键或拖动手动接管，Q E R T 快捷开火，P 暂停" tabindex="0"></canvas>${renderWeaponHotbar(state)}<div id="battle-pause" class="pause-cover" hidden>
+      <div class="pause-console">
+        <h2>战斗已暂停</h2>
+        ${button('resume','继续战斗','play','primary wide')}
+        <div class="pause-secondary">${button('battle-report','战斗统计','target','subtle')}${button('main-menu','返回主菜单','home','subtle')}</div>
+        <div class="pause-escape">
+          <span>撤离概率 <b id="escape-probability">${pct(st.escapeChance)}%</b></span>
+          ${button('retreat',state.encounter?.escapeAttempted?'航道已锁定':'尝试撤离','engine','subtle',state.encounter?.escapeAttempted?'disabled':'')}
+        </div>
+        <div class="pause-utility">${contextHelp('enemies','敌舰识别')}${button('rescue','呼叫救援','','text-button')}</div>
+      </div>
+    </div></section>
     ${renderBattleBay(state,ui.battleSelected)}
   </div>`;
 }

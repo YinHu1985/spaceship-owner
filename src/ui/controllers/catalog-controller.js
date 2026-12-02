@@ -11,7 +11,9 @@ export function createCatalogController({getState,getUI,document,dialogs,render}
       events.clear();
       events.listen($('#catalog-search'),'input',event=>{
         const ui=getUI();ui.catalogQuery=event.target.value;
-        $('#catalog-rows').innerHTML=renderCatalogRows({ui});$('#catalog-result-count').textContent=catalogEntries(ui).length+' 件';
+        const items=catalogEntries(ui);
+        $('#catalog-rows').innerHTML=renderCatalogRows({ui,items});
+        $('#catalog-result-count').textContent=items.length+' 件';
       });
     },
     destroy:()=>events.clear(),

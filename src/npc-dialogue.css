@@ -36,8 +36,6 @@
 .npc-conversation-option.is-trade { border-color:#827754;background:linear-gradient(100deg,#3a3b30,#262e2c);color:#e4cc97; }
 .npc-conversation-option.is-trade:hover { border-color:#d3b978;background:linear-gradient(100deg,#4c4936,#343c33); }
 .npc-conversation-option.is-leave { background:transparent;border-color:#33434c;color:#8fa2ab; }
-.npc-option-order { font:10px monospace;color:#77929d;flex:none; }
-.is-trade .npc-option-order { color:#ae9b70; }
 .npc-option-icon { display:flex;flex:none; }
 .npc-option-label { min-width:0;flex:1;font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
 .npc-option-arrow { flex:none;font-size:21px;line-height:1;color:#80979f; }

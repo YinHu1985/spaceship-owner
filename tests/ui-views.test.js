@@ -70,3 +70,29 @@ test('catalog filters and flight preferences are explicit view inputs',()=>{
   assert.ok(!renderFlightOptions(input).includes('test-pilot-badge'));
   assert.ok(renderFlightOptions({...input,testAutopilot:true}).includes('test-pilot-badge'));
 });
+
+test('effect search includes the firing and energy values shown on the equipment row', () => {
+  const {ui} = fixture();
+  ui.catalogCategory = 'weapon';
+  ui.catalogRarity = 'white';
+  ui.catalogQuery = '1.05 电能 / 发';
+  assert.deepEqual(catalogEntries(ui).map(([id]) => id), ['beam']);
+});
+
+test('shipyard buttons show which work is unaffordable and become available when costs are met', () => {
+  const input = fixture();
+  input.state.hull -= 10;
+  input.state.credits = 12;
+  input.state.scrap = 0;
+  const button = (html, selector) => html.match(new RegExp('<button[^>]*' + selector + '[^>]*>[\\s\\S]*?</button>'))?.[0];
+  const repair = 'data-action="repair"', expand = 'data-key="grid"';
+  const broke = renderUpgradePage(input);
+  assert.match(button(broke,repair), /disabled/);
+  assert.match(button(broke,repair), /信用点不足/);
+  assert.match(button(broke,expand), /资源不足/);
+  input.state.credits = 420;
+  input.state.scrap = 20;
+  const funded = renderUpgradePage(input);
+  assert.doesNotMatch(button(funded,repair), /disabled/);
+  assert.doesNotMatch(button(funded,expand), /disabled/);
+});

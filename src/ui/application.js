@@ -83,7 +83,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
       audio.setScene('ambient');audio.setPaused(false);return;
     }
     $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=!!ui.modal;
-    const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
+    const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
     map.disposeView();inventory.beforeRender();catalog.destroy();
     if(ui.page==='trade'&&!getNpc(state,ui.npcId)){ui.page='commercial';ui.npcId=null;ui.buy=[];ui.sell=[];}
     if(ui.page==='refit'&&!getCargoItems(state).some(item=>item.id===ui.refitSelected))ui.refitSelected=null;

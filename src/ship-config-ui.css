@@ -34,3 +34,21 @@
   .configuration-heading-actions { gap:7px; }
   .configuration-cost { font-size:10px; }
 }
+
+.configuration-proportion {
+  height: 5px;
+  margin-bottom: 5px;
+  background: linear-gradient(to right, #86bdb8 var(--main-share), #c3aa7d var(--main-share));
+}
+.configuration-capacity-row > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.configuration-capacity-row > span:first-child::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: #86bdb8;
+}
+.configuration-capacity-row:last-child > span:first-child::before { background: #c3aa7d; }

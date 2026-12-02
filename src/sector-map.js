@@ -77,5 +77,5 @@ export function renderSectorMap(state,selectedSector=state.sector,options={}) {
       <div class="sector-map-gradient" aria-label="敌方强度由边境向核心递增"><span>边境</span><i></i><span>核心</span></div>
       <span class="sector-map-coordinate">当前星区 ${String(current.id).padStart(2,'0')} / ${String(sectors.length).padStart(2,'0')}</span>
     </div>
-  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span><span><b>↔</b>双向星门</span></div>`;
+  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span><span class="sector-route-key"><b>↔</b>双向星门</span></div>`;
 }

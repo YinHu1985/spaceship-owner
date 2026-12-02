@@ -57,3 +57,38 @@
 @media(pointer:coarse) { .game-shell [data-map-viewport] { --map-hit-size:44px; } }
 
 .game-shell [data-map-secondary-visible=false] :is(.starmap-label,.sector-map-node-label) small { display:none; }
+
+/* Keep destination identity in view while its local intelligence scrolls. */
+.game-shell .map-detail .destination-art.destination-identity {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(72px, 34%);
+  place-items:center start;
+  gap:5px;
+  height:auto;
+  min-height:100px;
+  padding:14px;
+  background:radial-gradient(ellipse at 87% 47%, #243b48 0%, #14232d 36%, #101921 73%);
+}
+.destination-caption { min-width:0; overflow-wrap:anywhere; }
+.destination-caption small,.destination-caption span { display:block; line-height:1.45; }
+.destination-caption small { color:#95a7ac; font-size:11px; }
+.destination-caption h2 { margin:5px 0 3px; color:#f1ead8; font-size:clamp(18px, 1.55vw, 23px); line-height:1.25; }
+.destination-caption span { color:#a9c3c7; font-size:12px; }
+.game-shell .destination-identity :is(.celestial-body,.sector-region-art) {
+  position:static;
+  width:100%;
+  height:auto;
+  max-height:90px;
+}
+.map-toolbar .map-fit-control[aria-pressed=true] {
+  background:#263735;
+  border-color:#69867c;
+  color:#d1e2d8;
+}
+.galaxy-panel:has([data-map-stage][data-map-markers=false]) .starmap-legend>span:not(.starmap-legend-route),
+.galaxy-panel:has([data-map-stage][data-map-routes=false]) .starmap-legend-route,
+.galaxy-panel:has([data-map-stage][data-map-routes=false]) .sector-map-legend>.sector-route-key { display:none; }
+@media(pointer:coarse) {
+  .map-toolbar :is(button,summary),.map-display-option { min-height:40px; }
+  .map-zoom-controls>button { min-width:40px; }
+}

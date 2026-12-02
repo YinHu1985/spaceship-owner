@@ -36,7 +36,7 @@ export function renderMapControls(kind,preferences) {
       <button type="button" data-map-action="zoom-out" ${attributes} aria-label="缩小地图" title="缩小地图"${prefs.zoom<=MAP_ZOOM_LIMITS.min?' disabled':''}>−</button>
       <button type="button" class="map-zoom-value" data-map-action="zoom-reset" ${attributes} aria-label="恢复地图原始比例" title="恢复 100%"><output data-map-zoom-value>${Math.round(prefs.zoom*100)}%</output></button>
       <button type="button" data-map-action="zoom-in" ${attributes} aria-label="放大地图" title="放大地图"${prefs.zoom>=MAP_ZOOM_LIMITS.max?' disabled':''}>＋</button>
-      <button type="button" class="map-fit-control" data-map-action="fit" ${attributes}>适应</button>
+      <button type="button" class="map-fit-control" aria-pressed="${prefs.autoFit}" data-map-action="fit" ${attributes}>适应</button>
     </div>
     <details class="map-display-menu"><summary aria-label="地图显示设置"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14M7 3v4m6 1v4m-6 1v4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>显示</summary>
       <div class="map-display-popover">

@@ -71,7 +71,11 @@ export function createMenuController({session,getUI,document,window,files,audio,
       const count=$('#voyage-count'),size=$('#voyage-size');
       const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
       if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
-        if(!['voyage-pressure-grace','voyage-pressure-interval'].includes(target.id))$('#voyage-pressure-config').outerHTML=renderPressureSettings(config);
+        if(!['voyage-pressure-grace','voyage-pressure-interval'].includes(target.id)) {
+          const restoreFocus = target.id === 'voyage-pressure-preset' && document.activeElement === target;
+          $('#voyage-pressure-config').outerHTML = renderPressureSettings(config);
+          if (restoreFocus) $('#voyage-pressure-preset').focus({preventScroll:true});
+        }
       }return;
     }
     const key=target.dataset.audioSetting;if(!['music','effects'].includes(key))return;
@@ -105,7 +109,18 @@ export function createMenuController({session,getUI,document,window,files,audio,
     'start-new-game':beginNewGame,'confirm-new-game':newGame,settings,
     'audio-mute'(button){const muted=!audio.getSettings().muted;audio.setSettings({muted});if(!muted)void audio.unlock();button.setAttribute('aria-pressed',String(muted));button.classList.toggle('primary',!muted);button.classList.toggle('subtle',muted);button.textContent=muted?'已静音 · 开启声音':'声音已开启 · 静音';},
     'test-autopilot'(button){const chosen=flightSettings.setTestAutopilot(!flightSettings.getSettings().testAutopilot);battle.setTestAutopilot(chosen.testAutopilot);button.setAttribute('aria-pressed',String(chosen.testAutopilot));button.querySelector('.flight-setting-state').textContent=chosen.testAutopilot?'已开启':'已关闭';},
-    quality(button){getUI().quality=button.dataset.quality;battle.setQuality(getUI().quality);files.writeQuality(getUI().quality);settings();},
+    quality(button) {
+      const quality = button.dataset.quality;
+      getUI().quality = quality;
+      battle.setQuality(quality);
+      files.writeQuality(quality);
+      for (const choice of document.querySelectorAll('[data-quality]')) {
+        const selected = choice.dataset.quality === quality;
+        choice.setAttribute('aria-pressed', String(selected));
+        choice.classList.toggle('primary', selected);
+        choice.classList.toggle('subtle', !selected);
+      }
+    },
     export(){files.exportSave(session.getState());notify('存档已导出');},
     import(){($('#modal-root #save-import')||$('#menu-save-import'))?.click();},
   };

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, getShop, transact } from '../src/domain.js';
 import { getCommercialNpcs, getNpcRecord } from '../src/npcs.js';
+import { getTradeView } from '../src/commerce.js';
 import { renderCommercialPage, renderTradePage } from '../src/ui/views/commerce.js';
 
 function balances(html) {
@@ -9,6 +10,27 @@ function balances(html) {
   assert.equal(footers.length, 2);
   return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
 }
+
+test('staged trade lines retain their actual prices and a rejected quote has no post-trade balance', () => {
+  const state = createGame(42);
+  const npc = getCommercialNpcs(state).find(person => person.kind === 'traveler');
+  const { own, shop } = getTradeView(state, { npcId: npc.id });
+  const ui = { page: 'trade', npcId: npc.id, buy: [shop[0].id], sell: [own[0].id] };
+  state.credits = 100000;
+  const selection = { npcId: npc.id, buyIds: ui.buy, sellIds: ui.sell };
+  const { quote } = getTradeView(state, selection);
+  assert.equal(quote.ok, true);
+  const money = amount => amount.toLocaleString('zh-CN');
+  const receipt = renderTradePage({ state, ui });
+  assert.ok(receipt.includes(`<b>−${money(quote.buyTotal)}</b>`));
+  assert.ok(receipt.includes(`<b>+${money(quote.sellTotal)}</b>`));
+  assert.ok(receipt.includes(`交易后余额 <b>${money(state.credits - quote.net)}</b>`));
+
+  state.credits = 0;
+  const refused = renderTradePage({ state, ui: { ...ui, sell: [] } });
+  assert.match(refused, /信用点不足/);
+  assert.doesNotMatch(refused, /交易后余额/);
+});
 
 test('each cargo footer shows its own current funds before and after a shop or adventurer exchange', () => {
   for (const kind of ['standard', 'traveler']) {

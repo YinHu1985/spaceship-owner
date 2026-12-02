@@ -5,8 +5,8 @@
 .game-shell .refit-cargo-heading h2 { display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#d3ded8; }
 .game-shell .refit-cargo-heading>span { color:#9cafb2;font:11px var(--mono,monospace);white-space:nowrap; }
 .game-shell .refit-cargo-grid { padding:16px 11px; }
-.game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item>.item-tile { cursor:pointer;touch-action:pan-y; }
-.game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item { touch-action:pan-y; }
+.game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item>.item-tile { cursor:pointer;touch-action:manipulation; }
+.game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item { touch-action:manipulation; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-selection-solid { pointer-events:auto; }
 .game-shell .refit-material-ledger { border-top:1px solid #384e57;padding:15px 16px;background:#101e27; }
 .game-shell .refit-material-ledger>header { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px; }
@@ -52,14 +52,14 @@
 .game-shell .refit-track-levels i { flex:1;height:4px;background:#304948; }.game-shell .refit-track-levels i.filled { background:#b6b47e;box-shadow:0 0 4px #b6b47e20; }
 .game-shell .refit-track-description { color:#8fa8ad;font-size:10px;line-height:1.7;margin:0 0 12px; }
 .game-shell .refit-changes { display:grid;gap:8px;margin-bottom:14px; }
-.game-shell .refit-change { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px 12px;font-size:10px;color:#a7babd; }
-.game-shell .refit-change-values { display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-left:auto;font:11px var(--mono,monospace); }
+.game-shell .refit-change { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px 12px;font-size:12px;color:#b7c7c8; }
+.game-shell .refit-change-values { display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap;margin-left:auto;font:12px var(--mono,monospace); }
 .game-shell .refit-change-values i { font-style:normal;color:#829ba3; }.game-shell .refit-change-values>span { color:#627c84; }
 .game-shell .refit-change-values b { color:#d1dccf;font-weight:500; }.game-shell .refit-change-values b.is-better { color:#9cd3b5; }.game-shell .refit-change-values b.is-costlier { color:#d5ac7b; }
 .game-shell .refit-costs { padding-top:12px;border-top:1px solid #3c5556;margin-top:auto; }
 .game-shell .refit-costs>span { color:#8da2a6;font-size:10px; }
 .game-shell .refit-costs ul { display:grid;gap:8px;list-style:none;padding:0;margin:10px 0 13px; }
-.game-shell .refit-costs li { display:flex;justify-content:space-between;align-items:center;gap:9px;color:#acbdba;font-size:10px; }
+.game-shell .refit-costs li { display:flex;justify-content:space-between;align-items:center;gap:9px;color:#bdccc8;font-size:12px; }
 .game-shell .refit-costs li>span { min-width:0; }.game-shell .refit-costs li>b { font:11px var(--mono,monospace);white-space:nowrap;color:#bfd0bf; }
 .game-shell .refit-costs li i { font-style:normal;color:#7f989f; }.game-shell .refit-costs li.is-short>b { color:#dbab8e; }
 .game-shell .refit-blocked { color:#bd9d7b;font-size:10px;line-height:1.7;margin:0 0 11px;overflow-wrap:anywhere; }

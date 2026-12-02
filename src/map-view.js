@@ -26,6 +26,7 @@ export function updateMapControls(root,kind,preferences) {
   const output=toolbar.querySelector('[data-map-zoom-value]');if(output)output.textContent=`${Math.round(prefs.zoom*100)}%`;
   const minus=toolbar.querySelector('[data-map-action="zoom-out"]'),plus=toolbar.querySelector('[data-map-action="zoom-in"]');
   if(minus)minus.disabled=prefs.zoom<=MAP_ZOOM_LIMITS.min;if(plus)plus.disabled=prefs.zoom>=MAP_ZOOM_LIMITS.max;
+  toolbar.querySelector('[data-map-action="fit"]')?.setAttribute('aria-pressed',String(prefs.autoFit));
   toolbar.querySelectorAll('[data-map-option]').forEach(input=>{const key=input.dataset.mapOption;if(key==='names')input.value=prefs.names;else input.checked=prefs[key];});
   toolbar.querySelectorAll('[data-map-preset]').forEach(button=>button.setAttribute('aria-pressed',String(matchesMapPreset(prefs,MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{}))));
 }
