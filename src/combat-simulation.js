@@ -9,6 +9,9 @@ import { sweepRippleHits } from './combat-ripple.js';
 import { getEncounterPlan } from './encounter-plan.js';
 import { rollLoot } from './loot-rules.js';
 import { rng } from './random.js';
+import { planCombatFormation } from './combat-formations.js';
+import { sampleCombatManeuver } from './combat-maneuvers.js';
+import { createCombatTelemetry } from './combat-telemetry.js';
 
 /**
  * Deterministic battle rules. One step is exactly 1/60 s; callers own clocks and input devices.
@@ -26,7 +29,6 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   const swarm=!finalEncounter&&battleType==='swarm',fortified=!finalEncounter&&battleType==='fortified';
   const environment = createBattleEnvironment(encounter);
   let finalBossDefeated=false;
-  const patrolModels = ['dart','skimmer','lancer','gunship','bomber','suppressor'];
   const bossMovement={prism:[.48,195],bastion:[.36,160],hive:[.42,170],lance:[.28,135],arsenal:[.4,180],scythe:[.65,205],siege:[.22,125],warden:[.18,115]};
   // Regional difficulty changes encounter pressure as well as durability.
   // Weapon roles and readable charge windows remain intact at every level.
@@ -62,6 +64,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   let elapsed = 0;
   let spawnAt = 0.8;
   let waveIndex = 0;
+  let formationGap = 1;
+  let patrolDeparted = 0;
   let patrolSpawned = 0, hostileShotsFired = 0;
   let surfaceSpawned = 0;
   const defendedPatches = new Set();
@@ -78,6 +82,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   // switched off or temporarily absent from a loadout update.
   const weaponMemory = new Map();
   let weaponStates = prepareWeapons(stats.weapons);
+  const telemetry = createCombatTelemetry(weaponStates);
   const projectileCounts = { friendly: 0, hostile: 0 };
   const projectileLimits = { friendly: 240, hostile: 160 };
   let incomingHits = 0, incomingDamage = 0;
@@ -111,8 +116,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
     return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
-      sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
-      maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
+      sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,departed:patrolDeparted,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({id:e.id,formation:e.formation??null,formationId:e.formationId??null,maneuver:e.flight?.maneuver??null,flightPhase:e.flightPhase??null,heading:e.heading||0,volleys:e.volleyCount||0,modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
+      maxHull, maxShield, maxEnergy, loadoutVersion, report:telemetry.snapshot(elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
   }
@@ -143,6 +148,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       || new Set(nextStats.weapons.map(w => w.id)).size !== nextStats.weapons.length) return { ok: false, message: '装备配置无效，未改变战场。' };
     stats = copyStats(nextStats);
     weaponStates = prepareWeapons(stats.weapons);
+    for (const weapon of weaponStates) telemetry.register(weapon);
     for (const memory of weaponMemory.values()) if (!weaponStates.some(w=>w.id===memory.id&&w.mode!=='off')) {memory.activeUntil=0;memory.cadenceContinuous=false;}
     maxHull = Math.max(1, Number(stats.maxHull) || 120);
     maxShield = Math.max(0, Number(stats.shield) || 0);
@@ -216,7 +222,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (done || !alive) return;
     done = true;
     notify();
-    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops] });
+    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops], report:telemetry.snapshot(elapsed) });
   }
   function bullet(data) {
     const side = data.friendly ? 'friendly' : 'hostile';
@@ -226,8 +232,9 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     return true;
   }
   function enemyBullet(e, angle, type, damage = 8, speed = 210, offset = 0) {
-    const x = e.surface ? e.x + Math.sin(angle) * e.r * .8 + Math.cos(angle) * offset : e.x + offset;
-    const y = e.surface ? e.y + Math.cos(angle) * e.r * .8 - Math.sin(angle) * offset : e.y + e.r * .65;
+    const heading=e.heading||0;
+    const x = e.surface ? e.x + Math.sin(angle) * e.r * .8 + Math.cos(angle) * offset : e.x + Math.cos(heading)*offset-Math.sin(heading)*e.r*.65;
+    const y = e.surface ? e.y + Math.cos(angle) * e.r * .8 - Math.sin(angle) * offset : e.y + Math.sin(heading)*offset+Math.cos(heading)*e.r*.65;
     if(bullet({ x, y, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) {e.shots=(e.shots||0)+1;hostileShotsFired++;}
   }
   function fire() {
@@ -238,23 +245,32 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     // An energy-starved ordinary cannon must not block an armed EMP or beam.
     const independent=ready.filter(w=>w.energyCost===0&&['emp','sustained'].includes(w.behavior));
     for(const weapon of independent)emitWeapon(weapon);
-    for (const weapon of ready.filter(w=>!independent.includes(w))) {
+    const allocated = ready.filter(w=>!independent.includes(w));
+    const waitingForAllocation = new Set();
+    for (const [index, weapon] of allocated.entries()) {
       if (player.energy + 1e-9 < weapon.energyCost) {
-        if (stats.regen > 0) break;
+        if (stats.regen > 0) {
+          // A cheaper ready gun can afford its own shot but still wait while
+          // this oldest gun reserves the shared battery. Count that same wait.
+          for (const pending of allocated.slice(index)) waitingForAllocation.add(pending.id);
+          break;
+        }
         continue; // No recharge: spend remaining energy on any affordable gun.
       }
       if (!emitWeapon(weapon)) break;
     }
+    for (const weapon of weaponStates) if (weapon.mode === 'auto' && weapon.damage > 0 && weapon.nextTick <= simTick
+      && (weapon.energyCost > maxEnergy || player.energy + 1e-9 < weapon.energyCost || waitingForAllocation.has(weapon.id))) telemetry.recordStarved(weapon, STEP);
   }
   function emitWeapon(weapon) {
     const type = weapon.attackType;
     const offset = weaponStates.length > 1 ? (weapon.index / (weaponStates.length - 1) - .5) * 32 : 0;
     if (weapon.behavior === 'emp') {
-      for (const b of bullets) if (!b.friendly && !b.dead) b.dead=true;
+      for (const b of bullets) if (!b.friendly && !b.dead) { b.dead=true; telemetry.recordClear(); }
       for (const e of enemies) {
-        if (e.dead || e.y+e.r<0 || e.y-e.r>H) continue;
-        if (e.boss) { damageEnemy(e,{type,damage:weapon.damage,x:e.x,y:e.y}); if(!e.dead&&e.major){e.attackPhase='cooling';e.phaseUntil=elapsed+2;e.charge=0;} }
-        else destroyEnemy(e,'emp');
+        if (e.dead || e.y+e.r<0 || e.y-e.r>H || e.x+e.r<0 || e.x-e.r>W) continue;
+        if (e.boss) { damageEnemy(e,{type,damage:weapon.damage,x:e.x,y:e.y,weaponId:weapon.id}); if(!e.dead&&e.major){e.attackPhase='cooling';e.phaseUntil=elapsed+2;e.charge=0;} }
+        else { telemetry.recordHit(weapon.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:true}); destroyEnemy(e,'emp'); }
       }
       emit({ type: 'emp', x: player.x, y: player.y });
       for(let i=bullets.length-1;i>=0;i--)if(bullets[i].dead){projectileCounts[bullets[i].friendly?'friendly':'hostile']--;bullets.splice(i,1);}
@@ -303,6 +319,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     weapon.nextTick=Math.round((base+weapon.intervalTicks)*1e8)/1e8;
     weapon.cadenceContinuous=true;
     weapon.shots++;
+    telemetry.recordVolley(weapon,{projectiles:['emp','sustained'].includes(weapon.behavior)?0:weaponProjectilesPerShot(weapon)});
     sound({ type: 'weapon', attackType: type, weaponId: weapon.id, damage: weapon.damage, ...(weapon.behavior?{behavior:weapon.behavior}:{}) });
     return true;
   }
@@ -312,15 +329,32 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     waveIndex++;
     const count = Math.min(patrolLimit-activePatrols,swarm?9:7,Math.max(1,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra+(swarm?2:fortified?-1:0)));
     patrolSpawned+=count;
-    const rawCenter = 150 + random() * (W - 300),spacing=swarm?64:72,halfSpan=(count-1)*spacing/2;
-    const center = swarm?clamp(rawCenter,55+halfSpan,W-55-halfSpan):rawCenter;
+    const formation = planCombatFormation({seed:encounter.seed,wave:waveIndex,count,difficulty,width:W});
+    formationGap = formation.gap;
     for (let i = 0; i < count; i++) {
+      const flight = formation.slots[i];
       const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
-      const modelId=special?['lancer','gunship','bomber'][(waveIndex/4-1)%3]:swarm&&i%3===2?'suppressor':patrolModels[(waveIndex-1+i)%patrolModels.length],model=ENEMY_MODELS[modelId],type=model.attackType;
+      const modelId=special?['lancer','gunship','bomber'][(waveIndex/4-1)%3]:flight.modelId,model=ENEMY_MODELS[modelId],type=model.attackType;
       const hp = ((special ? 55 : 22) + danger * 5) * enemyScale * model.hull * (swarm?.72:1);
-      const x = clamp(center + (i - (count - 1) / 2) * spacing, 55, W - 55);
-      enemies.push({ id: nextEnemyId++, x, y: -65 - Math.abs(i - (count - 1) / 2) * 38, baseX: x, r: special ? 22 : 17, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType:special?type:null, special, boss: false, age: 0, phase: random() * 6.28, speed: (48 + danger * 6 + random() * 18)*model.speed, shotAt: 1.1 + random() * 1.5, shots:0, dead: false,
+      const pose = sampleCombatManeuver(flight,0,{width:W,height:H});
+      enemies.push({ id: nextEnemyId++, x:pose.x,y:pose.y,heading:pose.heading,flight,formation:formation.kind,flightPhase:pose.phase,formationId:waveIndex,volleyCount:0,entered:false,r: special ? 22 : 17, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType:special?type:null, special, boss: false, age: 0, phase: 0, shotAt: 1.8 + flight.delay + i*.12, shots:0, dead: false,
         ...enemyDefense(special ? type : null, special ? (2 + danger * .5)*(swarm?.7:1) : 0, special ? (24 + danger * 6)*(swarm?.7:1) : 0), contactAt: 0, hitAt: -20 });
+    }
+  }
+  function updatePatrol(e) {
+    const pose = sampleCombatManeuver(e.flight,e.age,{width:W,height:H,retreat:e.retreat});
+    e.x=pose.x;e.y=pose.y;e.heading+=clamp(Math.atan2(Math.sin(pose.heading-e.heading),Math.cos(pose.heading-e.heading)),-STEP*4.5,STEP*4.5);e.flightPhase=pose.phase;
+    const visible=e.x+e.r>=0&&e.x-e.r<=W&&e.y+e.r>=0&&e.y-e.r<=H;
+    if (visible) e.entered=true;
+    const outside=e.x+40<0||e.x-40>W||e.y+40<0||e.y-40>H;
+    if (pose.done || (e.entered&&outside)) { e.dead=true;patrolDeparted++;return; }
+    const canFire=pose.canFire&&!e.retreat&&e.volleyCount<e.flight.volleyLimit&&e.x>e.r&&e.x<W-e.r&&e.y>35&&e.y<Math.min(H-180,player.y-65);
+    const chargeTime=e.modelId==='lancer'?.4:0;
+    if(canFire&&chargeTime&&e.age>=e.shotAt-chargeTime){e.aimAngle??=aimEnemy(e);e.charge=clamp(1-(e.shotAt-e.age)/chargeTime,0,1);}
+    if(canFire&&e.age>=e.shotAt){firePatrol(e);e.volleyCount++;}
+    if (!canFire) { e.charge=0;e.aimAngle=null; }
+    if (!e.retreat&&['dive','suppress'].includes(e.flight.maneuver)&&(e.volleyCount>=e.flight.volleyLimit||e.age>=e.flight.duration-.5)) {
+      e.retreat={at:e.age,x:e.x,y:e.y};e.charge=0;e.aimAngle=null;e.flightPhase='retreat';
     }
   }
   function spawnSurfaceDefenders() {
@@ -453,6 +487,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   function damageEnemy(e,attack) {
     if(e.dead)return;
     const hit=resolveHit(e,{...attack,damage:attack.damage*(e.major&&e.attackPhase==='cooling'?1.5:1)});
+    telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0});
     e.hp=hit.hull;e.shield=hit.shield;e.hitAt=elapsed;
     emit({ type: 'enemy-hit', x: attack.x ?? e.x, y: attack.y ?? e.y, attackType: attack.type });
     if(e.hp<=0)destroyEnemy(e);
@@ -486,7 +521,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     for(const w of weaponStates){
       if(w.behavior!=='sustained'||w.mode==='off'||w.activeUntil<simTick||simTick<w.beamTick)continue;
       w.beamTick+=w.beamTickInterval;
-      for(const e of enemies)if(!e.dead&&e.y+e.r>=0&&e.y-e.r<player.y-25&&Math.abs(e.x-player.x)<w.width/2+e.r*.7)damageEnemy(e,{type:w.attackType,damage:w.damage,x:e.x,y:e.y});
+      for(const e of enemies)if(!e.dead&&e.x+e.r>=0&&e.x-e.r<=W&&e.y+e.r>=0&&e.y-e.r<player.y-25&&Math.abs(e.x-player.x)<w.width/2+e.r*.7)damageEnemy(e,{type:w.attackType,damage:w.damage,x:e.x,y:e.y,weaponId:w.id});
     }
   }
   function enemyDefense(type, reduction, capacity, boss = false) {
@@ -501,12 +536,13 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (b.type !== 'missile' || defender.antiAir <= 0 || elapsed < defender.antiAirAt || Math.hypot(b.x - defender.x, b.y - defender.y) >= (defender === player ? 115 : defender.r + 55)) return false;
     defender.antiAirAt = elapsed + Math.max(.18, 1.4 - defender.antiAir / 40);
     b.dead = true;
-    if (defender === player) intercepted++;
+    if (defender === player) { intercepted++;telemetry.recordIntercept(); }
     emit({ type: 'intercept', x: defender.x, y: defender.y, toX: b.x, toY: b.y });
     return true;
   }
   function damagePlayer(b) {
     const hit = resolveHit(player, b);
+    telemetry.recordIncoming(b.type,hit,{source:b.source});
     player.hull = hit.hull;
     player.shield = hit.shield;
     incomingHits++;incomingDamage+=Math.max(0,Number(b.damage)||0);
@@ -522,7 +558,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
 
     if (autoEnabled) {
       if (!aiPlan || simTick % autopilotDecisionTicks(aiLevel,testAutopilot) === 1) {
-        aiPlan = planAutopilot({ level: aiLevel, testAutopilot, player, enemies: enemies.filter(e => !e.dead && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
+        aiPlan = planAutopilot({ level: aiLevel, testAutopilot, player, enemies: enemies.filter(e => !e.dead && e.x + e.r >= 0 && e.x - e.r <= W && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
         // Keep a cleared, locked beam lane as a movement barrier. Without this
         // clamp a fast ship could resume target alignment and cross back into
         // the beam between the planner's observations.
@@ -554,7 +590,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt);
     fire();
     if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
-    if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + waveInterval; }
+    if (elapsed >= spawnAt) { spawnWave(); spawnAt = elapsed + waveInterval * formationGap; }
     spawnSurfaceDefenders();
     if (bossesSpawned === 0 && elapsed >= (finalEncounter?8:16)) spawnBoss();
     if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
@@ -562,7 +598,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       if (e.dead) continue;
       e.age += dt;
       const model=ENEMY_MODELS[e.modelId];
-      const chargeTime=e.modelId==='lance'?.6:e.modelId==='lancer'?.4:0;
+      const chargeTime=e.modelId==='lance'?.6:0;
       if(chargeTime&&e.age>=e.shotAt-chargeTime&&e.age<e.shotAt) {
         if(e.aimAngle==null)e.aimAngle=aimEnemy(e,e.boss?1.3:.8);
         e.charge=clamp(1-(e.shotAt-e.age)/chargeTime,0,1);
@@ -575,15 +611,16 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
         e.x = W / 2 + Math.sin(e.age * movement[0] + e.phase) * movement[1];
         if(e.major){updateSiege(e);if(done||!alive)return;}
         else if (e.age >= e.shotAt && e.y > 60) fireBoss(e);
-      } else {
+      } else if (e.flight) updatePatrol(e);
+      else {
         e.y += e.speed * dt;
         e.x = clamp(e.baseX + Math.sin(e.age * model.frequency + e.phase) * (e.special ? model.weave*1.2 : model.weave),26,W-26);
         if (e.age >= e.shotAt && e.y > 10 && e.y < H - 180) firePatrol(e);
         if (e.y > H + 65) e.dead = true;
       }
-      if (!e.surface && elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
+      if (!e.dead && !e.surface && elapsed >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
         e.contactAt = elapsed + .6;
-        damagePlayer({ x: player.x, y: player.y, type: 'kinetic', damage: (e.boss ? 23 : 13) * enemyScale });
+        damagePlayer({ x: player.x, y: player.y, type: 'kinetic', source:'collision', damage: (e.boss ? 23 : 13) * enemyScale });
         if (done || !alive) return;
         if (!e.boss) { if(e.supply)destroyEnemy(e,'collision');else{e.dead = true; sound({ type: 'explosion', boss: false, modelId: e.modelId, cause: 'collision' }); emit({ type: 'collision', x: e.x, y: e.y });} }
       }
@@ -617,7 +654,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
             const enemy = candidates.find(e => e.id === hit.id);
             if (!enemy || enemy.dead) continue;
             b.rippleHitIds.push(enemy.id);
-            damageEnemy(enemy, { type: b.type, damage: b.damage, x: enemy.x, y: enemy.y });
+            damageEnemy(enemy, { type: b.type, damage: b.damage, x: enemy.x, y: enemy.y, weaponId:b.weaponId });
             if (b.rippleHitIds.length >= b.rippleMaxTargets) { b.dead = true; break; }
           }
           continue;
@@ -678,7 +715,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       alive, done, paused, elapsed, simTick, autopilot: autoEnabled, aiLevel,
       player: { ...player }, maxShield, maxEnergy,
       environment: { ...environment, palette: { ...environment.palette }, clouds: environment.clouds.map(cloud => ({ ...cloud })) },
-      enemies: enemies.map(enemy => ({ ...enemy })), bullets: bullets.map(projectile => ({ ...projectile,
+      enemies: enemies.map(enemy => ({ ...enemy,...(enemy.flight?{flight:{...enemy.flight}}:{}),...(enemy.retreat?{retreat:{...enemy.retreat}}:{}) })), bullets: bullets.map(projectile => ({ ...projectile,
         ...(projectile.rippleHitIds ? { rippleHitIds: [...projectile.rippleHitIds] } : {}) })),
       pickups: pickups.map(pickup => ({ ...pickup })), hazards: visibleHazards(),
       weapons: weaponStates.map(weapon => ({ id: weapon.id, behavior: weapon.behavior, mode: weapon.mode, activeUntil: weapon.activeUntil, width: weapon.width, damage: weapon.damage, energyCost: weapon.energyCost })),

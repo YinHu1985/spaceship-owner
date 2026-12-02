@@ -13,7 +13,7 @@ function adjacent(a,b) {
 export function computeStats(state) {
   const stats={maxHull:120+(state.ship.upgrades.hull||0)*35,beam:0,kinetic:0,missile:0,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weaponCount:0,installedWeaponCount:0,autoWeaponCount:0,manualWeaponCount:0,weapons:[],fireEnergyPerSecond:0,synergies:[]};
   const installed=state.items.filter(item=>Number.isInteger(item.x)&&Number.isInteger(item.y)).map(item=>({item,def:resolveItem(item)})).filter(entry=>entry.def&&!entry.def.cargoOnly).map(entry=>({...entry,stats:{...entry.def.stats},modifiers:[]}));
-  function apply(a,b,key,amount,name,description){a.stats[key]=(a.stats[key]||0)+amount;stats.synergies.push({name,description,ids:[a.item.id,b.item.id]});}
+  function apply(a,b,key,amount,name,description){a.stats[key]=(a.stats[key]||0)+amount;stats.synergies.push({name,description,sourceId:b.item.id,targetId:a.item.id,kind:'stat',stat:key,amount,ids:[a.item.id,b.item.id]});}
   for(const a of installed)for(const b of installed){
     if(a===b||a.def.mode==='off'||b.def.mode==='off'||!adjacent(a.item,b.item))continue;
     const af=a.def.family,bf=b.def.family;
@@ -44,7 +44,7 @@ export function computeStats(state) {
       const {attackType}=profile;
       const {weapon,sources}=applyWeaponModifiers({...profile,id:entry.item.id,type:entry.item.type,family:entry.def.family,mode:entry.def.mode,damage:Math.round(entry.stats[attackType]*10000)/10000},entry.modifiers);
       stats.weapons.push(weapon);
-      for(const source of sources)stats.synergies.push({name:source.def.name,description:source.def.synergy,ids:[entry.item.id,source.item.id]});
+      for(const source of sources)stats.synergies.push({name:source.def.name,description:source.def.synergy,sourceId:source.item.id,targetId:entry.item.id,kind:'modifier',modifierKind:source.def.weaponModifier.kind,ids:[entry.item.id,source.item.id]});
       if(entry.def.mode==='auto'){stats.autoWeaponCount++;stats.fireEnergyPerSecond+=weapon.energyCost/weapon.interval;}
       if(entry.def.mode==='manual')stats.manualWeaponCount++;
     }

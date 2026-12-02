@@ -5,6 +5,7 @@ import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './co
 /** Browser host for the portable fixed-step simulation. Public battle controls stay compatible. */
 export function startCombat(canvas, options) {
   const { onUpdate = () => {}, onSound = () => {} } = options;
+  const inputBlocked = () => options.isInputBlocked?.() === true;
   const renderer = createCombatRenderer(canvas, { shipAppearance: options.shipAppearance, seed: options.encounter?.seed });
   const simulation = createCombatSimulation({ ...options, onEvent(event) {
     // An unavailable presentation backend must not interrupt combat rules or another observer.
@@ -61,7 +62,7 @@ export function startCombat(canvas, options) {
   }
   function setPaused(value) {
     const status = simulation.status();
-    if (!status.alive || status.done) return;
+    if (!status.alive || status.done || (!value && inputBlocked())) return;
     previous = performance.now();
     keys.clear(); clearPointerInput();
     if (value) simulation.pause(); else simulation.resume();
@@ -87,7 +88,7 @@ export function startCombat(canvas, options) {
   }
   function keyDown(event) {
     const status = simulation.status();
-    if (!alive || status.done || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.target !== canvas && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
+    if (!alive || status.done || inputBlocked() || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing || (event.target !== canvas && (event.target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName)
       || event.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')))) return;
     const key = event.key.toLowerCase();
     // Equipment buttons keep native Enter/Space activation. Flight shortcuts
@@ -109,7 +110,7 @@ export function startCombat(canvas, options) {
   }
   function pointerDown(event) {
     const status = simulation.status();
-    if (!alive || status.done || event.isPrimary === false || (event.button !== undefined && event.button !== 0)
+    if (!alive || status.done || inputBlocked() || event.isPrimary === false || (event.button !== undefined && event.button !== 0)
       || (pointerId !== null && pointerId !== event.pointerId)) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
@@ -122,7 +123,7 @@ export function startCombat(canvas, options) {
     canvas.setPointerCapture?.(event.pointerId);
   }
   function pointerMove(event) {
-    if (dragging && event.pointerId === pointerId) { target = pointerPoint(event); syncControls(); }
+    if (!inputBlocked() && dragging && event.pointerId === pointerId) { target = pointerPoint(event); syncControls(); }
   }
   function pointerUp(event) {
     if (event.pointerId === pointerId) clearPointerInput();

@@ -46,14 +46,18 @@ test('swarm ships are lighter targets and their commander is less durable withou
   balanced.step(60);swarm.step(60);
   const regular=balanced.frame().enemies.find(enemy=>enemy.modelId==='dart'),light=swarm.frame().enemies.find(enemy=>enemy.modelId==='dart');
   assert.equal(light.maxHp,regular.maxHp*.72);
-  balanced.step(1000);swarm.step(1000);
+  const firstKinetic=new Map();
+  for(let tick=0;tick<1000;tick++)for(const battle of [balanced,swarm]) {
+    battle.step();
+    const shot=battle.frame().bullets.find(bullet=>!bullet.friendly&&bullet.type==='kinetic');
+    if(shot&&!firstKinetic.has(battle))firstKinetic.set(battle,shot.damage);
+  }
   const normalBoss=balanced.snapshot().boss,swarmBoss=swarm.snapshot().boss;
   assert.equal(normalBoss.modelId,swarmBoss.modelId);
   assert.equal(swarmBoss.maxHull,normalBoss.maxHull*.7);
   assert.ok(Math.abs(swarmBoss.armorReduction-normalBoss.armorReduction*.7)<1e-9);
-  const basic=balanced.frame().bullets.find(bullet=>!bullet.friendly&&bullet.type==='kinetic');
-  const sameDamage=swarm.frame().bullets.find(bullet=>!bullet.friendly&&bullet.type==='kinetic'&&bullet.damage===basic.damage);
-  assert.ok(sameDamage,'density increases do not require stronger bullets');
+  assert.ok(firstKinetic.has(balanced)&&firstKinetic.has(swarm));
+  assert.equal(firstKinetic.get(swarm),firstKinetic.get(balanced),'density increases do not require stronger bullets');
 });
 
 test('both commander appearances exactly follow pre-battle models and defense directions',()=>{

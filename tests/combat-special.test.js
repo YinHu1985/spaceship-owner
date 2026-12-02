@@ -43,10 +43,12 @@ const invulnerable={...starter,maxHull:100000,shield:0,energy:0,regen:0,armorRed
 
 test('EMP clears existing hostile shots and visible patrols once, without removing Bosses or resetting cooldown',()=>withBattleEnvironment(({canvas,advance})=>{
   const stats={...invulnerable,weapons:[emp]},battle=startCombat(canvas,{stats,hull:100000,encounter:{seed:4,danger:1,supplyRun:false,majorBoss:true}});
-  advance(20);
+  advance(18);
+  // Formation breathing spaces are intentional; wait for a real clearable volley.
+  for(let tick=0;tick<8*60&&!(battle.snapshot().boss&&battle.snapshot().projectiles.hostile>0);tick++)advance(1/60);
   const before=battle.snapshot(),boss=before.boss;
   assert.ok(boss&&before.projectiles.hostile>0);
-  const visible=before.enemies.filter(e=>!e.boss&&e.y>=-17&&e.y<=917).length;
+  const visible=before.enemies.filter(e=>{const r=e.special?22:17;return !e.boss&&e.y>=-r&&e.y<=900+r&&e.x>=-r&&e.x<=720+r;}).length;
   assert.equal(battle.manualFire(emp.id).ok,true);
   const after=battle.snapshot();
   assert.equal(after.projectiles.hostile,0);

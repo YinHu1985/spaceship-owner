@@ -2,9 +2,9 @@ import { getSectorInfo, getDifficultyInfo } from './campaign.js';
 
 /** Hulls describe a combat role; strength paint is deliberately independent. */
 export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
-  {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，快速突入并发射瞄准实弹。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.95,pattern:'single'},
-  {id:'skimmer',name:'游击机',role:'横向游击',description:'后掠翼与分离机身，横向游移并发射光束。',attackType:'beam',boss:false,defenseType:null,hull:1,speed:1,weave:48,frequency:1.4,interval:2.7,damage:1,pattern:'single'},
-  {id:'lancer',name:'长矛炮艇',role:'慢速重炮',description:'狭长轴向炮管，低速接近并发射高伤害光束。',attackType:'beam',boss:false,defenseType:null,hull:1.15,speed:.82,weave:12,frequency:.9,interval:3.6,damage:1.6,pattern:'heavy'},
+  {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，单发瞄准实弹。可参与直线飞越、俯冲突袭或重机护航；飞越编队不射击，俯冲编队打一轮便转向撤离。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.95,pattern:'single'},
+  {id:'skimmer',name:'游击机',role:'横向游击',description:'后掠翼与分离机身，使用单发光束。可沿侧翼掠袭或弧线串列穿越战场，攻击次数有限，离开航道后不再射击。',attackType:'beam',boss:false,defenseType:null,hull:1,speed:1,weave:48,frequency:1.4,interval:2.7,damage:1,pattern:'single'},
+  {id:'lancer',name:'长矛炮艇',role:'慢速重炮',description:'狭长轴向炮管，短暂蓄力后发射高伤害光束。驻留编队在战场上方射击数轮后撤退，不会无限停留。',attackType:'beam',boss:false,defenseType:null,hull:1.15,speed:.82,weave:12,frequency:.9,interval:3.6,damage:1.6,pattern:'heavy'},
   {id:'gunship',name:'双联炮艇',role:'双炮齐射',description:'宽肩并列炮座，同时射出两枚实弹。',attackType:'kinetic',boss:false,defenseType:null,hull:1.1,speed:.92,weave:18,frequency:1,interval:3.15,damage:.65,pattern:'twin'},
   {id:'bomber',name:'导弹轰炸机',role:'双舱导弹',description:'两侧大型发射舱，成对投射制导弹。',attackType:'missile',boss:false,defenseType:null,hull:1.1,speed:.8,weave:20,frequency:.8,interval:3.7,damage:.8,pattern:'missile-pair'},
   {id:'suppressor',name:'压制机',role:'扇形压制',description:'三叉炮口和展开翼面，以三联扇形弹幕覆盖航道。',attackType:'kinetic',boss:false,defenseType:null,hull:1,speed:.9,weave:27,frequency:1.1,interval:3.8,damage:.5,pattern:'fan'},

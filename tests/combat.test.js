@@ -38,6 +38,22 @@ function withBattleEnvironment(run) {
   }
 }
 
+test('modal input lock prevents P, Escape, canvas gestures and API resume from running a paused battle', () => withBattleEnvironment(({ canvas, fire, frame }) => {
+  let blocked = false;
+  const battle = startCombat(canvas, { stats: starter, hull: 120, autopilot: true, isInputBlocked: () => blocked });
+  frame(); battle.pause(); blocked = true;
+  const before = battle.snapshot();
+  for (const key of ['p', 'Escape', 'd']) fire('window', 'keydown', { key });
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 200, clientY: 200 });
+  battle.resume(); frame();
+  assert.deepEqual(battle.snapshot(), before);
+  blocked = false;
+  assert.equal(battle.snapshot().paused, true, 'closing a report alone does not resume combat');
+  battle.resume(); frame();
+  assert.ok(battle.snapshot().simTick > before.simTick);
+  battle.destroy();
+}));
+
 test('manual weapons fire once per accepted click without queues, automatic fire or AI takeover', () => withBattleEnvironment(({ canvas, frame }) => {
   const weapons = [
     { ...starter.weapons[0], mode: 'manual' },

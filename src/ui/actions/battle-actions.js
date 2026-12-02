@@ -11,6 +11,8 @@ export function createBattleActions({getUI,battle,dialogs}) {
     'flight-speed'(button) { getUI().battleSpeed=Number(button.dataset.speed);dialogs.openEncounter(); },
     'toggle-auto': () => battle.toggleAutopilot(),
     'battle-speed': button => battle.setSpeed(Number(button.dataset.speed)),
+    'battle-report': button => battle.openReport(button?.dataset.reportSource),
+    'battle-report-back': () => battle.closeReport(),
     fight: () => battle.launch(), escape: () => battle.escape(),
     rescue: () => battle.requestRescue(), 'confirm-rescue': () => battle.confirmRescue(),
     pause: () => battle.pause(), resume: () => battle.resume(), retreat: () => battle.retreat(),

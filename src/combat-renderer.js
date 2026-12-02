@@ -118,6 +118,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   function drawEnemy(e, elapsed) {
     ctx.save();ctx.translate(e.x,e.y);
     if(elapsed-e.hitAt<.08)ctx.globalAlpha=.7;
+    // Hulls face their flight tangent, including the upward bank on withdrawal.
+    if(!e.boss&&!e.surface&&Number.isFinite(e.heading))ctx.rotate(e.heading);
     drawEnemyHull(ctx,e,{elapsed,quality});
     if(e.boss) {
       const color=ENEMY_RANKS[e.rank].color,barY=-82;

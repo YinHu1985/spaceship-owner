@@ -2,9 +2,10 @@ import * as G from '../../domain.js';
 import { startCombat as startBrowserCombat } from '../../combat.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
-import { AI_NAMES } from '../../item-presentation.js';
+import { AI_NAMES, itemDisplayName } from '../../item-presentation.js';
 import { fmt, pct, precise, installed } from '../view-helpers.js';
 import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
+import { renderBattleReport } from '../views/battle-report.js';
 
 /** Owns the browser battle runtime and HUD; it never owns the campaign or modal stack. */
 export function createBattleController({
@@ -14,6 +15,27 @@ export function createBattleController({
 }) {
   const $ = selector => document.querySelector(selector);
   let combat = null, battleHud = null, combatStats = null, generation = 0;
+  let lastResultMarkup = null;
+
+  function describeReport(report, outcome) {
+    if (!report) return null;
+    const state = getState();
+    return { ...report, outcome,
+      location: state.map.nodes.find(node => node.id === state.map.currentId)?.name || '',
+      weapons: (report.weapons || []).map(row => {
+        const item = state.items.find(item => item.id === row.id);
+        return { ...row, name: item ? itemDisplayName(item) : undefined };
+      }),
+    };
+  }
+  function openReport(source) {
+    const ui = getUI();
+    if (combat) combat.pause();
+    const report = combat ? describeReport(combat.snapshot().report, 'active') : ui.lastBattleReport;
+    if (!report) return notify('暂无战斗统计。', true);
+    showModal(renderBattleReport(report, { returnToResult: source === 'result' && !!lastResultMarkup }), 'combat-report-modal');
+    return report;
+  }
 
   function stopRuntime() {
     generation++;
@@ -33,6 +55,7 @@ export function createBattleController({
     try {runtime=startCombat($('#combat-canvas'),{
       stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
       shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
+      isInputBlocked:()=>!!getUI().modal||getUI().screen!=='game',
       onUpdate:data=>{if(token===generation)updateHud(data);},
       onComplete:result=>{if(token===generation)finishBattle(result);},
       onSound:event=>{if(token===generation)audio.combatEvent(event);},
@@ -145,6 +168,7 @@ export function createBattleController({
   }
   function finishBattle(result){
     const state=getState(),ui=getUI();
+    const report=describeReport(result.report||combat?.snapshot().report,result.victory?'victory':'defeat');
     stopRuntime();
     const before={credits:state.credits,scrap:state.scrap,count:state.items.length};
     const settlement=G.completeBattle(state,result);
@@ -155,9 +179,11 @@ export function createBattleController({
       ui.page='map';ui.node=state.map.currentId;render();notify(settlement.message,true);
       return settlement;
     }
+    if(report)ui.lastBattleReport=report;
     audio.play(result.victory?'victory':'defeat');persist();
     ui.page='hangar';ui.node=state.map.currentId;ui.sector=state.sector;render();
-    showModal(renderBattleOutcome({state,result,settlement,before}),'result-modal');
+    lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
+    showModal(lastResultMarkup,'result-modal');
     return settlement;
   }
   function escape(){
@@ -169,8 +195,11 @@ export function createBattleController({
   function retreat(){
     if(!combat)return;
     const state=getState(),ui=getUI();
+    const report=describeReport(combat.snapshot().report,'escaped');
     const result=G.escapeEncounter(state);act(result);persist();
     if(!state.encounter){
+      if(report)ui.lastBattleReport=report;
+      lastResultMarkup=null;
       stopRuntime();if(battleHud)state.hull=Math.max(1,battleHud.hull);
       persist();ui.page='map';ui.node=state.map.currentId;ui.sector=state.sector;render();
     }else{
@@ -181,10 +210,12 @@ export function createBattleController({
   }
   return {
     isActive:()=>!!combat,getHud:()=>battleHud,getStats:()=>combatStats,
+    openReport,
+    closeReport(){if(!combat&&getUI().lastBattleReport&&lastResultMarkup)showModal(lastResultMarkup,'result-modal');else closeModal();},
     launch,updateHud,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
     refreshBay:refreshBattleBay,
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
-    pause:()=>combat?.pause(),resume:()=>combat?.resume(),
+    pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},
     toggleAutopilot:()=>combat?.setAutopilot(!battleHud?.autopilot),
     setSpeed:value=>combat?.setSpeed(value),setQuality:value=>combat?.setQuality(value),
     setTestAutopilot:value=>combat?.setTestAutopilot(value),

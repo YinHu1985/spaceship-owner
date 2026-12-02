@@ -29,6 +29,7 @@ const coreModules = new Set([
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js', 'location-profiles.js', 'campaign-pressure.js', 'campaign-operations.js', 'loot-rules.js',
   'voyage.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',
   'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'combat-ripple.js',
+  'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js',
 ]);
 
 test('game rules depend only on platform-independent domain modules', () => {
@@ -48,7 +49,7 @@ const viewHelpers = new Set([
   'docking-ui.js', 'enemy-art.js', 'enemy-guide.js', 'galaxy-layout.js',
   'item-presentation.js', 'loadout-preview.js', 'main-menu.js', 'navigation.js',
   'player-art.js', 'refit-ui.js', 'sector-map.js', 'ship-config-ui.js',
-  'slot-grid.js', 'ui-headings.js', 'ui-help.js', 'weapon-controls.js',
+  'slot-grid.js', 'synergy-view.js', 'ui-headings.js', 'ui-help.js', 'weapon-controls.js',
   'ui/view-helpers.js', 'ui/map-display.js',
 ]);
 const isView = name => name.startsWith('ui/views/') || ['ui/view-helpers.js', 'ui/map-display.js'].includes(name);

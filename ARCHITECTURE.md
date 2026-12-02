@@ -107,6 +107,10 @@ const scene = battle.frame(); // 实体画面数据；绘图端不持有可变�
 
 核心按 `COMBAT_STEP = 1 / 60` 秒推进，只接受数字方向、世界坐标和显式命令。暂停、模式、手动开火、装配属性更新均通过模拟 API 操作。`snapshot()` 用于 HUD/检查，`frame()` 用于绘制；它们不是恢复中途战斗的存档协议。
 
+`combat-formations.js` 负责种子编队计划，`combat-maneuvers.js` 负责进场、攻击与撤离阶段的纯数学航迹；绘图端只消费位置和朝向。`combat-telemetry.js` 按武器实例累计战斗事实，随 `snapshot().report` 与最终 `result.report` 输出脱离内部可变状态的报告。统计不影响随机流、伤害结算或战斗时钟。UI 的 `lastBattleReport` 只保留本次会话的最近结果，不属于存档。
+
+`computeStats().synergies` 同时供数值汇总与邻接可视化使用：每条关系保留 `ids`，并明确 `sourceId`、`targetId` 及效果字段。`synergy-view.js` 仅投影已生效关系，不在视图重复判定加成规则；共享格仓的标记层不接收指针事件，保持不规则物品空洞和拖拽锚点行为。
+
 `combat.js` 的 `startCombat(canvas, options)` 保持原浏览器调用方式，负责 RAF、倍速累计、键鼠/触摸、焦点和生命周期。`combat-renderer.js` 负责 Canvas、视口及装饰效果。声音/爆炸等效果经 `onEvent` 输出，画面质量和粒子随机不能参与伤害、掉落或 AI 计算。
 
 ### 存储端口

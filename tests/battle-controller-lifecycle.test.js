@@ -240,3 +240,64 @@ test('battle module and shortcut changes retain simulation, cooldowns and physic
   assert.equal(runtime.destroyed, 0);
   controller.destroy();
 });
+
+test('viewing active statistics freezes one battlefield and cannot resume while the report is open', () => {
+  const { controller, runtime, ui, calls } = fixture();
+  runtime.step(120);
+  const report = controller.openReport();
+  assert.equal(report.outcome, 'active');
+  assert.ok(report.totals.shots > 0);
+  assert.equal(ui.modal, 'combat-report-modal');
+  assert.equal(calls.dialogs.at(-1).kind, 'combat-report-modal');
+  const before = runtime.snapshot();
+  controller.resume(); runtime.step(120);
+  assert.deepEqual(runtime.snapshot(), before);
+  controller.closeReport();
+  assert.equal(ui.modal, null);
+  assert.equal(runtime.snapshot().paused, true);
+  controller.resume(); assert.equal(runtime.step(1), 1);
+  controller.destroy();
+});
+
+test('successful retreat keeps its immutable report available while a failed attempt does not replace the previous one', () => {
+  const success = fixture({ escaped: true });
+  success.runtime.step(120); success.controller.pause();
+  const report = success.runtime.snapshot().report;
+  success.controller.retreat();
+  assert.equal(success.ui.lastBattleReport.outcome, 'escaped');
+  assert.deepEqual(success.ui.lastBattleReport.totals, report.totals);
+  const copy = structuredClone(success.ui.lastBattleReport);
+  success.controller.openReport();
+  assert.deepEqual(success.ui.lastBattleReport, copy);
+  assert.equal(success.calls.dialogs.at(-1).kind, 'combat-report-modal');
+  success.controller.destroy();
+
+  const failed = fixture({ escaped: false });
+  failed.ui.lastBattleReport = copy;
+  failed.controller.retreat();
+  assert.deepEqual(failed.ui.lastBattleReport, copy);
+  failed.controller.destroy();
+});
+
+test('victory and rescue reports survive runtime disposal and the return button preserves unclaimed loot', () => {
+  for (const rescue of [false, true]) {
+    const { state, ui, calls, controller, runtime } = fixture();
+    runtime.step(180);
+    const report = runtime.snapshot().report;
+    if (rescue) controller.confirmRescue();
+    else runtime.callbacks.onComplete({ victory: true, hull: 100, kills: 4, bosses: 1, report });
+    assert.equal(ui.lastBattleReport.outcome, rescue ? 'defeat' : 'victory');
+    assert.deepEqual(ui.lastBattleReport.totals, report.totals);
+    assert.equal(runtime.destroyed, 1);
+    assert.match(calls.dialogs.at(-1).body, /data-report-source="result"/);
+    const resultMarkup = calls.dialogs.at(-1).body, loot = structuredClone(state.pendingLoot);
+    controller.openReport('result');
+    assert.match(calls.dialogs.at(-1).body, /data-action="battle-report-back"/);
+    controller.closeReport();
+    assert.equal(ui.modal, 'result-modal');
+    assert.equal(calls.dialogs.at(-1).body, resultMarkup);
+    assert.deepEqual(state.pendingLoot, loot);
+    assert.equal(state.lastBattleReport, undefined);
+    controller.destroy();
+  }
+});
