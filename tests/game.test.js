@@ -43,12 +43,13 @@ test('trade is atomic, supports exchange, and rejects duplicate or stale items',
   assert.equal(s.items.at(-1).x,null);
   assert.equal(transact(s,{buyIds:[buy.id]}).ok,false);
 });
-test('travel respects graph, encounters block other actions, combat settles once',()=>{
+test('travel respects graph, encounters block travel and active combat locks equipment, combat settles once',()=>{
   const s=createGame(42);
   assert.equal(moveTo(s,'n14').ok,false);
   assert.equal(moveTo(s,'n2').ok,true);
   assert.ok(s.encounter);
   assert.equal(moveTo(s,'n0').ok,false);
+  s.encounter.phase='combat';
   assert.equal(toCargo(s,s.items[0].id).ok,false);
   const credits=s.credits,items=s.items.length;
   assert.equal(completeBattle(s,{victory:true,hull:80,kills:20,bosses:1}).ok,true);

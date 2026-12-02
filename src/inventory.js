@@ -6,11 +6,12 @@ import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { WEAPON_SHORTCUTS, clearWeaponBinding } from './weapon-bindings.js';
 import { log, good, bad } from './state-events.js';
+import { isLoadoutLocked } from './encounter-state.js';
 export { queueLoot, hasPendingLoot } from './state-events.js';
 
 export const getShape=cargoShape;
 export function placeItem(state,id,x,y,rotation=0) {
-  if(state.encounter) return bad('遭遇期间无法改装，请先完成战斗或逃离。');
+  if(isLoadoutLocked(state)) return bad('战斗期间无法调整装配，请先完成战斗或逃离。');
   const item=state.items.find(i=>i.id===id);
   if(!item) return bad('没有找到这件模块。');
   if(CATALOG[item.type].cargoOnly)return bad('货物和改造原料只能放在货仓，不能装入舰载格仓。');
@@ -21,7 +22,7 @@ export function placeItem(state,id,x,y,rotation=0) {
 }
 export function canPlaceCargo(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {return canFitCargo(getCargoItems(state),getCargoSize(state),item,x,y,rotation,ignoreId);}
 export function placeCargoItem(state,id,x,y,rotation=0) {
-  if(state.encounter)return bad('遭遇期间无法调整货仓或卸载模块。');
+  if(isLoadoutLocked(state))return bad('战斗期间无法调整货仓或卸载模块。');
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
   if(!canPlaceCargo(state,item,x,y,rotation))return bad('货仓没有足够空间：物品不能重叠或超出货仓。');
   item.x=null;item.y=null;item.cargoX=x;item.cargoY=y;item.rotation=rotation;
@@ -29,7 +30,7 @@ export function placeCargoItem(state,id,x,y,rotation=0) {
   return good(`${CATALOG[item.type].name}已放入货仓。`);
 }
 export function toCargo(state,id) {
-  if(state.encounter)return bad('遭遇期间无法卸载模块。');
+  if(isLoadoutLocked(state))return bad('战斗期间无法卸载模块。');
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件模块。');
   if(item.x===null&&item.y===null&&canPlaceCargo(state,item,item.cargoX,item.cargoY,item.rotation))return good('物品已在货仓中。');
   const position=findCargoPlacement(getCargoItems(state),getCargoSize(state),item);
@@ -37,14 +38,14 @@ export function toCargo(state,id) {
   return placeCargoItem(state,id,position.cargoX,position.cargoY,position.rotation);
 }
 export function autoArrangeCargo(state) {
-  if(state.encounter)return bad('遭遇期间无法整理货仓。');
+  if(isLoadoutLocked(state))return bad('战斗期间无法整理货仓。');
   const items=getCargoItems(state),placements=packCargo(items,getCargoSize(state));
   if(!placements)return bad('没有找到可容纳所有物品的布局，请手动整理货仓。');
   const byId=new Map(placements.map(p=>[p.id,p]));for(const item of items)Object.assign(item,byId.get(item.id));
   return good('货仓整理完成。');
 }
 export function discardItem(state,id) {
-  if(state.encounter)return bad('遭遇期间无法丢弃装备。');
+  if(isLoadoutLocked(state))return bad('战斗期间无法丢弃装备。');
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
   if(resolveItem(item).protected)return bad('这件专属物品不可丢弃，可以卸入货仓。');
   clearWeaponBinding(state,id);state.items=state.items.filter(i=>i.id!==id);state.hull=Math.min(state.hull,computeStats(state).maxHull);
@@ -74,7 +75,7 @@ export function setItemMode(state,id,mode) {
   if(!item)return bad('没有找到这件模块。');
   if(CATALOG[item.type]?.cargoOnly)return bad('货物和改造原料没有运行模式。');
   if(!isItemModeAllowed(item.type,mode))return bad('这件模块不支持该运行模式。');
-  if(state.encounter&&(!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('战斗期间只能切换已经安装的模块，无法操作备用货仓。');
+  if(isLoadoutLocked(state)&&(!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('战斗期间只能切换已经安装的模块，无法操作备用货仓。');
   item.mode=mode;
   state.hull=Math.min(state.hull,computeStats(state).maxHull);
   const label={off:'关闭',on:'开启',auto:'自动开火',manual:'手动开火'}[mode];

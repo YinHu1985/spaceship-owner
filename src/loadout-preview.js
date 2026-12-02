@@ -2,13 +2,14 @@ import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { resolveItem } from './equipment.js';
 import { itemStorageLabel } from './item-presentation.js';
+import { isLoadoutLocked } from './encounter-state.js';
 
 /** Evaluate a prospective layout without changing items, resources or the save. */
 export function previewLoadout(state, id, { x, y, rotation = 0, remove = false } = {}) {
   const item = state.items.find(entry => entry.id === id);
   if (!item) return { ok: false, reason: '这件装备已不在货仓中。' };
   if (resolveItem(item).cargoOnly) return { ok: false, reason: `${itemStorageLabel(item)}仅存放于货仓，不参与舰船装配。` };
-  if (state.encounter) return { ok: false, reason: '遭遇期间无法改装。' };
+  if (isLoadoutLocked(state)) return { ok: false, reason: '战斗期间无法调整装配。' };
   if (!remove && !canPlace(state, item, x, y, rotation, id)) return { ok: false, reason: '当前位置放不下，请选择其他格子或旋转装备。' };
   const before = computeStats(state);
   const items = state.items.map(entry => entry.id === id ? { ...entry, x: remove ? null : x, y: remove ? null : y, rotation: remove ? entry.rotation : rotation } : entry);

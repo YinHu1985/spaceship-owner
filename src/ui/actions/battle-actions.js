@@ -1,5 +1,7 @@
 export function createBattleActions({getUI,battle,dialogs}) {
   return {
+    'encounter-loadout': () => dialogs.prepareLoadout(),
+    'encounter-open': () => dialogs.openEncounter(),
     'battle-module': button => battle.selectModule(button.dataset.moduleId),
     'module-mode': button => battle.changeModuleMode(button.dataset.moduleId,button.dataset.mode),
     'bind-weapon': button => battle.changeWeaponBinding(button.dataset.slot,button.dataset.moduleId),

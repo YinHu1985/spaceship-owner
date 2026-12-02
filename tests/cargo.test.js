@@ -90,8 +90,8 @@ test('legacy unlimited cargo migrates without deleting instances and the migrati
   const overlap=G.createGame(2),cargo=G.getCargoItems(overlap);cargo[1].cargoX=cargo[0].cargoX;cargo[1].cargoY=cargo[0].cargoY;assert.equal(G.validateState(overlap),false);
 });
 
-test('collection and every cargo mutation remain unavailable during an encounter',()=>{
-  const s=G.createGame(5),item=G.getCargoItems(s)[0];G.moveTo(s,'n2');s.pendingLoot=[{...module('waiting'),cargoX:null,cargoY:null}];const before=snapshot(s);
+test('collection and every cargo mutation remain unavailable during active combat',()=>{
+  const s=G.createGame(5),item=G.getCargoItems(s)[0];G.moveTo(s,'n2');s.encounter.phase='combat';s.pendingLoot=[{...module('waiting'),cargoX:null,cargoY:null}];const before=snapshot(s);
   for(const action of [()=>G.toCargo(s,s.items[0].id),()=>G.placeCargoItem(s,item.id,0,3),()=>G.autoArrangeCargo(s),()=>G.discardItem(s,item.id),()=>G.collectLoot(s,'waiting'),()=>G.discardPendingLoot(s)])assert.equal(action().ok,false);
   assert.equal(snapshot(s),before);
 });

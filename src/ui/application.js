@@ -65,12 +65,15 @@ export function createGameApplication({document,window,state,hasSave,repository,
   function navigate(page) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
     if(!isPage(page)||page==='battle')return;
+    if(getState().encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
+    if(getState().encounter)ui.preparingEncounter=true;
     map.stop('navigation');ui.page=page;if(page!=='trade')ui.npcId=null;
     ui.selected=null;ui.buy=[];ui.sell=[];render();if(page==='map')map.center();window.scrollTo(0,0);
   }
   function render() {
     if(destroyed)return;
     const state=getState();
+    if(!state.encounter)ui.preparingEncounter=false;
     if(ui.screen!=='game'){
       map.disposeView();inventory.beforeRender();catalog.destroy();
       $('#app').hidden=true;$('#app').inert=true;$('#title-root').hidden=false;
@@ -92,7 +95,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){
       if(ui.income)dialogs.openIncome();
-      else if(state.encounter&&ui.page!=='battle')dialogs.openEncounter();
+      else if(state.encounter&&ui.page!=='battle'&&!ui.preparingEncounter)dialogs.openEncounter();
       else if(state.pendingLoot?.length)dialogs.openLootDialog();
     }
   }

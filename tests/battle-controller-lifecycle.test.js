@@ -7,7 +7,7 @@ import { createMenuController } from '../src/ui/controllers/menu-controller.js';
 
 // Exercise the UI/runtime/domain boundary with real battle rules. Only the
 // browser surface and wall clock are replaced; equipment and settlement are real.
-function fixture({ escaped = null } = {}) {
+function fixture({ escaped = null, launch = true, startError = false } = {}) {
   const state = createGame(42);
   moveTo(state, 'n2');
   assert.ok(state.encounter);
@@ -37,6 +37,7 @@ function fixture({ escaped = null } = {}) {
     showModal: (body, kind) => { ui.modal = kind || 'dialog'; calls.dialogs.push({ body, kind }); },
     closeModal, act: result => result.ok, clearToast() {},
     startCombat(_canvas, options) {
+      if(startError)throw new Error('Canvas unavailable');
       const simulation = createCombatSimulation(options);
       const runtime = { ...simulation, callbacks: options, destroyed: 0, setQuality() {},
         destroy() { this.destroyed++; simulation.destroy(); },
@@ -51,7 +52,7 @@ function fixture({ escaped = null } = {}) {
     window: { scrollTo() {} }, files: {}, audio, flightSettings: {}, battle: controller,
     map: { stop() {} }, host: { close: closeModal }, persist, render, notify() {},
   });
-  controller.launch();
+  if(launch)controller.launch();
   return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title };
 }
 
@@ -150,11 +151,39 @@ test('real simulation victory with rejected settlement preserves the encounter a
   assert.equal(runtime.snapshot().progress, 1, 'the real battle reached victory');
   assert.equal(runtime.destroyed, 1);
   assert.equal(controller.isActive(), false);
+  campaign.encounter.phase='preparation';
   assert.deepEqual(state, campaign);
   assert.equal(ui.page, 'map');
   assert.equal(calls.dialogs.length, 0);
   assert.equal(calls.saves.length, 0);
   assert.equal(calls.notices.at(-1).bad, true);
+});
+
+test('launch uses the latest prepared equipment and locks its positions before entering the simulation',()=>{
+  const {state,controller,calls,ui}=fixture({launch:false});
+  const missile=state.items.find(item=>item.type==='missile');
+  const originalWeapons=computeStats(state).weapons.length;
+  // The starter missile is in cargo; occupy a verified free 2x2 area.
+  missile.x=0;missile.y=4;missile.cargoX=null;missile.cargoY=null;
+  ui.preparingEncounter=true;
+  assert.equal(controller.launch(),true);
+  assert.equal(state.encounter.phase,'combat');assert.equal(ui.preparingEncounter,false);
+  assert.equal(controller.getStats().weapons.length,originalWeapons+1);
+  assert.ok(calls.runtimes[0].snapshot().weaponStatus.some(weapon=>weapon.id===missile.id));
+  assert.equal(controller.launch(),false,'a second click cannot start another battlefield');
+  assert.equal(calls.runtimes.length,1);
+  controller.destroy();
+});
+
+test('a failed battle adapter initialization returns to preparation without trapping the loadout',()=>{
+  const {state,controller,calls,ui}=fixture({launch:false,startError:true});
+  const before=structuredClone(state);
+  assert.equal(controller.launch(),false);
+  assert.equal(controller.isActive(),false);
+  assert.equal(ui.page,'hangar');
+  assert.equal(state.encounter.phase,'preparation');
+  assert.deepEqual(state,before);
+  assert.equal(calls.notices.at(-1).bad,true);
 });
 
 test('rescue settles once, preserves equipment and prevents the abandoned runtime from advancing', () => {

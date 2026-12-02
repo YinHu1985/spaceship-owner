@@ -71,6 +71,7 @@ test('in-battle mode changes preserve positions and refuse cargo access or assem
   const state=createGame(105),beam=byType(state,'beam'),armor=byType(state,'armor');
   assert.equal(setItemMode(state,armor.id,'off').ok,true,'cargo can be configured before combat');
   assert.equal(moveTo(state,'n2').ok,true);assert.ok(state.encounter);
+  state.encounter.phase='combat';
   const before=positions(state);
   assert.equal(setItemMode(state,beam.id,'manual').ok,true);
   assert.equal(setItemMode(state,byType(state,'shield').id,'off').ok,true);

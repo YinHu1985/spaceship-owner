@@ -45,6 +45,7 @@ export function createDialogController({ getState, getUI, document, host, invent
   }
   function requestClose() {
     const ui = getUI();
+    if (ui.modal === 'encounter-modal' && getState().encounter?.phase === 'preparation') return prepareLoadout();
     if (ui.modal === 'loot-modal') return finishLootCollection();
     if (ui.modal === 'loot-discard-modal') return openLootDialog();
     if (ui.modal === 'discard-modal' && ui.discardReturn) { ui.discardId = null; return openLootDialog(); }
@@ -64,8 +65,19 @@ export function createDialogController({ getState, getUI, document, host, invent
     if (item) host.show(renderDismantle({info,id,item}), 'refit-dismantle-modal');
   }
   function openEncounter() {
-    const state = getState();
-    if (state.encounter) host.show(renderEncounter({state,ui:getUI(),testAutopilot:flightSettings.getSettings().testAutopilot}), 'encounter-modal');
+    const state = getState(), ui = getUI();
+    if (!state.encounter || battle.isActive?.()) return false;
+    ui.preparingEncounter = false;
+    host.show(renderEncounter({state,ui,testAutopilot:flightSettings.getSettings().testAutopilot}), 'encounter-modal');
+    return true;
+  }
+  function prepareLoadout() {
+    const state = getState(), ui = getUI();
+    if (state.encounter?.phase !== 'preparation' || battle.isActive?.()) return false;
+    ui.preparingEncounter = true;
+    ui.page = 'hangar'; ui.selected = null; ui.lootSelected = null;
+    host.close(); render();
+    return true;
   }
   function openNpcDialogue(id, topic = 'greeting') {
     const state = getState(), npc = getNpc(state,id);
@@ -84,7 +96,7 @@ export function createDialogController({ getState, getUI, document, host, invent
   }
   return {
     openIncome, openLootDialog, finishLootCollection, requestClose, confirmDiscard,
-    confirmDismantle, openEncounter, openNpcDialogue, help, itemHelp,
+    confirmDismantle, openEncounter, prepareLoadout, openNpcDialogue, help, itemHelp,
     showUpgrade: key => host.show(renderUpgrade({state:getState(),key})),
   };
 }

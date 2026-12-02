@@ -6,6 +6,7 @@ import { createBattleEnvironment, getSurfacePatches, getSurfacePatch } from './b
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
 import { MISSILE_SPEED, isGuidedMissile, weaponProjectilesPerShot, selectMissileTarget, updateMissileGuidance } from './combat-guidance.js';
 import { sweepRippleHits } from './combat-ripple.js';
+import { getEncounterPlan } from './encounter-plan.js';
 
 /**
  * Deterministic battle rules. One step is exactly 1/60 s; callers own clocks and input devices.
@@ -19,28 +20,28 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   const sector = Math.max(1,Math.floor(Number(encounter.sector)||1)), difficulty=sectorInfo.difficulty||sectorInfo.id, enemyScale = sectorInfo.enemyScale;
   const enemyRank = getEnemyRank(sector, danger, difficulty).index;
   const finalEncounter=encounter.finalBoss===true;
+  const encounterPlan=getEncounterPlan(encounter),battleType=encounterPlan.battleType;
+  const swarm=!finalEncounter&&battleType==='swarm',fortified=!finalEncounter&&battleType==='fortified';
   const environment = createBattleEnvironment(encounter);
   let finalBossDefeated=false;
   const patrolModels = ['dart','skimmer','lancer','gunship','bomber','suppressor'];
-  const bossModels = ['prism','bastion','hive','lance','arsenal','scythe'];
   const bossMovement={prism:[.48,195],bastion:[.36,160],hive:[.42,170],lance:[.28,135],arsenal:[.4,180],scythe:[.65,205],siege:[.22,125],warden:[.18,115]};
   // Regional difficulty changes encounter pressure as well as durability.
   // Weapon roles and readable charge windows remain intact at every level.
   const pressure = (difficulty - 1) / 9;
   const waveExtra = Math.floor((difficulty - 1) / 4);
-  const waveInterval = Math.max(2.1, (4.1 - danger * .17) * (1 - pressure * .22));
+  const waveInterval = Math.max(2.1, (4.1 - danger * .17) * (1 - pressure * .22)) * (swarm?.7:fortified?1.25:1);
   const fireIntervalScale = 1 - pressure * .18;
-  const patrolLimit = 22 + Math.floor(pressure * 4);
+  const patrolLimit = (swarm?30:22) + Math.floor(pressure * 4);
   const bossFanExtra = difficulty >= 6 ? 1 : 0;
   // Reduction grows more slowly than hull so weaker weapons still have uses.
   const defenseScale = 1 + (enemyScale - 1) * .4;
-  const bossCount = finalEncounter?1:Math.max(1, Math.min(2, Number(encounter.bossCount) || 1));
+  const bossCount = encounterPlan.bosses.length;
   const duration = finalEncounter?60:bossCount === 2 ? 56 : 39;
   let randomSeed = (Number(encounter.seed) || 1597334677) >>> 0;
   const random = () => { randomSeed = (Math.imul(randomSeed, 1664525) + 1013904223) >>> 0; return randomSeed / 4294967296; };
   const featureSeed = (randomSeed ^ 0x5bd1e995) >>> 0;
   const supplyRun = encounter.supplyRun === undefined ? !finalEncounter&&featureSeed % 100 < 35 : Boolean(encounter.supplyRun);
-  const majorBoss = finalEncounter||(encounter.majorBoss === undefined ? danger >= 3 && (featureSeed >>> 8) % 100 < 35 : Boolean(encounter.majorBoss));
   let supplySpawned = false;
   const recoveredDrops = [];
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -63,7 +64,6 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   let surfaceSpawned = 0;
   const defendedPatches = new Set();
   let bossesSpawned = 0;
-  const spawnedBossModels = new Set();
   let kills = 0;
   let bosses = 0;
   let maxHull = Math.max(1, Number(stats.maxHull) || 120);
@@ -109,7 +109,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
     return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
-      sector, difficulty, enemyScale, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
+      sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
       maxHull, maxShield, maxEnergy, loadoutVersion, liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
@@ -308,16 +308,17 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const activePatrols=enemies.filter(e => !e.dead&&!e.boss&&!e.supply&&!e.surface).length;
     if ((finalEncounter&&bossesSpawned>0)||elapsed > duration - 4 || activePatrols >= patrolLimit) return;
     waveIndex++;
-    const count = Math.min(patrolLimit-activePatrols,7,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra);
+    const count = Math.min(patrolLimit-activePatrols,swarm?9:7,Math.max(1,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra+(swarm?2:fortified?-1:0)));
     patrolSpawned+=count;
-    const center = 150 + random() * (W - 300);
+    const rawCenter = 150 + random() * (W - 300),spacing=swarm?64:72,halfSpan=(count-1)*spacing/2;
+    const center = swarm?clamp(rawCenter,55+halfSpan,W-55-halfSpan):rawCenter;
     for (let i = 0; i < count; i++) {
       const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
-      const modelId=special?['lancer','gunship','bomber'][(waveIndex/4-1)%3]:patrolModels[(waveIndex-1+i)%patrolModels.length],model=ENEMY_MODELS[modelId],type=model.attackType;
-      const hp = ((special ? 55 : 22) + danger * 5) * enemyScale * model.hull;
-      const x = clamp(center + (i - (count - 1) / 2) * 72, 55, W - 55);
+      const modelId=special?['lancer','gunship','bomber'][(waveIndex/4-1)%3]:swarm&&i%3===2?'suppressor':patrolModels[(waveIndex-1+i)%patrolModels.length],model=ENEMY_MODELS[modelId],type=model.attackType;
+      const hp = ((special ? 55 : 22) + danger * 5) * enemyScale * model.hull * (swarm?.72:1);
+      const x = clamp(center + (i - (count - 1) / 2) * spacing, 55, W - 55);
       enemies.push({ id: nextEnemyId++, x, y: -65 - Math.abs(i - (count - 1) / 2) * 38, baseX: x, r: special ? 22 : 17, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType:special?type:null, special, boss: false, age: 0, phase: random() * 6.28, speed: (48 + danger * 6 + random() * 18)*model.speed, shotAt: 1.1 + random() * 1.5, shots:0, dead: false,
-        ...enemyDefense(special ? type : null, special ? 2 + danger * .5 : 0, special ? 24 + danger * 6 : 0), contactAt: 0, hitAt: -20 });
+        ...enemyDefense(special ? type : null, special ? (2 + danger * .5)*(swarm?.7:1) : 0, special ? (24 + danger * 6)*(swarm?.7:1) : 0), contactAt: 0, hitAt: -20 });
     }
   }
   function spawnSurfaceDefenders() {
@@ -365,13 +366,16 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (e.y > H + 65) e.dead = true;
   }
   function spawnBoss() {
-    let modelIndex=(bossesSpawned+Math.floor(random()*bossModels.length))%bossModels.length;
-    while(spawnedBossModels.has(bossModels[modelIndex]))modelIndex=(modelIndex+1)%bossModels.length;
-    const modelId=finalEncounter?'warden':majorBoss&&bossesSpawned===0?'siege':bossModels[modelIndex];spawnedBossModels.add(modelId);
+    // Resolve silhouettes and defenses before combat. Keep one simulation draw
+    // here so locking intelligence does not shift existing final-boss phases.
+    random();
+    const {modelId,defenseType}=encounterPlan.bosses[bossesSpawned];
     const model=ENEMY_MODELS[modelId],type=model.attackType;
-    const hp = (610 + danger * 110 + bossesSpawned * 120) * enemyScale * (modelId==='warden'?1.85:modelId==='siege'?1.4:1);
-    const e = { id: nextEnemyId++, x: W / 2, y: -100, baseX: W / 2, r: modelId==='warden'?98:modelId==='siege'?80:62, major:!!model.major, final:!!model.final, combatPhase:1, attackPhase:model.major?'approach':null, phaseUntil:elapsed+3, beamX:W/2, beamWidth:modelId==='warden'?128:108, beamHitAt:0, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType:model.defenseType, name:model.name, boss: true, age: 0, phase: random() * 6.28, shotAt: 2.5, salvo: 0, shots:0, dead: false,
-      ...enemyDefense(model.defenseType, 4 + danger, 100 + danger * 25, true), contactAt: 0, hitAt: -20 };
+    const hp = (610 + danger * 110 + bossesSpawned * 120) * enemyScale * (modelId==='warden'?1.85:modelId==='siege'?1.4:1) * (swarm?.7:1);
+    const reduction=fortified?({beam:14+2*danger,kinetic:11+2*danger,missile:40+4*danger}[defenseType]):(4+danger)*(swarm?.7:1);
+    const capacity=(100+danger*25)*(fortified?1.8:swarm?.7:1);
+    const e = { id: nextEnemyId++, x: W / 2, y: -100, baseX: W / 2, r: modelId==='warden'?98:modelId==='siege'?80:62, major:!!model.major, final:!!model.final, combatPhase:1, attackPhase:model.major?'approach':null, phaseUntil:elapsed+3, beamX:W/2, beamWidth:modelId==='warden'?128:108, beamHitAt:0, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType, name:model.name, boss: true, age: 0, phase: random() * 6.28, shotAt: 2.5, salvo: 0, shots:0, dead: false,
+      ...enemyDefense(defenseType, reduction, capacity, true), contactAt: 0, hitAt: -20 };
     if(e.final){e.armorReduction=6*defenseScale;e.antiAirReduction=6*defenseScale;e.antiAir=4;}
     enemies.push(e);
     bossesSpawned++;
@@ -383,12 +387,13 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const speed=e.type==='missile'?155:model.pattern==='heavy'?250:195;
     if(model.pattern==='twin'||model.pattern==='missile-pair') {
       const barrels=difficulty>=9?[-3,-1,1,3]:difficulty>=5?[-1,0,1]:[-1,1];
+      if(swarm&&!e.surface){barrels.unshift(barrels[0]-2);barrels.push(barrels.at(-1)+2);}
       for(const side of barrels)enemyBullet(e,angle+side*.055,e.type,damage,speed,side*9);
     }else if(model.pattern==='fan') {
-      const width=1+waveExtra;
+      const width=1+waveExtra+(swarm&&!e.surface?1:0);
       for(let i=-width;i<=width;i++)enemyBullet(e,angle+i*.2,e.type,damage,speed);
     }else enemyBullet(e,angle,e.type,damage,speed);
-    e.shotAt=e.age+(model.interval-Math.min(.65,danger*.12))*fireIntervalScale;e.charge=0;e.aimAngle=null;
+    e.shotAt=e.age+(model.interval-Math.min(.65,danger*.12))*fireIntervalScale*(swarm&&!e.surface?.92:1);e.charge=0;e.aimAngle=null;
   }
   function fireBoss(e) {
     const model=ENEMY_MODELS[e.modelId],aim=e.aimAngle??aimEnemy(e,1.3),damage=8+danger;

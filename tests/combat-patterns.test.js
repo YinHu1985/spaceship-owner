@@ -176,7 +176,7 @@ test('one missile salvo meets interception and fixed reduction separately for ev
 test('a kinetic fan resolves each pellet against armor instead of merging its volley damage', () => {
   const emp = { id:'emp', attackType:'beam', behavior:'emp', damage:1, interval:60, energyCost:0, mode:'manual' };
   const weapon = { ...spread, damage:10, projectileCount:7 };
-  const { simulation } = battle([weapon,emp], { stats:{speed:10000}, encounter:{seed:11} });
+  const { simulation } = battle([weapon,emp], { stats:{speed:10000}, encounter:{seed:42} });
   simulation.step(1080);
   let boss = simulation.frame().enemies.find(enemy => enemy.boss);
   assert.equal(boss.modelId, 'bastion');

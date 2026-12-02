@@ -9,6 +9,7 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     'npc-chat': button => dialogs.openNpcDialogue(button.dataset.npc,'chat'),
     'npc-trade'(button) {
       const state=getState(),ui=getUI(),npc=getNpc(state,button.dataset.npc);
+      if(state.encounter)return notify('请先处理当前遭遇，再与此处人员交易。',true);
       if(!npc)return notify('对方已离开，请返回停泊页。',true);
       ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();scrollTop();
     },

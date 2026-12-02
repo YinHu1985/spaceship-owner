@@ -15,6 +15,7 @@ import { createOwnedItem } from './item-instances.js';
 import { WEAPON_SHORTCUTS } from './weapon-bindings.js';
 import { log, queueLoot } from './state-events.js';
 import { UPGRADES } from './shipyard.js';
+import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
@@ -128,6 +129,8 @@ function validSave(s) {
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
   if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type)||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
+    if(s.encounter.battleType!==undefined&&!Object.hasOwn(BATTLE_TYPES,s.encounter.battleType))return false;
+    if(s.encounter.phase!==undefined&&!['preparation','combat'].includes(s.encounter.phase))return false;
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
     const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),info=getLocationInfo(s,target);
     s.encounter.sector=s.sector;s.encounter.difficulty=info.difficulty;s.encounter.enemyScale=info.enemyScale;s.encounter.rewardScale=info.rewardScale;
@@ -137,6 +140,10 @@ function validSave(s) {
       if(s.campaign.finalBossDefeated)return false;
       s.encounter.finalBoss=true;s.encounter.majorBoss=true;s.encounter.danger=5;s.encounter.bossCount=1;
     }else if(s.encounter.finalBoss===true)return false;
+    s.encounter.battleType=createEncounterPlan(s.encounter).battleType;
+    // Battle runtimes are not serialized. Reloading returns to the same contact
+    // and its fixed intelligence, ready for equipment changes and a new launch.
+    s.encounter.phase='preparation';
   }
   if(!Array.isArray(s.log)||!s.log.every(e=>e&&typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
   if(!validNpcState(s))return false;

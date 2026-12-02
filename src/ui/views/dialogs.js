@@ -14,6 +14,7 @@ import { SHIP_COLORS } from '../../ship-identity.js';
 import { getLocationInfo } from '../../campaign.js';
 import { esc, fmt, pct, precise, button, contextHelp, rarityStyle, rarityBadge } from '../view-helpers.js';
 import { renderFlightOptions } from './battle.js';
+import { renderEncounterIntel } from './encounter-intel.js';
 
 
 export function renderIncome({state,receipt}) {
@@ -43,7 +44,7 @@ export function renderDismantle({info,id,item}) {
 
 export function renderEncounter({state,ui,testAutopilot=false}) {
  const en=state.encounter,st=computeStats(state);
- return `<div class="encounter-symbol">${icon('target',42)}</div><div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${en.finalBoss?FINAL_STORY.introTitle:'前方发现敌对舰群'}</h2><p>${en.finalBoss?FINAL_STORY.intro:`雷达探测到巡逻机与 ${en.bossCount||1} 艘指挥舰。<br>可以迎战获取资源，也可以尝试脱离。`}</p><div class="encounter-facts"><div><span>区域难度 / 当地威胁</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">当前舰船缺少可用武装或电池，无法有效攻击；可以尝试逃离，或进入战斗后暂停呼叫救援。</p>':''}<div class="modal-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${button('escape','尝试逃离','engine','subtle')}</div><small class="muted">逃离失败将立即进入战斗。船体损毁后会被救援回空间站。</small>`;
+ return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${en.finalBoss?FINAL_STORY.introTitle:'前方发现敌对舰群'}</h2>${en.finalBoss?`<p>${FINAL_STORY.intro}</p>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>区域难度 / 当地威胁</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
 }
 
 export function renderItemHelp(item) {

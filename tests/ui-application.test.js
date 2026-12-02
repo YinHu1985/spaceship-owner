@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame} from '../src/voyage.js';
+import {createGame,moveTo} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
@@ -177,4 +177,34 @@ test('destroy releases every host subscription and service, and a fresh applicat
   next.destroy();
   assert.equal(browser.document.listenerCount(),0);assert.equal(browser.window.listenerCount(),0);
   assert.equal(nextServices.calls.audioDestroyed,1);assert.equal(nextServices.calls.filesDestroyed,1);
+});
+
+test('preflight can enter and remain in hangar, reopen the same intel, and blocks service navigation',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  moveTo(state,'n2');
+  const encounter=structuredClone(state.encounter),beam=state.items.find(item=>item.type==='beam');
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  app.mount();browser.click('continue-game');
+  const briefing=browser.roots['modal-root'].innerHTML;
+  assert.match(briefing,/战前情报/);assert.match(briefing,/data-action="encounter-loadout"/);
+  browser.click('encounter-loadout');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.equal(browser.roots.app.inert,false);
+  assert.match(browser.roots.app.innerHTML,/返回战斗准备/);
+  browser.click('module-mode',{moduleId:beam.id,mode:'manual'});
+  browser.click('cargo-arrange');
+  assert.equal(browser.roots['modal-root'].innerHTML,'','a loadout render cannot reopen the blocking briefing');
+  assert.equal(beam.mode,'manual');
+  for(const page of ['commercial','trade','upgrade','refit']){
+    browser.click('nav',{page});
+    assert.match(browser.roots.app.innerHTML,/page-hangar/);
+    assert.equal(browser.roots['modal-root'].innerHTML,'');
+  }
+  browser.click('encounter-open');
+  assert.match(browser.roots['modal-root'].innerHTML,/战前情报/);
+  assert.deepEqual(state.encounter,encounter);
+  browser.click('close-modal');
+  assert.equal(browser.roots['modal-root'].innerHTML,'','the X button also returns to loadout');
+  assert.match(browser.roots.app.innerHTML,/返回战斗准备/);
+  app.destroy();
 });

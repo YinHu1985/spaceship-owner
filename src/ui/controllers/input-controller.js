@@ -32,7 +32,7 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(host.trapFocus(event))return;
     if(ui.modal&&battle.isActive()){if(event.key==='Escape'){event.preventDefault();host.close();}event.stopPropagation();return;}
     if(event.key.toLowerCase()==='r'&&inventory.inventoryOpen()&&(inventory.selectedItem()||inventory.hasStartedDrag())){event.preventDefault();inventory.rotateSelection();}
-    if(event.key==='Escape'&&ui.modal&&ui.modal!=='encounter-modal'){event.preventDefault();dialogs.requestClose();}
+    if(event.key==='Escape'&&ui.modal){event.preventDefault();dialogs.requestClose();}
     if((event.key==='Enter'||event.key===' ')&&event.target.matches('.grid-item')){event.preventDefault();event.target.click();}
   }
   return {

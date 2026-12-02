@@ -12,6 +12,7 @@ import { computeStats } from './ship-stats.js';
 import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { autoArrangeCargo } from './inventory.js';
 import { log, good, bad, queueLoot, hasPendingLoot } from './state-events.js';
+import { createEncounterPlan } from './encounter-plan.js';
 
 const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
 const finite = (v,fallback=0) => Number.isFinite(v) ? v : fallback;
@@ -77,6 +78,8 @@ export function moveTo(state,nodeId) {
   if(finalEncounter||ambush||(target.type==='combat'&&!target.finalBoss&&(!target.cleared||activityReady))) {
     const danger=finalEncounter?5:Math.max(1,Math.min(5,target.danger));
     state.encounter={danger,bossCount:finalEncounter?1:danger>=3?2:1,sector:state.sector,difficulty:sectorInfo.difficulty,enemyScale:sectorInfo.enemyScale,rewardScale:sectorInfo.rewardScale,seed:hash(`${state.seed}:${state.sector}:${state.day}:${nodeId}`),nodeId,escapeAttempted:false,sceneContext:encounterSceneContext(state,target),...(finalEncounter?{finalBoss:true,majorBoss:true}:{})};
+    state.encounter.battleType=createEncounterPlan(state.encounter).battleType;
+    state.encounter.phase='preparation';
     target.lastActivityDay=state.day;
     message+=finalEncounter?'旧帝国的封锁中枢仍在运行。守门旗舰「归零者」已锁定本舰，可以迎战或暂时撤离。':'侦测到敌对舰队，可以迎战或尝试逃离。';
   }

@@ -1,5 +1,6 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
+import { getEncounterPlan } from '../../encounter-plan.js';
 import { AI_NAMES } from '../../item-presentation.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
@@ -8,7 +9,7 @@ import { button, contextHelp, currentNode, esc, fmt, pct, precise } from '../vie
 export function renderBattlePage({state,ui,stats:st}) {
   return `<div class="battle-layout">
     <aside class="panel battle-side">
-      <div class="eyebrow">COMBAT</div><h1>接敌作战 ${contextHelp('enemies','敌舰识别')}${contextHelp('battle','操作说明')}</h1>
+      <div class="eyebrow">COMBAT</div><h1>${state.encounter?esc(getEncounterPlan(state.encounter).label):'接敌作战'} ${contextHelp('enemies','敌舰识别')}${contextHelp('battle','操作说明')}</h1>
       <p class="muted">${esc(currentNode(state).name)} · <span id="battle-scene">纵向突围</span></p>
       <div id="battle-wave" class="battle-wave">正在接近敌方空域</div>
       <div class="battle-meters">

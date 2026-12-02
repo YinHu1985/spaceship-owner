@@ -1,6 +1,7 @@
 import * as G from '../../domain.js';
 import { readShop } from '../../commerce.js';
 import { previewLoadout } from '../../loadout-preview.js';
+import { isLoadoutLocked } from '../../encounter-state.js';
 import { icon, moduleArt } from '../../art.js';
 import { itemDisplayName as itemName, itemRarity as rarityOf, itemRarityStyle, equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
 import { renderSlotItemContents } from '../../slot-grid.js';
@@ -108,7 +109,7 @@ export function createInventoryController({
    const state=getState(),ui=getUI();
    if(pointerDrag?.started){rotateActiveDrag();return;}
    const item=selectedItem();if(!item)return;
-   if(state.encounter)return notify('遭遇期间无法旋转装备。',true);
+   if(isLoadoutLocked(state))return notify('战斗期间无法旋转装备。',true);
    const grid=installed(item)?$('#ship-grid'):cargoGrid(),next=(ui.rotation+1)%4,grab=rotateGrab(G.getShape(item.type,ui.rotation),ui.grab||defaultGrab(item,ui.rotation),1,readGridMetrics(grid));
    if(!isLootItem(item)){
     const x=installed(item)?item.x:item.cargoX,y=installed(item)?item.y:item.cargoY;
@@ -175,7 +176,7 @@ export function createInventoryController({
   }
   function rotateActiveDrag(){
    const state=getState(),ui=getUI();
-   const d=pointerDrag;if(!d?.started||!d.inventory||state.encounter)return;
+   const d=pointerDrag;if(!d?.started||!d.inventory||isLoadoutLocked(state))return;
    d.grab=rotateGrab(G.getShape(d.item.type,d.rotation),d.grab,1,readGridMetrics(dragGrid(d)));d.rotation=(d.rotation+1)%4;
    ui.grab=d.grab;ui.rotation=d.rotation;drawDragGhost(d);updateDragVisual(d);
   }

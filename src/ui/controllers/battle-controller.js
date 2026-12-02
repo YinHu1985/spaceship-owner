@@ -25,16 +25,26 @@ export function createBattleController({
     if(combat||!state.encounter)return false;
     clearToast();closeModal();
     combatStats=G.computeStats(state);
+    state.encounter.phase='combat';ui.preparingEncounter=false;
     ui.battleSelected=(state.items.find(i=>installed(i)&&G.resolveItem(i).mode==='manual')||state.items.find(i=>installed(i)&&G.CATALOG[i.type].category==='weapon')||state.items.find(installed))?.id||null;
     ui.page='battle';render();
     const token=++generation;
-    const runtime=startCombat($('#combat-canvas'),{
+    let runtime;
+    try {runtime=startCombat($('#combat-canvas'),{
       stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
       shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
       onUpdate:data=>{if(token===generation)updateHud(data);},
       onComplete:result=>{if(token===generation)finishBattle(result);},
       onSound:event=>{if(token===generation)audio.combatEvent(event);},
-    });
+    });} catch {
+      if(token===generation){
+        generation++;combatStats=null;battleHud=null;
+        if(state.encounter)state.encounter.phase='preparation';
+        ui.page='hangar';ui.preparingEncounter=false;render();
+        notify('战场初始化失败，已返回战斗准备。请重试。',true);
+      }
+      return false;
+    }
     if(token!==generation){runtime.destroy();return false;}
     combat=runtime;combat.setQuality(ui.quality);$('#combat-canvas').focus();
     return true;
@@ -141,6 +151,7 @@ export function createBattleController({
     if(!settlement.ok){
       // Keep the unresolved encounter intact; never show a successful reward
       // screen or persist a partial outcome when the domain rejects settlement.
+      if(state.encounter)state.encounter.phase='preparation';
       ui.page='map';ui.node=state.map.currentId;render();notify(settlement.message,true);
       return settlement;
     }
@@ -186,6 +197,6 @@ export function createBattleController({
       if(!combat)return;
       closeModal();return finishBattle({victory:false,hull:0,kills:battleHud?.kills||0,bosses:battleHud?.bosses||0});
     },
-    destroy(){stopRuntime();battleHud=null;combatStats=null;},
+    destroy(){stopRuntime();if(getState().encounter)getState().encounter.phase='preparation';battleHud=null;combatStats=null;},
   };
 }
