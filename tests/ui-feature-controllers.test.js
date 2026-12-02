@@ -1,0 +1,137 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame,moveTo} from '../src/domain.js';
+import {createMapPreferences} from '../src/map-view.js';
+import {createBattleController} from '../src/ui/controllers/battle-controller.js';
+import {createMapController} from '../src/ui/controllers/map-controller.js';
+
+function battleFixture(){
+  let state=createGame(42);moveTo(state,'n2');assert.ok(state.encounter);
+  const ui={screen:'game',page:'map',quality:'high',autoPreferred:true,battleSpeed:1,modal:null};
+  const calls={renders:0,saves:0,dialogs:[],notices:[],sounds:[],runtimes:[]};
+  const canvas={focus(){}};
+  const controller=createBattleController({
+    getState:()=>state,getUI:()=>ui,
+    document:{querySelector:selector=>selector==='#combat-canvas'?canvas:null,querySelectorAll:()=>[]},
+    audio:{setPaused(){},setScene(){},combatEvent:event=>calls.sounds.push(event),play:sound=>calls.sounds.push(sound)},
+    flightSettings:{getSettings:()=>({testAutopilot:false})},
+    render:()=>calls.renders++,persist:()=>calls.saves++,
+    notify:(message,bad)=>calls.notices.push({message,bad}),showModal:(body,kind)=>calls.dialogs.push({body,kind}),
+    closeModal:()=>{ui.modal=null;},act:result=>result.ok,clearToast(){},
+    startCombat(_canvas,options){
+      const runtime={options,destroyed:0,quality:null,manual:[],
+        destroy(){this.destroyed++;},setQuality(value){this.quality=value;},
+        pause(){},resume(){},setAutopilot(){},setSpeed(){},setTestAutopilot(){},updateLoadout(){},
+        snapshot:()=>({hull:100,kills:2,bosses:0,weaponStatus:[]}),
+        manualFire(id){this.manual.push(id);return {ok:true};},
+      };
+      calls.runtimes.push(runtime);return runtime;
+    },
+  });
+  return {controller,ui,calls,get state(){return state;},replaceState(value){state=value;}};
+}
+
+test('battle controller owns one runtime and rejects callbacks from completed or replaced sessions',()=>{
+  const fixture=battleFixture(),{controller,calls}=fixture;
+  assert.equal(controller.launch(),true);
+  assert.equal(controller.launch(),false);
+  assert.equal(calls.runtimes.length,1);
+  const first=calls.runtimes[0];
+  assert.equal(first.quality,'high');
+  first.options.onUpdate({hull:100,paused:false,weaponStatus:[]});
+  assert.equal(controller.getHud().hull,100);
+  const result={victory:true,hull:100,kills:10,bosses:1};
+  first.options.onComplete(result);
+  assert.equal(first.destroyed,1);
+  assert.equal(controller.isActive(),false);
+  assert.equal(calls.saves,1);
+  assert.equal(calls.dialogs[0].kind,'result-modal');
+  const settled=structuredClone(fixture.state);
+  first.options.onComplete(result);
+  assert.deepEqual(fixture.state,settled,'a delayed completion cannot grant rewards twice');
+
+  const next=createGame(7);moveTo(next,'n2');fixture.replaceState(next);
+  assert.equal(controller.launch(),true);
+  const before=structuredClone(next),sounds=calls.sounds.length;
+  first.options.onUpdate({hull:1,paused:true});
+  first.options.onSound({type:'explosion'});
+  first.options.onComplete(result);
+  assert.deepEqual(next,before);
+  assert.equal(calls.sounds.length,sounds);
+  controller.destroy();controller.destroy();
+  assert.equal(calls.runtimes[1].destroyed,1);
+  assert.equal(controller.getHud(),null);
+});
+
+test('rejected battle settlement preserves the encounter and never presents or saves a victory',()=>{
+  const fixture=battleFixture(),{controller,calls,ui}=fixture;
+  fixture.state.nextId=Number.MAX_SAFE_INTEGER;
+  const before=structuredClone(fixture.state);
+  controller.launch();
+  calls.runtimes[0].options.onComplete({victory:true,hull:100,kills:10,bosses:1});
+  assert.deepEqual(fixture.state,before);
+  assert.equal(controller.isActive(),false);
+  assert.equal(calls.saves,0);
+  assert.equal(calls.dialogs.length,0);
+  assert.deepEqual(calls.sounds,[]);
+  assert.equal(calls.notices.at(-1).bad,true);
+  assert.equal(ui.page,'map');
+});
+
+class Control extends EventTarget {
+  constructor(dataset){super();this.dataset=dataset;this.handlers=new Set();}
+  addEventListener(type,handler,options){this.handlers.add(handler);super.addEventListener(type,handler,options);}
+  removeEventListener(type,handler,options){this.handlers.delete(handler);super.removeEventListener(type,handler,options);}
+}
+function mapFixture(animateStep){
+  const state=createGame(17),ui={node:'n2',mapView:'local',sector:1,modal:null,buy:[],sell:[]};
+  const node=new Control({node:'n1'}),sector=new Control({sectorSelect:'2'}),zoom=new Control({mapAction:'zoom-in'});
+  const cameras=[],calls={renders:0,notices:[],moves:0,animations:0};
+  const controller=createMapController({
+    getState:()=>state,getUI:()=>ui,
+    document:{hidden:false,querySelector:()=>null,querySelectorAll:selector=>({'[data-node]':[node],'[data-sector-select]':[sector],'[data-map-action]':[zoom]}[selector]||[])},
+    window:{matchMedia:()=>({matches:false})},preferences:createMapPreferences(null),audio:{play(){}},
+    act:()=>calls.moves++,render:()=>calls.renders++,notify:message=>calls.notices.push(message),showModal(){},
+    animateStep(...args){calls.animations++;return animateStep?.(...args)??Promise.resolve(true);},
+    createViewport(_view,options){
+      const camera={destroyed:0,zoom:1,options,getZoom(){return this.zoom;},setZoom(value){this.zoom=value;},fit(){},refreshAnnotations(){},destroy(){this.destroyed++;}};
+      cameras.push(camera);return camera;
+    },
+  });
+  return {controller,state,ui,node,sector,zoom,cameras,calls};
+}
+
+test('rebinding a map releases the previous camera and event handlers',()=>{
+  const {controller,ui,node,sector,zoom,cameras,calls}=mapFixture();
+  controller.bind();controller.bind();
+  assert.equal(cameras[0].destroyed,1);
+  assert.equal(node.handlers.size,1);
+  node.dispatchEvent(new Event('click'));
+  assert.equal(ui.node,'n1');assert.equal(calls.renders,1);
+  cameras[1].options.onSelectNode(sector);
+  assert.equal(ui.sector,2);assert.equal(calls.renders,2);
+  zoom.dispatchEvent(new Event('click'));
+  assert.equal(cameras[1].zoom,1.2);
+  controller.disposeView();
+  assert.equal(cameras[1].destroyed,1);
+  assert.equal(node.handlers.size,0);assert.equal(sector.handlers.size,0);assert.equal(zoom.handlers.size,0);
+  node.dispatchEvent(new Event('click'));assert.equal(calls.renders,2);
+  controller.destroy();
+});
+
+test('destroying navigation cancels the pending hop without late model writes or renders',async()=>{
+  let completeAnimation;
+  const fixture=mapFixture(()=>new Promise(resolve=>{completeAnimation=resolve;}));
+  const {controller,state,calls}=fixture,before=structuredClone(state);
+  const run=controller.begin();
+  assert.equal(run.ok,true);assert.equal(controller.isActive(),true);assert.equal(calls.animations,1);
+  const projection=controller.getTravel();projection.routeIds.length=0;
+  assert.ok(controller.getTravel().routeIds.length>0);
+  const renders=calls.renders;
+  controller.destroy();
+  const result=await run.finished;
+  completeAnimation(true);await Promise.resolve();
+  assert.equal(result.reason,'destroyed');assert.equal(controller.isActive(),false);
+  assert.deepEqual(state,before);assert.equal(calls.moves,0);assert.equal(calls.renders,renders);
+  assert.equal(controller.begin(),undefined);
+});

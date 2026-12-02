@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, computeStats } from '../src/domain.js';
+import { getCommercialNpcs } from '../src/npcs.js';
+import { renderShell } from '../src/ui/views/shell.js';
+import { renderHangar, renderItemDetail, renderInitialPreview } from '../src/ui/views/hangar.js';
+import { renderMapPage, renderSectorPage } from '../src/ui/views/map.js';
+import { renderCommercialPage, renderTradePage, renderRefitPage, renderUpgradePage } from '../src/ui/views/commerce.js';
+import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js';
+import { renderCatalogPage, renderCatalogRows, catalogEntries } from '../src/ui/views/catalog.js';
+import { DEFAULT_MAP_PREFERENCES } from '../src/ui/map-display.js';
+
+function fixture() {
+  const state=createGame(42),stats=computeStats(state);
+  const ui={page:'hangar',selected:null,rotation:0,node:state.map.currentId,mapView:'local',sector:1,
+    npcId:getCommercialNpcs(state)[0].id,refitSelected:null,buy:[],sell:[],autoPreferred:true,battleSpeed:1,
+    catalogTab:'equipment',catalogCategory:'all',catalogRarity:'all',catalogQuery:'',enemyRank:0};
+  return {state,ui,stats,mapPreferences:{local:{...DEFAULT_MAP_PREFERENCES},sectors:{...DEFAULT_MAP_PREFERENCES}},travelState:{active:false}};
+}
+function freeze(value) {
+  if(!value||typeof value!=='object'||Object.isFrozen(value))return value;
+  Object.freeze(value);for(const child of Object.values(value))freeze(child);return value;
+}
+function withoutBrowser(run) {
+  const names=['window','document','localStorage','requestAnimationFrame'];
+  const saved=new Map(names.map(name=>[name,Object.getOwnPropertyDescriptor(globalThis,name)]));
+  for(const name of names)Object.defineProperty(globalThis,name,{configurable:true,get(){throw new Error(`View accessed browser service: ${name}`);}});
+  try{return run();}finally{for(const [name,descriptor] of saved){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}}
+}
+
+test('all game pages render from frozen data without any browser services',()=>withoutBrowser(()=>{
+  const input=freeze(fixture());
+  for(const [render,marker] of [
+    [renderHangar,'id="ship-grid"'],[renderMapPage,'id="galaxy"'],[renderSectorPage,'sector-overview-layout'],
+    [renderCommercialPage,'data-action="npc-talk"'],[renderTradePage,'id="shop-trade-grid"'],
+    [renderRefitPage,'refit-layout'],[renderUpgradePage,'data-action="repair"'],
+    [renderBattlePage,'id="combat-canvas"'],[renderCatalogPage,'id="catalog-rows"'],
+  ])assert.ok(render(input).includes(marker),`${render.name}: preserves page interaction markup`);
+  const shell=renderShell({...input,content:'<p data-test="content">VIEW</p>'});
+  assert.ok(shell.includes('<p data-test="content">VIEW</p>'));
+  assert.ok(shell.includes('data-action="nav"'));
+}));
+
+test('selected equipment views keep placement and live customized values read-only',()=>{
+  const input=fixture(),item=input.state.items.find(item=>item.type==='beam');
+  item.enhancements={power:2};input.ui.selected=item.id;
+  input.state.ship.name='<img src=x onerror=alert(1)>';
+  freeze(input);
+  const html=renderHangar(input),detail=renderItemDetail({...input,item}),preview=renderInitialPreview({...input,item});
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+  assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
+  assert.ok(detail.includes('红激光炮 · 改造 2'));
+  assert.ok(detail.includes(`data-module-id="${item.id}"`));
+  assert.ok(preview.includes('卸载效果预览'));
+  assert.equal(item.enhancements.power,2);
+});
+
+test('stale refit and NPC selection render safely without silently rewriting UI state',()=>{
+  const input=fixture();input.ui.refitSelected='missing-item';input.ui.npcId='missing-npc';freeze(input);
+  assert.ok(renderRefitPage(input).includes('改造'));
+  assert.ok(renderTradePage(input).includes('LOCAL / DOCKING'));
+  assert.equal(input.ui.refitSelected,'missing-item');assert.equal(input.ui.npcId,'missing-npc');
+});
+
+test('catalog filters and flight preferences are explicit view inputs',()=>{
+  const input=fixture();input.ui.catalogQuery='光学基片';input.ui.catalogCategory='material';input.ui.catalogRarity='green';freeze(input);
+  assert.deepEqual(catalogEntries(input.ui).map(([id])=>id),['refit_optics']);
+  assert.ok(renderCatalogRows(input).includes('光学基片'));
+  assert.ok(!renderCatalogRows(input).includes('红激光炮'));
+  assert.ok(!renderFlightOptions(input).includes('test-pilot-badge'));
+  assert.ok(renderFlightOptions({...input,testAutopilot:true}).includes('test-pilot-badge'));
+});

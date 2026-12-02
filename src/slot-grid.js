@@ -1,4 +1,5 @@
-import { getShape, resolveItem, RARITIES } from './game.js';
+import { cargoShape as getShape } from './cargo.js';
+import { itemRarityStyle } from './item-presentation.js';
 import { moduleArt } from './art.js';
 
 export const SLOT_CELL_SIZE=36;
@@ -34,10 +35,10 @@ export function renderSlotItemContents(item,{rotation=item.rotation||0,shape=get
 /** Shape tiles, art scale, rarity, and rotation are identical in all inventory views. */
 export function renderSlotItem({item,x,y,rotation=item.rotation||0,shape=getShape(item.type,rotation),className='',tag='div',attributes={},label='',title='',selected=false,before='',after='',selector=null,tileClass='item-tile',artClass='item-art',style=''}={}) {
   if(!shape.length)return '';
-  const {width:w,height:h}=bounds(shape),def=resolveItem(item),quality=RARITIES[def?.rarity||'white'];
+  const {width:w,height:h}=bounds(shape);
   const contents=renderSlotItemContents(item,{rotation,shape,tileClass,artClass,selector,label});
   const itemTag=tag==='button'?'button':'div';
-  return `<${itemTag} ${itemTag==='button'?'type="button" ':''}${attrs({class:`${className}${selected?' selected':''} slot-item`.trim(),...(selector?{}:{role:'button',tabindex:0}),'aria-label':label||undefined,title:title||undefined,draggable:'false',...attributes})} style="--item-color:${quality.color};--rarity-color:${quality.color};--rarity-bg:${quality.bg};grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h};--iw:${w};--ih:${h};${style}">${before}${contents}${after}</${itemTag}>`;
+  return `<${itemTag} ${itemTag==='button'?'type="button" ':''}${attrs({class:`${className}${selected?' selected':''} slot-item`.trim(),...(selector?{}:{role:'button',tabindex:0}),'aria-label':label||undefined,title:title||undefined,draggable:'false',...attributes})} style="${itemRarityStyle(item,{includeItemColor:true})};grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h};--iw:${w};--ih:${h};${style}">${before}${contents}${after}</${itemTag}>`;
 }
 
 /** Footprint diagrams use the same physical cell size; there is no miniature scale. */

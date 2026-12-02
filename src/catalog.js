@@ -1,4 +1,5 @@
 /** Data-only module catalog; original keys preserve legacy module values. */
+import { MATERIAL_DEFINITIONS } from './refit-data.js';
 const BASE_CATALOG = {
   beam: { name: '红激光炮', category: 'weapon', color: '#6de0ce', shape: [[0,0],[0,1],[0,2]], price: 290, description: '每门炮独立发射一次光束攻击，双芯外观只结算一次伤害。敌方护盾提供固定减伤。', stats: { beam: 18 }, synergy: '相邻电池：光束伤害 +20%' },
   cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
@@ -7,7 +8,7 @@ const BASE_CATALOG = {
   drone: { name: '遥控无人机舱', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '每个机舱独立发射一枚制导攻击；当前与导弹共用追踪弹道，尚无独立无人机实体。', stats: { missile: 15 }, synergy: '相邻扫描仪：制导伤害 +20%' },
   battery: { name: '化学蓄电池', category: 'energy', color: '#d9c476', shape: [[0,0],[1,0],[0,1],[1,1]], price: 180, description: '为所有武器提供 100 点驱动电能容量。每场战斗充满。', stats: { energy: 100 }, synergy: '相邻光束炮：光束伤害 +20%' },
   capacitor: { name: '电解电容器', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1]], price: 120, description: '紧凑储能模块，增加 55 点电能容量。', stats: { energy: 55 }, synergy: '相邻光束炮：光束伤害 +20%' },
-  reactor: { name: '核裂变反应堆', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1],[1,1]], price: 420, description: '每秒恢复 13 点电能。L 形结构适合填补舱内空隙。', stats: { regen: 13 }, synergy: '相邻电池：电能恢复 +25%' },
+  reactor: { name: '核裂变反应堆', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1],[1,1]], price: 420, description: '每秒恢复 3.2 点电能。L 形结构适合填补舱内空隙。', stats: { regen: 3.2 }, synergy: '相邻电池：电能恢复 +25%' },
   armor: { name: '钢质装甲板', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[2,0]], price: 160, description: '装甲耐久 +45，加入最大舰体；实弹固定减伤 2，多件按耐久加权。', stats: { armor: 45,armorReduction:2 }, synergy: '相邻机炮 / 磁轨炮：实弹伤害 +15%' },
   shield: { name: '偏转护盾', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[0,1],[1,1]], price: 320, description: '护盾容量 +70；光束固定减伤 2，多件按容量加权。', stats: { shield: 70,shieldReduction:2 }, synergy: '相邻反应堆：护盾容量 +20%' },
   thruster: { name: '化学推进器', category: 'engine', color: '#d99b71', shape: [[0,0],[1,0],[0,1],[1,1]], price: 240, description: '动力 +1.8，提高移动速度与遭遇逃离概率。', stats: { speed: 1.8 }, synergy: '相邻反应堆：额外动力 +0.5' },
@@ -95,6 +96,11 @@ for(const [type,name,rarity,price,shape,description]of [
   ['quantum_processor','量子处理器','orange',40000,[[0,0],[1,0]],'用于大型量子计算系统的核心组件。'],
 ]){
   CATALOG[type]={family:type,name,rarity,category:'commodity',cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价出售，跨城贸易可获差价。`,synergy:'贸易商品：不能安装，不提供舰船属性'};
+}
+
+for(const [type,material]of Object.entries(MATERIAL_DEFINITIONS)){
+  const priceMultiplier=PRICE_SCALE[RARITIES[material.rarity].order];
+  CATALOG[type]={...material,family:type,category:'material',cargoOnly:true,material:true,color:RARITIES[material.rarity].color,shape:[[0,0]],stats:{},whiteBasePrice:material.price/priceMultiplier,priceMultiplier,description:`${material.description}单格改造原料，只存放在货仓。`,synergy:'改造原料：在改造台消耗，不提供舰船属性'};
 }
 
 /** Return a concrete family variant, or null when that family has no such tier. */

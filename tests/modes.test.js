@@ -28,7 +28,7 @@ test('disabled modules contribute no properties or adjacency, including defense 
   assert.equal(computeStats(state).beam,23.328);
   assert.equal(setItemMode(state,battery.id,'off').ok,true);
   let stats=computeStats(state);
-  assert.equal(stats.beam,19.44);assert.equal(stats.energy,0);assert.equal(stats.regen,13);
+  assert.equal(stats.beam,19.44);assert.equal(stats.energy,0);assert.equal(stats.regen,3.2);
   assert.ok(stats.synergies.every(s=>!s.ids.includes(battery.id)));
   setItemMode(state,reactor.id,'off');stats=computeStats(state);
   assert.equal(stats.regen,0);assert.equal(stats.shield,70);assert.ok(stats.synergies.every(s=>!s.ids.includes(reactor.id)));

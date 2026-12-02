@@ -1,5 +1,6 @@
 /** Seeded, bidirectional sandbox sector. No column or story-progression ordering. */
 import { getCampaignConfig, getSectorCount, getSectorInfo } from './campaign.js';
+import { hash, rng } from './random.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
 export const SPECIALTY_GOODS = ['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
@@ -7,8 +8,6 @@ const REGION_NAMES = ['苍蓝帷幕','铁锈星带','回声星簇','静默边疆
 const STATION_IDS = ['n0','n4','n10'];
 const BASE_POSITIONS = [[49,48],[30,49],[53,26],[62,65],[20,26],[35,12],[73,16],[88,34],[84,73],[61,87],[29,79],[12,64],[11,44],[44,67],[83,52]];
 const NAMES = ['星环中继站','旧日泊位','碎光巡逻域','低语回廊','烛光铸造港','尘封矿带','赤潮前哨','遗落锚地','裂隙航道','星尘回声','浮冰科研站','漂流者墓场','远岸暗礁','暮色航标','折光跃迁门'];
-function hash(value) { let h=2166136261;for(const c of String(value)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}return h>>>0; }
-function rng(seed) { let a=hash(seed);return()=>{a+=0x6d2b79f5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;}; }
 const clamp = n => Math.max(8,Math.min(92,n));
 const regionIndex = n => Math.floor(((Math.atan2(n.y-50,n.x-50)+Math.PI*2)%(Math.PI*2))/(Math.PI/2));
 

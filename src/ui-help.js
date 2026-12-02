@@ -15,6 +15,7 @@ export const HELP_TOPICS = Object.freeze({
   sectors: '星区与星门',
   trade: '停泊与交易',
   upgrade: '舰船与维修',
+  refit: '装备改造',
   catalog: '装备与稀有度',
   audio: '声音设置',
 });
@@ -215,6 +216,27 @@ const TOPIC_SECTIONS = {
       '例如基础价 4500 的钛晶矿，在产地买入 2250、本港卖出 1350，运到非产地卖出 2700。跨城毛利为 450，同城换商人转卖会亏损。',
     ]],
   ],
+  refit: [
+    ['选择装备', [
+      '在改造页从货仓选择装备。已安装装备先在舱室卸下；遭遇中或有待入仓物品时不能改造。无需停靠空港。',
+      '六档基础武装、储能、反应堆、防护和动力装备可以强化。扫描仪、维修机器人、驾驶 AI、聚焦棱镜、清屏脉冲和专属光矛不参与强化。改造保留原有稀有度，只作用于这一件实例。',
+    ]],
+    ['拆解与材料', [
+      '拆解会消耗所选装备，按面板标出的概率回收材料，也可能没有收获。结果始终弹窗；取得材料后需放入货仓，放不下可以丢弃。受保护的专属装备不能拆解。',
+      '微晶导体、光学基片、精密传动件、复合纤维和稳态晶核均为独立单格物品。材料数量按实际货仓计数；矿石等跑商货物仍使用原有贸易规则。蓝色及以上装备的改造需要稳态晶核。',
+      '同一件装备的拆解结果固定，重新打开界面或读档不会重新抽取。改造投入不会在拆解时额外退还。',
+    ]],
+    ['强化取舍', [
+      '每个方向最高 5 级，面板显示本次强化前后的实际数值及所需材料。材料不足时不能强化，失败不会消耗材料；强化本身没有失败概率。',
+      '威力每级提高基础伤害的 8%，同时增加单发耗能；循环加速每级缩短基础冷却的 5%，每秒耗能随射速提高；节能改造最多降低 20% 耗能。',
+      '防具可提高防护规模与固定减伤，储能模块提高容量，反应堆提高回能，推进器提高推力。具体效果以预览为准。新改造不会提高交易回收价。',
+    ]],
+    ['电能配置', [
+      '武器技术等级提高时，单发能耗也提高；重型实弹武器比普通机炮耗能更高。反应堆需要电池或电容作为储能空间，增加电池能延长爆发，增加反应堆能改善持续供电。',
+      '基础反应堆每秒回能 3.2，邻接一块电池后为 4。基础光束炮与机炮持续开火约需每秒 6.7；100 容量电池不计掉落与停火时约能支撑 37 秒。开火收支预览不计战场掉落。',
+      '电量不足的武器会等待供能，恢复足够电量后继续射击。可以关闭部分自动武器，给重炮留电；清屏脉冲和专属光矛继续使用独立充能。',
+    ]],
+  ],
   upgrade: [
     ['舰船构型', [
       '停靠空间站后，可在舰船页免费切换货运、战斗与均衡构型。货运为主仓 8×5、货仓 8×8；战斗为主仓 8×9、货仓 8×4；均衡为主仓 8×7、货仓 8×6。主仓四角禁用，分别有 36、68、52 个基础有效格。',
@@ -251,9 +273,9 @@ const TOPIC_SECTIONS = {
 const RELATED = {
   campaign:['map','sectors','battle'],
   'enemy-rules': ['battle', 'defense'],
-  hangar: ['cargo', 'upgrade', 'modes', 'defense'], cargo: ['hangar', 'trade', 'battle'], defense: ['hangar', 'battle'], modes: ['battle', 'hangar'],
+  hangar: ['cargo', 'upgrade', 'refit', 'modes', 'defense'], cargo: ['hangar', 'refit', 'trade', 'battle'], defense: ['hangar', 'battle'], modes: ['battle', 'hangar'],
   battle: ['enemies', 'modes', 'defense', 'cargo', 'audio'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['cargo', 'map', 'catalog'],
-  upgrade: ['hangar', 'cargo', 'defense'], catalog: ['hangar', 'trade'],
+  upgrade: ['hangar', 'cargo', 'defense'], refit: ['cargo', 'hangar', 'catalog'], catalog: ['hangar', 'refit', 'trade'],
 };
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
 const topicButton = topic => `<button type="button" class="btn subtle context-help" data-action="context-help" data-topic="${topic}">${HELP_TOPICS[topic]}</button>`;

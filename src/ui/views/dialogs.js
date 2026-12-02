@@ -1,0 +1,67 @@
+/** Stateless dialog content. Modal focus, workflow and game mutations belong to controllers. */
+import { CATALOG } from '../../catalog.js';
+import { getCargoItems, getCargoSize, cargoShape as getShape } from '../../cargo.js';
+import { resolveItem } from '../../equipment.js';
+import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
+import { computeStats } from '../../ship-stats.js';
+import { getUpgradeInfo } from '../../shipyard.js';
+import { icon, moduleArt } from '../../art.js';
+import { itemDisplayName as itemName, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
+import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
+import { renderAudioSettings } from '../../audio-ui.js';
+import { campaignSummary, FINAL_STORY } from '../../main-menu.js';
+import { SHIP_COLORS } from '../../ship-identity.js';
+import { getLocationInfo } from '../../campaign.js';
+import { esc, fmt, pct, precise, button, contextHelp, rarityStyle, rarityBadge } from '../view-helpers.js';
+import { renderFlightOptions } from './battle.js';
+
+
+export function renderIncome({state,receipt}) {
+
+ return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金'],['fuel','燃料']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
+}
+
+export function renderLoot({state,ui,selected}) {
+ const loot=state.pendingLoot||[],pending=selected&&loot.some(i=>i.id===selected.id),items=getCargoItems(state),size=getCargoSize(state);
+ return `<div class="eyebrow">CARGO / RECOVERY</div><h2>整理收入物品</h2><div class="loot-layout"><section class="loot-cargo-pane"><div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${items.reduce((n,i)=>n+getShape(i.type).length,0)} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}${selected&&!pending?`<div class="loot-selection">${esc(itemName(selected))}<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('discard','丢弃','close','danger',`data-module-id="${selected.id}"`)}</div></div>`:''}</section><section class="loot-pending-pane"><div class="cargo-toolbar"><h3>待装入 · ${loot.length} 件</h3>${contextHelp('cargo','入仓说明')}</div>${renderLootChoices(loot.map(i=>i.id===ui.lootSelected?{...i,rotation:ui.rotation}:i),ui.lootSelected)}${pending?`<div class="loot-selection">${esc(itemName(selected))} · ${ui.rotation*90}°<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('loot-collect','自动放入','cargo','primary',`data-module-id="${selected.id}"`)}</div></div>`:''}<div class="loot-actions">${button('loot-collect-all','收取能放下的','cargo','subtle',loot.length?'':'disabled')}</div></section></div><div class="loot-footer">${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理','check','primary')}</div>`;
+}
+
+export function renderLootDiscard(state) {
+
+ return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃剩余 ${state.pendingLoot.length} 件物品？</h2><p>未装入货仓的物品将被丢弃。</p><div class="modal-actions">${button('loot-discard-rest','丢弃并完成','','danger')}${button('loot-open','继续整理','','subtle')}</div>`;
+}
+
+export function renderDiscard(item) {
+
+ return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃${esc(itemName(item))}？</h2><p>这件物品将从舰船移除。</p><div class="modal-actions">${button('discard-confirm','确认丢弃','','danger')}${button('close-modal','取消','','subtle')}</div>`;
+}
+
+export function renderDismantle({info,id,item}) {
+ const yields=info.dismantle.yields.map(y=>`<li>${esc(CATALOG[y.type].name)} <b>${y.min===y.max?y.min:`${y.min}–${y.max}`} 件</b> · ${pct(y.chance)}% 回收率</li>`).join('');
+ return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2><p>装备将被消耗，回收材料需另行装入货仓。</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
+}
+
+export function renderEncounter({state,ui,testAutopilot=false}) {
+ const en=state.encounter,st=computeStats(state);
+ return `<div class="encounter-symbol">${icon('target',42)}</div><div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${en.finalBoss?FINAL_STORY.introTitle:'前方发现敌对舰群'}</h2><p>${en.finalBoss?FINAL_STORY.intro:`雷达探测到巡逻机与 ${en.bossCount||1} 艘指挥舰。<br>可以迎战获取资源，也可以尝试脱离。`}</p><div class="encounter-facts"><div><span>区域难度 / 当地威胁</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">当前舰船缺少可用武装或电池，无法有效攻击；可以尝试逃离，或进入战斗后暂停呼叫救援。</p>':''}<div class="modal-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${button('escape','尝试逃离','engine','subtle')}</div><small class="muted">逃离失败将立即进入战斗。船体损毁后会被救援回空间站。</small>`;
+}
+
+export function renderItemHelp(item) {
+ const d=resolveItem(item),helpLink=itemHelpLink(d);
+ return `<div class="eyebrow">MODULE / INFO</div><h2>${esc(itemName(item))}</h2><div class="help-sections"><section><h3>装备效果</h3><p>${esc(d.description)}</p><p>${esc(equipmentEffect(d))}</p></section><section><h3>邻接协同</h3><p>${esc(d.synergy)}</p></section><section><h3>实例</h3><p>序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</p></section></div><div class="help-topic-nav">${contextHelp(helpLink.topic,helpLink.label)}</div>`;
+}
+
+export function renderUpgrade({state,key}) {
+const level=state.ship.upgrades[key]||0;const info=getUpgradeInfo?.(state,key);const labels={hull:'结构加固',grid:'舱体扩建',scanner:'导航阵列'};
+ return `<div class="eyebrow">SHIPYARD UPGRADE</div><h2>${labels[key]} · 等级 ${level+1}</h2><p>${info?.description||{hull:'增加 35 点最大船体，提高战斗容错。',grid:'永久扩大舰载格仓，安装更多模块。',scanner:'增强导航扫描，提高逃离能力。'}[key]}</p><div class="upgrade-price">${info?`${icon('credits',20)} ${fmt(info.credits??info.cost?.credits)} 信用点 &nbsp; ${icon('scrap',20)} ${fmt(info.scrap??info.cost?.scrap)} 合金`:'点击升级会校验并扣除当前等级所需信用点与合金。'}</div><div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" ${info?.maxed||state.credits<info?.credits||state.scrap<info?.scrap?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`;
+}
+
+export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasSave}) {
+
+ return `<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2>${renderAudioSettings(audioSettings)}<div class="settings-section"><div class="flight-settings-heading"><h3>自动驾驶</h3>${contextHelp('battle','自动驾驶说明')}</div><button class="flight-setting-toggle" data-action="test-autopilot" aria-label="强力自动驾驶（测试）" aria-pressed="${testAutopilot}"><span>强力自动驾驶（测试）</span><span class="flight-setting-state">${testAutopilot?'已开启':'已关闭'}</span><span class="flight-setting-track" aria-hidden="true"></span></button></div><div class="settings-section"><h3>战斗画质</h3><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}"`)).join('')}</div></div>${battleActive?'':`<div class="settings-section"><h3>本地存档</h3><div class="settings-buttons">${hasSave?button('export','导出存档','download','subtle'):''}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div><div class="settings-section danger-zone"><div><h3>开启新航程</h3></div>${button('new-game','配置新游戏','plus','subtle')}${ui.screen==='game'?button('main-menu','返回主菜单','home','subtle'):''}</div>`}`;
+}
+
+export function renderNewGameConfirm({ui,config}) {
+
+ return `<div class="eyebrow">NEW VOYAGE</div><h2>开始新的航程？</h2><p>${esc(campaignSummary(config))}</p><p>${esc(ui.newShip.name)}号 · ${esc(SHIP_CONFIGURATIONS[ui.newShip.configuration].name)}构型 · ${SHIP_COLORS[ui.newShip.color].name}涂装</p><p>这会替换当前本地存档。如需保留旧航程，可先导出。</p><div class="modal-actions">${button('confirm-new-game','替换存档并开始','','primary')}${button('export','导出旧存档','download','subtle')}${button('close-modal','取消','','subtle')}</div>`;
+}

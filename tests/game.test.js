@@ -24,10 +24,10 @@ test('synergy uses orthogonal shape edges, and removal removes its bonus',()=>{
   const s=createGame(42),battery=s.items.find(i=>i.type==='battery');s.items=s.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));
   const before=computeStats(s);
   assert.equal(before.beam,21.6);
-  assert.equal(before.regen,16.25);
+  assert.equal(before.regen,4);
   toCargo(s,battery.id);
   assert.equal(computeStats(s).beam,18);
-  assert.equal(computeStats(s).regen,13);
+  assert.equal(computeStats(s).regen,3.2);
 });
 test('trade is atomic, supports exchange, and rejects duplicate or stale items',()=>{
   const s=createGame(42),shop=getShop(s),buy=shop[0],sell=s.items.find(i=>i.type==='missile');

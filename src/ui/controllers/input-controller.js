@@ -1,0 +1,50 @@
+import { weaponKey } from '../../weapon-controls.js';
+import { createEventScope } from '../lifecycle.js';
+
+/** Browser input routing only. Feature actions and runtime state remain with their owners. */
+export function createInputController({getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify}) {
+  const events=createEventScope();let mounted=false;
+  function click(event) {
+    const control=event.target.closest('button,[role="button"]');
+    if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&control.dataset.action!=='fire-weapon')audio.play('click');
+    const action=event.target.closest('[data-action]');
+    if(inventory.hasDrag()&&action?.dataset.action!=='rotate-drag'){event.preventDefault();return;}
+    const module=action?null:event.target.closest('[data-item]');
+    if(module&&!battle.isActive()){
+      const item=inventory.inventoryItem(module.dataset.item),ui=getUI();
+      if(item){const installed=Number.isInteger(item.x)&&Number.isInteger(item.y),rotation=ui.selected===item.id&&!installed?ui.rotation:item.rotation||0;inventory.selectModule(item,event.detail===0?null:inventory.itemGrab(item,module,event.clientX,event.clientY,rotation));}
+      return;
+    }
+    const trade=event.target.closest('[data-trade-id]');
+    if(trade){
+      if(trade.getAttribute('aria-disabled')==='true')return notify('特殊物品不可出售。',true);
+      const ui=getUI(),side=trade.dataset.side,id=trade.dataset.tradeId;
+      if(!['buy','sell'].includes(side))return;
+      ui[side]=ui[side].includes(id)?ui[side].filter(value=>value!==id):[...ui[side],id];render();return;
+    }
+    if(action&&!action.disabled)router.dispatch(action.dataset.action,action,event);
+  }
+  function keydown(event) {
+    const ui=getUI();
+    if(ui.screen!=='game')event.stopPropagation();
+    if(battle.isActive()&&ui.screen==='game'&&!ui.modal){const key=weaponKey(event);if(key){event.preventDefault();event.stopPropagation();battle.fireBoundWeapon(key);return;}}
+    if(event.repeat&&(event.key==='Enter'||event.key===' ')&&event.target.closest('[data-action="fire-weapon"]')){event.preventDefault();return;}
+    if(host.trapFocus(event))return;
+    if(ui.modal&&battle.isActive()){if(event.key==='Escape'){event.preventDefault();host.close();}event.stopPropagation();return;}
+    if(event.key.toLowerCase()==='r'&&inventory.inventoryOpen()&&(inventory.selectedItem()||inventory.hasStartedDrag())){event.preventDefault();inventory.rotateSelection();}
+    if(event.key==='Escape'&&ui.modal&&ui.modal!=='encounter-modal'){event.preventDefault();dialogs.requestClose();}
+    if((event.key==='Enter'||event.key===' ')&&event.target.matches('.grid-item')){event.preventDefault();event.target.click();}
+  }
+  return {
+    mount(){
+      if(mounted)return;mounted=true;
+      events.listen(document,'pointerdown',()=>{void audio.unlock();},{capture:true});
+      events.listen(document,'keydown',event=>{void audio.unlock();if(map.isActive()){map.cancel();event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
+      events.listen(document,'click',click);events.listen(document,'keydown',keydown);
+      events.listen(document,'visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden)map.stop('hidden');});
+      events.listen(window,'pagehide',()=>{map.stop('pagehide');audio.setHidden(true);});
+      events.listen(window,'pageshow',()=>audio.setHidden(document.hidden));
+    },
+    destroy(){mounted=false;events.clear();},
+  };
+}

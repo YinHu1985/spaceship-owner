@@ -349,6 +349,9 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 @media(max-width:980px) { .game-shell .commercial-layout .npc-portrait { height:190px; } }
 @media(max-width:650px) { .game-shell .commercial-layout .npc-portrait { height:180px; } }
 /* Reserve the cargo tray and controls before sizing the installed module grid. */
+.game-shell .detail-weapon-timing { display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 0;border-top:1px solid #334950; }
+.game-shell .detail-weapon-timing span { display:flex;flex-direction:column;gap:4px;font-size:10px;color:#92a9ae; }
+.game-shell .detail-weapon-timing b { color:#d5d9c6;font-size:12px;font-variant-numeric:tabular-nums; }
 @media(min-width:981px) {
   .game-shell .equipment-panel>.panel-heading,.game-shell .equipment-toolbar,.game-shell .cargo-heading { flex-shrink:0; }
   .game-shell .grid-surround { min-height:0; }
@@ -377,3 +380,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
   .game-shell .destination-art.celestial-preview,.game-shell .destination-art.sector-preview { height:126px; }
   .game-shell .destination-actions { position:sticky;bottom:0;z-index:3; }
 }
+
+.game-shell .energy-budget { display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:10px;padding:10px 0;color:#91b7a6;border-bottom:1px solid #334950; }
+.game-shell .energy-budget b { margin-left:auto;font-size:11px;font-variant-numeric:tabular-nums; }
+.game-shell .energy-budget small { width:100%;font-size:10px;color:#8a9d9f; }
+.game-shell .energy-budget.deficit { color:#d4b17a; }

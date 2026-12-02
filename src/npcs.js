@@ -1,5 +1,6 @@
 /** Persistent NPC identities, travel clock and scene-aware dialogue entry points. */
 import {getLocationInfo} from './campaign.js';
+import {hash, rng as randomFor} from './random.js';
 
 export const NPC_REFRESH_STEPS=12;
 export const NPC_STATE_VERSION=1;
@@ -19,23 +20,6 @@ const ADVENTURERS = [
   {id:'mira',name:'米娅',role:'回声研究员',portrait:'scout',accent:'#8bc4be',bio:'研究航道上的异常回波，随船设备时常需要更换。',greeting:'实验结束了，正好有几件闲置模块。你也有想换出去的东西吗？',rumor:'我研究回波时常把驾驶交给核心。不过，再聪明的核心也不会凭空造出能量，出发前记得检查电池和反应堆。'},
   {id:'ulo',name:'乌洛',role:'深空矿工',portrait:'mechanic',accent:'#ceab73',bio:'刚卸下一船矿石，带着淘换下来的工具与护航装备。',greeting:'矿舱已经清空，该整理装备了。有你用得上的就拿来谈谈，别让好东西一直躺在仓里。',rumor:'维修机器人在胜利结算后才维护船体。要扛住眼前的弹幕，还是得靠装甲、护盾和走位。'},
 ];
-
-function hash(value) {
-  let result=2166136261;
-  for(const c of String(value)){result^=c.charCodeAt(0);result=Math.imul(result,16777619);}
-  return result>>>0;
-}
-
-function randomFor(seed) {
-  let value=hash(seed);
-  return ()=>{
-    value+=0x6D2B79F5;
-    let next=value;
-    next=Math.imul(next^(next>>>15),next|1);
-    next^=next+Math.imul(next^(next>>>7),next|61);
-    return ((next^(next>>>14))>>>0)/4294967296;
-  };
-}
 
 const SURNAMES=['温恩','凯','沃斯','雷恩','索尔'];
 const npcSeed=state=>hash(state.seed).toString(36);

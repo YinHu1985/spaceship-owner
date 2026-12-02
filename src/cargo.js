@@ -1,8 +1,19 @@
 import { CATALOG } from './catalog.js';
+import { configurationDimensions } from './ship-config.js';
 
 export const PLAYER_CARGO = Object.freeze({width:8,height:6});
 export const SHOP_CARGO = Object.freeze({width:8,height:10});
 export const NPC_CARGO = Object.freeze({width:8,height:6});
+
+/** Pure inventory queries; storage geometry does not depend on game commands. */
+export function getCargoSize(state) {
+  const fallback=configurationDimensions(state.ship.configuration||'balanced',state.ship.upgrades.grid||0)?.cargo||PLAYER_CARGO;
+  return {width:state.cargo?.width??fallback.width,height:state.cargo?.height??fallback.height};
+}
+
+export function getCargoItems(state) {
+  return state.items.filter(item=>item.x===null&&item.y===null);
+}
 
 export function cargoShape(type,rotation=0) {
   const key=typeof type==='string'?type:type?.type;

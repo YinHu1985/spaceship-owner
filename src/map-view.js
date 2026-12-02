@@ -1,30 +1,7 @@
 import { createMapAnnotations } from './map-labels.js';
+import { MAP_VIEW_STORAGE_KEY, MAP_ZOOM_LIMITS, MAP_DISPLAY_PRESETS, MAP_KINDS, validMapKind, matchesMapPreset, clampMapZoom, normalizeMapPreferences } from './ui/map-display.js';
+export { MAP_VIEW_STORAGE_KEY, MAP_ZOOM_LIMITS, MAP_DISPLAY_PRESETS, DEFAULT_MAP_PREFERENCES, clampMapZoom, normalizeMapPreferences, renderMapControls } from './ui/map-display.js';
 
-export const MAP_VIEW_STORAGE_KEY='frontier-map-preferences';
-export const MAP_ZOOM_LIMITS=Object.freeze({min:.15,max:2.4,step:.2});
-export const MAP_DISPLAY_PRESETS=Object.freeze({
-  clean:Object.freeze({names:'none',markers:false,difficulty:false,routes:false,regions:false}),
-  simple:Object.freeze({names:'focus',markers:true,difficulty:false,routes:true,regions:false}),
-  full:Object.freeze({names:'all',markers:true,difficulty:true,routes:true,regions:true}),
-});
-export const DEFAULT_MAP_PREFERENCES=Object.freeze({zoom:1,autoFit:true,...MAP_DISPLAY_PRESETS.simple});
-const KINDS=['local','sectors'],OPTIONS=['markers','difficulty','routes','regions'];
-const validKind=kind=>KINDS.includes(kind)?kind:'local';
-const escape=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-
-export function clampMapZoom(value) {
-  const number=Number(value);
-  return Number.isFinite(number)?Math.round(Math.max(MAP_ZOOM_LIMITS.min,Math.min(MAP_ZOOM_LIMITS.max,number))*1000)/1000:1;
-}
-export function normalizeMapPreferences(value={}) {
-  const result={...DEFAULT_MAP_PREFERENCES};
-  if(!value||typeof value!=='object'||Array.isArray(value))return result;
-  if(typeof value.zoom==='number'&&Number.isFinite(value.zoom))result.zoom=clampMapZoom(value.zoom);
-  if(typeof value.autoFit==='boolean')result.autoFit=value.autoFit;
-  if(['none','focus','all'].includes(value.names))result.names=value.names;
-  for(const key of OPTIONS)if(typeof value[key]==='boolean')result[key]=value[key];
-  return result;
-}
 function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
 
 /** Viewer preferences are independent of a voyage save and never change its contents. */
@@ -32,48 +9,25 @@ export function createMapPreferences(storage=browserStorage()) {
   if(storage&&Object.hasOwn(storage,'storage'))storage=storage.storage;
   let saved;
   try{saved=JSON.parse(storage?.getItem(MAP_VIEW_STORAGE_KEY)||'null');}catch{}
-  const settings=Object.fromEntries(KINDS.map(kind=>[kind,normalizeMapPreferences(saved?.[kind])]));
+  const settings=Object.fromEntries(MAP_KINDS.map(kind=>[kind,normalizeMapPreferences(saved?.[kind])]));
   return {
-    get(kind){return {...settings[validKind(kind)]};},
+    get(kind){return {...settings[validMapKind(kind)]};},
     update(kind,patch={}){
-      kind=validKind(kind);settings[kind]=normalizeMapPreferences({...settings[kind],...patch});
+      kind=validMapKind(kind);settings[kind]=normalizeMapPreferences({...settings[kind],...patch});
       try{storage?.setItem(MAP_VIEW_STORAGE_KEY,JSON.stringify(settings));}catch{}
       return {...settings[kind]};
     },
   };
 }
 
-function matchesPreset(settings,preset){return Object.entries(preset).every(([key,value])=>settings[key]===value);}
-
-/** Menus use separate data-map-* actions so normal game actions remain untouched. */
-export function renderMapControls(kind,preferences) {
-  kind=validKind(kind);const prefs=normalizeMapPreferences(preferences),kindLabel=kind==='sectors'?'星区总览':'本区星图';
-  const attributes=`data-map-kind="${kind}"`;
-  return `<div class="map-toolbar" data-map-controls="${kind}" role="group" aria-label="${kindLabel}显示控制">
-    <div class="map-zoom-controls" role="group" aria-label="地图缩放">
-      <button type="button" data-map-action="zoom-out" ${attributes} aria-label="缩小地图" title="缩小地图"${prefs.zoom<=MAP_ZOOM_LIMITS.min?' disabled':''}>−</button>
-      <button type="button" class="map-zoom-value" data-map-action="zoom-reset" ${attributes} aria-label="恢复地图原始比例" title="恢复 100%"><output data-map-zoom-value>${Math.round(prefs.zoom*100)}%</output></button>
-      <button type="button" data-map-action="zoom-in" ${attributes} aria-label="放大地图" title="放大地图"${prefs.zoom>=MAP_ZOOM_LIMITS.max?' disabled':''}>＋</button>
-      <button type="button" class="map-fit-control" data-map-action="fit" ${attributes}>适应</button>
-    </div>
-    <details class="map-display-menu"><summary aria-label="地图显示设置"><svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14M7 3v4m6 1v4m-6 1v4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>显示</summary>
-      <div class="map-display-popover">
-        <div class="map-display-presets" role="group" aria-label="地图信息预设">${[['clean','纯净'],['simple','简洁'],['full','详细']].map(([key,label])=>`<button type="button" data-map-action="preset" data-map-preset="${key}" ${attributes} aria-pressed="${matchesPreset(prefs,MAP_DISPLAY_PRESETS[key])}">${label}</button>`).join('')}</div>
-        <label class="map-name-option"><span>名称</span><select data-map-option="names" ${attributes} aria-label="地图名称显示">${[['none','隐藏'],['focus','选中 / 悬停'],['all','全部']].map(([value,label])=>`<option value="${value}"${prefs.names===value?' selected':''}>${label}</option>`).join('')}</select></label>
-        ${[['markers',kind==='sectors'?'编号与位置':'功能标记'],['difficulty','难度'],['routes',kind==='sectors'?'星门连线':'航路'],['regions',kind==='sectors'?'区域注记':'区域名称']].map(([key,label])=>`<label class="map-display-option"><span>${escape(label)}</span><input type="checkbox" data-map-option="${key}" ${attributes}${prefs[key]?' checked':''}></label>`).join('')}
-      </div>
-    </details>
-  </div>`;
-}
-
 export function updateMapControls(root,kind,preferences) {
-  const prefs=normalizeMapPreferences(preferences),toolbar=root?.matches?.(`[data-map-controls="${validKind(kind)}"]`)?root:root?.querySelector?.(`[data-map-controls="${validKind(kind)}"]`);
+  const prefs=normalizeMapPreferences(preferences),toolbar=root?.matches?.(`[data-map-controls="${validMapKind(kind)}"]`)?root:root?.querySelector?.(`[data-map-controls="${validMapKind(kind)}"]`);
   if(!toolbar)return;
   const output=toolbar.querySelector('[data-map-zoom-value]');if(output)output.textContent=`${Math.round(prefs.zoom*100)}%`;
   const minus=toolbar.querySelector('[data-map-action="zoom-out"]'),plus=toolbar.querySelector('[data-map-action="zoom-in"]');
   if(minus)minus.disabled=prefs.zoom<=MAP_ZOOM_LIMITS.min;if(plus)plus.disabled=prefs.zoom>=MAP_ZOOM_LIMITS.max;
   toolbar.querySelectorAll('[data-map-option]').forEach(input=>{const key=input.dataset.mapOption;if(key==='names')input.value=prefs.names;else input.checked=prefs[key];});
-  toolbar.querySelectorAll('[data-map-preset]').forEach(button=>button.setAttribute('aria-pressed',String(matchesPreset(prefs,MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{}))));
+  toolbar.querySelectorAll('[data-map-preset]').forEach(button=>button.setAttribute('aria-pressed',String(matchesMapPreset(prefs,MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{}))));
 }
 
 const MAP_NODE_SELECTOR='[data-node],[data-sector-select]';

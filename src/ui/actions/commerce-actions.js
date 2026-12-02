@@ -1,0 +1,29 @@
+import * as G from '../../domain.js';
+import { getNpc } from '../../npcs.js';
+import { enhanceItem, dismantleItem } from '../../refit.js';
+
+/** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
+export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop}) {
+  return {
+    'npc-talk': button => dialogs.openNpcDialogue(button.dataset.npc),
+    'npc-chat': button => dialogs.openNpcDialogue(button.dataset.npc,'chat'),
+    'npc-trade'(button) {
+      const state=getState(),ui=getUI(),npc=getNpc(state,button.dataset.npc);
+      if(!npc)return notify('对方已离开，请返回停泊页。',true);
+      ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();scrollTop();
+    },
+    'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
+    'confirm-trade'() {
+      const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}))){ui.buy=[];ui.sell=[];}render();
+    },
+    'refit-open'(button) { getUI().refitSelected=button.dataset.moduleId;navigate('refit'); },
+    'refit-select'(button) { getUI().refitSelected=button.dataset.moduleId;render(); },
+    'refit-enhance'(button) { act(enhanceItem(getState(),button.dataset.moduleId,button.dataset.track));render(); },
+    'refit-dismantle': button => dialogs.confirmDismantle(button.dataset.moduleId),
+    'refit-dismantle-confirm'(button) { if(act(dismantleItem(getState(),button.dataset.moduleId))){getUI().refitSelected=null;host.close();render();} },
+    repair() { act(G.repair(getState()));render(); },
+    'ship-configuration'(button) { if(act(G.switchConfiguration(getState(),button.dataset.configuration))){getUI().selected=null;getUI().grab=null;}render(); },
+    upgrade: button => dialogs.showUpgrade(button.dataset.key),
+    'buy-upgrade'(button) { act(G.upgrade(getState(),button.dataset.key));host.close();render(); },
+  };
+}

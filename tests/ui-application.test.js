@@ -1,0 +1,145 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGame} from '../src/voyage.js';
+import {createGameApplication} from '../src/ui/application.js';
+
+/** Minimal host surface: no HTML parser or fake inventory implementation. */
+function browserFixture(){
+  function eventSurface(){
+    const listeners=[];
+    const capture=options=>options===true||options?.capture===true;
+    return {
+      addEventListener(type,handler,options){
+        if(!listeners.some(row=>row.type===type&&row.handler===handler&&row.capture===capture(options)))listeners.push({type,handler,capture:capture(options)});
+      },
+      removeEventListener(type,handler,options){
+        const index=listeners.findIndex(row=>row.type===type&&row.handler===handler&&row.capture===capture(options));
+        if(index>=0)listeners.splice(index,1);
+      },
+      emit(type,event){
+        let stopped=false;
+        const input={type,detail:0,preventDefault(){},stopPropagation(){},stopImmediatePropagation(){stopped=true;},...event};
+        for(const row of [...listeners].filter(row=>row.type===type).sort((a,b)=>Number(b.capture)-Number(a.capture))){
+          row.handler(input);if(stopped)break;
+        }
+      },
+      listenerCount:()=>listeners.length,
+    };
+  }
+  const document={...eventSurface(),hidden:false,activeElement:null};
+  const closeButton={focus(){document.activeElement=this;},isConnected:true,getClientRects:()=>[{}]};
+  const roots=Object.fromEntries(['app','title-root','toast-root','modal-root'].map(id=>[id,{
+    id,innerHTML:'',className:'',hidden:false,inert:false,
+    querySelector:selector=>id==='modal-root'&&selector==='button'?closeButton:null,
+    querySelectorAll:()=>[],
+  }]));
+  const heading={};
+  document.querySelector=selector=>selector==='#modal-root h2'?heading:roots[selector.replace(/^#/,'')]||null;
+  document.querySelectorAll=()=>[];
+  document.getElementById=id=>roots[id]||null;
+  const timers=new Map();let nextTimer=0;
+  const window={
+    ...eventSurface(),performance:{now:()=>0},CSS:{escape:value=>value},
+    setTimeout(callback){const id=++nextTimer;timers.set(id,callback);return id;},
+    clearTimeout:id=>timers.delete(id),scrollTo(){},matchMedia:()=>({matches:false}),
+  };
+  function click(action){
+    const button={
+      dataset:{action},disabled:false,getAttribute:()=>null,
+      closest(selector){return ['button,[role="button"]','[data-action]'].includes(selector)?this:null;},
+    };
+    document.emit('click',{target:button});
+  }
+  return {document,window,roots,timers,click};
+}
+
+function serviceFixture(){
+  const calls={audioDestroyed:0,filesDestroyed:0,sounds:[],scenes:[],exports:[],saves:0};
+  return {
+    calls,
+    repository:{save(){calls.saves++;return true;}},
+    files:{
+      readQuality:()=> 'high',writeQuality(){},exportSave:state=>calls.exports.push(state),
+      destroy(){calls.filesDestroyed++;},
+    },
+    audio:{
+      play:sound=>calls.sounds.push(sound),setScene:scene=>calls.scenes.push(scene),
+      setPaused(){},setHidden(){},unlock:()=>Promise.resolve(true),
+      getSettings:()=>({music:.5,effects:.6,muted:false}),setSettings(){},
+      destroy(){calls.audioDestroyed++;},
+    },
+    flightSettings:{getSettings:()=>({testAutopilot:false})},
+    mapPreferences:{get:()=>({zoom:1,autoFit:true})},
+  };
+}
+
+test('application composition is inert before mount, mounts once, and routes menu/modal actions',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(40);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  assert.equal(browser.document.listenerCount(),0);
+  assert.equal(browser.window.listenerCount(),0);
+  assert.equal(browser.roots['title-root'].innerHTML,'');
+
+  app.mount();
+  const listenerCounts=[browser.document.listenerCount(),browser.window.listenerCount()];
+  assert.ok(listenerCounts.every(count=>count>0));
+  assert.match(browser.roots['title-root'].innerHTML,/data-action="continue-game"/);
+  assert.equal(browser.roots.app.hidden,true);
+  assert.equal(browser.roots['title-root'].hidden,false);
+  const initialScenes=services.calls.scenes.length;
+  app.mount();
+  assert.deepEqual([browser.document.listenerCount(),browser.window.listenerCount()],listenerCounts);
+  assert.equal(services.calls.scenes.length,initialScenes,'second mount does not rebuild the menu');
+
+  browser.click('new-game');
+  assert.match(browser.roots['title-root'].innerHTML,/id="voyage-ship-name-input"/);
+  assert.match(browser.roots['title-root'].innerHTML,/data-action="start-new-game"/);
+  browser.click('settings');
+  assert.match(browser.roots['modal-root'].innerHTML,/settings-modal/);
+  assert.match(browser.roots['modal-root'].innerHTML,/data-action="export"/);
+  assert.equal(browser.roots['title-root'].inert,true);
+  browser.click('close-modal');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.equal(browser.roots['title-root'].inert,false);
+  assert.match(browser.roots['title-root'].innerHTML,/data-action="start-new-game"/,'closing settings returns to the configured title screen');
+  assert.deepEqual(services.calls.sounds,['click','click','click'],'each click is handled exactly once');
+  app.destroy();
+});
+
+test('destroy releases every host subscription and service, and a fresh application can restart cleanly',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(41);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  app.mount();browser.click('settings');browser.click('export');
+  assert.equal(services.calls.exports.length,1);
+  assert.equal(services.calls.exports[0],state);
+  assert.equal(browser.roots['toast-root'].className,'visible ');
+  assert.equal(browser.timers.size,1);
+  assert.notEqual(browser.roots['modal-root'].innerHTML,'');
+
+  app.destroy();app.destroy();
+  assert.equal(browser.document.listenerCount(),0);
+  assert.equal(browser.window.listenerCount(),0);
+  assert.equal(browser.timers.size,0);
+  assert.equal(browser.roots['toast-root'].className,'');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.equal(browser.roots['title-root'].inert,false);
+  assert.equal(services.calls.audioDestroyed,1);
+  assert.equal(services.calls.filesDestroyed,1);
+  assert.throws(()=>app.mount(),/Create a new application/);
+  const sounds=services.calls.sounds.length;
+  browser.click('settings');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.equal(services.calls.sounds.length,sounds,'disposed actions cannot run again');
+
+  const nextServices=serviceFixture();
+  const next=createGameApplication({...browser,...nextServices,state:createGame(42),hasSave:false});
+  assert.equal(browser.document.listenerCount(),0);
+  next.mount();
+  assert.match(browser.roots['title-root'].innerHTML,/暂无可继续的航程/);
+  browser.click('settings');browser.click('close-modal');
+  assert.deepEqual(nextServices.calls.sounds,['click','click']);
+  assert.equal(services.calls.sounds.length,sounds,'new instances do not retain old service callbacks');
+  next.destroy();
+  assert.equal(browser.document.listenerCount(),0);assert.equal(browser.window.listenerCount(),0);
+  assert.equal(nextServices.calls.audioDestroyed,1);assert.equal(nextServices.calls.filesDestroyed,1);
+});

@@ -9,7 +9,7 @@
     "start": "node server.mjs",
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.mjs",
-    "check": "node --check src/art.js && node --check src/battle-bay.js && node --check src/autopilot.js && node --check src/flight-settings.js && node --check src/player-art.js && node --check src/catalog.js && node --check src/combat-damage.js && node --check src/battle-environment.js && node --check src/combat.js && node --check src/equipment.js && node --check src/game.js && node --check src/loadout-preview.js && node --check src/main.js && node --check src/ui-help.js && node --check src/npcs.js && node --check src/npc-dialogue.js && node --check src/docking-ui.js && node --check src/star-map.js && node --check src/world.js && node --check src/campaign.js && node --check src/sector-map.js && node --check src/galaxy-layout.js && node --check src/enemy-types.js && node --check src/enemy-art.js && node --check src/enemy-guide.js && node --check src/grid-pointer.js && node --check src/cargo.js && node --check src/cargo-ui.js && node --check src/ship-config.js && node --check src/ship-config-ui.js && node --check src/slot-grid.js && node --check src/navigation.js && node --check src/audio.js && node --check src/audio-ui.js && node --check src/weapon-controls.js && node --check src/main-menu.js && node --check src/celestial-art.js && node --check src/map-view.js && node --check src/map-labels.js",
+    "check": "node scripts/check.mjs",
     "docs": "node scripts/equipment-doc.mjs"
   },
   "engines": {

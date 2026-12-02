@@ -1,0 +1,88 @@
+import * as G from '../../domain.js';
+import { getNpc } from '../../npcs.js';
+import { getRefitInfo } from '../../refit.js';
+import { getEnemyRank } from '../../enemy-types.js';
+import { getLocationInfo } from '../../campaign.js';
+import { renderHelpContent } from '../../ui-help.js';
+import { renderNpcDialogue } from '../../npc-dialogue.js';
+import { renderIncome, renderLoot, renderLootDiscard, renderDiscard, renderDismantle, renderEncounter, renderItemHelp, renderUpgrade } from '../views/dialogs.js';
+
+/** Dialog workflows; the injected host alone owns focus/inert and modal DOM. */
+export function createDialogController({ getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render }) {
+  const $ = selector => document.querySelector(selector);
+  function openIncome() {
+    const state = getState(), ui = getUI(), receipt = ui.income;
+    if (!receipt) return;
+    ui.income = null;
+    audio.play('income');
+    host.show(renderIncome({state,receipt}), 'income-modal');
+  }
+  function openLootDialog() {
+    const state = getState(), ui = getUI();
+    const scroll = ui.modal === 'loot-modal' ? $('#modal-root .modal')?.scrollTop || 0 : 0;
+    const gridScroll = ui.modal === 'loot-modal' ? $('#loot-cargo-grid')?.parentElement.scrollLeft || 0 : 0;
+    const loot = state.pendingLoot || [];
+    if (!G.getCargoItems(state).some(item => item.id === ui.selected)) ui.selected = null;
+    if (!loot.some(item => item.id === ui.lootSelected)) ui.lootSelected = null;
+    if (!ui.selected && !ui.lootSelected && loot.length) {
+      ui.lootSelected = loot[0].id;
+      ui.rotation = loot[0].rotation || 0;
+      ui.grab = inventory.defaultGrab(loot[0], ui.rotation);
+    }
+    host.show(renderLoot({state,ui,selected:inventory.selectedItem()}), 'loot-modal');
+    inventory.bindGrid();
+    $('#modal-root .modal').scrollTop = scroll;
+    $('#loot-cargo-grid').parentElement.scrollLeft = gridScroll;
+  }
+  function finishLootCollection() {
+    const state = getState(), ui = getUI();
+    if (state.pendingLoot?.some(item => G.resolveItem(item).protected)) return notify('特殊赠品不能丢弃，请先腾出货仓空间并收取。', true);
+    if (state.pendingLoot?.length) return host.show(renderLootDiscard(state), 'loot-discard-modal');
+    ui.lootSelected = null; ui.selected = null;
+    host.close(); render();
+  }
+  function requestClose() {
+    const ui = getUI();
+    if (ui.modal === 'loot-modal') return finishLootCollection();
+    if (ui.modal === 'loot-discard-modal') return openLootDialog();
+    if (ui.modal === 'discard-modal' && ui.discardReturn) { ui.discardId = null; return openLootDialog(); }
+    host.close(); render();
+  }
+  function confirmDiscard(id) {
+    const state = getState(), ui = getUI(), item = state.items.find(item => item.id === id);
+    if (G.resolveItem(item)?.protected) return notify('特殊赠品不能丢弃，可以卸下保存在货仓。', true);
+    if (!item) return;
+    ui.discardId = id; ui.discardReturn = ui.modal === 'loot-modal';
+    host.show(renderDiscard(item), 'discard-modal');
+  }
+  function confirmDismantle(id) {
+    const state = getState(), info = getRefitInfo(state,id);
+    if (!info.dismantle?.ok) return notify(info.dismantle?.reason || '这件物品不能拆解。', true);
+    const item = state.items.find(item => item.id === id);
+    if (item) host.show(renderDismantle({info,id,item}), 'refit-dismantle-modal');
+  }
+  function openEncounter() {
+    const state = getState();
+    if (state.encounter) host.show(renderEncounter({state,ui:getUI(),testAutopilot:flightSettings.getSettings().testAutopilot}), 'encounter-modal');
+  }
+  function openNpcDialogue(id, topic = 'greeting') {
+    const state = getState(), npc = getNpc(state,id);
+    if (!npc) return notify('对方已离开，请返回停泊页。', true);
+    host.show(renderNpcDialogue(npc,{player:state.ship,topic}), 'npc-dialogue-modal');
+  }
+  function help(topic = 'help', rank = null) {
+    const state = getState(), ui = getUI();
+    battle.pause();
+    if (topic === 'enemies') ui.enemyRank = rank === null ? getEnemyRank(state.sector,state.encounter?.danger || 1,state.encounter?.difficulty || getLocationInfo(state).difficulty).index : rank;
+    host.show(renderHelpContent(topic,{enemyRank:ui.enemyRank}), topic === 'enemies' ? 'enemy-guide-modal' : 'context-help-modal');
+  }
+  function itemHelp(id) {
+    const item = getState().items.find(item => item.id === id);
+    if (item) host.show(renderItemHelp(item), 'context-help-modal');
+  }
+  return {
+    openIncome, openLootDialog, finishLootCollection, requestClose, confirmDiscard,
+    confirmDismantle, openEncounter, openNpcDialogue, help, itemHelp,
+    showUpgrade: key => host.show(renderUpgrade({state:getState(),key})),
+  };
+}

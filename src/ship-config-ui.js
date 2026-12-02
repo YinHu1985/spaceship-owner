@@ -1,4 +1,5 @@
-import { SHIP_CONFIGURATIONS, getConfigurationInfo } from './game.js';
+import { SHIP_CONFIGURATIONS } from './ship-config.js';
+import { getConfigurationInfo } from './shipyard.js';
 import { icon } from './art.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

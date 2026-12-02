@@ -1,9 +1,46 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CATALOG,createGame,resolveItem,computeStats,getShop,transact,toCargo,validateState,saveGame,loadGame} from '../src/game.js';
+import {makeItemInstance,createOwnedItem} from '../src/item-instances.js';
 
 const module=(id,type,x,y,statBonuses={})=>({id,type,x,y,rotation:0,upgradeLevel:0,statBonuses});
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} versus ${expected}`);
+
+test('the item factory copies customization independently while assigning explicit identity and placement',()=>{
+  const source={id:'source',type:'beam_blue',x:3,y:4,cargoX:2,cargoY:3,rotation:2,price:999,
+    upgradeLevel:2,statBonuses:{beam:3},enhancements:{power:2,cooldown:1},mode:'manual',untradeable:false,protected:true};
+  const before=structuredClone(source);
+  const stock=makeItemInstance('beam_blue',{id:'stock',source,cargoX:1,cargoY:2,rotation:1});
+  assert.equal(stock.id,'stock');assert.equal(stock.type,'beam_blue');assert.equal(stock.rotation,1);
+  assert.deepEqual([stock.x,stock.y,stock.cargoX,stock.cargoY],[null,null,1,2]);assert.equal(Object.hasOwn(stock,'price'),false);
+  assert.equal(stock.mode,'manual');assert.equal(stock.upgradeLevel,2);assert.equal(stock.untradeable,false);assert.equal(stock.protected,true);
+  assert.deepEqual(resolveItem(stock).stats,resolveItem(source).stats);assert.deepEqual(source,before);
+  stock.statBonuses.beam=7;stock.enhancements.power=5;
+  assert.deepEqual(source,before);
+});
+
+test('owned creation allocates unique IDs without sharing defaults and preserves template protections',()=>{
+  const owner={seed:42,nextId:1},a=createOwnedItem(owner,'beam',1,2),b=createOwnedItem(owner,'beam');
+  assert.equal(a.id,'i-42-1');assert.equal(b.id,'i-42-2');assert.equal(owner.nextId,3);
+  assert.deepEqual([a.x,a.y,a.cargoX,a.cargoY,a.rotation],[1,2,null,null,0]);
+  assert.deepEqual([b.x,b.y,b.cargoX,b.cargoY,b.rotation],[null,null,null,null,0]);
+  assert.equal(a.mode,'auto');a.enhancements.power=1;a.statBonuses.beam=2;
+  assert.deepEqual(b.enhancements,{});assert.deepEqual(b.statBonuses,{});
+  const gift=makeItemInstance('siegebeam',{id:'gift',source:{untradeable:false,protected:false}});
+  assert.equal(gift.mode,'manual');assert.equal(gift.untradeable,true);assert.equal(gift.protected,true);
+  const raw=createOwnedItem(owner,'refit_core');assert.equal(raw.mode,'off');assert.deepEqual(raw.enhancements,{});
+});
+
+test('failed instance construction cannot consume IDs or mutate the customization source',()=>{
+  const owner={seed:42,nextId:1};
+  for(const [type,source]of [['missing',{}],['beam',{enhancements:{power:6}}],['beam',{statBonuses:null}],['beam',{upgradeLevel:null}],['siegebeam',{enhancements:{power:1}}]]){
+    const before=structuredClone(source);
+    assert.throws(()=>createOwnedItem(owner,type,null,null,0,source),TypeError);
+    assert.equal(owner.nextId,1);assert.deepEqual(source,before);
+  }
+  owner.nextId=Number.MAX_SAFE_INTEGER;
+  assert.throws(()=>createOwnedItem(owner,'beam'),RangeError);assert.equal(owner.nextId,Number.MAX_SAFE_INTEGER);
+});
 
 test('each weapon instance resolves its own upgrade and bonuses without changing siblings or templates',()=>{
   const s=createGame(42),first=s.items.find(i=>i.type==='beam');s.items=s.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));

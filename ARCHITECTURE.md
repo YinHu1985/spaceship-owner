@@ -1,0 +1,133 @@
+# 架构与移植边界
+
+游戏规则可以在没有网页、Canvas、声音或浏览器存储的环境中运行。状态用普通对象表达，模块按业务职责划分；浏览器负责输入、显示、计时和持久化。当前保留原生 ES modules，不增加框架或运行时依赖。
+
+```mermaid
+flowchart TD
+  Entry[main.js / browser-entry] --> Host[UI 组合根 application.js]
+  Host --> Controllers[页面控制器 / 用户动作]
+  Controllers --> Domain[航程 / 装配 / NPC / 交易 / 改造]
+  Host --> Views[只读页面 / 弹窗视图]
+  Controllers --> Views
+  Views --> Domain
+  Host --> Storage[存储适配器]
+  Storage --> Validation[存档验证与归一化]
+  Host --> Adapter[战斗浏览器适配器]
+  Adapter --> Simulation[固定步长战斗模拟]
+  Adapter --> Render[Canvas 绘制 / 音效]
+  Simulation --> Rules[装备属性 / 伤害 / AI / 场景数据]
+  Domain --> Rules
+  Validation --> Domain
+```
+
+箭头表示依赖方向。规则层不能反向导入界面、绘图、音频、平台存储或兼容入口；视图只能读取输入和领域查询，不依赖控制器、应用状态所有者或浏览器适配器。`tests/architecture.test.js` 检查传递依赖、循环依赖，以及 UI 模块导入时不得访问浏览器或启动监听/计时的边界。
+
+## 模块职责
+
+| 层次 | 模块 | 所负责的规则或能力 |
+| --- | --- | --- |
+| 定义 | `catalog`、`refit-data`、`weapon-profiles` | 装备模板、强化参数、基础武器行为 |
+| 实例 | `equipment`、`item-instances` | 解析本件最终属性、复制定制字段、分配独立实例 ID |
+| 舱室 | `cargo`、`ship-layout`、`ship-stats`、`inventory` | 形状与空间计算、装配属性、放置/领取/丢弃/运行模式命令 |
+| 舰船 | `ship-config`、`ship-identity`、`shipyard` | 构型、身份、维修、全局升级 |
+| 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
+| 改造 | `refit` | 配方、强化预览、材料消耗、拆解回收 |
+| 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
+| 战斗规则 | `combat-simulation`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、独立伤害、AI、敌舰/地表、世界尺寸 |
+| 存档 | `save-state`、`platform/save-storage` | 平台无关验证，以及宿主提供的存储接口 |
+| 页面视图 | `ui/views/*`、`ui/view-helpers`、`ui/map-display` | 显式接收数据，生成页面、弹窗、地图与通用控件 HTML |
+| 展示组件 | `*-ui`、`*-art`、`item-presentation`、`slot-grid` 等 | 共用图形、中文展示标签、格仓与物品名称 |
+| 界面控制 | `ui/controllers/*`、`ui/actions/*`、`ui/action-router` | 各功能交互、页面局部刷新、领域命令调用与动作分发 |
+| 界面状态 | `ui/session`、`ui/model` | 当前航程所有权、收入快照与持久化；独立的临时 UI 状态 |
+| 界面宿主 | `ui/services/*`、`ui/lifecycle` | 弹窗焦点/禁用区域、通知与事件订阅的生命周期 |
+| 应用集成 | `ui/application`、`ui/browser-entry`、`main` | 依赖组合、挂载/销毁、浏览器服务创建及启动 |
+| 浏览器能力 | `platform/browser-files`、`combat`、`combat-renderer`、`audio` 等 | 文件导入/下载、画质偏好、战斗输入/帧循环、画面与声音 |
+
+表中省略 `.js`。`domain.js` 提供航程与舰船操作的公共导出；改造、NPC 查询和战斗各自有独立模块入口。`game.js` 仅保留旧 API 的兼容导出，包括旧浏览器存档函数；新客户端应直接使用领域模块及自己的平台适配器。领域模块之间直接引用具体模块，不经过这些聚合入口。
+
+## 界面数据流与生命周期
+
+`main.js` 只启动应用。`ui/browser-entry.js` 获取浏览器存储并创建文件、音频、地图偏好等服务，再注入 `createGameApplication(...)`。`ui/application.js` 是组合根，连接各模块并负责页面装配，不保存拖拽、地图相机或战斗运行时的内部细节。
+
+- `session` 持有当前 `GameState`，提供 `getState`、`replace`、`accept` 和 `persist`。成功操作的收入记录与保存统一经过这一层。它只依赖注入的存储接口，不读取 DOM 或全局存储。
+- `model` 创建临时 UI 状态，如当前页面、选中物品、交易待选项、地图视图和弹窗。控制器通过 `getState` / `getUI` 获取当前对象，导入或新建航程后不会继续引用旧航程。
+- `views` 以 `{state, ui, stats, ...}` 等显式参数渲染，不查询 DOM，也不修改领域或 UI 输入。地图偏好传普通值，飞行模式传布尔值，不把服务或整个应用上下文传给视图。SVG 渐变 ID 可以在渲染间变化，以避免同页冲突。
+- `controllers` 各自拥有库存拖拽、地图导航、战斗 HUD、菜单、图鉴或弹窗流程。`actions` 按功能登记 `data-action` 的处理函数；共享输入控制器将点击、键盘和设置事件送至对应功能。
+- 控制器调用领域命令后，通过注入的 `act` / `persist`、`render`、`notify` 或弹窗宿主表达结果。收入、遭遇和待入仓物品的显示顺序由应用和弹窗控制器维护，视图不擅自消费待处理数据。
+
+页面壳、页面内容和弹窗正文是独立视图。`ui/views/pages.js` 管理页面渲染登记；新增页面应登记渲染函数及需要的控制器/动作，不再向入口文件追加分支。`ui/services/modal-host.js` 只管理弹窗 DOM、焦点回退和背景 `inert`，不决定“领取、放弃、迎战”等游戏流程。
+
+`createGameApplication(...)` 返回 `mount()` 和 `destroy()`。未销毁实例重复挂载不会重复绑定，重复销毁也不会重复释放资源；已经销毁的实例不能再次挂载，应创建新实例。`mountBrowserGame` 在同一文档重新启动前会销毁旧应用，避免重复输入处理。
+
+事件通过 `createEventScope()` 注册，由所属控制器清理。替换页面 DOM 前先释放旧地图视口、格仓交互目标和图鉴监听，再渲染、恢复滚动位置并绑定新页面。应用销毁时同时停止航行/战斗、解除输入监听、清理提示和弹窗、销毁音频与文件服务。仅导入模块不会自动挂载监听器或启动计时器。
+
+地图也遵循此边界：`ui/views/star-chart.js` 生成星图，`star-map.js` 负责浏览器居中和航行动画；`ui/map-display.js` 提供地图显示值与控件，`map-view.js` 负责偏好存储和 DOM 视口。原有导出仍保留，供既有调用方兼容使用。
+
+扩展 UI 时应保持：视图只读、控制器私有运行状态、明确的依赖参数、订阅有清理路径；不能从视图调用命令或从模块顶层创建浏览器服务。测试以冻结输入渲染、动作和生命周期行为为主，不依赖全局应用单例。
+
+## 状态与操作契约
+
+### 数据所有权
+
+- `GameState` 是可序列化对象，包含舰船、物品实例、地图/星区、NPC/商店、资源、当前遭遇与待收取物品。玩家、NPC 和待收取物品均保留各自的实例 ID。
+- 模板只描述基础属性；实例保存 `type`、位置、运行模式、保护标记以及 `enhancements` / `statBonuses` 等定制数据。创建和转移实例使用统一工厂，不能把商店价格或源实例的 ID 当作定制属性复制。
+- 领域命令就地更新传入状态，返回 `{ok, message, ...结果数据}`。宿主持有状态并决定何时刷新界面、弹出收入窗口和保存。规则内部不打开窗口、不写磁盘、不播放声音。
+- `state-events.js` 只提供状态内的日志与待收取队列操作，不是全局事件总线。
+
+### 查询与命令
+
+`computeStats`、`resolveItem`、`getRefitInfo`、`getTradeView`、`quoteTrade` 等查询不会写入传入的游戏状态。交易的 `readShop` 返回独立库存投影，缺失库存也能确定性预览。`getTradeView.own` 和部分预览中的原始实例仍为引用，调用者必须按只读使用；它们不是冻结对象或完整深拷贝。
+
+`getShop` 是有写入行为的兼容操作：它准备和归一化实际库存。初始化/航行使用 `initializeNpcCommerce`，交易提交使用 `transact`；显示界面不应调用 `getShop`。
+
+交易、改造、构型切换在通过资金、材料、空间等检查后提交。拒绝这些操作应保持原状态。不要把这一点推广成所有 `ok:false` 都无副作用：例如逃离失败是有效游戏结果，会记录逃离尝试并锁定遭遇。
+
+`validateState` 是**就地验证与归一化**，也可能在返回 `false` 前修改输入。导入时应先解析为独立对象，验证成功才替换当前航程；`createSaveRepository().load()` 已遵循这个流程。
+
+### 战斗接口
+
+```js
+import { computeStats, completeBattle } from './src/domain.js';
+import { createCombatSimulation } from './src/combat-simulation.js';
+
+const battle = createCombatSimulation({
+  stats: computeStats(state),
+  hull: state.hull,
+  encounter: state.encounter,
+  onComplete: result => completeBattle(state, result),
+  onEvent: event => hostEffects.push(event),
+});
+battle.setControls({ moveX: 1, moveY: 0, target: null });
+battle.step(60); // 60 个固定模拟步；不是 60 毫秒。
+const hud = battle.snapshot();
+const scene = battle.frame(); // 实体画面数据；绘图端不持有可变的模拟实体。
+```
+
+核心按 `COMBAT_STEP = 1 / 60` 秒推进，只接受数字方向、世界坐标和显式命令。暂停、模式、手动开火、装配属性更新均通过模拟 API 操作。`snapshot()` 用于 HUD/检查，`frame()` 用于绘制；它们不是恢复中途战斗的存档协议。
+
+`combat.js` 的 `startCombat(canvas, options)` 保持原浏览器调用方式，负责 RAF、倍速累计、键鼠/触摸、焦点和生命周期。`combat-renderer.js` 负责 Canvas、视口及装饰效果。声音/爆炸等效果经 `onEvent` 输出，画面质量和粒子随机不能参与伤害、掉落或 AI 计算。
+
+### 存储端口
+
+```js
+import { createSaveRepository } from './src/platform/save-storage.js';
+
+const repository = createSaveRepository({
+  getItem: key => hostStorage.readText(key),
+  setItem: (key, text) => hostStorage.writeText(key, text),
+});
+repository.save(state); // boolean
+const restored = repository.load(); // GameState 或 null
+```
+
+当前端口是同步字符串键值存储；浏览器的 `localStorage` 只在该适配器的兼容包装中获取。异步宿主可另建适配器，复用状态格式和验证器。
+
+## 确定性、移植与验证
+
+航程、库存和改造使用共享 `random.js`；战斗拥有独立的规则随机序列。重放必须固定种子、命令顺序和每条命令发生的模拟 tick。`createGame` / `generateWorld` 的省略种子默认值使用当前时间；随机舰名允许注入随机函数。测试和新宿主应显式传入这些输入。
+
+换语言时可按上述职责一对一迁移，不需要复制 HTML、DOM 事件或 Canvas 调用。需要对应保留：状态字段与实例身份、无符号 32 位随机运算、随机调用次序、固定 60 Hz 时间步、浮点计算/取整顺序、交易与改造的提交边界。确定性测试可作为移植后的行为标准。
+
+UI 已按状态、视图、控制器、动作与宿主服务分离，但 HTML、CSS、DOM 焦点/指针和 Canvas 仍属于网页实现。更换客户端时可对应复用或移植状态与动作流程，再替换视图和宿主能力；更换语言时仍需按数据契约重写相应模块。当前没有引入通用 ECS、插件系统或网络同步协议。
+
+验证入口：`npm test` 覆盖领域规则、内存存储、无浏览器战斗、只读视图、UI 动作/生命周期和浏览器适配器；`npm run check` 检查所有源码语法；`npm run build` 仅生成本地静态文件。

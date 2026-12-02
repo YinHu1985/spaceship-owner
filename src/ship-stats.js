@@ -1,0 +1,55 @@
+/** Pure installed-equipment aggregation: adjacency, defenses and combat profiles. */
+import { cargoShape as getShape } from './cargo.js';
+import { resolveItem } from './equipment.js';
+
+const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+
+function adjacent(a,b) {
+  const ac=getShape(a.type,a.rotation).map(([x,y])=>[x+a.x,y+a.y]);
+  const bc=getShape(b.type,b.rotation).map(([x,y])=>[x+b.x,y+b.y]);
+  return ac.some(([x,y])=>bc.some(([bx,by])=>Math.abs(x-bx)+Math.abs(y-by)===1));
+}
+export function computeStats(state) {
+  const stats={maxHull:120+(state.ship.upgrades.hull||0)*35,beam:0,kinetic:0,missile:0,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weaponCount:0,installedWeaponCount:0,autoWeaponCount:0,manualWeaponCount:0,weapons:[],fireEnergyPerSecond:0,synergies:[]};
+  const installed=state.items.filter(item=>Number.isInteger(item.x)&&Number.isInteger(item.y)).map(item=>({item,def:resolveItem(item)})).filter(entry=>entry.def&&!entry.def.cargoOnly).map(entry=>({...entry,stats:{...entry.def.stats}}));
+  function apply(a,b,key,amount,name,description){a.stats[key]=(a.stats[key]||0)+amount;stats.synergies.push({name,description,ids:[a.item.id,b.item.id]});}
+  for(const a of installed)for(const b of installed){
+    if(a===b||a.def.mode==='off'||b.def.mode==='off'||!adjacent(a.item,b.item))continue;
+    const af=a.def.family,bf=b.def.family;
+    if(af==='beam'&&['battery','capacitor'].includes(bf))apply(a,b,'beam',a.def.stats.beam*.2,'直连供能','本门光束炮伤害 +20%');
+    if(af==='beam'&&bf==='prism')apply(a,b,'beam',a.def.stats.beam*.25,'聚焦光路','本门光束炮伤害 +25%');
+    if(['cannon','railgun'].includes(af)&&bf==='armor')apply(a,b,'kinetic',a.def.stats.kinetic*.15,'稳定炮架','本门实弹伤害 +15%');
+    if(['missile','drone'].includes(af)&&bf==='scanner')apply(a,b,'missile',a.def.stats.missile*.2,'制导链路','本门制导伤害 +20%');
+    if(af==='reactor'&&['battery','capacitor'].includes(bf))apply(a,b,'regen',a.def.stats.regen*.25,'闭环供电','反应堆恢复 +25%');
+    if(af==='shield'&&bf==='reactor')apply(a,b,'shield',a.def.stats.shield*.2,'护盾增幅','本件护盾容量 +20%，参与减伤权重');
+    if(['thruster','booster'].includes(af)&&bf==='reactor')apply(a,b,'speed',.5,'引擎超频','动力 +0.5');
+    if(af==='pointdefense'&&bf==='scanner')apply(a,b,'antiAir',8,'防空追踪','本件拦截处理量 +8，参与减伤权重');
+  }
+  const weighted={armor:0,shield:0,antiAir:0};
+  for(const entry of installed){
+    const active=entry.def.mode!=='off';
+    if(active){
+      for(const [key,value]of Object.entries(entry.stats)){
+        if(key==='aiLevel'||key==='aiDamageBonus')stats[key]=Math.max(stats[key],value);
+        else if(!key.endsWith('Reduction'))stats[key]=(stats[key]||0)+value;
+      }
+      for(const key of Object.keys(weighted))weighted[key]+=(entry.stats[key]||0)*(entry.stats[key+'Reduction']||0);
+    }
+    if(entry.def.category==='weapon'){
+      // resolveItem supplies the single authoritative profile, including refits.
+      const profile=entry.def.weapon;
+      if(!profile)throw new Error(`Missing weapon profile: ${entry.def.type}`);
+      const {attackType,interval,energyCost}=profile;
+      stats.weapons.push({...profile,id:entry.item.id,type:entry.item.type,family:entry.def.family,mode:entry.def.mode,attackType,damage:Math.round(entry.stats[attackType]*10000)/10000,interval,energyCost});
+      if(entry.def.mode==='auto'){stats.autoWeaponCount++;stats.fireEnergyPerSecond+=energyCost/interval;}
+      if(entry.def.mode==='manual')stats.manualWeaponCount++;
+    }
+  }
+  for(const weapon of stats.weapons)weapon.damage=Math.round(weapon.damage*(1+stats.aiDamageBonus)*10000)/10000;
+  for(const key of ['beam','kinetic','missile'])stats[key]*=1+stats.aiDamageBonus;
+  for(const key of Object.keys(weighted))stats[key+'Reduction']=stats[key]>0?weighted[key]/stats[key]:0;
+  stats.maxHull+=stats.armor;stats.installedWeaponCount=stats.weapons.length;stats.weaponCount=stats.autoWeaponCount+stats.manualWeaponCount;
+  stats.escapeChance=clamp(.25+stats.speed*.075+stats.scanner*.04-(state.encounter?.danger??1)*.055,.15,.92);
+  for(const key of Object.keys(stats))if(typeof stats[key]==='number'&&!key.endsWith('Reduction'))stats[key]=Math.round(stats[key]*10000)/10000;
+  return stats;
+}

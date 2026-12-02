@@ -1,0 +1,191 @@
+import * as G from '../../domain.js';
+import { startCombat as startBrowserCombat } from '../../combat.js';
+import { renderBattleBay } from '../../battle-bay.js';
+import { renderWeaponHotbar } from '../../weapon-controls.js';
+import { AI_NAMES } from '../../item-presentation.js';
+import { fmt, pct, precise, installed } from '../view-helpers.js';
+import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
+
+/** Owns the browser battle runtime and HUD; it never owns the campaign or modal stack. */
+export function createBattleController({
+  getState, getUI, document, audio, flightSettings,
+  render, notify, persist, showModal, closeModal, act, clearToast,
+  startCombat = startBrowserCombat,
+}) {
+  const $ = selector => document.querySelector(selector);
+  let combat = null, battleHud = null, combatStats = null, generation = 0;
+
+  function stopRuntime() {
+    generation++;
+    const previous = combat;combat = null;
+    previous?.destroy();
+  }
+  function launch() {
+    const state=getState(),ui=getUI();
+    if(combat||!state.encounter)return false;
+    clearToast();closeModal();
+    combatStats=G.computeStats(state);
+    ui.battleSelected=(state.items.find(i=>installed(i)&&G.resolveItem(i).mode==='manual')||state.items.find(i=>installed(i)&&G.CATALOG[i.type].category==='weapon')||state.items.find(installed))?.id||null;
+    ui.page='battle';render();
+    const token=++generation;
+    const runtime=startCombat($('#combat-canvas'),{
+      stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
+      shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
+      onUpdate:data=>{if(token===generation)updateHud(data);},
+      onComplete:result=>{if(token===generation)finishBattle(result);},
+      onSound:event=>{if(token===generation)audio.combatEvent(event);},
+    });
+    if(token!==generation){runtime.destroy();return false;}
+    combat=runtime;combat.setQuality(ui.quality);$('#combat-canvas').focus();
+    return true;
+  }
+  function updateHud(data){
+   const state=getState(),ui=getUI();
+    audio.setPaused(ui.screen==='game'&&!!data.paused);
+    battleHud=data;if(!$('#hud-hull'))return;
+    const st=data.liveStats||combatStats||G.computeStats(state);
+    for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
+    $('#hud-kills').textContent=data.kills;
+    $('#battle-scene').textContent=data.scene?.name||'纵向突围';
+    $('#escape-probability').textContent=pct(st.escapeChance)+'%';
+    $('#hud-shield-reduction').textContent=data.shield>0?precise(st.shieldReduction):'失效';
+    $('#hud-armor-reduction').textContent=precise(st.armorReduction);$('#hud-antiair-reduction').textContent=precise(st.antiAirReduction);
+    $('#hud-ai-level').textContent=st.aiLevel?AI_NAMES[st.aiLevel]:'OFF';
+    $('#hud-time').textContent=`${String(Math.floor(data.elapsed/60)).padStart(2,'0')}:${String(Math.floor(data.elapsed%60)).padStart(2,'0')}`;
+    $('#battle-wave').textContent=typeof data.wave==='string'?data.wave:`第 ${data.wave||1} 波`;
+    $('#bar-progress').style.width=`${Math.min(100,data.progress>1?data.progress:data.progress*100)}%`;
+    $('#battle-pause').hidden=!data.paused;
+    $('#boss-intel').innerHTML=renderBossIntel(data);
+    ui.autoPreferred=!!data.autopilot;ui.battleSpeed=data.speedMultiplier||1;
+    const toggle=$('#auto-toggle');toggle.disabled=false;toggle.classList.toggle('primary',!!data.autopilot);toggle.classList.toggle('subtle',!data.autopilot);toggle.setAttribute('aria-pressed',String(!!data.autopilot));toggle.querySelector('span').textContent=data.autopilot?'自动驾驶中 · 手动接管':'开启自动驾驶';
+    document.querySelectorAll('[data-action="battle-speed"]').forEach(button=>{button.disabled=!data.autopilot;button.setAttribute('aria-pressed',String(Number(button.dataset.speed)===(data.speedMultiplier||1)));});
+    $('#ai-status').textContent=data.autopilot?`${data.testAutopilot?'测试驾驶 · ':''}${AI_NAMES[st.aiLevel]}`:'手动驾驶';
+    $('#ai-decision').textContent=data.autopilot?(data.aiDecision||'扫描并规划航迹'):'等待手动操纵';
+    $('#arena-mode').textContent=data.autopilot?`${data.testAutopilot?'测试驾驶':'AUTOPILOT'} / ${['','ASSIST','TACTICAL','PREDICTIVE'][st.aiLevel]}`:'MANUAL / PILOT CONTROL';
+    $('#arena-mode').classList.toggle('test-pilot-active',!!data.autopilot&&!!data.testAutopilot);
+    $('#arena-speed').textContent=`${data.speedMultiplier||1}× / ${data.paused?'PAUSED':'LIVE'}`;
+    updateBattleBayStatus(data);
+  }
+
+  function updateBattleBayStatus(data){
+   updateWeaponHotbar(data);
+   const status=new Map((data.weaponStatus||[]).map(w=>[w.id,w]));
+   for(const el of document.querySelectorAll('[data-weapon-status]')){
+    const w=status.get(el.dataset.weaponStatus);if(!w)continue;
+    el.textContent=w.mode==='off'?'已关闭':data.paused?'战斗暂停中':w.activeRemaining>0?`照射中 ${w.activeRemaining.toFixed(1)}s`:w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.mode==='manual'?(w.canFire?`就绪 · 已发 ${w.shots} 次`:w.blockedReason):`自动发射 · 已发 ${w.shots} 次`;
+   }
+   for(const el of document.querySelectorAll('[data-weapon-cooldown]')){
+    const w=status.get(el.dataset.weaponCooldown),spec=combatStats?.weapons.find(v=>v.id===w?.id);if(!w||!spec)continue;
+    const ready=w.mode==='off'?0:Math.max(0,Math.min(100,(1-w.cooldownRemaining/spec.interval)*100));el.style.width=ready+'%';
+    el.closest('[role="progressbar"]')?.setAttribute('aria-valuenow',String(Math.round(ready)));
+   }
+   for(const button of document.querySelectorAll('[data-action="fire-weapon"]')){
+    const w=status.get(button.dataset.moduleId);button.disabled=!w?.canFire;button.title=w?.canFire?`发射一次 · 消耗 ${precise(w.energyCost)} 电能`:w?.blockedReason||'等待战斗遥测';
+    const inline=button.classList.contains('bay-inline-fire');
+    button.querySelector('span').textContent=w?.mode==='manual'&&!w.canFire?(inline?(data.paused?'暂停':w.cooldownRemaining>0?'冷却':w.blockedReason.includes('能量')||w.blockedReason.includes('电池')?'缺能':'等待'):(w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.blockedReason)):button.dataset.fireLabel;
+   }
+  }
+  function updateWeaponHotbar(data){
+   const statuses=new Map((data.weaponStatus||[]).map(w=>[w.id,w]));
+   for(const button of document.querySelectorAll('[data-action="hotkey-fire"]')){
+    const w=statuses.get(button.dataset.moduleId),spec=combatStats?.weapons.find(v=>v.id===w?.id);button.disabled=!w?.canFire;button.classList.toggle('ready',!!w?.canFire);
+    if(!w)continue;
+    const label=w.mode==='off'?'已关闭':data.paused?'暂停':w.activeRemaining>0?`照射 ${w.activeRemaining.toFixed(1)}s`:w.mode!=='manual'?'自动模式':w.cooldownRemaining>0?`${w.cooldownRemaining.toFixed(1)}s`:w.canFire?'就绪':w.blockedReason;
+    button.querySelector('.hotkey-state').textContent=label;
+    button.title=w.canFire?`${button.dataset.slot.toUpperCase()} 发射`:w.blockedReason||label;
+    button.querySelector('.hotkey-charge').style.width=(w.mode==='off'?0:Math.max(0,Math.min(100,(1-w.cooldownRemaining/(spec?.interval||1))*100)))+'%';
+   }
+  }
+  function fireBoundWeapon(key){
+   const state=getState(),ui=getUI();
+   if(!combat||ui.modal)return;
+   const id=state.weaponBindings?.[key];if(!id)return;
+   return manualFire(id);
+  }
+  function changeWeaponBinding(key,id){
+   const state=getState();
+   const result=G.bindWeapon(state,key,state.weaponBindings?.[key]===id?null:id);if(!result.ok)return notify(result.message,true);
+   if(combat){combatStats=G.computeStats(state);combat.updateLoadout(combatStats);refreshBattleBay();persist();}
+   else{persist();render();}
+  }
+  function refreshBattleBay(){
+   const state=getState(),ui=getUI();
+   const scroll=$('#battle-bay .slot-grid-scroll')?.scrollLeft||0,scrollTop=$('#battle-bay')?.scrollTop||0;
+   const focus=document.activeElement,action=focus?.dataset.action,id=focus?.dataset.moduleId,mode=focus?.dataset.mode;
+   $('#battle-bay').outerHTML=renderBattleBay(state,ui.battleSelected);
+   $('#battle-bay').scrollTop=scrollTop;
+   const viewport=$('#battle-bay .slot-grid-scroll');if(viewport)viewport.scrollLeft=scroll;
+   const hotbar=$('#weapon-hotbar');if(hotbar)hotbar.outerHTML=renderWeaponHotbar(state);
+   if(battleHud)updateBattleBayStatus(battleHud);
+   if(action&&id){const replacement=[...document.querySelectorAll('#battle-bay [data-action]')].find(el=>el.dataset.action===action&&el.dataset.moduleId===id&&el.dataset.mode===mode);replacement?.focus({preventScroll:true});}
+  }
+  function changeModuleMode(id,mode){
+   const state=getState(),ui=getUI();
+   if(combat)state.hull=combat.snapshot().hull;
+   const result=G.setItemMode(state,id,mode);if(!result.ok)return notify(result.message,true);
+   if(combat){
+    combatStats=G.computeStats(state);combat.updateLoadout(combatStats);state.hull=combat.snapshot().hull;ui.battleSelected=id;refreshBattleBay();persist();
+   }else{persist();render();}
+  }
+
+  function manualFire(id){
+    if(!combat||getUI().modal)return;
+    const result=combat.manualFire(id);if(!result.ok)notify(result.message,true);
+    updateBattleBayStatus(combat.snapshot());return result;
+  }
+  function finishBattle(result){
+    const state=getState(),ui=getUI();
+    stopRuntime();
+    const before={credits:state.credits,scrap:state.scrap,count:state.items.length};
+    const settlement=G.completeBattle(state,result);
+    if(!settlement.ok){
+      // Keep the unresolved encounter intact; never show a successful reward
+      // screen or persist a partial outcome when the domain rejects settlement.
+      ui.page='map';ui.node=state.map.currentId;render();notify(settlement.message,true);
+      return settlement;
+    }
+    audio.play(result.victory?'victory':'defeat');persist();
+    ui.page='hangar';ui.node=state.map.currentId;render();
+    showModal(renderBattleOutcome({state,result,settlement,before}),'result-modal');
+    return settlement;
+  }
+  function escape(){
+    const state=getState();
+    const result=G.escapeEncounter(state);act(result);persist();closeModal();
+    if(state.encounter)launch();else render();
+    return result;
+  }
+  function retreat(){
+    if(!combat)return;
+    const state=getState(),ui=getUI();
+    const result=G.escapeEncounter(state);act(result);persist();
+    if(!state.encounter){
+      stopRuntime();if(battleHud)state.hull=Math.max(1,battleHud.hull);
+      persist();ui.page='map';render();
+    }else{
+      const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
+      combat?.resume();
+    }
+    return result;
+  }
+  return {
+    isActive:()=>!!combat,getHud:()=>battleHud,getStats:()=>combatStats,
+    launch,updateHud,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
+    refreshBay:refreshBattleBay,
+    selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
+    pause:()=>combat?.pause(),resume:()=>combat?.resume(),
+    toggleAutopilot:()=>combat?.setAutopilot(!battleHud?.autopilot),
+    setSpeed:value=>combat?.setSpeed(value),setQuality:value=>combat?.setQuality(value),
+    setTestAutopilot:value=>combat?.setTestAutopilot(value),
+    refreshAfterMenu(){
+      if(!combat)return;audio.setScene('battle');combat.setQuality(getUI().quality);updateHud(combat.snapshot());
+    },
+    escape,retreat,
+    requestRescue:()=>showModal(renderRescueRequest(getState())),
+    confirmRescue(){
+      if(!combat)return;
+      closeModal();return finishBattle({victory:false,hull:0,kills:battleHud?.kills||0,bosses:battleHud?.bosses||0});
+    },
+    destroy(){stopRuntime();battleHud=null;combatStats=null;},
+  };
+}

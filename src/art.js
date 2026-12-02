@@ -66,6 +66,21 @@ export function moduleArt(type) {
   let shadow = '<ellipse cx="50" cy="86" rx="30" ry="5" fill="#000" opacity=".2"/>';
   let art = '';
   switch (type) {
+    case 'refit_conductor':
+      art = body('M22 22h56v56H22Z')+`<path d="M30 32h40v10H39v15h31v11H30V47h31v-5H30Z" fill="#c1a56c" stroke="#ecd5a1" stroke-width="2"/>`+line('M32 14v8m18-8v8m18-8v8M32 78v8m18-8v8m18-8v8',gold,4);
+      break;
+    case 'refit_optics':
+      art = `<path d="m50 14 32 19v35L50 87 18 68V33Z" fill="#183e50" stroke="#a9d8df" stroke-width="3"/><path d="m50 23 24 14v27L50 78 26 64V37Z" fill="#448294"/><path d="m50 23 2 28 22 13-24 14-24-14 22-13Z" fill="#9cddd7" opacity=".65"/>`+line('m27 38 22-12m-22 18 14-8','#dbf9f2',3);
+      break;
+    case 'refit_actuator':
+      art = body('M16 39h11l6-12h34l6 12h11v22H73L67 73H33L27 61H16Z')+`<circle cx="50" cy="50" r="19" fill="#1a2b35" stroke="#b9b08f" stroke-width="7"/><circle cx="50" cy="50" r="9" fill="#708c99" stroke="#d3dfd9" stroke-width="3"/>`+line('M50 20v9m0 42v9M20 50h9m42 0h9',gold,5);
+      break;
+    case 'refit_weave':
+      art = `<path d="m25 20 55 10-10 51-55-10Z" fill="#304347" stroke="#b1c6b2" stroke-width="3"/><path d="m32 22-9 50m22-48-9 51m22-48-9 50m22-47-9 49M22 33l55 10M20 46l54 10M17 59l54 10" stroke="#8ca994" stroke-width="4"/>`+line('m26 21 53 10','#e0dbc2',3);
+      break;
+    case 'refit_core':
+      art = body('m27 17 46 0 13 33-13 33H27L14 50Z')+`<path d="m50 24 18 26-18 27-18-27Z" fill="#5989ac" stroke="#c0e1ef" stroke-width="3"/><path d="M50 24v53L41 50Z" fill="#d0edf3"/><path d="m20 50 8 0m44 0h8" stroke="#a4cde0" stroke-width="4"/>`;
+      break;
     case 'emp':
       art = body('M26 18h48l10 15v42L68 88H32L16 75V33Z')+`<circle cx="50" cy="51" r="24" fill="#122832" stroke="${edge}" stroke-width="5"/><circle cx="50" cy="51" r="15" fill="#1f454c" stroke="${teal}" stroke-width="3"/><circle cx="50" cy="51" r="6" fill="${teal}"/>`+line('M50 18v15m0 36v17M16 51h16m36 0h16',teal,3)+ribs(27,22,2)+ribs(61,76,2);
       break;

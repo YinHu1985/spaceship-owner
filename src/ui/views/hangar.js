@@ -1,0 +1,69 @@
+/** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
+import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
+import { resolveItem } from '../../equipment.js';
+import { cargoShape as getShape, getCargoSize } from '../../cargo.js';
+import { isCellAvailable } from '../../ship-layout.js';
+import { getTradePrice } from '../../commerce.js';
+import { icon, moduleArt, shipArt } from '../../art.js';
+import { esc, fmt, pct, precise, currentNode, installed, pageHead, panelHead, button, contextHelp, rarityStyle, rarityBadge, MODE_NAMES, statIcons } from '../view-helpers.js';
+import { itemDisplayName as itemName, itemRarity as rarityOf, itemStorageLabel, ITEM_CATEGORY_LABELS as categoryNames, ITEM_STAT_LABELS as statNames, AI_NAMES } from '../../item-presentation.js';
+import { renderCargoGrid } from '../../cargo-ui.js';
+import { renderSlotGrid, renderSlotItem } from '../../slot-grid.js';
+import { renderWeaponBindings } from '../../weapon-controls.js';
+import { previewLoadout, suggestedPlacement } from '../../loadout-preview.js';
+
+export function renderHangar({state,ui,stats:st}){
+ const cargo=state.items.filter(i=>!installed(i)),selected=state.items.find(i=>i.id===ui.selected);
+ const used=state.items.filter(installed).reduce((a,i)=>a+getShape(i.type,i.rotation).length,0);
+ let total=0;for(let y=0;y<state.ship.gridHeight;y++)for(let x=0;x<state.ship.gridWidth;x++)if(isCellAvailable(state,x,y))total++;
+ return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',button('nav','出航','map','primary','data-page="map"'))}
+ <div class="hangar-layout"><section class="panel ship-panel"><div class="ship-identity"><span class="tag">${esc(SHIP_CONFIGURATIONS[state.ship.configuration||'balanced'].name)}构型</span><span class="mono muted">PF-07</span></div><h2>${esc(state.ship.name)}<span>号</span></h2><div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt(state.ship)}<span class="scan-label">PF-07 / ${state.items.filter(installed).length} MODULES</span></div><div class="hull-label"><span>船体</span><b>${fmt(state.hull)} <span>/ ${precise(st.maxHull)}</span></b></div><div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div><div class="ship-info"><span>状态</span><strong>${state.hull/st.maxHull>.6?'适航':'船体受损'}</strong></div><div class="ship-info"><span>驾驶核心</span><strong>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</strong></div><div class="ship-info"><span>启用武器</span><strong>${st.weaponCount} / ${st.installedWeaponCount}</strong></div>${button('nav','维修 / 改装','upgrade','subtle wide','data-page="upgrade"')}</section>
+ <section class="panel equipment-panel">${panelHead('主格仓','',`<span class="capacity mono">${used}<span> / ${total} 格</span></span>`)}<div class="equipment-toolbar"><div class="legend"><span><i class="legend-square teal"></i>已安装</span><span><i class="legend-square"></i>空槽</span></div><span class="grid-size">${state.ship.gridWidth} × ${state.ship.gridHeight}</span></div><div class="grid-surround"><span class="grid-coordinates">BAY 01</span>${renderInventoryGrid({state,ui})}<div class="grid-hint">${selected?`${icon(resolveItem(selected).cargoOnly?'cargo':'target',14)} ${esc(itemName(selected))} · ${resolveItem(selected).cargoOnly?itemStorageLabel(selected):ui.rotation*90+'°'}`:'未选择模块'}</div></div><div class="synergy-strip">${icon('bolt',18)}<div><strong>邻接协同 <b>${st.synergies.length}</b></strong><span>${st.synergies.length?esc(st.synergies.map(a=>a.name).join(' · ')):'无'}</span></div>${contextHelp('hangar','协同说明')}</div><div class="cargo-heading"><h3>${icon('cargo',17)}货仓 <span>${cargo.length} 件 · ${cargo.reduce((n,i)=>n+getShape(i.type).length,0)} / ${getCargoSize(state).width*getCargoSize(state).height} 格</span></h3><div>${button('cargo-arrange','整理','','text-button')}${contextHelp('cargo','货仓说明')}</div></div><div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...getCargoSize(state),selectedId:ui.selected})}</div></section>
+ <aside class="right-stack">${selected?renderItemDetail({state,ui,item:selected}):renderStatsPanel({state,stats:st})}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?renderInitialPreview({state,ui,item:selected}):''}</section></aside></div>`;
+}
+
+export function renderInventoryGrid({state,ui}){
+ const columns=state.ship.gridWidth,rows=state.ship.gridHeight;
+ const items=state.items.filter(installed).map(item=>{
+  const def=resolveItem(item);
+  return renderSlotItem({item,x:item.x,y:item.y,className:`grid-item ${def.mode==='off'?'module-off':''}`,selected:ui.selected===item.id,
+   attributes:{'data-item':item.id,'data-inventory':'ship'},label:`${itemName(item)}，${rarityOf(item.type).label}，已安装，${MODE_NAMES[def.mode]}`,
+   after:`<span class="item-indicator mode-${def.mode}"></span>${def.mode==='off'||def.mode==='manual'?`<span class="hangar-mode-badge">${def.mode==='off'?'关':'手动'}</span>`:''}`});
+ }).join('');
+ const selected=state.items.find(i=>i.id===ui.selected&&installed(i));
+ const corner=selected?[...getShape(selected.type,selected.rotation)].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0]:null;
+ const overlays=selected?`<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${selected.id}" style="grid-column:${selected.x+corner[0]+1};grid-row:${selected.y+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
+ return renderSlotGrid({id:'ship-grid',columns,rows,label:'主格仓',className:'ship-grid',kind:'ship',cellClass:'grid-cell',cellTag:'button',cellLabel:'装配格',unavailable:(x,y)=>!isCellAvailable(state,x,y),items,overlays});
+}
+
+function energyBalanceMarkup(st){
+ const balance=st.regen-st.fireEnergyPerSecond,deficit=balance<-.001;
+ return `<div class="energy-budget ${deficit?'deficit':''}"><span>自动火力收支</span><b>${balance>=0?'+':''}${precise(balance)} / 秒</b><small>${deficit?st.energy>0?'连续开火约 '+Math.ceil(st.energy/-balance)+' 秒':'无储能容量':'持续供电'}</small></div>`;
+}
+
+export function renderStatsPanel({state,stats:st}){return `<section class="panel stats-panel">${panelHead('舰船属性','',contextHelp('defense','属性说明'))}<div class="power-summary"><span>单轮合计火力</span><strong>${fmt(st.beam+st.kinetic+st.missile)}<small>FP</small></strong></div><div class="weapon-summary"><span>${st.weaponCount} / ${st.installedWeaponCount} 门启用</span><b>自动耗能 ${precise(st.fireEnergyPerSecond)} / 秒</b></div><div class="stat-group"><h3>火力输出</h3>${statLine('beam',st.beam,'cyan')}${statLine('kinetic',st.kinetic,'amber')}${statLine('missile',st.missile,'coral')}</div><div class="defense-summary">${[['shield','shieldReduction','护盾尚存时抵御光束'],['armor','armorReduction','耐久增加船体上限 · 抵御实弹'],['antiAir','antiAirReduction','处理量决定拦截频率 · 抵御制导']].map(([scale,reduction,note])=>`<div class="defense-readout"><div><span>${statNames[scale]}</span><b>${precise(st[scale])}</b></div><div><span>每次固定减伤</span><b>${precise(st[reduction])}</b></div></div>`).join('')}</div><div class="stat-group">${statLine('speed',st.speed)}</div><div class="energy-row">${icon('bolt',18)}<span>能量续航</span><strong>${precise(st.energy)}<small> +${precise(st.regen)}/s</small></strong></div>${energyBalanceMarkup(st)}<div class="ai-overview">${icon('cpu',18)}<span>驾驶智能</span><b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]} · 火控 +${pct(st.aiDamageBonus)}%</b></div><div class="escape-row"><span>基础逃离概率</span><b>${pct(st.escapeChance)}%</b></div>${st.weapons?.length?`<details class="weapon-list"><summary>查看各门武器</summary><ul>${st.weapons.map(w=>`<li><b>${esc(itemName(state.items.find(i=>i.id===w.id)||{type:w.type}))}</b><span>${MODE_NAMES[w.mode]} · ${precise(w.damage)} / 次 · ${w.interval}s</span></li>`).join('')}</ul></details>`:''}</section>`;}
+
+function statLine(key,value,color=''){return `<div class="stat-line ${color}">${icon(statIcons[key]||'bolt',16)}<span>${statNames[key]||key}</span><strong>${typeof value==='number'?(key==='aiDamageBonus'?pct(value)+'%':precise(value)):value}</strong></div>`;}
+
+export function renderLoadoutPreview(result,label){
+ if(!result?.ok)return `<h3>装配预览</h3><p class="preview-warning">${esc(result?.reason||'没有足够的连续空格，试试旋转装备或先卸下其他模块。')}</p>`;
+ const fields=['maxHull','weaponCount','beam','kinetic','missile','shield','shieldReduction','armor','armorReduction','antiAir','antiAirReduction','energy','regen','fireEnergyPerSecond','speed','aiLevel','aiDamageBonus','scanner','repair','escapeChance'];
+ const changed=fields.filter(k=>Math.abs((result.after[k]||0)-(result.before[k]||0))>.001);
+ const relevant=new Set(changed);
+ for(const [c,r] of [['shield','shieldReduction'],['armor','armorReduction'],['antiAir','antiAirReduction']])if(relevant.has(c)||relevant.has(r)){relevant.add(c);relevant.add(r);}
+ const down=['shieldReduction','armorReduction','antiAirReduction'].some(k=>result.after[k]<result.before[k]);
+ return `<h3>${label}</h3>${result.remove?'':`<p>位置 ${result.x+1}, ${result.y+1}</p>`}<div class="preview-columns"><span>舰船属性</span><span>当前 / ${result.remove?'卸载后':'装配后'}</span></div><div class="preview-metrics">${fields.filter(k=>relevant.has(k)).map(k=>{const delta=result.after[k]-result.before[k],positive=k==='fireEnergyPerSecond'?delta<0:delta>0;return `<div class="preview-metric"><span>${statNames[k]||k}</span><i>${['escapeChance','aiDamageBonus'].includes(k)?precise(result.before[k]*100)+'%':precise(result.before[k])}</i><b class="${Math.abs(delta)<.001?'':positive?'increase':'decrease'}">${['escapeChance','aiDamageBonus'].includes(k)?precise(result.after[k]*100)+'%':precise(result.after[k])}</b></div>`;}).join('')||'<p>属性无变化</p>'}</div>${down?'<p class="preview-note">固定减伤下降</p>':''}${result.after.maxHull>result.before.maxHull?'<p class="preview-caption">船体上限增加 · 当前耐久不变</p>':''}`;
+}
+
+export function renderInitialPreview({state,ui,item}){
+ if(installed(item))return renderLoadoutPreview(previewLoadout(state,item.id,{remove:true}),'卸载效果预览');
+ const position=suggestedPlacement(state,item.id,ui.rotation);
+ return renderLoadoutPreview(position?previewLoadout(state,item.id,position):{ok:false,reason:resolveItem(item).cargoOnly?'贸易货物不可装配':'可用空间不足'},'装配效果预览');
+}
+
+export function renderItemDetail({state,ui,item}){const d=resolveItem(item);return `<section class="panel detail-panel">${panelHead(d.category==='material'?'材料详情':d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>装备说明</span></button><div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:v)).join('')}</div>${d.weapon?`<div class="detail-weapon-timing"><span>冷却<b>${precise(d.weapon.interval)} 秒</b></span><span>单发耗能<b>${precise(d.weapon.energyCost)}</b></span></div>`:''}${d.cargoOnly?`<div class="cargo-only-note">${d.category==='material'?'改造材料 · 单格存储':'贸易货物 · 不可装配'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price)}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:`<div class="detail-synergy">${icon('bolt',15)}<span>${esc(d.synergy)}</span></div>`}<small class="detail-serial">序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}${d.cargoOnly?'':renderModuleModeControls(item)}${renderWeaponBindings(state,item)}<div class="detail-buttons">${button('rotate','旋转','rotate','subtle')}${installed(item)?button('store','收入货仓','cargo','subtle'):''}${!d.cargoOnly&&!installed(item)?button('refit-open','前往改造','upgrade','subtle',`data-module-id="${esc(item.id)}"`):''}${d.protected?'':button('discard','丢弃','close','danger',`data-module-id="${item.id}"`)}</div></section>`;}
+
+export function renderModuleModeControls(item){
+ const d=resolveItem(item),modes=d.category==='weapon'?['off','auto','manual']:['off','on'];
+ return `<div class="hangar-module-controls"><div class="module-control-title"><h3>运行模式</h3>${contextHelp('modes')}</div><div class="bay-mode-controls" role="group" aria-label="${esc(d.name)}运行模式">${modes.map(mode=>`<button data-action="module-mode" data-module-id="${esc(item.id)}" data-mode="${mode}" aria-pressed="${mode===d.mode}">${MODE_NAMES[mode]}</button>`).join('')}</div></div>`;
+}

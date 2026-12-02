@@ -1,35 +1,36 @@
-import { getShape, resolveItem, RARITIES } from './game.js';
+import { resolveItem } from './equipment.js';
+import { cargoShape as getShape } from './cargo.js';
+import { itemDisplayName as itemName, itemRarity as rarity, itemRarityStyle, itemStorageLabel } from './item-presentation.js';
 import { icon, moduleArt } from './art.js';
 import { renderSlotGrid, renderSlotItem } from './slot-grid.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const rarity=item=>RARITIES[resolveItem(item)?.rarity||'white'];
-const rarityStyle=item=>{const r=rarity(item);return `--item-color:${r.color};--rarity-color:${r.color};--rarity-bg:${r.bg}`;};
-const itemName=item=>`${resolveItem(item)?.name||'未知物品'}${item.upgradeLevel>0?' +'+item.upgradeLevel:''}`;
+const rarityStyle=item=>itemRarityStyle(item,{includeItemColor:true});
 const bounds=shape=>({width:Math.max(...shape.map(c=>c[0]))+1,height:Math.max(...shape.map(c=>c[1]))+1});
 const upperRight=shape=>[...shape].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0];
 const lowerRight=shape=>[...shape].sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0];
 const priceFor=(prices,item)=>prices instanceof Map?prices.get(item.id)??item.price:prices[item.id]??item.price;
 
 /** Render real, persisted cargo coordinates; hiding offered goods never repacks them. */
-export function renderCargoGrid({id='cargo-grid',items=[],width=8,height=6,selectedId=null,interaction='cargo',side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true}={}) {
-  const trade=interaction==='trade',hidden=new Set(selectedTradeIds);
+export function renderCargoGrid({id='cargo-grid',items=[],width=8,height=6,selectedId=null,interaction='cargo',selectAction='refit-select',side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true}={}) {
+  const trade=interaction==='trade',selection=interaction==='select',hidden=new Set(selectedTradeIds);
   const columns=Number.isInteger(width)&&width>0?width:8,rows=Number.isInteger(height)&&height>0?height:6;
   const visible=items.filter(item=>!hidden.has(item.id)&&resolveItem(item)&&Number.isInteger(item.cargoX)&&Number.isInteger(item.cargoY));
   const modules=visible.map(item=>{
     const unsellable=trade&&side==='sell'&&resolveItem(item).untradeable;
     const shape=getShape(item.type,item.rotation),title=`${itemName(item)} · ${rarity(item).label} · ${shape.length} 格`;
+    const shapeBounds=bounds(shape),solidSelection=selection&&shape.length===shapeBounds.width*shapeBounds.height;
     const amount=trade?priceFor(prices,item):null,price=Number.isFinite(amount)?Math.round(amount).toLocaleString('zh-CN'):null;
     const [px,py]=lowerRight(shape);
-    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} rarity-surface`,tag:trade?'button':'div',selected:selectedId===item.id,
-      attributes:{...(trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id,...(unsellable?{'aria-disabled':'true'}:{})},
+    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} ${solidSelection?'cargo-selection-solid':''} rarity-surface`,tag:trade||selection?'button':'div',selected:selectedId===item.id,
+      attributes:{...(selection?{'data-action':selectAction,'data-module-id':item.id,'aria-pressed':selectedId===item.id}:trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id,...(unsellable?{'aria-disabled':'true'}:{})},
       label:`${itemName(item)}，${rarity(item).label}，${unsellable?'不可出售':trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}`,title:`${title}${price!==null?' · '+price+' 信用点':''}`,
       after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
   }).join('');
-  const selected=rotate&&!trade?visible.find(item=>item.id===selectedId):null;
+  const selected=rotate&&!trade&&!selection?visible.find(item=>item.id===selectedId):null;
   const corner=selected?upperRight(getShape(selected.type,selected.rotation)):null;
   const control=selected?`<button type="button" class="component-rotate cargo-rotate" data-action="rotate" data-module-id="${esc(selected.id)}" data-grid-id="${esc(id)}" style="grid-column:${selected.cargoX+corner[0]+1};grid-row:${selected.cargoY+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
-  return renderSlotGrid({id,columns,rows,label,className:`cargo-grid${trade?' cargo-trade-grid':''}`,kind:trade?'trade':'cargo',cellClass:'cargo-cell',cellTag:trade?'span':'button',cellLabel:label,attributes:trade?{'data-side':side==='buy'?'buy':'sell'}:{},items:modules,overlays:control});
+  return renderSlotGrid({id,columns,rows,label,className:`cargo-grid${trade?' cargo-trade-grid':''}`,kind:trade?'trade':selection?'selection':'cargo',cellClass:'cargo-cell',cellTag:trade||selection?'span':'button',cellLabel:label,attributes:trade?{'data-side':side==='buy'?'buy':'sell'}:{},items:modules,overlays:control});
 }
 
 function footprint(shape){
@@ -42,6 +43,6 @@ export function renderLootChoices(items=[],selectedId=null){
   return `<div class="loot-choices" aria-label="待收取物品">${items.map(item=>{
     const d=resolveItem(item);if(!d)return '';
     const shape=getShape(item.type,item.rotation),r=rarity(item);
-    return `<button type="button" class="loot-choice rarity-surface ${item.id===selectedId?'selected':''}" data-action="loot-select" data-module-id="${esc(item.id)}" data-loot-item="${esc(item.id)}" draggable="false" aria-pressed="${item.id===selectedId}" style="${rarityStyle(item)}"><span class="loot-choice-art">${moduleArt(item.type)}</span><span class="loot-choice-copy"><strong>${esc(itemName(item))}</strong><small>${r.label} · ${shape.length} 格${d.cargoOnly?' · 贸易货物':d.untradeable?' · 特殊物品':''}</small></span>${footprint(shape)}</button>`;
+    return `<button type="button" class="loot-choice rarity-surface ${item.id===selectedId?'selected':''}" data-action="loot-select" data-module-id="${esc(item.id)}" data-loot-item="${esc(item.id)}" draggable="false" aria-pressed="${item.id===selectedId}" style="${rarityStyle(item)}"><span class="loot-choice-art">${moduleArt(item.type)}</span><span class="loot-choice-copy"><strong>${esc(itemName(item))}</strong><small>${r.label} · ${shape.length} 格${d.cargoOnly?' · '+itemStorageLabel(d):d.untradeable?' · 特殊物品':''}</small></span>${footprint(shape)}</button>`;
   }).join('')||'<p class="loot-empty">所有物品已处理</p>'}</div>`;
 }

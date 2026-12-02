@@ -5,7 +5,7 @@ import {configurationDimensions} from '../src/ship-config.js';
 
 const snapshot=state=>JSON.stringify(state);
 const copy=state=>JSON.parse(snapshot(state));
-const fixture=(type='ai_basic',x=1,y=1,rotation=0)=>({id:'config-module',type,x,y,cargoX:null,cargoY:null,rotation,upgradeLevel:2,statBonuses:{},mode:G.defaultItemMode(type)});
+const fixture=(type='ai_basic',x=1,y=1,rotation=0)=>({id:'config-module',type,x,y,cargoX:null,cargoY:null,rotation,upgradeLevel:2,statBonuses:{},enhancements:{},mode:G.defaultItemMode(type)});
 const alone=(type,x,y,rotation)=>{const state=G.createGame(73);state.items=[fixture(type,x,y,rotation)];state.weaponBindings.q=null;return state;};
 
 test('three configurations trade exactly sixteen base cells between main and cargo bays',()=>{
