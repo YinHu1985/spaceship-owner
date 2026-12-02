@@ -119,8 +119,8 @@ function createStock(state, npc) {
   const random = rng(`${state.seed}:${key}:${record.lastRefreshStep}`);
   const tier = record.level >= 8 ? '_blue' : record.level >= 4 ? '_green' : '';
   const types = npc.kind === 'standard'
-    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp'] : [];
-  const count = npc.kind === 'standard' ? 12 : 8;
+    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', 'missile_salvo_green', 'beam_ripple_green', 'kinetic_spread_green', 'missile_side_green'] : [];
+  const count = npc.kind === 'standard' ? 17 : 8;
   while (types.length < count) types.push(randomNpcModule(random, record));
   types.push(...commodityOffers(state, npc));
   return types.map((type, i) => {

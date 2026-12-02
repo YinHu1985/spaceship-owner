@@ -4,7 +4,7 @@ const PROFILES=Object.freeze({
   beam:Object.freeze({attackType:'beam',interval:.25,energyCost:1.05}),
   cannon:Object.freeze({attackType:'kinetic',interval:.32,energyCost:.8}),
   railgun:Object.freeze({attackType:'kinetic',interval:.32,energyCost:2}),
-  missile:Object.freeze({attackType:'missile',interval:1.15,energyCost:4}),
+  missile:Object.freeze({attackType:'missile',interval:1.2,energyCost:4}),
   drone:Object.freeze({attackType:'missile',interval:1.15,energyCost:2.8}),
 });
 

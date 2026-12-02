@@ -1,5 +1,12 @@
 /** Contextual rules are shown on request rather than occupying the game HUD. */
 import { renderEnemyGuide } from './enemy-guide.js';
+import { CATALOG, RARITIES } from './catalog.js';
+import { getBaseWeaponProfile } from './weapon-profiles.js';
+
+const modifierTiers=family=>Object.values(CATALOG).filter(def=>def.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
+const modifierValues=(family,key)=>modifierTiers(family).map(def=>def.weaponModifier[key]).join(' / ');
+const missileProfile=getBaseWeaponProfile(CATALOG.missile);
+const gearCount=Object.values(CATALOG).filter(def=>!def.cargoOnly).length;
 
 export const HELP_TOPICS = Object.freeze({
   help: '操作说明',
@@ -71,6 +78,11 @@ const TOPIC_SECTIONS = {
       '装备占用格的边缘相接才算邻接，斜角不算。兼容且启用的模块会产生协同；具体效果可查看装备详情。',
       '每件装备都有独立序列号。相同名称的装备也会分别保存强化、附加属性与运行模式。',
     ]],
+    ['武器挂件', [
+      `波纹、散射、齐射和侧射各有绿、蓝、紫三档，均占 ${modifierTiers('missile_salvo')[0].shape.length} 格，基础价依次为 ${modifierTiers('missile_salvo').map(def=>def.price).join(' / ')}。挂件默认启动，不支持强化。`,
+      '只改变边相邻且启用的兼容武器。同一门武器对同类挂件只取最高稀有度，不叠加；一个挂件可以同时支援多门相邻武器，每门分别冷却和耗能。斜角、货仓或关闭的挂件不会生效。',
+      '波纹只作用于普通光束炮，不含专属持续光矛或 EMP；散射作用于普通和重型实弹炮；齐射与侧射只作用于普通导弹，不含无人机。战斗中可关闭挂件恢复原弹道，切换不会刷新武器冷却。',
+    ]],
   ],
   cargo: [
     ['有限货仓', [
@@ -125,6 +137,12 @@ const TOPIC_SECTIONS = {
     ['驾驶与暂停', [
       'WASD、方向键或按住战场拖动可控制舰船。P / Esc 暂停或继续；暂停菜单提供撤离与救援。',
       '战斗主格仓显示装备位置及运行状态。武器是否开火由各自模式决定，手动射击不会接管驾驶或取消倍速。',
+    ]],
+    ['导弹与可变弹道', [
+      `白色导弹基础单发 ${CATALOG.missile.stats.missile} 伤害，间隔 ${missileProfile.interval} 秒，每轮耗能 ${missileProfile.energyCost}。导弹采用二维制导和有限转向速度，优先分配目标，目标失效后重新索敌；无人机仍用原有弹道。`,
+      `波纹光束会沿前进方向扩宽，绿 / 蓝 / 紫每道最多命中 ${modifierValues('beam_ripple','rippleMaxTargets')} 个不同目标，同一目标每道只结算一次。散射与齐射分别产生 ${modifierValues('kinetic_spread','projectileCount')} 和 ${modifierValues('missile_salvo','projectileCount')} 枚弹体，每枚独立扣除固定减伤。`,
+      `侧射使导弹从舰体侧面向外发射，再转向追踪；绿 / 蓝 / 紫额外增加 ${modifierValues('missile_side','additionalProjectiles')} 枚。可以和齐射组合：弹数相加，齐射整轮伤害加上侧射赠弹的原单发伤害，再均分到所有弹体；冷却倍率相乘，耗能按两件挂件的额外倍率相加。`,
+      '挂件的耗能是整轮总额，不额外乘弹数。齐射弹头拆小后可能无法击穿高固定减伤；装配预览和武器详情显示实际每枚伤害、弹数、冷却及整轮耗能。',
     ]],
     ['自动驾驶', [
       '舰船始终自带基础自动驾驶。AI 模块改善弹道预测与闪避规划，并提供 8%、16% 或 25% 武器伤害加成，代表火控命中效果；手动与自动驾驶均生效。多件核心取最高规划等级与最高火控增益，不叠加。',
@@ -199,6 +217,7 @@ const TOPIC_SECTIONS = {
       '所有区域使用相同的停泊布局。商店区单独列出固定商人，目前只有空港有商店，普通地区该区域留空；人员区显示当地冒险者，也可能无人。遭遇结束后才能交易。黑市即冒险者私人交易。',
       '每位 NPC 都是持久角色，拥有独立库存与资金；冒险者在不同地点出现时仍是同一个人。对话显示双方头像与选项，关系暂时统一显示友好，闲聊没有资源或关系变化。',
       '供应商的舰装最高蓝色；冒险者可能携带紫色装备和极少量橙色装备。紫色、橙色贸易商品也可在供应商处出现。',
+      '普通商店常备一门符合店主等级的导弹发射器，以及波纹、散射、齐射、侧射四种绿色挂件。蓝色挂件参与随机补货；紫色挂件可从冒险者交易或对应战利品中取得。',
     ]],
     ['交换操作', [
       '交易界面左侧只展示我方备用货仓，右侧展示对方货仓。已安装装备不会出现，需要先在舱室界面卸载。点击或拖动物品加入中间交换区；再次点击可以取消选择。',
@@ -219,7 +238,7 @@ const TOPIC_SECTIONS = {
   refit: [
     ['选择装备', [
       '在改造页从货仓选择装备。已安装装备先在舱室卸下；遭遇中或有待入仓物品时不能改造。无需停靠空港。',
-      '六档基础武装、储能、反应堆、防护和动力装备可以强化。扫描仪、维修机器人、驾驶 AI、聚焦棱镜、清屏脉冲和专属光矛不参与强化。改造保留原有稀有度，只作用于这一件实例。',
+      '六档基础武装、储能、反应堆、防护和动力装备可以强化。扫描仪、维修机器人、驾驶 AI、聚焦棱镜、武器挂件、清屏脉冲和专属光矛不参与强化。改造保留原有稀有度，只作用于这一件实例。',
     ]],
     ['拆解与材料', [
       '拆解会消耗所选装备，按面板标出的概率回收材料，也可能没有收获。结果始终弹窗；取得材料后需放入货仓，放不下可以丢弃。受保护的专属装备不能拆解。',
@@ -256,7 +275,7 @@ const TOPIC_SECTIONS = {
   ],
   catalog: [
     ['查阅装备', [
-      '可按系统、稀有度和关键词筛选。图鉴展示基础价格、占格、属性、射速、耗能及邻接效果。',
+      `当前共有 ${gearCount} 种装备，可按系统、稀有度和关键词筛选。图鉴展示基础价格、占格、属性、射速、耗能及邻接效果。`,
       '图鉴为未强化的模板数值，不含装配位置产生的协同。你持有的具体装备以详情和舰船属性预览为准。',
     ]],
     ['六档稀有度', [

@@ -5,6 +5,7 @@ import { normalizeShipIdentity } from './ship-identity.js';
 import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
+import { getRippleShape } from './combat-ripple.js';
 
 /** Canvas adapter. Never calls or mutates the simulation; cosmetics have their own RNG. */
 export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {}) {
@@ -181,7 +182,12 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
 
     for (const b of bullets) {
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
-      if (b.type === 'beam') {
+      if (b.projectilePattern === 'ripple') {
+        const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance });
+        ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = '#7cf5ee88'; ctx.lineWidth = shape.thickness; ctx.stroke();
+        ctx.strokeStyle = '#d0fff8'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (b.type === 'beam') {
         ctx.lineWidth = b.friendly ? 3 : 3.5;
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .02, b.y - b.vy * .023); ctx.stroke();
         if (quality && b.friendly) { ctx.lineWidth = 8; ctx.strokeStyle = '#7cf5ee18'; ctx.stroke(); }

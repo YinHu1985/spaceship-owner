@@ -37,9 +37,24 @@ export function itemRarityStyle(item,{includeItemColor=false}={}) {
 export function equipmentEffect(item) {
   const d=definition(item);if(!d)return '';
   if(d.cargoOnly)return d.category==='material'?'改造材料 · 单格存储':'贸易货物 · 货仓专用';
+  if(d.weaponModifier)return d.synergy;
   const effects=Object.entries(d.stats).map(([key,value])=>key==='aiLevel'?AI_NAMES[value]:key==='aiDamageBonus'?`火控伤害 +${pct(value)}%`:key.endsWith('Reduction')?`${ITEM_STAT_LABELS[key]} ${precise(value)}`:key==='regen'?`能量恢复 +${precise(value)}/秒`:key==='repair'?`胜利后恢复 ${value} 船体`:key==='scanner'?`扫描 +${value}（逃离 +${value*4} 个百分点）`:`${ITEM_STAT_LABELS[key]||key} +${precise(value)}`);
   if(d.weapon?.behavior==='emp')return `清除敌弹与非首领单位 · 首领伤害 ${precise(d.stats.beam)} · ${d.weapon.interval}s 充能 · 独立供能`;
   if(d.weapon?.behavior==='sustained')return `照射 ${d.weapon.duration}s · 每 ${d.weapon.tickInterval}s 伤害 ${precise(d.stats.beam)} · ${d.weapon.interval}s 充能 · 独立供能`;
   if(d.category==='weapon'&&d.weapon)effects.push(`${precise(d.weapon.interval)} 秒 / 发`,`${precise(d.weapon.energyCost)} 电能 / 发`);
   return effects.length?effects.join(' · '):'通过邻接增强光束武器';
+}
+
+/** Effective firing-profile labels, used only where a mounted loadout is available. */
+export function weaponVolleyText(weapon) {
+  const count=weapon.projectileCount||1;
+  return count>1?`${precise(weapon.damage)} × ${count} 枚 / 轮`:`${precise(weapon.damage)} / ${weapon.behavior==='sustained'?'段':'次'}`;
+}
+
+export function weaponPatternText(weapon) {
+  if(weapon.projectilePattern==='ripple')return `扩展波纹 · 每圈最多命中 ${weapon.rippleMaxTargets} 个目标`;
+  if(weapon.projectilePattern==='spread')return `扇形散射 · ${Math.round(weapon.spreadAngle*180/Math.PI)}° · ${weapon.projectileCount} 发 / 轮`;
+  if(weapon.launchMode==='side')return `侧向制导 · ${weapon.projectileCount||1} 枚 / 轮`;
+  if((weapon.projectileCount||1)>1)return `多目标齐射 · ${weapon.projectileCount} 枚 / 轮`;
+  return '';
 }

@@ -22,13 +22,13 @@ const label = path => relative(sourceRoot, path).replaceAll('\\', '/');
 // Explicit boundaries make a future renderer/storage import into game rules a
 // failing check, including when it arrives indirectly through a helper module.
 const coreModules = new Set([
-  'domain.js', 'catalog.js', 'refit-data.js', 'weapon-profiles.js',
+  'domain.js', 'catalog.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
   'random.js', 'state-events.js', 'inventory.js', 'shipyard.js', 'refit.js',
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js',
   'voyage.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js',
-  'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js',
+  'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'combat-ripple.js',
 ]);
 
 test('game rules depend only on platform-independent domain modules', () => {

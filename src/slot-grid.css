@@ -121,6 +121,13 @@
   pointer-events:none;
   z-index:2;
 }
+/* Rectangular items also receive clicks in their internal grid gaps. Irregular
+   footprints retain per-cell hit testing so their empty corners stay usable. */
+.slot-grid>.slot-item.slot-item-solid,
+#ship-grid.slot-grid>.slot-item.slot-item-solid,
+.slot-grid .slot-item-solid>.slot-item-select {
+  pointer-events:auto;
+}
 .slot-grid.slot-grid .slot-item-cell,
 #ship-grid.slot-grid .slot-item-cell,
 #drag-ghost.grid-drag-ghost>.slot-item-cell {

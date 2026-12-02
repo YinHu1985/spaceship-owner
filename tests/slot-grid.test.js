@@ -41,6 +41,26 @@ test('common item renderer preserves irregular holes, instance rotation and sele
   let depth=0;for(const match of battle.matchAll(/<\/?button\b[^>]*>/g)){depth+=match[0].startsWith('</')?-1:1;assert.ok(depth>=0&&depth<=1);}assert.equal(depth,0);
 });
 
+test('rectangular item hit regions include internal gaps across ship, cargo and battle, while irregular holes remain open',()=>{
+  const state=createGame(32);
+  for(const [type,solid]of [['missile_salvo_green',true],['missile',true],['reactor',false]])for(let rotation=0;rotation<4;rotation++){
+    const item={id:'hit-region',type,rotation,x:2,y:2,cargoX:2,cargoY:2};
+    state.items=[item];
+    const views=[
+      renderSlotItem({item,x:2,y:2,attributes:{'data-item':item.id}}),
+      renderCargoGrid({items:[{...item,x:null,y:null}]}),
+      renderBattleBay(state,item.id),
+    ];
+    for(const html of views){
+      const classes=[...html.matchAll(/class="([^"]*)"/g)].map(match=>match[1].split(/\s+/)).filter(names=>names.includes('slot-item'));
+      assert.equal(classes.length,1);
+      assert.equal(classes[0].includes('slot-item-solid'),solid,`${type} rotation ${rotation}`);
+      assert.deepEqual(tilePositions(html),getShape(type,rotation),'hit region changes do not alter the occupied cells');
+    }
+    assert.match(views[2],/class="bay-item-select slot-item-select"[^>]*data-action="battle-module"/,'battle gap clicks must reach the nested selection button');
+  }
+});
+
 test('shape previews use full-size cells and keep their unoccupied corner visible',()=>{
   const shape=[[0,0],[0,1],[1,1]],html=renderSlotFootprint(shape,{label:'三格模块'});
   assert.equal(cellTags(html).length,4);assert.equal((html.match(/class="slot-footprint-fill"/g)||[]).length,3);

@@ -5,15 +5,15 @@ import {getCommercialNpcs} from '../src/npcs.js';
 
 const original={
   beam:[290,{beam:18},[[0,0],[0,1],[0,2]]],cannon:[230,{kinetic:13},[[0,0],[0,1],[0,2]]],railgun:[510,{kinetic:29},[[0,0],[0,1],[0,2],[0,3]]],
-  missile:[360,{missile:20},[[0,0],[1,0],[0,1],[1,1]]],drone:[410,{missile:15},[[0,0],[1,0],[2,0],[1,1]]],battery:[180,{energy:100},[[0,0],[1,0],[0,1],[1,1]]],
+  missile:[360,{missile:60},[[0,0],[1,0],[0,1],[1,1]]],drone:[410,{missile:15},[[0,0],[1,0],[2,0],[1,1]]],battery:[180,{energy:100},[[0,0],[1,0],[0,1],[1,1]]],
   capacitor:[120,{energy:55},[[0,0],[0,1]]],reactor:[420,{regen:3.2},[[0,0],[0,1],[1,1]]],armor:[160,{armor:45,armorReduction:2},[[0,0],[1,0],[2,0]]],shield:[320,{shield:70,shieldReduction:2},[[0,0],[1,0],[0,1],[1,1]]],
   thruster:[240,{speed:1.8},[[0,0],[1,0],[0,1],[1,1]]],pointdefense:[350,{antiAir:22,antiAirReduction:3},[[0,0],[1,0],[1,1]]],booster:[390,{speed:2.6},[[0,0],[0,1],[0,2]]],
   scanner:[210,{scanner:1},[[0,0],[1,0]]],repairbot:[280,{repair:15},[[0,0],[0,1]]],prism:[190,{},[[0,0]]],ai_basic:[180,{aiLevel:2,aiDamageBonus:.08},[[0,0]]],ai_tactical:[420,{aiLevel:3,aiDamageBonus:.16},[[0,0],[0,1]]],ai_advanced:[760,{aiLevel:3,aiDamageBonus:.25},[[0,0],[0,1],[1,1]]],
 };
 test('all numeric module families have six distinct named increasing tiers',()=>{
-  assert.equal(Object.keys(CATALOG).length,102);assert.equal(NUMERIC_FAMILIES.length,13);
+  assert.equal(Object.keys(CATALOG).length,114);assert.equal(NUMERIC_FAMILIES.length,13);
   assert.deepEqual(Object.keys(RARITIES),['white','green','blue','purple','orange','red']);
-  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,102);
+  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,114);
   for(const family of NUMERIC_FAMILIES){
     const variants=Object.values(CATALOG).filter(d=>d.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
     assert.equal(variants.length,6);
@@ -45,11 +45,11 @@ test('variant adjacency uses family relationships and proportional source stats'
   assert.ok(stats.synergies.some(s=>s.name==='闭环供电'));
   assert.equal(validateState(s),true);
 });
-test('standard traders cap stock at blue and guarantee AI modules plus a basic EMP',()=>{
+test('standard traders cap stock at blue and guarantee basic AI, EMP and missile-salvo equipment',()=>{
   for(let seed=0;seed<80;seed++){
     const s=createGame(seed),npc=getCommercialNpcs(s).find(n=>n.kind==='standard'),stock=getShop(s,npc.id);
-    assert.equal(stock.length,15);assert.ok(stock.filter(i=>!CATALOG[i.type].cargoOnly).every(i=>RARITIES[CATALOG[i.type].rarity].order<=2));
-    for(const type of ['ai_basic','ai_tactical','emp'])assert.ok(stock.some(i=>i.type===type));
+    assert.equal(stock.length,20);assert.ok(stock.filter(i=>!CATALOG[i.type].cargoOnly).every(i=>RARITIES[CATALOG[i.type].rarity].order<=2));
+    for(const type of ['ai_basic','ai_tactical','emp','missile','missile_salvo_green','beam_ripple_green','kinetic_spread_green','missile_side_green'])assert.ok(stock.some(i=>i.type===type));
     assert.strictEqual(getShop(s,'standard'),stock);
   }
 });

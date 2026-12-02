@@ -16,13 +16,16 @@ export function resolveHit(target, hit) {
   return { hull: hull - hullDamage, shield: shield - shieldDamage, blocked, shieldDamage, hullDamage, effectiveDamage: remaining };
 }
 
-/** Estimated damage per volley; each installed weapon meets reduction separately. */
+/** Estimated damage per volley; every projectile meets reduction separately. */
 export function effectiveVolleyDamage(weapons, target) {
   let remainingTarget = { ...target }, total = 0;
   for (const weapon of weapons || []) {
-    const hit = resolveHit(remainingTarget, weapon);
-    total += hit.effectiveDamage;
-    remainingTarget = { ...remainingTarget, hull: hit.hull, shield: hit.shield };
+    const count = Number.isInteger(weapon.projectileCount) ? Math.max(1, Math.min(7, weapon.projectileCount)) : 1;
+    for (let i = 0; i < count; i++) {
+      const hit = resolveHit(remainingTarget, weapon);
+      total += hit.effectiveDamage;
+      remainingTarget = { ...remainingTarget, hull: hit.hull, shield: hit.shield };
+    }
   }
   return total;
 }

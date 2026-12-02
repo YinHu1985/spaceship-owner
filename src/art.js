@@ -168,6 +168,42 @@ export function moduleArt(type) {
         +line('M20 206h20',teal,3)+line('M19 222h22',gold,3)
         +bolt(11,173)+bolt(49,173)+bolt(12,215)+bolt(48,215);
       break;
+    case 'beam_ripple':
+      viewBox = '0 0 60 120'; shadow = '';
+      art = body('M13 7h34l8 10v88l-8 8H13l-8-8V17Z')
+        + `<path d="M12 18h36v61H12Z" fill="#102630" stroke="${edge}"/><path d="M24 72h12v26H24Z" fill="#1e3f4a" stroke="${teal}"/><circle cx="30" cy="76" r="5" fill="${teal}"/>`
+        + line('M22 67q8-9 16 0M18 53q12-13 24 0M14 38q16-17 32 0M12 23q18-17 36 0',teal,3)
+        + line('M30 73V34',teal,1)+line('M22 102h16m-19-8h5m12 0h5',gold,2)
+        + bolt(12,13)+bolt(48,13)+bolt(12,106)+bolt(48,106);
+      break;
+    case 'kinetic_spread':
+      viewBox = '0 0 60 120'; shadow = '';
+      art = body('M13 7h34l8 10v88l-8 8H13l-8-8V17Z')
+        + `<path d="M12 18h36v61H12Z" fill="#102630" stroke="${edge}"/>`
+        + line('M30 72 16 35M30 72V28M30 72 44 35',gold,4)
+        + [16,30,44].map((x,i)=>`<path d="m${x} ${i===1?17:25}-3 5v8h6v-8Z" fill="${teal}" stroke="#d6e3df" stroke-width=".8"/>`).join('')
+        + body('M22 65h16l6 10v23H16V75Z')+line('M22 81h16m-16 7h16m-16 7h16','#162e39',3)
+        + line('M20 103h20',gold,3)+bolt(12,13)+bolt(48,13)+bolt(12,106)+bolt(48,106);
+      break;
+    case 'missile_side':
+      viewBox = '0 0 60 120'; shadow = '';
+      art = body('M13 7h34l8 10v88l-8 8H13l-8-8V17Z')
+        + `<path d="M12 18h36v61H12Z" fill="#102630" stroke="${edge}"/><path d="m30 34 8 20-3 12H25l-3-12Z" fill="#809aa4" stroke="#c0d6d7"/>`
+        + line('M24 56H17q-4 0-4-7V32m23 24h7q4 0 4-7V32',teal,2.4)
+        + `<path d="m13 22 4 9v11h-8V31Zm34 0 4 9v11h-8V31Z" fill="${teal}" stroke="#d2dfd6" stroke-width=".8"/>`
+        + line('M21 55h-7m3-3-3 3 3 3m22-3h7m-3-3 3 3-3 3',gold,1.5)
+        + body('M21 86h18v15H21Z')+line('M30 87V72m-5 22h10m-17 10h24',teal,2)
+        + bolt(12,13)+bolt(48,13)+bolt(12,106)+bolt(48,106);
+      break;
+    case 'missile_salvo':
+      viewBox = '0 0 60 120'; shadow = '';
+      art = body('M13 7h34l8 10v88l-8 8H13l-8-8V17Z')
+        + `<path d="M12 19h36v57H12Z" fill="#102630" stroke="${edge}"/><path d="M20 85h20v17H20Z" fill="#18343e" stroke="${teal}"/>`
+        + line('M30 86V65m0 4L18 56V43m12 22V35m0 34 12-13V43',teal,2)
+        + [18,30,42].map((x,i)=>{const y=i===1?24:32;return `<path d="m${x} ${y-8} 4 8v12l2 4-6-2-6 2 2-4V${y}Z" fill="${teal}" stroke="#d2dfd6" stroke-width=".8"/>`;}).join('')
+        + line('M26 91h8m-8 5h8M8 83h8m-8 9h8m28-9h8m-8 9h8',gold,2)
+        + bolt(12,13)+bolt(48,13)+bolt(12,106)+bolt(48,106);
+      break;
     case 'missile':
       art = body('M23 25h54v51l-9 11H32l-9-11Z')+line('M26 47h48M26 66h48','#152832',3)+[34,50,66].map((x)=>`<path d="m${x} 13 6 13v45h-12V26Z" fill="${steel}" stroke="${edge}"/><path d="m${x} 13 6 13h-12Z" fill="${gold}"/><path d="M${x-5} 57h10v8h-10Z" fill="#d28657"/><path d="m${x-6} 67-4 11h20l-4-11" fill="#4f6770" stroke="${edge}"/>`).join('');
       break;
