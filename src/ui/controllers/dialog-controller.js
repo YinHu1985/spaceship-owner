@@ -18,6 +18,8 @@ export function createDialogController({ getState, getUI, document, host, invent
     host.show(renderIncome({state,receipt}), 'income-modal');
   }
   function openLootDialog() {
+    // Restore any uncommitted drag before taking the view's selection snapshot.
+    inventory.beforeRender();
     const state = getState(), ui = getUI();
     const scroll = ui.modal === 'loot-modal' ? $('#modal-root .modal')?.scrollTop || 0 : 0;
     const gridScroll = ui.modal === 'loot-modal' ? $('#loot-cargo-grid')?.parentElement.scrollLeft || 0 : 0;

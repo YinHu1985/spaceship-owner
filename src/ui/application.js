@@ -28,7 +28,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
   let mounted=false,destroyed=false,saveNotice=true;
-  const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog')});
+  const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog'),beforeReplace:()=>inventory.beforeRender()});
   const inventory=createInventoryController({getState,getUI,document,window,isCombatActive:()=>battle.isActive(),act,render,notify,openLootDialog:()=>dialogs.openLootDialog()});
   const map=createMapController({getState,getUI,document,window,preferences:mapPreferences,audio,act,render,notify,showModal:host.show,isBattleActive:()=>battle.isActive()});
   const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear});
@@ -55,9 +55,9 @@ export function createGameApplication({document,window,state,hasSave,repository,
     saveNotice=false;
   }
   function persist() { const saved=session.persist();saveFeedback(saved);return saved; }
-  function act(result,{quiet=false}={}) {
+  function act(result,{quiet=false,showIncome=true}={}) {
     const accepted=session.accept(result);
-    if(accepted.receipt)ui.income=accepted.receipt;
+    if(showIncome&&accepted.receipt)ui.income=accepted.receipt;
     saveFeedback(accepted.saved);
     if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
     return result.ok;

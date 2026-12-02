@@ -1,10 +1,11 @@
 import { icon } from '../../art.js';
 
 /** Browser modal surface: focus ownership and inert regions, with no game decisions. */
-export function createModalHost({ document, getUI, beforeOpen = () => {} }) {
+export function createModalHost({ document, getUI, beforeOpen = () => {}, beforeReplace = () => {} }) {
   const $ = selector => document.querySelector(selector);
   let returnFocus = null;
   function close() {
+    beforeReplace();
     const ui = getUI();
     ui.modal = null;
     $('#modal-root').innerHTML = '';
@@ -15,6 +16,7 @@ export function createModalHost({ document, getUI, beforeOpen = () => {} }) {
   }
   function show(body, className = '') {
     beforeOpen();
+    beforeReplace();
     const ui = getUI();
     if (!ui.modal) returnFocus = document.activeElement;
     ui.modal = className || 'generic';

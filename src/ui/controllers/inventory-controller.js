@@ -182,7 +182,9 @@ export function createInventoryController({
   function releaseDragCapture(d){if(d.target.hasPointerCapture?.(d.pointerId))d.target.releasePointerCapture(d.pointerId);}
   function restoreDragSelection(d){
    const ui=getUI();
-   if(!d.inventory)return;
+   // A view switch, receipt, or replacement save may already have chosen another
+   // item. Only roll back the still-current proposal for this physical instance.
+   if(!d.inventory||inventoryItem(d.id)!==d.item||(ui.lootSelected||ui.selected)!==d.id||isLootItem(d.item)!==d.pending)return;
    ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.initialRotation;ui.grab=d.initialGrab;
   }
   function cancelDrag(){
@@ -197,6 +199,7 @@ export function createInventoryController({
       const drag = pointerDrag;
       pointerDrag = null;
       releaseDragCapture(drag);
+      if (drag.started) restoreDragSelection(drag);
     }
     clearDragVisuals();
     previewKey = '';
@@ -267,7 +270,7 @@ export function createInventoryController({
      }
     });
     events.listen(document,'pointercancel',e=>{if(e.pointerId===pointerDrag?.pointerId)cancelDrag();});
-    events.listen(document,'lostpointercapture',e=>{const d=pointerDrag;if(d&&e.pointerId===d.pointerId&&e.target===d.target&&!d.target.hasPointerCapture(d.pointerId))cancelDrag();});
+    events.listen(document,'lostpointercapture',e=>{const d=pointerDrag;if(d?.started&&e.pointerId===d.pointerId&&!d.target.hasPointerCapture?.(d.pointerId))cancelDrag();});
     events.listen(window,'blur',cancelDrag);
     events.listen(window,'resize',cancelDrag);
   }

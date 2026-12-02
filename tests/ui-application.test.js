@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
+import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
+import {getShop, getTradePrice} from '../src/commerce.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
 function browserFixture(){
@@ -43,9 +45,9 @@ function browserFixture(){
     setTimeout(callback){const id=++nextTimer;timers.set(id,callback);return id;},
     clearTimeout:id=>timers.delete(id),scrollTo(){},matchMedia:()=>({matches:false}),
   };
-  function click(action){
+  function click(action,dataset={}){
     const button={
-      dataset:{action},disabled:false,getAttribute:()=>null,
+      dataset:{action,...dataset},disabled:false,getAttribute:()=>null,
       closest(selector){return ['button,[role="button"]','[data-action]'].includes(selector)?this:null;},
     };
     document.emit('click',{target:button});
@@ -103,6 +105,39 @@ test('application composition is inert before mount, mounts once, and routes men
   assert.equal(browser.roots['title-root'].inert,false);
   assert.match(browser.roots['title-root'].innerHTML,/data-action="start-new-game"/,'closing settings returns to the configured title screen');
   assert.deepEqual(services.calls.sounds,['click','click','click'],'each click is handled exactly once');
+  app.destroy();
+});
+
+test('completed purchases and sales update balances without interrupting the trade screen',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id).find(item=>item.type==='beam');
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  app.mount();browser.click('continue-game');browser.click('npc-trade',{npc:npc.id});
+  const total=state.credits+getNpcRecord(state,npc.id).credits;
+  const stage=(id,side)=>browser.document.emit('click',{
+    target:{dataset:{tradeId:id,side},getAttribute:()=>null,closest:selector=>selector==='[data-trade-id]'?{
+      dataset:{tradeId:id,side},getAttribute:()=>null,
+    }:null},
+  });
+  const buyPrice=getTradePrice(state,offer,'buy',npc.id),credits=state.credits,ids=new Set(state.items.map(item=>item.id));
+  stage(offer.id,'buy');browser.click('confirm-trade');
+  const bought=state.items.find(item=>!ids.has(item.id));
+  assert.ok(bought);
+  assert.equal(state.credits,credits-buyPrice);
+  assert.equal(state.credits+getNpcRecord(state,npc.id).credits,total);
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.match(browser.roots['toast-root'].innerHTML,/交易完成：买入 1 件/);
+  assert.match(browser.roots.app.innerHTML,/与.*交易/);
+
+  const salePrice=getTradePrice(state,bought,'sell',npc.id);
+  stage(bought.id,'sell');browser.click('confirm-trade');
+  assert.ok(!state.items.some(item=>item.id===bought.id));
+  assert.equal(state.credits,credits-buyPrice+salePrice);
+  assert.equal(state.credits+getNpcRecord(state,npc.id).credits,total);
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.match(browser.roots['toast-root'].innerHTML,/获得 .* 信用点/);
+  browser.click('nav',{page:'hangar'});
+  assert.equal(browser.roots['modal-root'].innerHTML,'','trade income cannot reappear on the next page render');
   app.destroy();
 });
 

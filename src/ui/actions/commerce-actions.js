@@ -14,7 +14,7 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     },
     'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
     'confirm-trade'() {
-      const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}))){ui.buy=[];ui.sell=[];}render();
+      const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}),{showIncome:false})){ui.buy=[];ui.sell=[];}render();
     },
     'refit-open'(button) { getUI().refitSelected=button.dataset.moduleId;navigate('refit'); },
     'refit-select'(button) { getUI().refitSelected=button.dataset.moduleId;render(); },

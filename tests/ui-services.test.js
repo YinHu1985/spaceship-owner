@@ -8,6 +8,7 @@ import { createNotifications } from '../src/ui/services/notifications.js';
 import { createBrowserFiles } from '../src/platform/browser-files.js';
 import { createEventScope } from '../src/ui/lifecycle.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
+import { createDialogController } from '../src/ui/controllers/dialog-controller.js';
 import { createGame } from '../src/voyage.js';
 
 const game = () => ({ credits: 100, scrap: 10, fuel: 4, items: [{ id: 'owned' }], pendingLoot: [], map: { currentId: 'n0' }, sector: 1, day: 1 });
@@ -99,7 +100,7 @@ test('action router rejects duplicate ownership and consumes only registered com
   assert.deepEqual(calls, [[element, event]]);
 });
 
-function modalFixture() {
+function modalFixture({ beforeReplace } = {}) {
   const ui = { screen: 'game', modal: null }, app = {}, title = {}, heading = {};
   const document = { activeElement: null };
   const focusable = (name, visible = true) => ({
@@ -111,7 +112,7 @@ function modalFixture() {
   document.querySelector = selector => ({ '#modal-root': root, '#modal-root h2': heading, '#app': app, '#title-root': title })[selector];
   opener.focus();
   let openings = 0;
-  const host = createModalHost({ document, getUI: () => ui, beforeOpen: () => { openings++; } });
+  const host = createModalHost({ document, getUI: () => ui, beforeOpen: () => { openings++; }, beforeReplace });
   return { ui, app, title, root, document, opener, first, last, heading, host, openings: () => openings };
 }
 
@@ -145,6 +146,46 @@ test('modal disposal tolerates a removed opener and keeps the hidden game inert 
   f.host.destroy(); f.host.destroy();
   assert.equal(f.ui.modal, null); assert.equal(f.root.innerHTML, '');
   assert.equal(f.app.inert, true); assert.equal(f.title.inert, false);
+});
+
+test('opening, replacing and closing dialogs release active interactions before removing their DOM', () => {
+  const snapshots = [];
+  const f = modalFixture({ beforeReplace: () => snapshots.push({ modal: f.ui.modal, html: f.root.innerHTML }) });
+  f.host.show('<h2>收入</h2>', 'income-modal');
+  const income = f.root.innerHTML;
+  f.host.show('<h2>入仓</h2>', 'loot-modal');
+  const loot = f.root.innerHTML;
+  f.host.close();
+  assert.deepEqual(snapshots, [
+    { modal: null, html: '' },
+    { modal: 'income-modal', html: income },
+    { modal: 'loot-modal', html: loot },
+  ]);
+});
+
+test('loot dialog snapshots the restored drag selection and rebinds the replacement grid', () => {
+  const state = createGame(643), item = state.items.find(item => !item.flags?.protected);
+  state.items = state.items.filter(value => value !== item);
+  state.pendingLoot = [{ ...item, x: null, y: null, cargoX: null, cargoY: null }];
+  const ui = { modal: 'loot-modal', selected: null, lootSelected: item.id, rotation: 2 };
+  const modal = { scrollTop: 120 }, grid = { parentElement: { scrollLeft: 39 } }, calls = [];
+  let html;
+  const controller = createDialogController({
+    getState: () => state, getUI: () => ui,
+    document: { querySelector: selector => selector === '#modal-root .modal' ? modal : grid },
+    host: { show(body) { calls.push('show'); html = body; modal.scrollTop = 0; grid.parentElement.scrollLeft = 0; } },
+    inventory: {
+      beforeRender() { calls.push('cleanup'); ui.rotation = 1; },
+      selectedItem: () => state.pendingLoot[0],
+      bindGrid() { calls.push('bind'); },
+    },
+  });
+  controller.openLootDialog();
+  assert.deepEqual(calls, ['cleanup', 'show', 'bind']);
+  assert.match(html, / · 90°/);
+  assert.doesNotMatch(html, / · 180°/);
+  assert.equal(modal.scrollTop, 120);
+  assert.equal(grid.parentElement.scrollLeft, 39);
 });
 
 test('notification replacement cancels old expiry and disposal clears the remaining timer', () => {

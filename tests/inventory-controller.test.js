@@ -32,7 +32,7 @@ function eventTarget() {
   };
 }
 
-function fixture() {
+function fixture({ pending = false } = {}) {
   let state = createGame(73);
   const ui = { screen: 'game', page: 'hangar', modal: null, selected: null, lootSelected: null, rotation: 0, grab: null };
   const nodes = new Map();
@@ -73,7 +73,18 @@ function fixture() {
     hasPointerCapture: id => captured === id,
     releasePointerCapture: () => { captured = null; released++; },
   });
-  nodes.set('ship-grid', grid);
+  if (pending) {
+    state.items = state.items.filter(candidate => candidate !== item);
+    state.pendingLoot = [item];
+    Object.assign(item, { x: null, y: null, cargoX: null, cargoY: null });
+    ui.modal = 'loot-modal';
+    grid.id = 'loot-cargo-grid';
+    grid.dataset.grid = 'cargo';
+    grid.closest = selector => selector.includes('.cargo-grid') ? grid : null;
+    module.dataset = { action: 'loot-select', moduleId: item.id, lootItem: item.id };
+    module.closest = selector => selector.includes('[data-action]') || selector.includes('[data-loot-item]') ? module : null;
+  }
+  nodes.set(grid.id, grid);
   const document = {
     ...eventTarget(),
     querySelector: selector => selector === '#app' ? { querySelector: () => module } : nodes.get(selector.slice(1)) || null,
@@ -153,16 +164,118 @@ test('render teardown releases an active capture without recursively repainting 
   const f = fixture(), original = structuredClone(f.state());
   f.controller.mount(); f.controller.bindGrid();
   f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 70 });
+  const grab = { ...f.ui.grab };
+  f.controller.rotateActiveDrag();
+  assert.equal(f.ui.rotation, 1);
   f.controller.beforeRender();
   assert.equal(f.controller.hasDrag(), false);
   assert.equal(f.captured(), null);
   assert.equal(f.nodes.has('drag-ghost'), false);
   assert.equal(f.grid.total(), 0);
   assert.equal(f.paints(), 0);
+  assert.equal(f.ui.rotation, 0, 'a removed drag cannot leave an uncommitted rotation selected');
+  assert.deepEqual(f.ui.grab, grab);
   assert.deepEqual(f.state(), original);
   f.pointer('pointerup', { clientX: 90 });
   assert.equal(f.paints(), 0, 'late release from the removed grid cannot submit');
   f.controller.destroy();
+});
+
+test('loot view teardown rolls back the pending proposal without claiming it or repainting', () => {
+  const f = fixture({ pending: true }), original = structuredClone(f.state());
+  f.controller.mount(); f.controller.bindGrid();
+  f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 70 });
+  const grab = { ...f.ui.grab };
+  f.controller.rotateActiveDrag();
+  f.controller.beforeRender();
+  assert.equal(f.controller.hasDrag(), false);
+  assert.equal(f.captured(), null);
+  assert.equal(f.ui.lootSelected, f.item.id);
+  assert.equal(f.ui.rotation, 0);
+  assert.deepEqual(f.ui.grab, grab);
+  assert.equal(f.receipts(), 0, 'the modal host can invoke teardown without reentering itself');
+  f.pointer('pointerup', { clientX: 90 });
+  assert.deepEqual(f.state(), original, 'late release never collects the pending item');
+  assert.equal(f.receipts(), 0);
+  f.controller.destroy();
+});
+
+test('capture loss retargeted to document cancels a loot drag and preserves its prior selected rotation', () => {
+  const f = fixture({ pending: true }), original = structuredClone(f.state());
+  f.ui.lootSelected = f.item.id; f.ui.rotation = 1;
+  f.controller.mount();
+  f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 70 });
+  const grab = { ...f.ui.grab };
+  f.controller.rotateActiveDrag();
+  assert.equal(f.ui.rotation, 2);
+  f.module.releasePointerCapture(7);
+  f.document.fire('lostpointercapture', { target: f.document, pointerId: 7 });
+  assert.equal(f.controller.hasDrag(), false, 'disconnected capture targets lose capture on document');
+  assert.equal(f.ui.rotation, 1);
+  assert.deepEqual(f.ui.grab, grab);
+  assert.equal(f.receipts(), 1);
+  f.pointer('pointerup', { clientX: 90 });
+  assert.equal(f.receipts(), 1, 'the stale release cannot submit a second operation');
+  assert.deepEqual(f.state(), original);
+  f.controller.destroy();
+});
+
+test('teardown never restores a drag over a new selection or a reloaded physical instance', () => {
+  for (const replacement of ['selection', 'save']) {
+    const f = fixture();
+    f.controller.mount();
+    f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 70 });
+    f.controller.rotateActiveDrag();
+    if (replacement === 'selection') f.ui.selected = f.state().items.find(item => item.id !== f.item.id).id;
+    else f.replaceState(structuredClone(f.state()));
+    f.ui.rotation = 3; f.ui.grab = { x: 0.2, y: 0.3 };
+    const expected = structuredClone(f.ui);
+    f.controller.beforeRender();
+    assert.deepEqual(f.ui, expected, replacement);
+    assert.equal(f.controller.hasDrag(), false);
+    f.controller.destroy();
+  }
+});
+
+test('an invalid rotated drop restores the selection and leaves the item unchanged', () => {
+  const f = fixture(), original = structuredClone(f.state());
+  f.controller.mount();
+  f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 70 });
+  const grab = { ...f.ui.grab };
+  f.controller.rotateActiveDrag();
+  f.document.elementsFromPoint = () => [];
+  f.pointer('pointerup', { clientX: 900, clientY: 900 });
+  assert.equal(f.ui.rotation, 0);
+  assert.deepEqual(f.ui.grab, grab);
+  assert.deepEqual(f.state(), original);
+  assert.equal(f.paints(), 1);
+  assert.equal(f.document.fire('click', { pointerId: 7, detail: 1 }).stopped, true);
+  f.controller.destroy();
+});
+
+test('trade drag only stages an offer on its own completed pointer, never after view teardown', () => {
+  for (const replaceView of [false, true]) {
+    const f = fixture(), original = structuredClone(f.state());
+    const cargo = f.state().items.find(item => item.x === null && item.y === null);
+    Object.assign(f.ui, { page: 'trade', buy: [], sell: [] });
+    f.module.dataset = { tradeId: cargo.id, side: 'sell' };
+    f.module.closest = selector => selector.includes('.exchange-item') ? f.module : null;
+    f.nodes.set('offer-drop', {
+      getBoundingClientRect: () => ({ left: 150, right: 250, top: 20, bottom: 120 }),
+      classList: { add() {}, remove() {} },
+    });
+    f.controller.mount();
+    f.pointer('pointerdown'); f.pointer('pointermove', { clientX: 200, clientY: 80 });
+    f.pointer('pointerup', { pointerId: 8, clientX: 200, clientY: 80 });
+    assert.equal(f.controller.hasDrag(), true, 'a second finger cannot submit the trade offer');
+    assert.deepEqual(f.ui.sell, []);
+    if (replaceView) f.controller.beforeRender();
+    f.pointer('pointerup', { clientX: 200, clientY: 80 });
+    assert.deepEqual(f.ui.sell, replaceView ? [] : [cargo.id]);
+    assert.equal(f.paints(), replaceView ? 0 : 1);
+    assert.deepEqual(f.state(), original, 'staging an offer never moves or sells the actual instance');
+    f.controller.destroy();
+  }
 });
 
 test('inventory queries follow the replacement game rather than retaining the previous save', () => {

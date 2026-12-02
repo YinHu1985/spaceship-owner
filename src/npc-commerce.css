@@ -2,14 +2,20 @@
 .game-shell .npc-wallet { display:flex;align-items:center;gap:5px;color:#ddc48e;margin-top:11px;font-size:13px;font-variant-numeric:tabular-nums; }
 .game-shell .npc-wallet small { color:#8f9fa7;font-size:10px;margin-left:2px; }
 .game-shell .npc-roster-field { grid-template-columns:repeat(auto-fit,minmax(160px,230px));justify-content:start;align-content:start; }
-.game-shell .npc-trade-finances { display:flex;align-items:flex-end;flex-direction:column;gap:4px;margin-left:auto;white-space:nowrap; }
-.game-shell .npc-trade-finances span { font-size:11px;color:#aebdc3; }
-.game-shell .npc-trade-finances b { color:#e1c992;margin-left:7px;font-variant-numeric:tabular-nums; }
-.game-shell .npc-trade-finances small { font-size:10px;color:#94a6ad; }
-.game-shell .trade-partner>.npc-trade-finances+.btn { margin-left:0; }
+/* Both wallets stay attached to their own cargo manifest. */
+.game-shell .trade-panel-footer { flex:none;flex-direction:column;align-items:stretch;gap:9px; }
+.game-shell .trade-cargo-status { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;color:#94a6ad; }
+.game-shell .trade-cargo-status>span { display:flex;align-items:center;gap:5px; }
+.game-shell .trade-cargo-status>small { font-size:inherit;white-space:nowrap; }
+.game-shell .trade-funds { display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid #34464e;min-width:0; }
+.game-shell .trade-funds>span:first-child { flex:none;font-size:11px;color:#b9c6ca; }
+.game-shell .trade-funds-amount { display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0;color:#e1c992; }
+.game-shell .trade-funds-amount b { font-family:"SFMono-Regular",Consolas,monospace;font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere; }
 @media(max-width:600px) {
-  .game-shell .trade-partner { flex-wrap:wrap; }
-  .game-shell .npc-trade-finances { flex:1 1 100%;flex-direction:row;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid #34464e;order:2; }
+  .game-shell .trade-funds { flex-direction:column;align-items:flex-start;gap:5px; }
+  .game-shell .trade-funds>span:first-child { font-size:10px; }
+  .game-shell .trade-funds-amount { justify-content:flex-start;gap:4px; }
+  .game-shell .trade-funds-amount b { font-size:13px; }
   .game-shell .npc-roster-field { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .game-shell .npc-wallet { flex-wrap:wrap;font-size:12px; }
 }

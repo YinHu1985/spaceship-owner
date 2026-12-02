@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, getShop, transact } from '../src/domain.js';
+import { getCommercialNpcs, getNpcRecord } from '../src/npcs.js';
+import { renderCommercialPage, renderTradePage } from '../src/ui/views/commerce.js';
+
+function balances(html) {
+  const footers = [...html.matchAll(/<footer class="trade-panel-footer">([\s\S]*?)<\/footer>/g)].map(match => match[1]);
+  assert.equal(footers.length, 2);
+  return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
+}
+
+test('each cargo footer shows its own current funds before and after a shop or adventurer exchange', () => {
+  for (const kind of ['standard', 'traveler']) {
+    const state = createGame(42), npc = getCommercialNpcs(state).find(person => person.kind === kind);
+    state.credits = 100000;
+    const ui = { page: 'trade', npcId: npc.id, buy: [], sell: [] };
+    const offer = getShop(state, npc.id).find(item => !item.untradeable);
+    for (const phase of ['before', 'after']) {
+      if (phase === 'after') assert.equal(transact(state, { npcId: npc.id, buyIds: [offer.id] }).ok, true);
+      const html = renderTradePage({ state, ui }), funds = balances(html);
+      assert.ok(funds.player.includes('我方资金'));
+      assert.ok(funds.player.includes(`<b>${state.credits.toLocaleString('zh-CN')}</b>`));
+      assert.ok(funds.npc.includes('对方资金'));
+      assert.ok(funds.npc.includes(`<b>${getNpcRecord(state, npc.id).credits.toLocaleString('zh-CN')}</b>`));
+      assert.ok(funds.npc.includes(`距补货 ${npc.refreshInSteps} 步`));
+      assert.ok(!html.slice(0, html.indexOf('<div class="trade-layout">')).includes('对方资金'), 'the partner header no longer owns the wallet');
+    }
+    const docking = renderCommercialPage({ state, ui: { ...ui, page: 'commercial' } });
+    assert.ok(docking.includes('class="npc-wallet"'), 'nearby captains retain their docking wallet');
+    assert.ok(docking.includes('class="docking-shop-ledger"'), 'fixed storefronts retain their docking ledger');
+  }
+});

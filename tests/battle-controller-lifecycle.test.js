@@ -1,0 +1,213 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, moveTo, escapeEncounter, computeStats } from '../src/domain.js';
+import { createCombatSimulation } from '../src/combat-simulation.js';
+import { createBattleController } from '../src/ui/controllers/battle-controller.js';
+import { createMenuController } from '../src/ui/controllers/menu-controller.js';
+
+// Exercise the UI/runtime/domain boundary with real battle rules. Only the
+// browser surface and wall clock are replaced; equipment and settlement are real.
+function fixture({ escaped = null } = {}) {
+  const state = createGame(42);
+  moveTo(state, 'n2');
+  assert.ok(state.encounter);
+  if (escaped !== null) {
+    for (let seed = 1; ; seed++) {
+      state.encounter.seed = seed;
+      if (escapeEncounter(structuredClone(state)).escaped === escaped) break;
+    }
+  }
+  const ui = { screen: 'game', page: 'map', quality: 'high', autoPreferred: true, battleSpeed: 1, modal: null };
+  const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [] };
+  const bay = { scrollTop: 0, outerHTML: '' }, canvas = { focus() {} }, retreat = { disabled: false, textContent: '' };
+  const app = { hidden: false, inert: false }, title = { hidden: true };
+  const document = {
+    querySelector: selector => ({ '#combat-canvas': canvas, '#battle-bay': bay, '[data-action="retreat"]': retreat, '#app': app, '#title-root': title }[selector] || null),
+    querySelectorAll: () => [],
+  };
+  const audio = { setPaused() {}, setScene() {}, combatEvent() {}, play() {} };
+  const render = () => { calls.renders++; app.hidden = ui.screen !== 'game'; title.hidden = ui.screen === 'game'; };
+  const persist = () => calls.saves.push(structuredClone(state));
+  const closeModal = () => { ui.modal = null; };
+  const controller = createBattleController({
+    getState: () => state, getUI: () => ui, document, audio,
+    flightSettings: { getSettings: () => ({ testAutopilot: false }) },
+    render, persist,
+    notify: (message, bad) => calls.notices.push({ message, bad }),
+    showModal: (body, kind) => { ui.modal = kind || 'dialog'; calls.dialogs.push({ body, kind }); },
+    closeModal, act: result => result.ok, clearToast() {},
+    startCombat(_canvas, options) {
+      const simulation = createCombatSimulation(options);
+      const runtime = { ...simulation, callbacks: options, destroyed: 0, setQuality() {},
+        destroy() { this.destroyed++; simulation.destroy(); },
+      };
+      calls.runtimes.push(runtime);
+      options.onUpdate(runtime.snapshot());
+      return runtime;
+    },
+  });
+  const menu = createMenuController({
+    session: { getState: () => state, hasSave: () => true }, getUI: () => ui, document,
+    window: { scrollTo() {} }, files: {}, audio, flightSettings: {}, battle: controller,
+    map: { stop() {} }, host: { close: closeModal }, persist, render, notify() {},
+  });
+  controller.launch();
+  return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title };
+}
+
+test('pause, main menu and continue retain one frozen battlefield until explicit resume', () => {
+  const { state, ui, calls, controller, runtime, menu, app, title } = fixture();
+  runtime.step(120);
+  controller.pause();
+  const paused = runtime.snapshot(), campaign = structuredClone(state);
+  menu.actions['main-menu']();
+  assert.equal(ui.screen, 'menu');
+  assert.equal(app.hidden, true);
+  assert.equal(runtime.step(600), 0);
+  assert.deepEqual(runtime.snapshot(), paused);
+  const renders = calls.renders;
+  menu.actions['continue-game']();
+  assert.equal(ui.screen, 'game');
+  assert.equal(app.hidden, false);
+  assert.equal(title.hidden, true);
+  assert.equal(app.inert, false);
+  assert.equal(calls.renders, renders, 'continuing must reveal the existing canvas instead of rebuilding it');
+  assert.equal(calls.runtimes.length, 1);
+  assert.equal(runtime.destroyed, 0);
+  assert.deepEqual(state, campaign);
+  assert.deepEqual(runtime.snapshot(), paused);
+  assert.equal(runtime.step(600), 0, 'continue preserves the pause overlay');
+  controller.resume();
+  assert.equal(runtime.step(1), 1);
+  assert.equal(runtime.snapshot().simTick, paused.simTick + 1);
+  controller.destroy();
+});
+
+test('successful paused retreat preserves current hull and disposes the battle without settlement rewards', () => {
+  const { state, ui, calls, controller, runtime } = fixture({ escaped: true });
+  runtime.updateLoadout({ ...computeStats(state), maxHull: 93 });
+  runtime.step(120);
+  controller.pause();
+  const before = runtime.snapshot(), credits = state.credits, items = structuredClone(state.items);
+  assert.equal(controller.retreat().escaped, true);
+  assert.equal(state.hull, before.hull);
+  assert.equal(state.encounter, null);
+  assert.equal(state.credits, credits);
+  assert.deepEqual(state.items, items);
+  assert.equal(ui.page, 'map');
+  assert.equal(runtime.destroyed, 1);
+  assert.equal(controller.isActive(), false);
+  assert.equal(runtime.step(120), 0);
+  assert.equal(calls.dialogs.length, 0);
+  assert.equal(calls.saves.at(-1).hull, before.hull);
+});
+
+test('failed retreat resumes the existing battlefield and locks further escape attempts', () => {
+  const { state, calls, controller, runtime, retreat } = fixture({ escaped: false });
+  runtime.step(120);
+  controller.pause();
+  const before = runtime.snapshot();
+  assert.equal(controller.retreat().escaped, false);
+  assert.equal(state.encounter.escapeAttempted, true);
+  assert.equal(retreat.disabled, true);
+  assert.equal(runtime.snapshot().paused, false);
+  assert.equal(runtime.snapshot().simTick, before.simTick);
+  assert.equal(runtime.step(1), 1);
+  assert.equal(runtime.snapshot().simTick, before.simTick + 1);
+  assert.equal(calls.runtimes.length, 1);
+  assert.equal(runtime.destroyed, 0);
+  controller.destroy();
+});
+
+test('callbacks from a retreated runtime cannot modify the next battle or settle it', () => {
+  const { state, calls, controller, runtime } = fixture({ escaped: true });
+  const encounter = structuredClone(state.encounter);
+  controller.pause();
+  controller.retreat();
+  state.encounter = { ...encounter, seed: encounter.seed + 1 };
+  controller.launch();
+  const active = calls.runtimes.at(-1), campaign = structuredClone(state), hud = structuredClone(controller.getHud());
+  runtime.callbacks.onUpdate({ hull: 1, paused: false, weaponStatus: [] });
+  runtime.callbacks.onComplete({ victory: false, hull: 0, kills: 99, bosses: 2 });
+  assert.deepEqual(state, campaign);
+  assert.deepEqual(controller.getHud(), hud);
+  assert.equal(controller.isActive(), true);
+  assert.equal(active.destroyed, 0);
+  assert.equal(active.step(1), 1);
+  assert.equal(calls.dialogs.length, 0);
+  controller.destroy();
+});
+
+test('real simulation victory with rejected settlement preserves the encounter and campaign', () => {
+  const { state, ui, calls, controller, runtime } = fixture();
+  const stats = computeStats(state);
+  runtime.updateLoadout({ ...stats, maxHull: 1e6, shield: 1e6, energy: 1e6, regen: 1e6,
+    weapons: stats.weapons.map(weapon => ({ ...weapon, damage: 1e6, mode: 'auto', energyCost: 0, interval: .02 })),
+  });
+  state.nextId = Number.MAX_SAFE_INTEGER;
+  const campaign = structuredClone(state);
+  runtime.step(12000);
+  assert.equal(runtime.snapshot().progress, 1, 'the real battle reached victory');
+  assert.equal(runtime.destroyed, 1);
+  assert.equal(controller.isActive(), false);
+  assert.deepEqual(state, campaign);
+  assert.equal(ui.page, 'map');
+  assert.equal(calls.dialogs.length, 0);
+  assert.equal(calls.saves.length, 0);
+  assert.equal(calls.notices.at(-1).bad, true);
+});
+
+test('rescue settles once, preserves equipment and prevents the abandoned runtime from advancing', () => {
+  const { state, ui, calls, controller, runtime } = fixture();
+  runtime.step(120);
+  controller.pause();
+  const items = structuredClone(state.items), credits = state.credits;
+  controller.requestRescue();
+  assert.equal(runtime.snapshot().paused, true);
+  assert.ok(ui.modal);
+  const result = controller.confirmRescue();
+  assert.equal(result.defeat, true);
+  assert.equal(state.credits, credits - Math.min(credits, Math.floor(credits * .12) + 40));
+  assert.equal(state.hull, Math.ceil(computeStats(state).maxHull * .55));
+  assert.equal(state.fuel, state.maxFuel);
+  assert.equal(state.map.nodes.find(node => node.id === state.map.currentId).type, 'station');
+  assert.deepEqual(state.items, items);
+  assert.equal(state.encounter, null);
+  assert.equal(runtime.destroyed, 1);
+  assert.equal(runtime.step(120), 0);
+  assert.equal(ui.page, 'hangar');
+  assert.equal(calls.dialogs.at(-1).kind, 'result-modal');
+  const settled = structuredClone(state), saved = calls.saves.length;
+  controller.confirmRescue();
+  assert.deepEqual(state, settled);
+  assert.equal(calls.saves.length, saved);
+});
+
+test('battle module and shortcut changes retain simulation, cooldowns and physical item positions', () => {
+  const { state, calls, controller, runtime } = fixture();
+  const beam = state.items.find(item => item.type === 'beam'), battery = state.items.find(item => item.type === 'battery');
+  const positions = state.items.map(({ id, x, y, rotation, cargoX, cargoY }) => ({ id, x, y, rotation, cargoX, cargoY }));
+  runtime.step(1);
+  const before = runtime.snapshot(), renders = calls.renders;
+  controller.changeWeaponBinding('e', beam.id);
+  assert.equal(state.weaponBindings.e, beam.id);
+  assert.equal(runtime.snapshot().weaponStatus.find(weapon => weapon.id === beam.id).mode, 'manual');
+  assert.equal(controller.fireBoundWeapon('e').ok, false, 'binding a firing weapon cannot reset its cooldown');
+  controller.changeModuleMode(beam.id, 'off');
+  controller.changeModuleMode(beam.id, 'manual');
+  const switched = runtime.snapshot();
+  assert.equal(switched.simTick, before.simTick);
+  assert.deepEqual(switched.projectiles, before.projectiles);
+  assert.equal(switched.energy, before.energy);
+  assert.deepEqual(switched.shotsFired, before.shotsFired);
+  assert.equal(switched.weaponStatus.find(weapon => weapon.id === beam.id).cooldownRemaining,
+    before.weaponStatus.find(weapon => weapon.id === beam.id).cooldownRemaining);
+  controller.changeModuleMode(battery.id, 'off');
+  controller.changeModuleMode(battery.id, 'on');
+  assert.equal(runtime.snapshot().energy, 0, 'restoring battery capacity does not refill it');
+  assert.deepEqual(state.items.map(({ id, x, y, rotation, cargoX, cargoY }) => ({ id, x, y, rotation, cargoX, cargoY })), positions);
+  assert.equal(calls.renders, renders, 'the battle canvas must not be replaced by equipment controls');
+  assert.equal(calls.runtimes.length, 1);
+  assert.equal(runtime.destroyed, 0);
+  controller.destroy();
+});
