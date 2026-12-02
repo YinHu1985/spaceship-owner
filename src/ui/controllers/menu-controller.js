@@ -5,7 +5,7 @@ import { SHIP_CONFIGURATIONS, configurationDimensions } from '../../ship-config.
 import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-identity.js';
 import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
 import { shipArt } from '../../art.js';
-import { campaignSummary, renderDifficultyPreview } from '../../main-menu.js';
+import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro } from '../../main-menu.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
@@ -41,11 +41,17 @@ export function createMenuController({session,getUI,document,window,files,audio,
     map.stop('new-game');battle.destroy();
     const state=createGame(undefined,config,ui.newShip);session.replace(state);host.close();resetGameSelection(ui,state);
     ui.autoPreferred=true;ui.battleSpeed=1;persist();render();window.scrollTo(0,0);
+    host.show(renderCampaignIntro(state),'campaign-intro-modal');
+  }
+  function readPressureConfig() {
+    const current=getUI().newConfig.pressure,preset=$('#voyage-pressure-preset')?.value??current?.preset??'standard';
+    return preset==='custom'?{preset,graceSteps:Number($('#voyage-pressure-grace')?.value??current?.graceSteps),intervalSteps:Number($('#voyage-pressure-interval')?.value??current?.intervalSteps)}:{preset};
   }
   function beginNewGame() {
     const ui=getUI(),count=$('#voyage-count');if(count&&!count.reportValidity())return;
-    const config=normalizeCampaignConfig({...ui.newConfig,sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value??ui.newConfig.sectorCount),sectorSize:Number($('#voyage-size')?.value??ui.newConfig.sectorSize)});
-    if(!config)return notify('请选择有效的地图规模与星区数量。',true);
+    if(['#voyage-pressure-grace','#voyage-pressure-interval'].some(selector=>{const input=$(selector);return input&&!input.reportValidity();}))return;
+    const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value??ui.newConfig.sectorCount),sectorSize:Number($('#voyage-size')?.value??ui.newConfig.sectorSize)});
+    if(!config)return notify('请选择有效的地图规模、星区数量与主线推进频率。',true);
     ui.newConfig=config;ui.newShip=normalizeShipIdentity({...ui.newShip,name:$('#voyage-ship-name-input')?.value??ui.newShip.name});
     if(session.hasSave())return host.show(renderNewGameConfirm({ui,config}),'new-game-confirm');
     newGame();
@@ -61,10 +67,12 @@ export function createMenuController({session,getUI,document,window,files,audio,
       const limited=Array.from(target.value).slice(0,16).join('');if(limited!==target.value)target.value=limited;
       ui.newShip.name=limited;refreshShipPreview();return;
     }
-    if(['voyage-count','voyage-size'].includes(target.id)){
+    if(['voyage-count','voyage-size','voyage-pressure-preset','voyage-pressure-grace','voyage-pressure-interval'].includes(target.id)){
       const count=$('#voyage-count'),size=$('#voyage-size');
-      const config=normalizeCampaignConfig({...ui.newConfig,sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
-      if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);}return;
+      const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
+      if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
+        if(!['voyage-pressure-grace','voyage-pressure-interval'].includes(target.id))$('#voyage-pressure-config').outerHTML=renderPressureSettings(config);
+      }return;
     }
     const key=target.dataset.audioSetting;if(!['music','effects'].includes(key))return;
     audio.setSettings({[key]:Number(target.value)/100});
@@ -72,6 +80,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
   }
   async function change(event) {
     const target=event.target;
+    if(target.id==='voyage-pressure-preset'||target.id==='voyage-size')input(event);
     if(target.dataset.audioSetting==='effects')audio.play('confirm');
     if(!['save-import','menu-save-import'].includes(target.id)||!target.files?.[0])return;
     const revision=++importRevision;
@@ -89,7 +98,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
   const actions={
     'main-menu':returnToMenu,'continue-game':continueGame,
     'new-game'(){map.stop('menu');battle.pause();host.close();getUI().screen='new';render();window.scrollTo(0,0);},
-    'campaign-mode'(button){getUI().newConfig=button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:{...DEFAULT_CAMPAIGN_CONFIG};render();},
+    'campaign-mode'(button){const ui=getUI(),pressure=ui.newConfig.pressure;ui.newConfig=normalizeCampaignConfig({...(button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:DEFAULT_CAMPAIGN_CONFIG),pressure});render();},
     'new-ship-configuration'(button){if(Object.hasOwn(SHIP_CONFIGURATIONS,button.dataset.configuration)){getUI().newShip.configuration=button.dataset.configuration;refreshShipPreview();}},
     'new-ship-color'(button){if(Object.hasOwn(SHIP_COLORS,button.dataset.color)){getUI().newShip.color=button.dataset.color;refreshShipPreview();}},
     'random-ship-name'(){const ui=getUI();ui.newShip.name=randomShipName(Math.random,normalizeShipIdentity(ui.newShip).name);$('#voyage-ship-name-input').value=ui.newShip.name;refreshShipPreview();},

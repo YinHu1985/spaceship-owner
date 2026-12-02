@@ -33,6 +33,8 @@ flowchart TD
 | 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
 | 改造 | `refit` | 配方、强化预览、材料消耗、拆解回收 |
 | 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
+| 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
+| 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
 | 战斗规则 | `combat-simulation`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、独立伤害、AI、敌舰/地表、世界尺寸 |
 | 存档 | `save-state`、`platform/save-storage` | 平台无关验证，以及宿主提供的存储接口 |
 | 页面视图 | `ui/views/*`、`ui/view-helpers`、`ui/map-display` | 显式接收数据，生成页面、弹窗、地图与通用控件 HTML |

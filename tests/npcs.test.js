@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
 import {getCommercialNpcs,getNpc,getNpcDialogue,getNpcActions,getNpcInteractionPolicy,ensureNpcState,advanceNpcTravel,getNpcRecord,NPC_REFRESH_STEPS,npcStockKey} from '../src/npcs.js';
 
-const stationState=()=>{const s={seed:42,sector:1,day:1,encounter:null,shops:{},map:{currentId:'n0',nodes:[{id:'n0',name:'泊湾空间站',type:'station'},{id:'n4',name:'白塔中继站',type:'station'},{id:'n2',name:'灰烬航道',type:'combat'}]}};ensureNpcState(s);return s;};
+const peacefulGame=seed=>G.createGame(seed,{pressure:{preset:'off'}});
+const stationState=()=>{const s={campaign:{config:{pressure:{preset:'off'}}},seed:42,sector:1,day:1,encounter:null,shops:{},map:{currentId:'n0',nodes:[{id:'n0',name:'泊湾空间站',type:'station'},{id:'n4',name:'白塔中继站',type:'station'},{id:'n2',name:'灰烬航道',type:'combat'}]}};ensureNpcState(s);return s;};
 
 test('commercial roster deterministically exposes five independently addressable NPCs',()=>{
   const state=stationState(),before=JSON.stringify(state),roster=getCommercialNpcs(state);
@@ -88,7 +89,7 @@ function step(state){
 }
 
 test('purchases, funds, sold-out inventories and relationships persist across travel and reload until 12 actual steps',()=>{
-  const s=G.createGame(42),supplier=getCommercialNpcs(s)[0],record=getNpcRecord(s,supplier.id),offer=G.getShop(s)[0],initialFunds=record.credits;
+  const s=peacefulGame(42),supplier=getCommercialNpcs(s)[0],record=getNpcRecord(s,supplier.id),offer=G.getShop(s)[0],initialFunds=record.credits;
   s.credits=100000;assert.equal(G.transact(s,{buyIds:[offer.id]}).ok,true);assert.equal(record.credits,initialFunds+offer.price);
   const stock=structuredClone(G.getShop(s)),funds=record.credits;
   for(let i=0;i<2;i++)step(s);
@@ -101,14 +102,14 @@ test('purchases, funds, sold-out inventories and relationships persist across tr
 });
 
 test('unsuccessful movement, emergency extra days and UI reads never grant extra refresh turns',()=>{
-  const s=G.createGame(4),npc=getCommercialNpcs(s)[0];getNpcRecord(s,npc.id).credits=0;
+  const s=peacefulGame(4),npc=getCommercialNpcs(s)[0];getNpcRecord(s,npc.id).credits=0;
   for(let i=0;i<30;i++){assert.equal(G.moveTo(s,s.map.currentId).ok,false);getCommercialNpcs(s);G.getShop(s);}
   assert.equal(s.npcs.steps,0);assert.equal(getNpc(s,npc.id).credits,0);
   s.fuel=0;step(s);assert.equal(s.day,3);assert.equal(s.npcs.steps,1);
 });
 
 test('cash-poor NPCs refuse unaffordable sales atomically but can use proceeds from a simultaneous swap',()=>{
-  const s=G.createGame(7),npc=getCommercialNpcs(s)[0],record=getNpcRecord(s,npc.id),sale=G.getCargoItems(s).find(i=>i.type==='missile'),offer=G.getShop(s).find(i=>i.type==='beam');
+  const s=peacefulGame(7),npc=getCommercialNpcs(s)[0],record=getNpcRecord(s,npc.id),sale=G.getCargoItems(s).find(i=>i.type==='missile'),offer=G.getShop(s).find(i=>i.type==='beam');
   record.credits=0;const before=JSON.stringify(s),quote=G.quoteTrade(s,{sellIds:[sale.id]});
   assert.equal(quote.ok,false);assert.match(quote.message,/对方资金不足/);assert.equal(G.transact(s,{sellIds:[sale.id]}).ok,false);assert.equal(JSON.stringify(s),before);
   const result=G.transact(s,{buyIds:[offer.id],sellIds:[sale.id]});assert.equal(result.ok,true);assert.equal(record.credits,result.net);
@@ -116,7 +117,7 @@ test('cash-poor NPCs refuse unaffordable sales atomically but can use proceeds f
 });
 
 test('traveller owned money and stock survive appearances at different locations',()=>{
-  const s=G.createGame(38),npc=getCommercialNpcs(s)[1],record=getNpcRecord(s,npc.id),stock=G.getShop(s,npc.id);stock.splice(0,stock.length);record.credits=123;
+  const s=peacefulGame(38),npc=getCommercialNpcs(s)[1],record=getNpcRecord(s,npc.id),stock=G.getShop(s,npc.id);stock.splice(0,stock.length);record.credits=123;
   let found=false;
   for(let i=1;i<12;i++){
     step(s);const present=getCommercialNpcs(s).find(n=>n.id===npc.id);
@@ -126,7 +127,7 @@ test('traveller owned money and stock survive appearances at different locations
 });
 
 test('NPC level biases appearances and equipment quality without hard-locking travel',()=>{
-  const low=G.createGame(4),high=G.createGame(4);high.sector=10;high.map=G.generateMap(high.seed,10,high);high.sectorMaps[10]=high.map;ensureNpcState(high);
+  const low=peacefulGame(4),high=peacefulGame(4);high.sector=10;high.map=G.generateMap(high.seed,10,high);high.sectorMaps[10]=high.map;ensureNpcState(high);
   let lowTotal=0,highTotal=0,farAtLow=0;
   for(let i=0;i<400;i++){
     for(const n of getCommercialNpcs(low).slice(1)){const level=getNpcRecord(low,n.id).level;lowTotal+=level;if(level>=8)farAtLow++;}
@@ -140,6 +141,6 @@ test('NPC level biases appearances and equipment quality without hard-locking tr
 });
 
 test('malformed persistent funds or clocks and obsolete pre-NPC saves fail validation',()=>{
-  const old=G.createGame(8);delete old.npcs;assert.equal(G.validateState(old),false);
-  for(const change of [s=>s.npcs.steps=-1,s=>s.npcs.steps=s.day,s=>Object.values(s.npcs.records)[0].credits=-1,s=>Object.values(s.npcs.records)[0].lastRefreshStep=1,s=>Object.values(s.npcs.records)[0].level=11]){const invalid=G.createGame(8);change(invalid);assert.equal(G.validateState(invalid),false);}
+  const old=peacefulGame(8);delete old.npcs;assert.equal(G.validateState(old),false);
+  for(const change of [s=>s.npcs.steps=-1,s=>s.npcs.steps=s.day,s=>Object.values(s.npcs.records)[0].credits=-1,s=>Object.values(s.npcs.records)[0].lastRefreshStep=1,s=>Object.values(s.npcs.records)[0].level=11]){const invalid=peacefulGame(8);change(invalid);assert.equal(G.validateState(invalid),false);}
 });

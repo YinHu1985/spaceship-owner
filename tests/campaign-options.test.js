@@ -23,7 +23,7 @@ function chartHullArea(nodes) {
 
 test('campaign configuration has strict bounds, mode-specific sizes and isolated defaults',()=>{
   assert.deepEqual(normalizeCampaignConfig(),DEFAULT_CAMPAIGN_CONFIG);
-  assert.deepEqual(normalizeCampaignConfig({mode:'single'}),{mode:'single',sectorCount:1,sectorSize:80});
+  assert.deepEqual(normalizeCampaignConfig({mode:'single'}),{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'standard',graceSteps:23,intervalSteps:2}});
   for(const value of [null,[],{mode:'unknown'},{mode:'single',sectorCount:2},{sectorCount:1},{sectorCount:31},{sectorCount:'5'},{sectorSize:17},{mode:'sectors',sectorSize:120},{mode:'single',sectorSize:15},{unexpected:true}])assert.equal(normalizeCampaignConfig(value),null);
   const campaign=createCampaign({sectorCount:20,sectorSize:50}),state={campaign};
   assert.equal(getSectorCount(state),20);assert.equal(getCampaignConfig(campaign).sectorSize,50);
@@ -49,7 +49,9 @@ test('expanded sector charts have exact chosen sizes, connected local loops, saf
     assert.ok(map.edges.length>map.nodes.length);
     assert.deepEqual(map.nodes.filter(n=>n.type==='gate').map(n=>n.targetSector).sort((a,b)=>a-b),[sector-1,sector+1].filter(s=>s>=1&&s<=sectorCount));
     assert.ok(map.nodes.filter(n=>n.type==='station').length>=3);
-    assert.deepEqual([...new Set(map.nodes.filter(n=>n.type==='station').flatMap(n=>n.specialties))].sort(),[...SPECIALTY_GOODS].sort());
+    const ports=map.nodes.filter(n=>n.type==='station');
+    assert.equal(new Set(ports.map(node=>node.stationType)).size,Math.min(4,ports.length));
+    if(ports.length>=4)assert.deepEqual([...new Set(ports.flatMap(n=>n.specialties))].sort(),[...SPECIALTY_GOODS].sort());
     for(const node of map.nodes){assert.ok(node.x>=8&&node.x<=92&&node.y>=8&&node.y<=92);assert.ok(map.edges.filter(edge=>edge.includes(node.id)).length>=2);if(node.type==='station')assert.equal(node.danger,0);}
     assert.equal(map.nodes.filter(n=>n.finalBoss).length,sector===sectorCount?1:0);
     assert.deepEqual(map,generateWorld(293,sector,config));

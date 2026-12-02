@@ -4,6 +4,7 @@ import { animateMapHop, centerStarMapNode } from '../../star-map.js';
 import { setupMapViewport, updateMapControls, MAP_DISPLAY_PRESETS, MAP_ZOOM_LIMITS } from '../../map-view.js';
 import { createEventScope } from '../lifecycle.js';
 import { renderRouteDetails, renderTravelStatus } from '../views/navigation-status.js';
+import { getOccupationInfo } from '../../campaign-pressure.js';
 
 /** Owns map camera and one navigation run. Models are supplied by the application. */
 export function createMapController({
@@ -17,6 +18,13 @@ export function createMapController({
   let travel = { active:false, routeIds:[], hopping:false };
   const navigator = createRouteNavigator({
     getState,
+    beforeStep: ({state,toId,step}) => {
+      // An explicit departure accepts the first hop. Later threatened hops pause
+      // before animation so a long route cannot silently cross the AI front.
+      if(step===1)return null;
+      const node=state.map.nodes.find(n=>n.id===toId),intel=getOccupationInfo(state,node,state.sector,{steps:(state.npcs?.steps||0)+1});
+      return intel.occupied||intel.warning?{reason:'occupation-warning',nodeId:toId,message:`${node.name}${intel.occupied?'预计抵达时已沦陷，将遭遇 10 级守军':'已进入失守预警'}。自动航行已暂停。`}:null;
+    },
     animateStep: ({fromId,toId,map,signal}) => {
       audio.play('travel');
       return animateStep($('#galaxy'),map,fromId,toId,{duration:700,signal});
@@ -36,6 +44,7 @@ export function createMapController({
     onStop: ({reason,result}) => {
       if(destroyed)return;
       if(reason==='cancelled')notify('自动航行已取消。');
+      else if(reason==='occupation-warning'){getUI().node=result.nodeId;render();notify(result.message,true);}
       else if(['error','interrupted','state-changed'].includes(reason))notify('航行已中断，请重新选择目的地。',true);
       else if(result?.ok&&!getUI().modal)notify(result.message);
     },

@@ -6,6 +6,8 @@ import { resolveItem, normalizeItemInstance } from './equipment.js';
 import { makeItemInstance, createOwnedItem, canAllocateItems } from './item-instances.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
 import { rng } from './random.js';
+import { getStationProfile, commodityPriceMultiplier, stationDemandGoods } from './location-profiles.js';
+import { isLocationServiceAvailable } from './campaign-pressure.js';
 
 export const SHOP_CATALOG_VERSION = 5;
 const knownType = type => typeof type === 'string' && Object.hasOwn(CATALOG, type);
@@ -39,13 +41,16 @@ function filterStock(stock, rule) {
 
 export function getStationSpecialties(state, nodeId = state.map.currentId) {
   const node = state.map.nodes.find(n => n.id === nodeId);
-  return node?.type === 'station' && Array.isArray(node.specialties)
-    ? [...new Set(node.specialties.filter(type => COMMODITY_TYPES.includes(type)))] : [];
+  return [...(getStationProfile(node)?.specialties || [])];
+}
+
+export function getStationDemandGoods(state, nodeId = state.map.currentId) {
+  return stationDemandGoods(state.map.nodes.find(n => n.id === nodeId));
 }
 
 function resolvedTradePrice(state, itemOrType, resolved, side, npc) {
   if (resolved.cargoOnly) {
-    const local = resolved.price * (getStationSpecialties(state).includes(resolved.type) ? .5 : 1);
+    const local = resolved.price * commodityPriceMultiplier(state.map.nodes.find(n => n.id === state.map.currentId), resolved.type);
     return side === 'sell' ? Math.floor(local * .6) : Math.round(local);
   }
   if (side === 'sell') return Math.floor(resolved.price * .6);
@@ -211,6 +216,7 @@ export function quoteTrade(state, selection = {}) {
 
 export function transact(state, selection = {}) {
   if (state.encounter) return fail('请先处理当前遭遇，再与此处人员交易。');
+  if (!isLocationServiceAvailable(state)) return fail('此处仍受 AI 封锁，无法交易。需要先击败占领军，或前往安全港口。');
   const { buyIds = [], sellIds = [] } = selection;
   if (!Array.isArray(buyIds) || !Array.isArray(sellIds)) return fail('交易清单格式无效。');
   if (!buyIds.length && !sellIds.length) return fail('先将物品放入中间的交易区。');

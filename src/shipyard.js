@@ -5,8 +5,9 @@ import { resolveItem } from './equipment.js';
 import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { log, good, bad, hasPendingLoot } from './state-events.js';
+import { isLocationServiceAvailable } from './campaign-pressure.js';
 
-function atStation(state) { return !state.encounter&&state.map.nodes.find(n=>n.id===state.map.currentId)?.type==='station'; }
+function atStation(state) { return isLocationServiceAvailable(state)&&state.map.nodes.find(n=>n.id===state.map.currentId)?.type==='station'; }
 
 export function repair(state) {
   if(!atStation(state))return bad('请在空间站维修舰船。');

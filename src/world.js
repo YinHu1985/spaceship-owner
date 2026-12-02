@@ -1,11 +1,11 @@
 /** Seeded, bidirectional sandbox sector. No column or story-progression ordering. */
 import { getCampaignConfig, getSectorCount, getSectorInfo } from './campaign.js';
 import { hash, rng } from './random.js';
+import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
 export const SPECIALTY_GOODS = ['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
 const REGION_NAMES = ['苍蓝帷幕','铁锈星带','回声星簇','静默边疆'];
-const STATION_IDS = ['n0','n4','n10'];
 const BASE_POSITIONS = [[49,48],[30,49],[53,26],[62,65],[20,26],[35,12],[73,16],[88,34],[84,73],[61,87],[29,79],[12,64],[11,44],[44,67],[83,52]];
 const NAMES = ['星环中继站','旧日泊位','碎光巡逻域','低语回廊','烛光铸造港','尘封矿带','赤潮前哨','遗落锚地','裂隙航道','星尘回声','浮冰科研站','漂流者墓场','远岸暗礁','暮色航标','折光跃迁门'];
 const clamp = n => Math.max(8,Math.min(92,n));
@@ -41,20 +41,18 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
     const existing=new Set(map.edges.filter(Array.isArray).map(e=>[...e].sort().join(':')));
     for(const edge of routes(seed,sector))if(edge.every(id=>ids.has(id))&&!existing.has([...edge].sort().join(':')))map.edges.push(edge);
   }
-  const random=rng(`${seed}:${sector}:specialties`);
-  const pools=[['ore_titanium','superconducting_coil'],['helium3','nav_chip'],['antimatter_catalyst','quantum_processor']];
-  // A seeded rotation varies the economy while keeping each port's supply distinct.
-  const shift=Math.floor(random()*pools.length);
+  const stationTypes=Object.keys(STATION_TYPES),lootProfiles=Object.keys(LOOT_PROFILES);
+  const stationOrder=orderedStations(map),shift=hash(`${seed}:station-industries`)%stationTypes.length+(sector-1)*stationOrder.length;
   for(const node of map.nodes) {
     if(!node || typeof node!=='object')continue;
     const r=regionIndex(node),central=Math.hypot(node.x-50,node.y-50)<24;
     if(migrating||typeof node.regionId!=='string')node.regionId=central?'inner':`region-${r}`;
     if(migrating||typeof node.region!=='string')node.region=central?'环星商路':REGION_NAMES[r];
     if(node.type==='station') {
-      const stationIndex=map.expanded?map.nodes.filter(n=>n.type==='station').findIndex(n=>n.id===node.id):STATION_IDS.indexOf(node.id);
-      const valid=Array.isArray(node.specialties)&&node.specialties.length>0&&node.specialties.every(id=>SPECIALTY_GOODS.includes(id));
-      if(!valid)node.specialties=[...pools[((stationIndex<0?hash(node.id):stationIndex)+shift)%pools.length]];
+      if(!Object.hasOwn(STATION_TYPES,node.stationType))node.stationType=stationTypes[(stationOrder.indexOf(node.id)+shift)%stationTypes.length];
+      node.specialties=[...STATION_TYPES[node.stationType].specialties];
     }else if(!Array.isArray(node.specialties))node.specialties=[];
+    if(['salvage','combat','anomaly'].includes(node.type)&&!Object.hasOwn(LOOT_PROFILES,node.lootProfile))node.lootProfile=lootProfiles[hash(`${seed}:${sector}:${node.id}:recovery-profile`)%lootProfiles.length];
     if(typeof node.lastActivityDay!=='number')node.lastActivityDay=0;
   }
   map.worldVersion=WORLD_VERSION;
@@ -62,6 +60,14 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
   if(!Array.isArray(map.regions))map.regions=[{id:'inner',name:'环星商路',x:50,y:49},...REGION_NAMES.map((name,i)=>({id:`region-${i}`,name,x:[76,25,24,76][i],y:[81,81,18,18][i]}))];
   ensureSectorGates(map,sector,config);
   return ensureCampaignObjectives(map,sector,config);
+}
+
+/** Nearby ports offer consecutive links in the production chain, independent of node IDs. */
+function orderedStations(map) {
+  const origin=map.originId||'n0',distances=new Map([[origin,0]]),queue=[origin],neighbors=new Map();
+  for(const [a,b]of map.edges||[]){if(!neighbors.has(a))neighbors.set(a,[]);if(!neighbors.has(b))neighbors.set(b,[]);neighbors.get(a).push(b);neighbors.get(b).push(a);}
+  for(let i=0;i<queue.length;i++)for(const next of neighbors.get(queue[i])||[])if(!distances.has(next)){distances.set(next,distances.get(queue[i])+1);queue.push(next);}
+  return map.nodes.filter(node=>node?.type==='station').sort((a,b)=>(distances.get(a.id)??Infinity)-(distances.get(b.id)??Infinity)||a.id.localeCompare(b.id)).map(node=>node.id);
 }
 
 /** Add return gates once, retaining all old destinations and exploration records. */

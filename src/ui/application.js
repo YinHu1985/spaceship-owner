@@ -20,6 +20,7 @@ import { createMapActions } from './actions/map-actions.js';
 import { createBattleActions } from './actions/battle-actions.js';
 import { renderShell } from './views/shell.js';
 import { renderPage, isPage } from './views/pages.js';
+import { renderCampaignNotice } from './views/dialogs.js';
 
 /** Composition root. Feature internals are private; only host services cross this boundary. */
 export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences}) {
@@ -58,6 +59,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   function act(result,{quiet=false,showIncome=true}={}) {
     const accepted=session.accept(result);
     if(showIncome&&accepted.receipt)ui.income=accepted.receipt;
+    if(result.ok&&result.campaignNotice)ui.campaignNotice=result.campaignNotice;
     saveFeedback(accepted.saved);
     if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
     return result.ok;
@@ -95,6 +97,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){
       if(ui.income)dialogs.openIncome();
+      else if(ui.campaignNotice){const notice=ui.campaignNotice;ui.campaignNotice=null;host.show(renderCampaignNotice(notice),'campaign-notice-modal');}
       else if(state.encounter&&ui.page!=='battle'&&!ui.preparingEncounter)dialogs.openEncounter();
       else if(state.pendingLoot?.length)dialogs.openLootDialog();
     }

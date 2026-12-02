@@ -1,5 +1,6 @@
 /** Data-only module catalog; original keys preserve legacy module values. */
 import { MATERIAL_DEFINITIONS } from './refit-data.js';
+import { commodityCategory } from './location-profiles.js';
 const BASE_CATALOG = {
   beam: { name: '红激光炮', category: 'weapon', color: '#6de0ce', shape: [[0,0],[0,1],[0,2]], price: 290, description: '每门炮独立发射一次光束攻击，双芯外观只结算一次伤害。敌方护盾提供固定减伤。', stats: { beam: 18 }, synergy: '相邻电池：光束伤害 +20%' },
   cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
@@ -126,7 +127,7 @@ for(const [type,name,rarity,price,shape,description]of [
   ['helium3','超流体氦三','orange',24000,[[0,0],[1,0],[0,1],[1,1]],'深空聚变工业所需的低温燃料。'],
   ['quantum_processor','量子处理器','orange',40000,[[0,0],[1,0]],'用于大型量子计算系统的核心组件。'],
 ]){
-  CATALOG[type]={family:type,name,rarity,category:'commodity',cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价出售，跨城贸易可获差价。`,synergy:'贸易商品：不能安装，不提供舰船属性'};
+  CATALOG[type]={family:type,name,rarity,category:'commodity',commodityCategory:commodityCategory(type),cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价供应，需求该类货物的空间站高价收购。`,synergy:'贸易商品：不能安装，不提供舰船属性'};
 }
 
 for(const [type,material]of Object.entries(MATERIAL_DEFINITIONS)){

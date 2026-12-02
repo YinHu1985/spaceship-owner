@@ -11,7 +11,7 @@ test('new combat and anomaly encounters inherit the actual map star',()=>{
       assert.equal(moveTo(state,nodeId).ok,true);
       if(!state.encounter)continue;
       const stellarType=getCelestialBody(state,node).id;
-      assert.deepEqual(state.encounter.sceneContext,{stellarType,nodeType:node.type});
+      assert.deepEqual(state.encounter.sceneContext,{stellarType,nodeType:node.type,lootProfile:node.lootProfile});
       observed.add(stellarType);
       if(node.type==='anomaly')ambushes++;
     }
@@ -27,7 +27,7 @@ test('legacy and imported encounter environments are rebuilt from the map, inclu
     if(candidate.encounter.sceneContext.stellarType==='black-hole'){state=candidate;break;}
   }
   assert.ok(state,'fixture covers an actual black-hole star');
-  const expected={stellarType:'black-hole',nodeType:'combat'};
+  const expected={stellarType:'black-hole',nodeType:'combat',lootProfile:state.map.nodes.find(node=>node.id===state.encounter.nodeId).lootProfile};
   const encounter=structuredClone(state.encounter);
   for(const imported of [undefined,null,'yellow-star',{stellarType:'yellow-star',nodeType:'station',surface:'land'}]){
     const restored=structuredClone(state);

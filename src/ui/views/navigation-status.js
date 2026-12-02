@@ -1,9 +1,15 @@
 import {findRoute} from '../../navigation.js';
 import {esc,button,typeNames,currentNode} from '../view-helpers.js';
+import { getOccupationInfo } from '../../campaign-pressure.js';
+import { getStationProfile, getLootProfile } from '../../location-profiles.js';
 
 export function renderRouteDetails({state,ui}){
  const selected=state.map.nodes.find(n=>n.id===ui.node)||currentNode(state),route=findRoute(state.map,selected.id)||[];
- return `<div class="eyebrow">NAVIGATION / ROUTE</div><h2>航线详情</h2><p>${esc(selected.name)} · ${Math.max(0,route.length-1)} 跳</p><ol class="route-itinerary">${route.map(id=>{const node=state.map.nodes.find(n=>n.id===id);return `<li><span>${esc(node?.name||id)}</span><small>${esc(typeNames[node?.type]||'')}</small></li>`;}).join('')}</ol><div class="modal-actions">${button('close-modal','返回星图','','primary')}</div>`;
+ return `<div class="eyebrow">NAVIGATION / ROUTE</div><h2>航线详情</h2><p>${esc(selected.name)} · ${Math.max(0,route.length-1)} 跳</p><ol class="route-itinerary">${route.map((id,index)=>{
+   const node=state.map.nodes.find(n=>n.id===id),intel=getOccupationInfo(state,node,state.sector,{steps:(state.npcs?.steps||0)+index});
+   const profile=getStationProfile(node)||getLootProfile(node),risk=intel.occupied?'抵达时已沦陷 · 难度 10':intel.warning?`抵达后 ${intel.remainingSteps} 步失守`:'';
+   return `<li class="route-step ${intel.occupied?'occupied':intel.warning?'warning':''}"><span>${esc(node?.name||id)}${risk?`<em>${risk}</em>`:''}</span><small>${esc(profile?.name||typeNames[node?.type]||'')}<br>${index===0?'当前位置':`第 ${index} 跳`}</small></li>`;
+ }).join('')}</ol><div class="modal-actions">${button('close-modal','返回星图','','primary')}</div>`;
 }
 export function renderTravelStatus({state,travel}){
  const name=state.map.nodes.find(n=>n.id===travel.destinationId)?.name||'';

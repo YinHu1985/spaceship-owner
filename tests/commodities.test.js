@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CATALOG,COMMODITY_TYPES,createGame,getStationSpecialties,getTradePrice,getShop,transact,canPlace,placeItem,computeStats,moveTo,completeBattle,validateState,autoArrangeCargo,discardPendingLoot} from '../src/game.js';
 import {getCommercialNpcs} from '../src/npcs.js';
+import {commodityPriceMultiplier,getCommodityMarketRelation} from '../src/location-profiles.js';
 
 function travel(state,target){
   const queue=[[state.map.currentId]],seen=new Set(queue[0]);let path;
@@ -28,7 +29,7 @@ test('three cities specialize differently and suppliers guarantee two local good
     for(const station of stations){
       s.map.currentId=station.id;const special=getStationSpecialties(s);assert.ok(special.length>=1&&special.length<=2);sets.add([...special].sort().join(','));
       const goods=getShop(s).filter(i=>CATALOG[i.type].cargoOnly);assert.equal(goods.length,3);assert.equal(goods.filter(i=>special.includes(i.type)).length,2);assert.equal(goods.filter(i=>!special.includes(i.type)).length,1);
-      for(const item of goods)assert.equal(item.price,CATALOG[item.type].price*(special.includes(item.type)?.5:1));
+      for(const item of goods)assert.equal(item.price,CATALOG[item.type].price*commodityPriceMultiplier(station,item.type));
     }
     assert.equal(sets.size,3);
   }
@@ -39,7 +40,7 @@ test('all NPCs in a city share commodity quotes, so same-city buying and reselli
   for(const station of s.map.nodes.filter(n=>n.type==='station')){
     s.map.currentId=station.id;const roster=getCommercialNpcs(s),special=getStationSpecialties(s);
     for(const type of COMMODITY_TYPES){
-      const expected=CATALOG[type].price*(special.includes(type)?.5:1);
+      const expected=CATALOG[type].price*commodityPriceMultiplier(station,type);
       for(const npc of roster){assert.equal(getTradePrice(s,type,'buy',npc.id),expected);assert.equal(getTradePrice(s,type,'sell',npc.id),Math.floor(expected*.6));}
     }
     const offer=getShop(s,roster[0].id).find(i=>CATALOG[i.type].cargoOnly),before=s.credits;
@@ -50,7 +51,7 @@ test('all NPCs in a city share commodity quotes, so same-city buying and reselli
 
 test('a real bidirectional route supports export profit and return travel',()=>{
   const s=createGame(42);s.credits=100000;
-  const source=s.map.currentId,type=getStationSpecialties(s)[0],destination=s.map.nodes.find(n=>n.type==='station'&&!getStationSpecialties(s,n.id).includes(type));
+  const source=s.map.currentId,type=getStationSpecialties(s)[0],destination=s.map.nodes.find(n=>n.type==='station'&&getCommodityMarketRelation(n,type)==='ordinary');
   assert.ok(destination);
   const offer=getShop(s).find(i=>i.type===type),purchase=transact(s,{buyIds:[offer.id]});assert.equal(purchase.ok,true);assert.equal(purchase.buyTotal,CATALOG[type].price*.5);
   travel(s,destination.id);

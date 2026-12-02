@@ -7,6 +7,8 @@ import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './co
 import { MISSILE_SPEED, isGuidedMissile, weaponProjectilesPerShot, selectMissileTarget, updateMissileGuidance } from './combat-guidance.js';
 import { sweepRippleHits } from './combat-ripple.js';
 import { getEncounterPlan } from './encounter-plan.js';
+import { rollLoot } from './loot-rules.js';
+import { rng } from './random.js';
 
 /**
  * Deterministic battle rules. One step is exactly 1/60 s; callers own clocks and input devices.
@@ -433,10 +435,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   function spawnCourier() {
     supplySpawned=true;
     const model=ENEMY_MODELS.courier,hp=(70+danger*10)*enemyScale;
-    const equipment=['beam_green','cannon_green','shield_green','reactor_green','emp','missile_green','missile_salvo_green'];
-    const cargo=['ore_titanium','superconducting_coil','nav_chip'];
-    const pool=(featureSeed>>>16)%3===0?cargo:equipment;
-    const dropType=pool[(featureSeed>>>20)%pool.length];
+    const dropType=rollLoot(rng(`${encounter.seed}:courier-loot`),{source:'courier',difficulty,danger,profile:encounter.sceneContext?.lootProfile});
     enemies.push({id:nextEnemyId++,x:W/2,y:-60,baseX:W/2,r:25,hp,maxHp:hp,type:model.attackType,modelId:'courier',rank:enemyRank,defenseType:null,special:false,supply:true,dropType,boss:false,age:0,phase:0,speed:74,shotAt:Infinity,shots:0,dead:false,...enemyDefense(null,0,0),contactAt:0,hitAt:-20});
     notice('courier-arrival');
   }

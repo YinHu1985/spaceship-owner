@@ -1,5 +1,6 @@
 /** Persistent NPC identities, travel clock and scene-aware dialogue entry points. */
 import {getLocationInfo} from './campaign.js';
+import {isLocationServiceAvailable} from './campaign-pressure.js';
 import {hash, rng as randomFor} from './random.js';
 
 export const NPC_REFRESH_STEPS=12;
@@ -24,7 +25,7 @@ const ADVENTURERS = [
 const SURNAMES=['温恩','凯','沃斯','雷恩','索尔'];
 const npcSeed=state=>hash(state.seed).toString(36);
 export const npcStockKey=npc=>`npc:${typeof npc==='string'?npc:npc.id}`;
-export function npcBaseCredits(npc){return Math.round((npc.kind==='standard'?18000:12000)*(1+(npc.level-1)*.6));}
+export function npcBaseCredits(npc){return Math.round((npc.kind==='standard'?2000000:12000)*(1+(npc.level-1)*.6));}
 function supplierId(state,sector,nodeId){return `npc-${npcSeed(state)}-s${sector}-${nodeId}`;}
 function createRecord(state,id,profile,kind,level,home=null,index=0){
   return {id,profileId:profile.id,kind,level,relationship:'friendly',credits:npcBaseCredits({kind,level}),lastRefreshStep:state.npcs.steps,home,name:kind==='traveler'?`${profile.name}·${SURNAMES[Math.floor(index/ADVENTURERS.length)]}`:`${['艾琳','卡尔','莱娜','诺亚','赛拉','伊森','米娅','奥林','奈雅','罗恩','艾达','洛克','维拉','西恩','莉娅','尤恩'][hash(`${id}:name`)%16]}·${['温恩','凯','沃斯','雷恩','索尔','洛维','诺瓦','柯林','罗夏','伊利','沃德','森特','卡恩','菲恩','格雷','艾尔'][hash(`${id}:surname`)%16]}`};
@@ -57,7 +58,7 @@ export function advanceNpcTravel(state){
 }
 export function getNpcRecord(state,id){return state.npcs?.records?.[id]||null;}
 function currentLocation(state){
-  if(!state||state.encounter||!Number.isSafeInteger(state.day)||state.day<1||!Number.isSafeInteger(state.sector)||state.sector<1)return null;
+  if(!state||!isLocationServiceAvailable(state)||!Number.isSafeInteger(state.day)||state.day<1||!Number.isSafeInteger(state.sector)||state.sector<1)return null;
   return state.map?.nodes?.find(n=>n.id===state.map.currentId)||null;
 }
 function projectNpc(state,npc,node){

@@ -2,6 +2,8 @@
 import { icon } from '../../art.js';
 import { getLocationInfo } from '../../campaign.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
+import { getStationProfile, getLootProfile } from '../../location-profiles.js';
+import { getOccupationInfo } from '../../campaign-pressure.js';
 
 const LABELS={station:'贸易空间站',combat:'敌对巡逻',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -51,6 +53,7 @@ function interstellarBackground(seed){
   </svg>`;
 }
 const MARKER_ICONS={station:'home',combat:'target',salvage:'scrap',anomaly:'scan',gate:'map'};
+const STATION_ICONS={mining:'scrap',industrial:'upgrade',energy:'bolt',research:'cpu'};
 
 /** Functional overlays are independent of the astronomical appearance and remain optional. */
 export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
@@ -72,12 +75,14 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{
       const level=getLocationInfo(state,n).difficulty,body=getCelestialBody(state,n);
+      const station=getStationProfile(n),loot=getLootProfile(n),occupation=getOccupationInfo(state,n);
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
-      const label=`${n.name}，${body.name}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}`;
-      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}" title="${escape(label)}">
+      const label=`${n.name}，${body.name}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${occupation.occupied?'，已沦陷，守军难度 10':occupation.warning?`，${occupation.remainingSteps} 步后失守`:''}`;
+      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-occupation="${occupation.status}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}" title="${escape(label)}">
         <span class="starmap-body">${renderCelestialBody(state,n,{instance:`map-${n.id}`})}</span><span class="map-node-hud"><span class="starmap-selection" aria-hidden="true"></span>
-        <span class="starmap-marker" aria-hidden="true">${icon(n.finalBoss?'target':MARKER_ICONS[n.type],14)}</span>
-        <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(body.name)}</small></span>
+        <span class="starmap-marker" aria-hidden="true">${icon(n.finalBoss?'target':station?STATION_ICONS[n.stationType]:MARKER_ICONS[n.type],14)}</span>
+        ${occupation.occupied||occupation.warning?`<span class="starmap-occupation ${occupation.status}" aria-hidden="true">${occupation.occupied?'10':'!'}</span>`:''}
+        <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(station?.name||loot?.name||body.name)}</small></span>
         <span class="starmap-level" aria-hidden="true">${level}</span>${current?'<span class="starmap-player-pip" aria-hidden="true"></span>':''}</span>
       </button>`;
     }).join('')}
@@ -96,5 +101,5 @@ export function travelerMarkup(map,{fromId,toId,progress=0}){
 }
 
 export function renderMapLegend() {
-  return `<div class="starmap-legend" data-map-legend>${[['station','港口'],['combat','巡逻'],['salvage','残骸'],['anomaly','异常'],['gate','星门']].map(([kind,label])=>`<span>${icon(MARKER_ICONS[kind],12)}${label}</span>`).join('')}<span class="starmap-legend-route"><b></b>双向航道</span></div>`;
+  return `<div class="starmap-legend" data-map-legend>${[['mining','采掘站'],['industrial','制造站'],['energy','能源站'],['research','科研站']].map(([kind,label])=>`<span>${icon(STATION_ICONS[kind],12)}${label}</span>`).join('')}<span class="legend-occupation">10 沦陷</span><span class="legend-warning">! 预警</span><span class="starmap-legend-route"><b></b>双向航道</span></div>`;
 }

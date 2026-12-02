@@ -16,7 +16,7 @@ function clearPending(state){assert.equal(discardPendingLoot(state).ok,true);}
 
 test('configured campaigns keep all gates bidirectional and persist every visited chart',()=>{
   for(const count of [2,5,10,20,30]){
-    const state=createGame(301,{mode:'sectors',sectorCount:count,sectorSize:30});
+    const state=createGame(301,{mode:'sectors',sectorCount:count,sectorSize:30,pressure:{preset:'off'}});
     const owned=structuredClone(state.items);
     for(let sector=1;sector<=count;sector++){
       assert.equal(state.sector,sector);assert.equal(state.map.nodes.length,30);

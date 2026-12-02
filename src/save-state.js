@@ -8,7 +8,7 @@ import { normalizeNpcStocks } from './commerce.js';
 import { normalizeItemInstance } from './equipment.js';
 import { ensureWorldMetadata, SECTOR_MAP_VERSION, expectedSectorNodeCount } from './world.js';
 import { getCelestialBody } from './celestial-data.js';
-import { SECTOR_COUNT, createCampaign, getCampaignConfig, getSectorCount, getLocationInfo, normalizeCampaignConfig } from './campaign.js';
+import { SECTOR_COUNT, createCampaign, getCampaignConfig, getSectorCount, getLocationInfo, getDifficultyInfo, normalizeCampaignConfig } from './campaign.js';
 import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { createOwnedItem } from './item-instances.js';
@@ -16,12 +16,14 @@ import { WEAPON_SHORTCUTS } from './weapon-bindings.js';
 import { log, queueLoot } from './state-events.js';
 import { UPGRADES } from './shipyard.js';
 import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
+import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
+import { getOccupationInfo } from './campaign-pressure.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
 const knownType = type => typeof type==='string'&&Object.hasOwn(CATALOG,type);
 const safeId = id => typeof id==='string'&&/^[A-Za-z0-9:._-]{1,150}$/.test(id);
-function encounterSceneContext(state,node) {return {stellarType:getCelestialBody(state,node).id,nodeType:node.type};}
+function encounterSceneContext(state,node) {return {stellarType:getCelestialBody(state,node).id,nodeType:node.type,lootProfile:node.lootProfile||null};}
 
 function validSectorMap(map,sector,seed,day,source) {
   const config=getCampaignConfig(source),count=getSectorCount(source);
@@ -32,6 +34,7 @@ function validSectorMap(map,sector,seed,day,source) {
   // Version-1 charts without return gates were always fifteen-node default maps.
   if(legacy?(config.mode!=='sectors'||config.sectorSize!==15||map.nodes.length!==15):map.sectorVersion!==SECTOR_MAP_VERSION||map.nodes.length!==expectedCount)return false;
   if(!map.nodes.every(n=>n&&/^n(?:0|[1-9][0-9]{0,2})$/.test(n.id)&&typeof n.name==='string'&&n.name.length<=80&&['station','combat','salvage','anomaly','gate'].includes(n.type)&&Number.isFinite(n.x)&&n.x>=5&&n.x<=95&&Number.isFinite(n.y)&&n.y>=5&&n.y<=95&&Number.isInteger(n.danger)&&n.danger>=0&&n.danger<=5))return false;
+  if(map.nodes.some(n=>n.stationType!==undefined&&!Object.hasOwn(STATION_TYPES,n.stationType)||n.lootProfile!==undefined&&!Object.hasOwn(LOOT_PROFILES,n.lootProfile)))return false;
   const nodeIds=new Set(map.nodes.map(n=>n.id));
   if(nodeIds.size!==map.nodes.length||!nodeIds.has(map.currentId)||!map.nodes.some(n=>n.type==='station'))return false;
   for(let i=0;i<map.nodes.length;i++)if(!nodeIds.has(`n${i}`))return false;
@@ -127,12 +130,22 @@ function validSave(s) {
     else {s.weaponBindings[key]=id;if(id!==null)bound.add(id);}
   }
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
-  if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type)||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
+  if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||(!s.encounter.occupation&&!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type))||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
     if(s.encounter.battleType!==undefined&&!Object.hasOwn(BATTLE_TYPES,s.encounter.battleType))return false;
     if(s.encounter.phase!==undefined&&!['preparation','combat'].includes(s.encounter.phase))return false;
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
-    const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),info=getLocationInfo(s,target);
+    const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),base=getLocationInfo(s,target);
+    if(s.encounter.occupation!==undefined&&typeof s.encounter.occupation!=='boolean')return false;
+    if(s.encounter.occupation){
+      if(target.finalBoss||!getOccupationInfo(s,target).occupied)return false;
+      const retreat=s.encounter.retreat,chart=s.sectorMaps[retreat?.sector],previous=chart?.nodes.find(node=>node.id===retreat?.nodeId);
+      if(!previous||!Number.isInteger(retreat.sector))return false;
+      if(retreat.sector===s.sector){if(!s.map.edges.some(([a,b])=>a===target.id&&b===previous.id||b===target.id&&a===previous.id))return false;}
+      else if(previous.type!=='gate'||target.type!=='gate'||previous.targetSector!==s.sector||target.targetSector!==retreat.sector)return false;
+      s.encounter.baseDifficulty=base.difficulty;s.encounter.danger=3;s.encounter.bossCount=2;
+    }
+    const info=s.encounter.occupation?getDifficultyInfo(10):base;
     s.encounter.sector=s.sector;s.encounter.difficulty=info.difficulty;s.encounter.enemyScale=info.enemyScale;s.encounter.rewardScale=info.rewardScale;
     // Upgrade older saves and ignore stale/imported environment hints.
     s.encounter.sceneContext=encounterSceneContext(s,target);
@@ -147,6 +160,9 @@ function validSave(s) {
   }
   if(!Array.isArray(s.log)||!s.log.every(e=>e&&typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
   if(!validNpcState(s))return false;
+  const clearance=s.campaign.occupationClearance,current=s.map.nodes.find(node=>node.id===s.map.currentId);
+  if(clearance!==undefined&&(!clearance||s.encounter||clearance.sector!==s.sector||clearance.nodeId!==current.id||clearance.step!==s.npcs.steps||!getOccupationInfo(s,current).occupied))return false;
+  if(s.campaign.emergencyShelter!==undefined&&(s.campaign.emergencyShelter!==true||s.encounter||clearance||current.type!=='station'||!getOccupationInfo(s,current).occupied))return false;
   if(!s.shops||typeof s.shops!=='object'||Array.isArray(s.shops))s.shops={};
   for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>i&&safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=1e8&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];
   for(const items of Object.values(s.shops))for(const item of items){if(ids.has(item.id))return false;ids.add(item.id);}

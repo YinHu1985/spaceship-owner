@@ -156,14 +156,14 @@ export function createBattleController({
       return settlement;
     }
     audio.play(result.victory?'victory':'defeat');persist();
-    ui.page='hangar';ui.node=state.map.currentId;render();
+    ui.page='hangar';ui.node=state.map.currentId;ui.sector=state.sector;render();
     showModal(renderBattleOutcome({state,result,settlement,before}),'result-modal');
     return settlement;
   }
   function escape(){
     const state=getState();
     const result=G.escapeEncounter(state);act(result);persist();closeModal();
-    if(state.encounter)launch();else render();
+    if(state.encounter)launch();else {getUI().node=state.map.currentId;getUI().sector=state.sector;render();}
     return result;
   }
   function retreat(){
@@ -172,7 +172,7 @@ export function createBattleController({
     const result=G.escapeEncounter(state);act(result);persist();
     if(!state.encounter){
       stopRuntime();if(battleHud)state.hull=Math.max(1,battleHud.hull);
-      persist();ui.page='map';render();
+      persist();ui.page='map';ui.node=state.map.currentId;ui.sector=state.sector;render();
     }else{
       const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
       combat?.resume();

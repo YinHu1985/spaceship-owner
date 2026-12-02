@@ -46,11 +46,12 @@ test('sectors have bidirectional return loops, connected ports and stable starte
   }
 });
 
-test('each port offers a distinct local specialty and all goods have a home market',()=>{
+test('compact ports offer distinct industries and adjacent sectors complete the production chain',()=>{
   for(let seed=0;seed<60;seed++) {
     const ports=generateWorld(seed).nodes.filter(n=>n.type==='station');
     assert.equal(new Set(ports.map(n=>n.specialties.join(','))).size,3);
-    assert.deepEqual(ports.flatMap(n=>n.specialties).sort(),[...SPECIALTY_GOODS].sort());
+    const nextPorts=generateWorld(seed,2).nodes.filter(n=>n.type==='station');
+    assert.deepEqual([...new Set([...ports,...nextPorts].flatMap(n=>n.specialties))].sort(),[...SPECIALTY_GOODS].sort());
     for(const port of ports)assert.ok(port.specialties.length>=1&&port.specialties.length<=2);
   }
 });
@@ -97,7 +98,11 @@ test('local charts keep the same celestial destinations and routes across indepe
     for(const [key,value]of Object.entries(options))assert.ok(html.includes(`data-map-${key}="${value}"`));
     assert.equal((html.match(/data-node=/g)||[]).length,state.map.nodes.length);
     assert.equal((html.match(/<line class="starmap-route /g)||[]).length,state.map.edges.length);
-    for(const node of state.map.nodes)assert.ok(html.includes(`data-node="${node.id}" data-celestial-type="${getCelestialBody(state,node).type}"`));
+    for(const node of state.map.nodes){
+      const button=html.match(new RegExp(`<button\\b[^>]*data-node="${node.id}"[^>]*>`))?.[0];
+      assert.ok(button,`missing destination ${node.id}`);
+      assert.ok(button.includes(`data-celestial-type="${getCelestialBody(state,node).type}"`));
+    }
     assert.match(html,/data-map-viewport="local"/);assert.match(html,/data-map-surface/);assert.match(html,/data-map-width="\d+" data-map-height="\d+"/);
   }
   assert.equal(JSON.stringify(state),before);

@@ -4,6 +4,7 @@ import {createGame,moveTo} from '../src/domain.js';
 import {createMapPreferences} from '../src/map-view.js';
 import {createBattleController} from '../src/ui/controllers/battle-controller.js';
 import {createMapController} from '../src/ui/controllers/map-controller.js';
+import {getOccupationInfo} from '../src/campaign-pressure.js';
 
 function battleFixture(){
   let state=createGame(42);moveTo(state,'n2');assert.ok(state.encounter);
@@ -134,4 +135,19 @@ test('destroying navigation cancels the pending hop without late model writes or
   assert.equal(result.reason,'destroyed');assert.equal(controller.isActive(),false);
   assert.deepEqual(state,before);assert.equal(calls.moves,0);assert.equal(calls.renders,renders);
   assert.equal(controller.begin(),undefined);
+});
+
+test('automatic navigation stops before a later hop enters AI loss warnings and selects that destination',async()=>{
+  const {controller,state,ui,calls}=mapFixture();
+  state.campaign.config.pressure={preset:'custom',graceSteps:10,intervalSteps:1};
+  state.npcs.steps=6;state.day=7;
+  const start=state.map.nodes[0],middle=state.map.nodes[1];
+  const destination=state.map.nodes.find(node=>node.id!==start.id&&node.id!==middle.id&&getOccupationInfo(state,node).fallAtStep===10);
+  for(const node of [middle,destination])Object.assign(node,{type:'combat',visited:true,cleared:true,lastActivityDay:state.day});
+  state.map.edges=[[start.id,middle.id],[middle.id,destination.id]];ui.node=destination.id;
+  const run=controller.begin(),result=await run.finished;
+  assert.equal(result.reason,'occupation-warning');assert.equal(state.map.currentId,middle.id);
+  assert.equal(state.npcs.steps,7);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
+  assert.equal(ui.node,destination.id);assert.match(calls.notices.at(-1),/失守预警/);
+  controller.destroy();
 });

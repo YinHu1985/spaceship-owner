@@ -29,7 +29,7 @@ function wait(milliseconds,signal){
 }
 
 /** Each committed hop uses the existing game rules once, after its visible animation. */
-export function createRouteNavigator({getState,animateStep,moveStep,onChange=()=>{},onStop=()=>{},delay=180}={}) {
+export function createRouteNavigator({getState,animateStep,moveStep,beforeStep=()=>null,onChange=()=>{},onStop=()=>{},delay=180}={}) {
   let run=null,destroyed=false;
   const snapshot=()=>run?{
     active:true,destinationId:run.destinationId,routeIds:[...run.routeIds],completed:run.completed,total:run.routeIds.length-1,
@@ -60,6 +60,8 @@ export function createRouteNavigator({getState,animateStep,moveStep,onChange=()=
         if(current.cancelRequested){stop(current,current.cancelReason);return;}
         const state=getState();
         if(state.encounter||state.pendingLoot?.length){stop(current,state.encounter?'encounter':'loot');return;}
+        const warning=beforeStep({state,fromId:current.fromId,toId:current.toId,step,routeIds:[...current.routeIds]});
+        if(warning){stop(current,warning.reason||'warning',warning);return;}
         current.hopping=true;emit();
         const animated=await animateStep({fromId:current.fromId,toId:current.toId,map:current.map,signal:current.controller.signal});
         if(run!==current)return;

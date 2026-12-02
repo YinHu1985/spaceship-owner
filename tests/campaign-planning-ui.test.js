@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, newSector, escapeEncounter } from '../src/voyage.js';
+import { grantVisitAccess } from '../src/campaign-operations.js';
+import { getOccupationInfo } from '../src/campaign-pressure.js';
+import { getStationProfile, stationDemandGoods } from '../src/location-profiles.js';
+import { renderNewGame, renderCampaignIntro } from '../src/main-menu.js';
+import { renderLocationEconomy, renderSectorOccupationIntel } from '../src/ui/views/campaign-intel.js';
+import { renderMapPage } from '../src/ui/views/map.js';
+import { renderRouteDetails } from '../src/ui/views/navigation-status.js';
+import { renderCommercialPage } from '../src/ui/views/commerce.js';
+import { createMenuController } from '../src/ui/controllers/menu-controller.js';
+import { createUIState } from '../src/ui/model.js';
+import { createMapPreferences } from '../src/map-view.js';
+import { CATALOG } from '../src/catalog.js';
+
+test('new voyage shows all pressure choices and the selected literal custom schedule',()=>{
+  const state=createGame(42,{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'custom',graceSteps:17,intervalSteps:4}});
+  const html=renderNewGame(state.campaign.config);
+  for(const key of ['off','relaxed','standard','urgent','custom'])assert.match(html,new RegExp(`option value="${key}"`));
+  assert.match(html,/value="custom" selected/);
+  assert.match(html,/id="voyage-pressure-grace"[^>]*value="17"/);
+  assert.match(html,/id="voyage-pressure-interval"[^>]*value="4"/);
+  assert.doesNotMatch(html,/readonly/);
+  assert.match(renderCampaignIntro(state),/17 步 · 每 4 步/);
+  assert.match(renderNewGame({pressure:{preset:'off'}}),/voyage-pressure-fields" hidden/);
+});
+
+test('map supply and demand quotes match station types without reading or creating NPC stock',()=>{
+  const state=createGame(18),before=JSON.stringify(state);
+  for(const stationType of ['mining','industrial','energy','research']){
+    const node={...state.map.nodes[0],stationType},profile=getStationProfile(node),html=renderLocationEconomy(state,node);
+    assert.match(html,new RegExp(profile.name));
+    for(const type of profile.specialties)assert.ok(html.includes(`购入 ${Math.round(CATALOG[type].price*.5).toLocaleString('zh-CN')}`));
+    for(const type of stationDemandGoods(node))assert.ok(html.includes(`回收 ${Math.floor(CATALOG[type].price*.9).toLocaleString('zh-CN')}`));
+  }
+  assert.equal(JSON.stringify(state),before);
+});
+
+test('map and route preview flag a port that falls before arrival and keep departure outside the scrolling dossier',()=>{
+  const state=createGame(42),ui=createUIState(state),node=state.map.nodes.find(n=>n.id==='n4');
+  ui.page='map';ui.node=node.id;
+  state.npcs.steps=getOccupationInfo(state,node).fallAtStep-1;state.day=state.npcs.steps+1;
+  const before=JSON.stringify(state),preferences=createMapPreferences(null);
+  const html=renderMapPage({state,ui,mapPreferences:{local:preferences.get('local'),sectors:preferences.get('sectors')},travelState:{active:false}});
+  assert.match(html,/失守预警 · 1 步后/);assert.match(html,/预计抵达时已沦陷/);
+  assert.match(html,/高价收购/);assert.match(html,/data-occupation="warning"/);
+  assert.match(html,/destination-actions[\s\S]*data-action="travel"/);
+  assert.match(renderRouteDetails({state,ui}),/抵达时已沦陷 · 难度 10/);
+  assert.equal(JSON.stringify(state),before);
+});
+
+test('occupied and emergency docking hide commerce while preserving known supply intelligence',()=>{
+  const state=createGame(32),ui=createUIState(state),node=state.map.nodes[0];
+  state.npcs.steps=getOccupationInfo(state,node).fallAtStep;state.day=state.npcs.steps+1;
+  let html=renderCommercialPage({state,ui});
+  assert.match(html,/港口服务封锁/);assert.match(html,/高价收购/);assert.doesNotMatch(html,/data-action="npc-talk"/);
+  state.campaign.occupationClearance={sector:state.sector,nodeId:node.id,step:state.npcs.steps};
+  html=renderCommercialPage({state,ui});assert.match(html,/本次停靠已取得通行许可/);assert.match(html,/data-action="npc-talk"/);
+  state.campaign.emergencyShelter=true;
+  html=renderCommercialPage({state,ui});assert.match(html,/应急避难/);assert.doesNotMatch(html,/data-action="npc-talk"/);
+});
+
+test('unvisited sector forecasts are deterministic and need no new map or NPC records',()=>{
+  const state=createGame(32),before=JSON.stringify(state),html=renderSectorOccupationIntel(state,3);
+  assert.match(html,/首批地点/);assert.match(html,/尚未失守/);assert.equal(JSON.stringify(state),before);
+  state.npcs.steps=100000;assert.match(renderSectorOccupationIntel(state,3),/全区沦陷/);
+  state.campaign.finalBossDefeated=true;assert.equal(renderSectorOccupationIntel(state,3),'');
+});
+
+test('new-game controller commits the shown pressure settings and opens the story once',()=>{
+  let state=createGame(32);const ui=createUIState(state),dialogs=[],listeners=new Map();
+  const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
+  const controller=createMenuController({session:{hasSave:()=>false,replace:next=>{state=next;}},getUI:()=>ui,
+    document:{querySelector:key=>fields[key]||null,querySelectorAll:()=>[],addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},window:{scrollTo(){}},
+    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){},show:(body,kind)=>dialogs.push({body,kind})},persist(){},render(){},notify:message=>assert.fail(message),
+  });
+  controller.actions['start-new-game']();
+  assert.equal(state.campaign.config.sectorCount,5);assert.equal(state.campaign.config.sectorSize,30);
+  assert.deepEqual(state.campaign.config.pressure,{preset:'custom',graceSteps:23,intervalSteps:4});
+  assert.equal(dialogs.length,1);assert.equal(dialogs[0].kind,'campaign-intro-modal');assert.match(dialogs[0].body,/23 步 · 每 4 步/);
+  controller.actions['campaign-mode']({dataset:{mode:'single'}});
+  assert.deepEqual(ui.newConfig.pressure,state.campaign.config.pressure,'changing world mode must not erase a chosen custom schedule');
+  controller.destroy();
+});
+
+test('retreating across an occupied gate disables its jump action until this visit gains access again',()=>{
+  const state=createGame(3,{pressure:{preset:'custom',graceSteps:1,intervalSteps:1}});
+  state.npcs.steps=100;state.day=101;state.map.currentId='n14';grantVisitAccess(state);
+  assert.equal(newSector(state).ok,true);assert.equal(state.encounter.occupation,true);
+  assert.equal(escapeEncounter(state).escaped,true);assert.equal(state.sector,1);assert.equal(state.map.currentId,'n14');
+  const ui=createUIState(state),preferences=createMapPreferences(null);
+  const render=()=>renderMapPage({state,ui,mapPreferences:{local:preferences.get('local'),sectors:preferences.get('sectors')},travelState:{active:false}});
+  const button=html=>html.match(/<button\b[^>]*data-action="sector"[^>]*>[\s\S]*?<\/button>/)?.[0];
+  let html=render();
+  assert.match(button(html),/ disabled>/);assert.match(button(html),/星门封锁/);
+  assert.match(html,/<span>基础区域难度<\/span><b>1 \/ 10<\/b>/);
+  assert.match(html,/<span>当前守军<\/span><b>10 级占领军<\/b>/);
+  assert.doesNotMatch(html,/<span>当地威胁<\/span>[\s\S]*?安全/);
+  grantVisitAccess(state);html=render();
+  assert.doesNotMatch(button(html),/disabled/);assert.match(button(html),/跃迁至 02 星区/);
+  assert.match(html,/<span>当前守军<\/span><b>本次已突破<\/b>/);
+});

@@ -27,9 +27,9 @@ test('map camera respects chart edges and leaves fully visible charts centered b
 });
 
 function chart(){return {currentId:'a',nodes:['a','b','c','d'].map((id,i)=>({id,type:'combat',name:id,x:10+i*20,y:20+i*10})),edges:[['a','b'],['b','c'],['c','d']]};}
-function harness({state={map:chart(),encounter:null,pendingLoot:[]},move,result,delay=0}={}){
+function harness({state={map:chart(),encounter:null,pendingLoot:[]},move,result,beforeStep,delay=0}={}){
   let current=state;const flights=[],moves=[],changes=[],stops=[];
-  const navigator=createRouteNavigator({getState:()=>current,delay,
+  const navigator=createRouteNavigator({getState:()=>current,delay,beforeStep,
     animateStep:step=>new Promise(resolve=>flights.push({...step,resolve})),
     moveStep:id=>{moves.push(id);current.map.currentId=id;move?.(current,id);return result?.(current,id)||{ok:true,income:{credits:0,scrap:0,fuel:0}};},
     onChange:change=>changes.push(change),onStop:stop=>stops.push(stop),
@@ -48,6 +48,17 @@ test('shortest routes are undirected, deterministic under edge ordering, and nev
   assert.equal(findRoute({...map,edges:[]},'d'),null);
   assert.equal(findRoute(null,'d'),null);
   assert.equal(JSON.stringify(map),before);
+});
+
+test('a new route warning pauses before the next animation or movement and explicit resumption can proceed',async()=>{
+  const checks=[],h=harness({beforeStep:step=>{checks.push(step);return step.step>1?{reason:'occupation-warning',nodeId:step.toId}:null;}});
+  const first=h.navigator.start('d');h.flights[0].resolve(true);
+  const paused=await first.finished;
+  assert.equal(paused.reason,'occupation-warning');assert.equal(paused.result.nodeId,'c');
+  assert.deepEqual(h.moves,['b']);assert.equal(h.flights.length,1);assert.equal(h.state.map.currentId,'b');
+  assert.equal(checks[1].state,h.state);assert.deepEqual(checks[1].routeIds,['a','b','c','d']);
+  const resumed=h.navigator.start('c');h.flights[1].resolve(true);
+  assert.equal((await resumed.finished).reason,'arrived');assert.deepEqual(h.moves,['b','c']);
 });
 
 test('automatic navigation animates and commits one adjacent hop at a time',async()=>{
