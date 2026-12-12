@@ -7,6 +7,33 @@
   <meta name="description" content="边境漫游者：自由组装舰船，交易物资，探索未知星系。背包管理与纵版太空射击游戏。" />
   <title>边境漫游者 · Frontier Drifter</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%238be0c8' d='M32 3 57 53 32 42 7 53Z'/%3E%3C/svg%3E" />
+  <!-- Keep the startup screen paintable before the game styles arrive. -->
+  <style>
+    body { margin:0;background:#080e15 }
+    #boot {
+      position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+      background:radial-gradient(ellipse at 50% 45%,#162733,transparent 62%),#080e15;
+      color:#dce5e4;font:14px system-ui,sans-serif;letter-spacing:.06em;
+    }
+    #boot .boot-console { width:min(340px,80vw);position:relative }
+    #boot .boot-line { display:flex;align-items:center;gap:10px }
+    #boot svg { color:#e4c38b }
+    #boot-percent { margin-left:auto;color:#9dd9cb;font:15px monospace }
+    #boot progress {
+      display:block;width:100%;height:5px;margin:15px 0 12px;
+      appearance:none;border:0;background:#30424d;color:#94d4c6;
+    }
+    #boot progress::-webkit-progress-bar { background:#30424d }
+    #boot progress::-webkit-progress-value { background:#94d4c6 }
+    #boot progress::-moz-progress-bar { background:#94d4c6 }
+    #boot-status { color:#a1b4bc;font-size:12px }
+    #boot-retry { position:absolute;top:calc(100% + 22px);visibility:hidden;animation:boot-wait 0s 12s forwards }
+    @keyframes boot-wait { to { visibility:visible } }
+    #boot-retry button { cursor:pointer;color:#e4c38b;background:#20282e;border:1px solid #8a7958;padding:7px 14px }
+    #boot.failed #boot-status { color:#f4ad96 }
+    #boot.failed #boot-retry { animation:none;visibility:visible }
+  </style>
+  <template id="game-styles">
   <link rel="stylesheet" href="./styles.css" />
   <link rel="stylesheet" href="./src/dashboard.css" />
   <link rel="stylesheet" href="./src/rarity.css" />
@@ -31,12 +58,29 @@
   <link rel="stylesheet" href="./src/combat-report.css" />
   <link rel="stylesheet" href="./src/ship-panels.css" />
   <link rel="stylesheet" href="./src/port-dispatch.css" />
+  <link rel="stylesheet" href="./src/locations.css" />
+  <link rel="stylesheet" href="./src/bridge-nav.css" />
+  </template>
 </head>
 <body>
+  <div id="boot">
+    <div class="boot-console">
+      <div class="boot-line">
+        <svg width="24" height="28" viewBox="0 0 24 25" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M12 2 21 19 12 15 3 19Z M12 8V15 M9 19 8 23 M15 19 16 23"/>
+        </svg>
+        <strong>正在连接飞船…</strong>
+        <span id="boot-percent" aria-hidden="true">0%</span>
+      </div>
+      <progress id="boot-progress" aria-label="游戏加载进度" value="0" max="100"></progress>
+      <div id="boot-status" role="status">正在启动加载程序…</div>
+      <div id="boot-retry"><button type="button" onclick="location.reload()">重新加载</button></div>
+    </div>
+  </div>
   <div id="title-root"></div>
-  <div id="app"><div class="boot">正在连接游隼号…</div></div>
+  <div id="app"></div>
   <div id="modal-root"></div>
   <div id="toast-root" role="status" aria-live="polite"></div>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js" onerror="document.getElementById('boot').classList.add('failed');document.getElementById('boot-status').textContent='启动程序加载失败，请检查网络后重试。'"></script>
 </body>
 </html>

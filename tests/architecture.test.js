@@ -46,7 +46,7 @@ test('game rules depend only on platform-independent domain modules', () => {
 });
 
 const viewHelpers = new Set([
-  'port-art.js', 'npc-portrait.js',
+  'port-art.js', 'port-interior-art.js', 'npc-portrait.js', 'ui/locations.js',
   'art.js', 'audio-ui.js', 'battle-bay.js', 'cargo-ui.js', 'celestial-art.js',
   'docking-ui.js', 'enemy-art.js', 'enemy-guide.js', 'galaxy-layout.js',
   'item-presentation.js', 'loadout-preview.js', 'main-menu.js', 'navigation.js',

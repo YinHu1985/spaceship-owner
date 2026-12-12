@@ -32,7 +32,7 @@ test('all game pages render from frozen data without any browser services',()=>w
   const input=freeze(fixture());
   for(const [render,marker] of [
     [renderHangar,'id="ship-grid"'],[renderMapPage,'id="galaxy"'],[renderSectorPage,'sector-overview-layout'],
-    [renderCommercialPage,'data-action="npc-talk"'],[renderTradePage,'id="shop-trade-grid"'],
+    [renderCommercialPage,'aria-label="星港全图"'],[renderTradePage,'id="shop-trade-grid"'],
     [renderRefitPage,'refit-layout'],[renderUpgradePage,'data-action="repair"'],
     [renderBattlePage,'id="combat-canvas"'],[renderCatalogPage,'id="catalog-rows"'],
   ])assert.ok(render(input).includes(marker),`${render.name}: preserves page interaction markup`);
@@ -95,4 +95,22 @@ test('shipyard buttons show which work is unaffordable and become available when
   const funded = renderUpgradePage(input);
   assert.doesNotMatch(button(funded,repair), /disabled/);
   assert.doesNotMatch(button(funded,expand), /disabled/);
+});
+
+test('map radio uses local contacts only, hides empty and moving rosters, and ignores remote previews',()=>{
+  const input=fixture(),{state,ui}=input;
+  ui.page='map';
+  const port=state.map.currentId;
+  const [owner]=getCommercialNpcs(state);
+  for(const n of state.map.nodes.filter(n=>!['station','gate'].includes(n.type))){
+    state.map.currentId=n.id;
+    ui.node=port;
+    const people=getCommercialNpcs(state),html=renderMapPage(input);
+    assert.equal(html.includes('chart-contacts'),people.length>0);
+    assert.ok(!html.includes('进入星港'));
+    assert.ok(!html.includes(`data-npc="${owner.id}"`));
+    for(const npc of people) assert.ok(html.includes(`data-npc="${npc.id}"`));
+    const traveling=renderMapPage({...input,travelState:{active:true,routeIds:[n.id,port],toId:port}});
+    assert.ok(!traveling.includes('chart-contacts'));
+  }
 });

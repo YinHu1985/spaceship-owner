@@ -33,6 +33,7 @@ test('trade actions retain the chosen NPC and commit customized purchases once w
   offer.upgradeLevel = 2;
   offer.mode = G.CATALOG[offer.type].category === 'weapon' ? 'manual' : 'off';
   const f = fixture(state);
+  f.ui.page = 'commercial'; f.ui.facility = 'market';
   f.ui.buy = ['stale']; f.ui.sell = ['stale']; f.ui.modal = 'npc-dialogue';
   f.actions['npc-trade'](button({ npc: npc.id }));
   assert.equal(f.ui.page, 'trade');
@@ -66,6 +67,7 @@ test('failed trade actions preserve the staged selection and do not persist a pa
   const state = G.createGame(17), npc = getCommercialNpcs(state)[0];
   state.credits = 0;
   const offer = G.getShop(state, npc.id).find(item => item.type === 'beam'), f = fixture(state);
+  f.ui.page = 'commercial'; f.ui.facility = 'shop';
   f.actions['npc-trade'](button({ npc: npc.id }));
   f.ui.buy = [offer.id];
   const before = JSON.stringify(state), writes = f.saves.length;

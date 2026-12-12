@@ -1,44 +1,3 @@
-/* The station and the relay share a horizon with a fixed reading edge. */
-.docking-header { position:relative; }
-.docking-header > .destination-occupation {
-  position:absolute;
-  top:12px;
-  right:12px;
-  margin:0;
-  padding:7px 10px;
-  font-size:11px;
-  background:#08111be8;
-}
-.docking-header > .destination-occupation.occupied { background:#281514ed; }
-.docking-header > .destination-occupation.warning { background:#241e10ed; }
-.game-shell .docking-location {
-  position:relative;
-  isolation:isolate;
-  overflow:hidden;
-  min-height:clamp(128px, 16dvh, 175px);
-  padding:18px 24px;
-  background:#0a1420;
-  border:1px solid #445761;
-  border-inline-start:3px solid #92b9b7;
-}
-.docking-location > .port-art {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  z-index:-1;
-  pointer-events:none;
-}
-.game-shell .docking-location h2 {
-  color:#e9efed;
-  font-size:clamp(21px,2vw,30px);
-  letter-spacing:.06em;
-  margin:5px 0 0;
-  text-shadow:0 2px 5px #000;
-}
-.port-identification { min-width:0; max-width:min(80%,540px); }
-.game-shell .docking-channel { font-size:11px; color:#b0d9d2; letter-spacing:.1em; }
-.game-shell .docking-channel i { width:6px; height:6px; box-shadow:0 0 7px #72e0d6; }
 .port-dispatch,.contract-tracker {
   display:flex;
   align-items:center;
@@ -52,7 +11,6 @@
   font-variant-numeric:tabular-nums;
   letter-spacing:.04em;
 }
-.port-identification :is(.port-dispatch,.contract-tracker) { margin-top:14px; }
 .port-dispatch { background:linear-gradient(105deg,#eed39e,#cfad6d); color:#1c2221; border-color:#f1dcac; }
 .port-dispatch span { padding-inline-start:10px; border-left:1px solid #40382255; font:600 14px var(--mono); }
 .port-dispatch:hover { filter:brightness(1.1); }
@@ -224,20 +182,6 @@
 .dispatch-actions .text-button { padding-left:0; color:#adb2b3; }
 .dispatch-actions .text-button:hover { color:#eca38c; }
 @media(max-width:650px) {
-  .docking-header > .destination-occupation {
-    position:static;
-    display:flex;
-    align-items:center;
-    flex-wrap:wrap;
-    gap:4px 12px;
-    border-top:none;
-  }
-  .docking-header > .destination-occupation small { margin:0; font-size:10px; }
-  .game-shell .docking-location { padding:13px 14px; min-height:119px; }
-  .game-shell .docking-location h2 { font-size:20px; }
-  .port-identification { max-width:100%; }
-  .port-identification .contract-tracker { margin-top:11px; background:#192126f5; }
-  .port-identification .port-dispatch { margin-top:11px; }
   .contract-tracker { font-size:11px; gap:6px; }
   .galaxy-panel > .contract-tracker { padding-inline:10px; }
   .modal.contract-modal { padding:20px 14px 16px; }

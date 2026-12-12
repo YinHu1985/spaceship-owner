@@ -1,4 +1,5 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
+import { backToYard } from '../../docking-ui.js';
 import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
 import { resolveItem } from '../../equipment.js';
 import { computeStats } from '../../ship-stats.js';
@@ -32,7 +33,7 @@ export function renderHangar({state,ui,stats:st}){
  const cargoUsed=cargo.reduce((count,item)=>count+getShape(item.type).length,0);
  const used=state.items.filter(installed).reduce((a,i)=>a+getShape(i.type,i.rotation).length,0);
  let total=0;for(let y=0;y<state.ship.gridHeight;y++)for(let x=0;x<state.ship.gridWidth;x++)if(isCellAvailable(state,x,y))total++;
- return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',preparing?button('encounter-open','返回战斗准备','target','primary'):button('nav','出航','map','primary','data-page="map"'))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
+ return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',preparing?button('encounter-open','返回战斗准备','target','primary'):backToYard(ui)+button('nav','返回星图','map','primary','data-page="map"'))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
  <div class="hangar-layout"><section class="panel ship-panel"><div class="ship-identity"><span class="tag">${esc(SHIP_CONFIGURATIONS[state.ship.configuration||'balanced'].name)}构型</span></div><h2>${esc(state.ship.name)}<span>号</span></h2><div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt(state.ship)}</div><div class="hull-label"><span>船体</span><b>${fmt(state.hull)} <span>/ ${precise(st.maxHull)}</span></b></div><div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div><div class="ship-info"><span>状态</span><strong>${state.hull/st.maxHull>.6?'适航':'船体受损'}</strong></div><div class="ship-info"><span>驾驶核心</span><strong>${st.aiLevel?AI_NAMES[st.aiLevel]:'未接入'}</strong></div><div class="ship-info"><span>启用武器</span><strong>${st.weaponCount} / ${st.installedWeaponCount}</strong></div>${preparing?'':button('nav','维修 / 改装','upgrade','subtle wide','data-page="upgrade"')}${ui.lastBattleReport?button('battle-report','上次战斗统计','target','subtle wide'):''}</section>
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">

@@ -32,7 +32,7 @@ export function getConfigurationInfo(state,key) {
   const mainCount=blockedItems.filter(i=>i.storage==='main').length,cargoCount=blockedItems.filter(i=>i.storage==='cargo').length;
   let reason='';
   if(state.encounter)reason='遭遇期间无法切换构型，请先完成战斗或逃离。';
-  else if(!atStation(state))reason='请停靠空间站，在舰船页切换构型。';
+  else if(!atStation(state))reason='请停靠空间站，在「舰船 → 舰体」切换构型。';
   else if(hasPendingLoot(state))reason='请先处理待收取物品，再切换舰船构型。';
   else if(blockedItems.length)reason=`无法切换：${[mainCount?`主仓 ${mainCount} 件组件`:null,cargoCount?`货仓 ${cargoCount} 件物品`:null].filter(Boolean).join('、')}位于新构型不可用的格子中（${blockedItems.slice(0,3).map(i=>i.name).join('、')}${blockedItems.length>3?'等':''}）。请先自行移动、卸载或丢弃，再尝试切换。`;
   return {key,name:definition.name,...dimensions,current:(state.ship.configuration||'balanced')===key,ok:!reason,reason,blockedItems};

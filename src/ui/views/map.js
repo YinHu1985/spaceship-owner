@@ -1,9 +1,10 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
-import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp } from '../view-helpers.js';
+import { esc, precise, currentNode, pageHead, panelHead, button, contextHelp } from '../view-helpers.js';
 import { getCampaignConfig, getSectorInfo, getLocationInfo, getGateAccess, getSectorCount } from '../../campaign.js';
 import { findRoute } from '../../navigation.js';
-import { getCommercialNpcs } from '../../npcs.js';
+import { contactsAt, locationAtShip } from '../locations.js';
+import { renderContacts } from '../../docking-ui.js';
 import { renderStarMap, renderMapLegend } from './star-chart.js';
 import { renderSectorMap, renderSectorRegion } from '../../sector-map.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
@@ -27,6 +28,15 @@ function destinationHeader({ name, context, description, art, kind }) {
   </header>`;
 }
 
+function locationControls(state, traveling) {
+  const here = currentNode(state);
+  const place = traveling ? null : locationAtShip(state);
+  const entry = state.encounter ? button('encounter-open','返回战斗准备','target','primary')
+    : place === 'port' ? button('nav','进入星港','home','primary','data-page="commercial"')
+    : place === 'gate' ? button('visit-facility','进入跃迁站','home','primary','data-facility="gate"') : '';
+  return `<div class="chart-locality"><i class="signal-dot"></i><strong>${esc(here.name)}</strong>${entry}</div>`;
+}
+
 export function renderMapPage({state,ui,mapPreferences,travelState}){
  if(ui.mapView==='sectors')return renderSectorPage({state,ui,mapPreferences});
  const selected=state.map.nodes.find(n=>n.id===ui.node)||currentNode(state),sector=getLocationInfo(state,selected);
@@ -38,10 +48,11 @@ export function renderMapPage({state,ui,mapPreferences,travelState}){
  const gateLabel=!gate?.open?'星门未解锁':occupation.occupied&&!occupation.clearedVisit?'星门封锁':state.encounter?'遭遇处理中':`跃迁至 ${String(destination?.id).padStart(2,'0')} 星区`;
  const gateAction=gate?button('sector',gateLabel,'map','primary wide',gateReady?'':'disabled'):'';
  const job = getActiveContract(state);
+ const contactsHtml = travelState.active ? '' : renderContacts(contactsAt(state,null),{compact:true});
  return `${pageHead(ui,`SECTOR ${String(state.sector).padStart(2,'0')} / ${getSectorCount(state)}`,esc(sector.name),'',mapTabs(state,ui))}
- <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline"><span>${esc(sector.region)} <b>难度 ${sector.difficulty} / 10 · 强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${renderCampaignStatus(state)}
+ <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline local-topline">${locationControls(state,travelState.active)}<span class="chart-region">${esc(sector.region)} <b>难度 ${sector.difficulty} / 10 · 强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${renderCampaignStatus(state)}
  ${job&&!state.encounter&&!travelState.active?renderContractTracker(job,state):''}
- ${renderMapControls('local',mapPreferences.local)}${travelState.active?`<div class="map-route-status" role="status"><span data-travel-status>${renderTravelStatus({state,travel:travelState})}</span>${button('cancel-travel','取消航行','','subtle')}</div>`:''}${renderStarMap(state,selected.id,{...mapPreferences.local,contractTarget:job?.sector===state.sector?job.target.id:null,routeIds:travelState.active?travelState.routeIds:route||[],travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null})}${renderMapLegend()}</section>
+ ${renderMapControls('local',mapPreferences.local)}${travelState.active?`<div class="map-route-status" role="status"><span data-travel-status>${renderTravelStatus({state,travel:travelState})}</span>${button('cancel-travel','取消航行','','subtle')}</div>`:''}${renderStarMap(state,selected.id,{...mapPreferences.local,contactsHtml,contractTarget:job?.sector===state.sector?job.target.id:null,routeIds:travelState.active?travelState.routeIds:route||[],travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null})}${renderMapLegend()}</section>
  <aside class="map-detail right-stack"><section class="panel destination-panel">${destinationHeader({
    name: selected.name, context: `${selected.region || sector.region} · ${selected.visited ? '已探索' : '坐标已知'}`,
    description: getCelestialBody(state, selected).name, kind: 'celestial',
@@ -50,8 +61,8 @@ export function renderMapPage({state,ui,mapPreferences,travelState}){
  ${gate?`<div class="gate-destination"><span>连接星区 ${String(destination.id).padStart(2,'0')}</span><strong>${esc(destination.name)}</strong><small>基础敌舰强度 ×${precise(destination.enemyScale)}</small></div>${gate.open?'':`<p class="gate-lock-reason">${esc(gate.reason)}</p>`}`:''}
  ${renderOccupationIntel(state,selected,{hops})}${renderLocationEconomy(state,selected)}
  ${selected.finalBoss?`<div class="final-objective">${icon('target',19)}<strong>${state.campaign.finalBossDefeated?'归零者已击败':'最终 Boss · 归零者'}</strong>${contextHelp('campaign','目标说明')}</div>`:''}<div class="destination-stat"><span>${occupation.occupied?'基础区域难度':'区域难度'}</span><b>${sector.difficulty} / 10</b></div><div class="destination-stat">${occupation.occupied?`<span>当前守军</span><b>${occupation.clearedVisit?'本次已突破':'10 级占领军'}</b>`:`<span>当地威胁</span><span class="danger-pips">${Array.from({length:3},(_,i)=>`<i class="${i<selected.danger?'on':''}"></i>`).join('')} ${['安全','低','中','高'][Math.min(3,selected.danger||0)]}</span>`}</div><div class="destination-stat"><span>规划航程</span><b>${selected.id===state.map.currentId?'已抵达':route?`${hops} 跳 · 每跳 1 燃料`:'无可用航路'}</b></div>${renderRouteRisk(state,route)}
-</div><div class="destination-actions">${route&&hops>1?button('route-detail','查看航线详情','map','text-button'):''}${selected.id===state.map.currentId&&selected.type!=='station'&&!travelState.active&&services?button('nav',`停泊 · ${getCommercialNpcs(state).length} 位联系人`,'trade','subtle wide','data-page="commercial"'):''}
- ${travelState.active?button('cancel-travel',travelState.cancelRequested?'本段到站后停止':'取消自动航行','close','subtle wide',travelState.cancelRequested?'disabled':''):selected.id===state.map.currentId?(selected.type==='station'&&services?button('nav','前往停泊区','trade','primary wide','data-page="commercial"'):gate?gateAction:button('nav','整备舱室','ship','primary wide','data-page="hangar"')):button('travel',hops>1?`自动航行 · ${hops} 跳`:'启程前往','engine','primary wide',route?'':'disabled')}</div></section>
+</div><div class="destination-actions">${route&&hops>1?button('route-detail','查看航线详情','map','text-button'):''}
+ ${state.encounter?button('nav','整备舱室','ship','primary wide','data-page="hangar"'):travelState.active?button('cancel-travel',travelState.cancelRequested?'本段到站后停止':'取消自动航行','close','subtle wide',travelState.cancelRequested?'disabled':''):selected.id===state.map.currentId?(gate?gateAction:button('nav','整备舱室','ship','primary wide','data-page="hangar"')):button('travel',hops>1?`自动航行 · ${hops} 跳`:'启程前往','engine','primary wide',route?'':'disabled')}</div></section>
  <section class="panel log-panel">${panelHead('航行日志')}${state.log.slice(0,4).map(l=>`<div class="log-entry"><i></i><span>${esc(l.message||l.text||l)}</span></div>`).join('')||'<p class="muted">暂无记录</p>'}</section></aside></div>`;
 }
 

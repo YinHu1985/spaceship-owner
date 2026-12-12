@@ -112,7 +112,15 @@ test('completed purchases and sales update balances without interrupting the tra
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id).find(item=>item.type==='beam');
   const app=createGameApplication({...browser,...services,state,hasSave:true});
-  app.mount();browser.click('continue-game');browser.click('npc-trade',{npc:npc.id});
+  app.mount();browser.click('continue-game');
+  assert.ok(browser.roots.app.innerHTML.includes('进入星港'));
+  browser.click('nav',{page:'commercial'});
+  assert.ok(browser.roots.app.innerHTML.includes('星港全图'));
+  assert.ok(!browser.roots.app.innerHTML.includes('data-action="npc-talk"'));
+  browser.click('visit-facility',{facility:'shop'});
+  browser.click('npc-talk',{npc:npc.id});
+  assert.ok(browser.roots['modal-root'].innerHTML.includes('npc-trade'));
+  browser.click('npc-trade',{npc:npc.id});
   const total=state.credits+getNpcRecord(state,npc.id).credits;
   const stage=(id,side)=>browser.document.emit('click',{
     target:{dataset:{tradeId:id,side},getAttribute:()=>null,closest:selector=>selector==='[data-trade-id]'?{
@@ -120,7 +128,12 @@ test('completed purchases and sales update balances without interrupting the tra
     }:null},
   });
   const buyPrice=getTradePrice(state,offer,'buy',npc.id),credits=state.credits,ids=new Set(state.items.map(item=>item.id));
-  stage(offer.id,'buy');browser.click('confirm-trade');
+  stage(offer.id,'buy');
+  browser.click('nav',{page:'catalog'});
+  assert.ok(browser.roots.app.innerHTML.includes('catalog-return'));
+  browser.click('catalog-return');
+  assert.ok(browser.roots.app.innerHTML.includes('移除购入项'));
+  browser.click('confirm-trade');
   const bought=state.items.find(item=>!ids.has(item.id));
   assert.ok(bought);
   assert.equal(state.credits,credits-buyPrice);
@@ -136,6 +149,8 @@ test('completed purchases and sales update balances without interrupting the tra
   assert.equal(state.credits+getNpcRecord(state,npc.id).credits,total);
   assert.equal(browser.roots['modal-root'].innerHTML,'');
   assert.match(browser.roots['toast-root'].innerHTML,/获得 .* 信用点/);
+  browser.click('leave-trade');
+  assert.ok(browser.roots.app.innerHTML.includes('常驻店主'));
   browser.click('nav',{page:'hangar'});
   assert.equal(browser.roots['modal-root'].innerHTML,'','trade income cannot reappear on the next page render');
   app.destroy();
@@ -200,6 +215,9 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
     assert.match(browser.roots.app.innerHTML,/page-hangar/);
     assert.equal(browser.roots['modal-root'].innerHTML,'');
   }
+  browser.click('nav',{page:'map'});
+  assert.ok(browser.roots.app.innerHTML.includes('返回战斗准备'));
+  assert.ok(!/data-action="(?:npc-talk|travel|visit-facility)"/.test(browser.roots.app.innerHTML));
   browser.click('encounter-open');
   assert.match(browser.roots['modal-root'].innerHTML,/战前情报/);
   assert.deepEqual(state.encounter,encounter);
@@ -207,4 +225,76 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   assert.equal(browser.roots['modal-root'].innerHTML,'','the X button also returns to loadout');
   assert.match(browser.roots.app.innerHTML,/返回战斗准备/);
   app.destroy();
+});
+
+test('star chart and ship management are primary actions, the reference stays with help',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();browser.click('continue-game');
+  assert.ok(html().includes('page-map'));
+  const menu=html().match(/<nav[\s\S]*?<\/nav>/)[0];
+  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar']);
+  assert.ok(html().includes('aria-label="辅助功能"'));
+  assert.ok(html().includes('aria-label="图鉴"'));
+  browser.click('nav',{page:'commercial'});
+  browser.click('visit-facility',{facility:'yard'});
+  assert.ok(html().includes('舰体升级与构型'));
+  assert.ok(!html().includes('npc-talk'));
+  for(const page of ['upgrade','hangar','refit']){
+    browser.click('nav',{page});
+    assert.ok(html().includes('page-'+page));
+    assert.ok(html().includes('aria-label="舰船管理"'));
+    assert.ok(html().includes('返回船坞'));
+  }
+  browser.click('visit-facility',{facility:'yard'});
+  browser.click('nav',{page:'commercial'});
+  browser.click('visit-facility',{facility:'market'});
+  const people=getCommercialNpcs(state);
+  for(const npc of people) assert.equal(html().includes(`data-npc="${npc.id}"`),npc.kind==='traveler');
+  browser.click('npc-talk',{npc:people.find(n=>n.kind==='standard').id});
+  assert.equal(browser.roots['modal-root'].innerHTML,'','the shopkeeper cannot be contacted in the market');
+  browser.click('nav',{page:'map'});
+  browser.click('nav',{page:'hangar'});
+  assert.ok(!html().includes('返回船坞'));
+  app.destroy();
+});
+
+test('field radio and single-level gate trades return to their actual point of origin',()=>{
+  for(const gate of [false,true]){
+    const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+    const node=state.map.nodes.find(n=>{
+      if(gate?n.type!=='gate':['station','gate'].includes(n.type))return false;
+      state.map.currentId=n.id;
+      return getCommercialNpcs(state).length>0;
+    });
+    assert.ok(node);
+    const npc=getCommercialNpcs(state)[0];
+    const app=createGameApplication({...browser,...services,state,hasSave:true});
+    const html=()=>browser.roots.app.innerHTML;
+    app.mount();browser.click('continue-game');
+    assert.ok(html().includes('chart-contacts'));
+    assert.ok(!html().includes('进入星港'));
+    browser.click('visit-facility',{facility:'shop'});
+    assert.ok(html().includes('page-map'));
+    if(gate){
+      browser.click('visit-facility',{facility:'gate'});
+      assert.ok(html().includes('gate-terminal'));
+      assert.ok(!html().includes('星港全图'));
+    }
+    browser.click('npc-talk',{npc:npc.id});
+    assert.ok(browser.roots['modal-root'].innerHTML.includes('npc-trade'));
+    browser.click('npc-trade',{npc:npc.id});
+    assert.ok(html().includes(gate?'返回跃迁站':'返回星图'));
+    browser.click('leave-trade');
+    assert.ok(html().includes(gate?'gate-terminal':'chart-contacts'));
+    assert.ok(html().includes(`data-npc="${npc.id}"`));
+    if(gate){
+      browser.click('sector');
+      assert.equal(state.sector,2);
+      assert.ok(html().includes('page-map'));
+      assert.ok(!html().includes('gate-terminal'));
+    }
+    app.destroy();
+  }
 });

@@ -81,10 +81,10 @@ test('UI state belongs to its session and game replacement clears selections wit
   assert.notEqual(second.newShip.name, first.newShip.name);
   assert.notEqual(second.newConfig.sectorCount, 3);
   assert.deepEqual(second.buy, []);
-  Object.assign(first, { page: 'trade', selected: 'old', lootSelected: 'old-loot', battleSelected: 'gun', npcId: 'npc', grab: { x: 1, y: 1 }, income: {}, autoPreferred: false, battleSpeed: 4 });
+  Object.assign(first, { page: 'trade', facility: 'market', catalogOrigin: 'commercial', selected: 'old', lootSelected: 'old-loot', battleSelected: 'gun', npcId: 'npc', grab: { x: 1, y: 1 }, income: {}, autoPreferred: false, battleSpeed: 4 });
   resetGameSelection(first, { ...game(), sector: 4, map: { currentId: 'n9' } });
-  assert.equal(first.screen, 'game'); assert.equal(first.page, 'hangar');
-  for (const key of ['selected', 'lootSelected', 'battleSelected', 'npcId', 'grab', 'income']) assert.equal(first[key], null);
+  assert.equal(first.screen, 'game'); assert.equal(first.page, 'map');
+  for (const key of ['facility', 'catalogOrigin', 'selected', 'lootSelected', 'battleSelected', 'npcId', 'grab', 'income']) assert.equal(first[key], null);
   assert.deepEqual(first.buy, []); assert.deepEqual(first.sell, []);
   assert.equal(first.node, 'n9'); assert.equal(first.sector, 4);
   assert.equal(first.quality, 'low'); assert.equal(first.autoPreferred, false); assert.equal(first.battleSpeed, 4);

@@ -1,39 +1,82 @@
-/** Shared docking scene: fixed storefronts and local contacts have separate zones. */
+/** Shared radio contacts for the chart, relay stations and port interiors. */
 import { icon, npcPortrait } from './art.js';
-import { portArt } from './port-art.js';
-import { getStationProfile, getLootProfile } from './location-profiles.js';
+import { portArt, portOverviewArt } from './port-art.js';
+import { facilityArt } from './port-interior-art.js';
+import { getStationProfile } from './location-profiles.js';
+import { PORT_FACILITIES } from './ui/locations.js';
+import { esc, fmt, button } from './ui/view-helpers.js';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=value=>Math.round(Number(value)||0).toLocaleString('zh-CN');
-const accent=npc=>/^#[\da-f]{3,8}$/i.test(npc.accent||'')?npc.accent:'#8bbfd3';
-
-function personCard(npc){
-  return `<button type="button" class="panel npc-card docking-person" data-action="npc-talk" data-npc="${esc(npc.id)}" style="--npc-accent:${accent(npc)}" aria-label="与${esc(npc.name)}交谈"><span class="npc-portrait">${npcPortrait(npc)}</span><span class="npc-info"><strong class="docking-person-name">${esc(npc.name)}</strong><span class="npc-relationship">友好</span><span class="npc-wallet">${icon('credits',13)}<span>${fmt(npc.credits)}</span></span></span><span class="npc-card-footer"><span>${esc(npc.role)}</span><strong>交谈 ${icon('chevron',12)}</strong></span></button>`;
+function personCard(npc) {
+  const shop = npc.kind === 'standard';
+  return `<button type="button" class="contact-person${shop?' shopkeeper':''}" data-action="npc-talk" data-npc="${esc(npc.id)}"
+    aria-label="与${esc(npc.name)}交谈" title="${esc(npc.name)} · ${esc(npc.role)} · 友好">
+    <span class="contact-face">${npcPortrait(npc)}</span>
+    <span class="contact-copy">
+      <strong>${esc(npc.name)}</strong>
+      <span class="contact-role">${esc(npc.role)}</span>
+      <span class="npc-wallet">${icon('credits',13)}${fmt(npc.credits)}</span>
+    </span>
+    <span class="contact-open">交谈 ${icon('chevron',12)}</span>
+    ${shop?`<span class="docking-shop-ledger"><span>补货 · ${fmt(npc.refreshInSteps)} 步</span><b>营业中</b></span>`:''}
+  </button>`;
 }
 
-function shopCard(npc){
-  return `<button type="button" class="docking-shop" data-action="npc-talk" data-npc="${esc(npc.id)}" style="--npc-accent:${accent(npc)}" aria-label="与${esc(npc.name)}交谈"><span class="docking-shop-sign">${icon('cargo',21)}<strong>${esc(npc.shopName||'舰装供应商')}</strong><span>营业中</span></span><span class="docking-shop-owner"><span class="docking-shop-portrait">${npcPortrait(npc)}</span><span><strong>${esc(npc.name)}</strong><small>${esc(npc.role)}</small><span class="npc-relationship">友好</span></span></span><span class="docking-shop-ledger"><span>资金 <b>${fmt(npc.credits)}</b></span><span>补货 <b>${fmt(npc.refreshInSteps)} 步</b></span></span><span class="docking-shop-entry"><span>舰装 ≤ 蓝色 · 贸易货物</span><strong>交谈 ${icon('chevron',13)}</strong></span></button>`;
+export function renderContacts(npcs, { title='附近人员', compact=false }={}) {
+  if (compact && !npcs.length) return '';
+  return `<aside class="contact-rail${compact?' chart-contacts':''}" aria-label="${esc(title)}">
+    <div class="contact-heading">${icon('scan',15)}<strong>${esc(title)}</strong><span>${npcs.length}</span></div>
+    <div class="contact-list">${npcs.map(personCard).join('')||'<span class="contact-none">暂无联系人</span>'}</div>
+  </aside>`;
 }
 
-export function renderDocking({node={},npcs=[],specialtyHtml='',dispatchHtml='',intelHtml='',encounter=false,serviceBlocked=false,blockedReason='服务暂不可用'}={}){
-  const station=node.type==='station',blocked=encounter||serviceBlocked,available=blocked?[]:npcs;
-  const shops=station?available.filter(n=>n.kind==='standard'):[],people=available.filter(n=>n.kind!=='standard');
-  return `<div class="docking">
-    <header class="docking-header">
-    <section class="panel docking-location">
-      ${portArt(node)}
-      <div class="port-identification">
-        <span class="docking-channel"><i></i>${encounter?'遭遇处理中':serviceBlocked?esc(blockedReason):esc(getStationProfile(node)?.name||getLootProfile(node)?.name||'通讯已接通')}</span>
-        <h2>${esc(node.name||'当地停泊点')}</h2>
-        ${dispatchHtml}
+const sites = [
+  { key:'shop',   x:172, y:94,  narrow:[275,44],  anchor:[316,231] },
+  { key:'market', x:829, y:96,  narrow:[725,44],  anchor:[688,188] },
+  { key:'yard',   x:172, y:382, narrow:[275,436], anchor:[415,276] },
+  { key:'board',  x:829, y:377, narrow:[725,436], anchor:[681,263] },
+];
+
+function marker({key,x,y,narrow:[nx,ny]}, dispatchHtml) {
+  const entry = PORT_FACILITIES[key];
+  const control = entry ? `<button class="facility-link" data-action="visit-facility" data-facility="${key}">
+    ${icon(entry.icon,22)}<span><strong>${entry.name}</strong><small>${entry.service}</small></span>${icon('chevron',14)}
+  </button>` : dispatchHtml;
+  return `<div class="facility-marker marker-${key}" style="--px:${x/10}%;--py:${y/4.8}%;--nx:${nx/10}%;--ny:${ny/4.8}%">${control}</div>`;
+}
+
+/** No roster on the port plan. Only facilities can expose resident NPCs. */
+export function renderPortOverview({node, intelHtml, dispatchHtml, economy, blockedReason}) {
+  const type=getStationProfile(node)?.name||'空间站';
+  const activeSites=blockedReason?[]:sites;
+  return `<section class="port-hub panel" aria-label="星港全图">
+    <div class="port-chart">
+      <div class="port-meta"><strong>${icon('home',15)}${esc(type)}</strong>${intelHtml}</div>
+      <div class="port-diagram">
+        ${portOverviewArt(node,activeSites)}
+        ${activeSites.map(site=>marker(site,dispatchHtml)).join('')}
       </div>
-    </section>
-    ${intelHtml}
-    </header>
-    <div class="docking-zones">
-      <section class="docking-zone docking-market" aria-labelledby="docking-market-title"><header class="docking-zone-heading"><h2 id="docking-market-title">${icon('trade',17)} 商店区</h2><span>${shops.length} 家营业</span></header><div class="docking-shops">${shops.map(shopCard).join('')||`<div class="docking-empty docking-empty-shops">${icon('cargo',24)}<span>${encounter?'请先处理当前遭遇':serviceBlocked?esc(blockedReason):station?'暂无营业商店':'此处无常驻商店'}</span></div>`}</div></section>
-      ${station?specialtyHtml:''}
-      <section class="docking-zone docking-contacts" aria-labelledby="docking-contacts-title"><header class="docking-zone-heading"><h2 id="docking-contacts-title">${icon('scan',17)} 附近人员</h2><span>${people.length} 位联系人</span></header>${people.length?`<div class="npc-roster docking-roster">${people.map(personCard).join('')}</div>`:`<div class="docking-empty docking-empty-contacts">${icon('scan',30)}<strong>${encounter?'请先处理当前遭遇':serviceBlocked?esc(blockedReason):'暂未发现附近人员'}</strong></div>`}</section>
+      ${blockedReason?`<div class="port-lock">${esc(blockedReason)}</div>`:''}
     </div>
+    ${economy}
+  </section>`;
+}
+
+export function renderFacility({node,facility,npcs,body='',side='',caption=''}) {
+  const gate=facility==='gate';
+  const label=gate?'跃迁站':PORT_FACILITIES[facility].name;
+  const channel=facility==='shop'?'常驻店主':facility==='market'?'集市人员':'附近人员';
+  return `<div class="facility-layout scene-${facility}">
+    <section class="facility-main">
+      <div class="panel facility-scene">
+        ${gate?portArt(node):facilityArt(node,facility)}
+        <div class="facility-caption"><small>${esc(node.name)}</small><h2>${esc(label)}</h2>${caption}</div>
+      </div>
+      ${body}
+    </section>
+    ${side||renderContacts(npcs,{title:channel})}
   </div>`;
+}
+
+export function backToYard(ui) {
+  return ui.facility==='yard'?button('visit-facility','返回船坞','home','subtle','data-facility="yard"'):'';
 }

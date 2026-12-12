@@ -1,5 +1,5 @@
 import * as G from '../../domain.js';
-import { getNpc } from '../../npcs.js';
+import { localContact } from '../locations.js';
 import { getRefitInfo } from '../../refit.js';
 import { getEnemyRank } from '../../enemy-types.js';
 import { getLocationInfo } from '../../campaign.js';
@@ -80,8 +80,8 @@ export function createDialogController({ getState, getUI, document, host, invent
     return true;
   }
   function openNpcDialogue(id, topic = 'greeting') {
-    const state = getState(), npc = getNpc(state,id);
-    if (!npc) return notify('对方已离开，请返回停泊页。', true);
+    const state = getState(), npc = localContact(state,getUI(),id);
+    if (!npc) return notify('当前无法联系对方。', true);
     host.show(renderNpcDialogue(npc,{player:state.ship,topic}), 'npc-dialogue-modal');
   }
   function help(topic = 'help', rank = null) {

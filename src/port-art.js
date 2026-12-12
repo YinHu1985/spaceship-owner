@@ -221,6 +221,34 @@ function relay() {
   </g>`;
 }
 
+// Chart markers and labelled HTML controls share the same 1000 × 480 coordinate system.
+export function portOverviewArt(node, facilities) {
+  const palette = Object.hasOwn(horizons, node.stationType) ? horizons[node.stationType] : horizons.industrial;
+  return `<svg class="port-chart-art" viewBox="0 0 1000 480" aria-hidden="true" focusable="false" overflow="visible">
+    ${definitions(palette)}
+    <rect x="-800" y="-500" width="2600" height="1500" fill="url(#port-stars)"/>
+    <ellipse cx="600" cy="290" rx="950" ry="420" fill="url(#port-gas)" opacity=".58"/>
+    <circle cx="960" cy="1660" r="1390" fill="url(#port-orbit)" opacity=".88"/>
+    <ellipse cx="258" cy="327" rx="530" ry="245" fill="url(#port-flare)" opacity=".42"/>
+    <g transform="translate(500 243) rotate(-11)" fill="none" stroke="${palette[0]}">
+      <ellipse rx="418" ry="127" opacity=".34" stroke-width="1" stroke-dasharray="2 6"/>
+      <ellipse rx="357" ry="105" opacity=".21"/>
+      <ellipse rx="353" ry="101" opacity=".14" stroke-width="3" stroke-dasharray="1 10"/>
+    </g>
+    <use href="#port-tender" transform="translate(814 215) scale(-.58 .58) rotate(10)"/>
+    <use href="#port-tender" transform="translate(90 267) rotate(6) scale(.98)"/>
+    <use href="#port-tender" transform="translate(900 261) scale(-1.2 1.2) rotate(-4)"/>
+    <g transform="translate(500 243) scale(1.76)">${facility(node.stationType)}${station}</g>
+    <use href="#port-tender" transform="translate(373 353) rotate(-13) scale(1.1)"/>
+    <use href="#port-tender" transform="translate(341 372) rotate(-13) scale(.52)"/>
+    ${facilities.map(({x,y,narrow:[nx,ny],anchor:[ax,ay]})=>`<g class="facility-leader" fill="none" stroke="#e9cb91">
+      <path class="leader-wide" d="M${ax} ${ay} L${ax+(x<ax?-1:1)*Math.abs(y-ay)} ${y} H${x}" stroke-width="1.4"/>
+      <path class="leader-narrow" d="M${ax} ${ay} L${nx} ${ny}" stroke-width="2"/>
+      <circle cx="${ax}" cy="${ay}" r="10" opacity=".66"/><circle cx="${ax}" cy="${ay}" r="5" fill="#14212a" stroke-width="2.5"/>
+    </g>`).join('')}
+  </svg>`;
+}
+
 export function portArt(node = {}) {
   const isPort = node.type === 'station';
   const palette = isPort && Object.hasOwn(horizons, node.stationType) ? horizons[node.stationType] : horizons.industrial;

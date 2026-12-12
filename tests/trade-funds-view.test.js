@@ -15,7 +15,7 @@ test('staged trade lines retain their actual prices and a rejected quote has no 
   const state = createGame(42);
   const npc = getCommercialNpcs(state).find(person => person.kind === 'traveler');
   const { own, shop } = getTradeView(state, { npcId: npc.id });
-  const ui = { page: 'trade', npcId: npc.id, buy: [shop[0].id], sell: [own[0].id] };
+  const ui = { page: 'trade', facility: 'market', npcId: npc.id, buy: [shop[0].id], sell: [own[0].id] };
   state.credits = 100000;
   const selection = { npcId: npc.id, buyIds: ui.buy, sellIds: ui.sell };
   const { quote } = getTradeView(state, selection);
@@ -36,7 +36,7 @@ test('each cargo footer shows its own current funds before and after a shop or a
   for (const kind of ['standard', 'traveler']) {
     const state = createGame(42), npc = getCommercialNpcs(state).find(person => person.kind === kind);
     state.credits = 100000;
-    const ui = { page: 'trade', npcId: npc.id, buy: [], sell: [] };
+    const ui = { page: 'trade', facility: kind === 'standard' ? 'shop' : 'market', npcId: npc.id, buy: [], sell: [] };
     const offer = getShop(state, npc.id).find(item => !item.untradeable);
     for (const phase of ['before', 'after']) {
       if (phase === 'after') assert.equal(transact(state, { npcId: npc.id, buyIds: [offer.id] }).ok, true);
@@ -50,6 +50,6 @@ test('each cargo footer shows its own current funds before and after a shop or a
     }
     const docking = renderCommercialPage({ state, ui: { ...ui, page: 'commercial' } });
     assert.ok(docking.includes('class="npc-wallet"'), 'nearby captains retain their docking wallet');
-    assert.ok(docking.includes('class="docking-shop-ledger"'), 'fixed storefronts retain their docking ledger');
+    assert.equal(docking.includes('class="docking-shop-ledger"'), kind === 'standard', 'only fixed storefronts have a shop ledger');
   }
 });

@@ -1,4 +1,5 @@
 import * as G from '../../domain.js';
+import { returnToShipPosition } from '../model.js';
 import { startCombat as startBrowserCombat } from '../../combat.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
@@ -176,12 +177,12 @@ export function createBattleController({
       // Keep the unresolved encounter intact; never show a successful reward
       // screen or persist a partial outcome when the domain rejects settlement.
       if(state.encounter)state.encounter.phase='preparation';
-      ui.page='map';ui.node=state.map.currentId;render();notify(settlement.message,true);
+      returnToShipPosition(ui,state);render();notify(settlement.message,true);
       return settlement;
     }
     if(report)ui.lastBattleReport=report;
     audio.play(result.victory?'victory':'defeat');persist();
-    ui.page='hangar';ui.node=state.map.currentId;ui.sector=state.sector;render();
+    returnToShipPosition(ui,state);render();
     lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
     showModal(lastResultMarkup,'result-modal');
     return settlement;
@@ -189,7 +190,7 @@ export function createBattleController({
   function escape(){
     const state=getState();
     const result=G.escapeEncounter(state);act(result);persist();closeModal();
-    if(state.encounter)launch();else {getUI().node=state.map.currentId;getUI().sector=state.sector;render();}
+    if(state.encounter)launch();else {returnToShipPosition(getUI(),state);render();}
     return result;
   }
   function retreat(){
@@ -201,7 +202,7 @@ export function createBattleController({
       if(report)ui.lastBattleReport=report;
       lastResultMarkup=null;
       stopRuntime();if(battleHud)state.hull=Math.max(1,battleHud.hull);
-      persist();ui.page='map';ui.node=state.map.currentId;ui.sector=state.sector;render();
+      persist();returnToShipPosition(ui,state);render();
     }else{
       const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
       combat?.resume();

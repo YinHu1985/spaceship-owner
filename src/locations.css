@@ -1,0 +1,200 @@
+/* Local radio follows the ship. It stays outside the pannable star field. */
+.game-shell .local-topline {
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:6px 14px;min-height:43px;font-size:12px;color:#a5b8be;
+}
+.game-shell .local-topline b { font-size:11px; }
+.chart-locality { display:flex;align-items:center;gap:9px;min-width:0; }
+.chart-locality strong {
+  color:#dce6e3;font-size:14px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.game-shell .chart-locality .btn { flex:none;min-height:32px;padding:5px 12px;font-size:13px; }
+.contact-rail {
+  display:flex;flex-direction:column;min-width:0;min-height:0;background:#10191ff2;
+  border:1px solid #44515a;box-shadow:inset 0 0 0 3px #10171d;
+}
+.contact-heading {
+  display:flex;gap:9px;align-items:center;padding:14px;border-bottom:1px solid #40515b;
+  background:linear-gradient(110deg,#273944,#17222c);color:#a8d8d2;font-size:13px;letter-spacing:.08em;
+}
+.contact-heading span { margin-left:auto;font:14px var(--mono);color:#98acb4; }
+.contact-list {
+  display:flex;flex-direction:column;gap:8px;padding:10px;overflow-y:auto;
+  scrollbar-width:thin;overscroll-behavior:contain;
+}
+.contact-person {
+  display:grid;grid-template-columns:68px minmax(0,1fr) auto;align-items:center;gap:0 11px;
+  background:linear-gradient(100deg,#1e303c,#15222b);color:#dde4e1;border:1px solid #3b515e;
+  border-left:2px solid #749e9b;text-align:left;padding:0;flex:none;
+}
+.contact-person.shopkeeper { border-left-color:#deb970; }
+.contact-face { display:block;overflow:hidden;background:#202f37;height:82px; }
+.contact-face svg { display:block;width:100%;height:100%; }
+.contact-copy { display:grid;gap:5px; }
+.contact-copy strong { font-weight:500;font-size:14px;line-height:1.3; }
+.contact-role { color:#9eb5bd;font-size:12px; }
+.game-shell .contact-copy .npc-wallet { margin-top:1px;font:12px var(--mono); }
+.contact-open { display:flex;align-items:center;margin-right:8px;color:#8fd2c9;font-size:12px; }
+.docking-shop-ledger {
+  grid-column:1/-1;border-top:1px solid #37484e;background:#101b23;display:flex;justify-content:space-between;
+  padding:9px 12px;color:#acc1c7;font-size:12px;
+}
+.docking-shop-ledger b { color:#8fd2b3;font-weight:500; }
+.contact-none { padding:20px;text-align:center;color:#98a8ac; }
+.contact-person:hover,.contact-person:focus-visible {
+  border-color:#a1ded0;background:linear-gradient(115deg,#2b4751,#213940);
+}
+.chart-contacts {
+  position:absolute;z-index:2;left:0;top:0;bottom:0;width:94px;border-width:0 1px 0 0;
+  background:linear-gradient(90deg,#101c26ed,#0e1820c9);box-shadow:5px 0 14px #0002;
+}
+.chart-contacts .contact-heading { padding:10px 0;color:#a2c6c7;justify-content:center;font-size:11px; }
+.chart-contacts :is(.contact-heading>span,.contact-heading svg,.contact-open,.contact-role,.contact-copy .npc-wallet) { display:none; }
+.chart-contacts .contact-list { padding:9px; }
+.chart-contacts .contact-person { display:block;border-left-width:1px; }
+.chart-contacts .contact-copy strong { padding:6px 2px;font-size:11px;text-align:center; }
+.game-shell .chart-contacts + .starmap-viewport { left:94px;width:calc(100% - 94px); }
+
+/* Facility labels and their leader lines use the same chart coordinates. */
+.port-hub { display:flex;flex-direction:column;flex:1;min-height:430px; }
+.port-chart {
+  position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);place-items:center;
+  flex:1;min-height:310px;container-type:size;background:#060e18;
+}
+.port-diagram { position:relative;width:min(100%,max(632px,207cqh));aspect-ratio:1000/480; }
+.port-chart-art { display:block;width:100%;height:100%;overflow:visible;pointer-events:none; }
+.leader-narrow { display:none; }
+.port-meta {
+  position:absolute;top:12px;left:16px;right:16px;z-index:1;pointer-events:none;
+  display:flex;align-items:start;justify-content:space-between;gap:12px;text-shadow:0 2px 4px #000;
+}
+.port-meta>strong {
+  display:flex;align-items:center;gap:9px;color:#bddbd7;font-size:13px;letter-spacing:.08em;font-weight:500;
+}
+.port-meta .destination-occupation { margin:0;padding:5px 9px;background:#08111bcb;font-size:11px; }
+.port-lock { position:absolute;background:#2c1918f5;border:1px solid #ae6650;padding:15px;color:#e9b5a2; }
+.facility-marker { position:absolute;left:var(--px);top:var(--py);transform:translate(-50%,-50%); }
+.facility-marker>button {
+  display:flex;align-items:center;justify-content:space-between;gap:11px;
+  width:clamp(185px,20cqw,198px);min-height:56px;
+  padding:10px 14px;color:#acdbd5;text-align:left;letter-spacing:.05em;
+  background:linear-gradient(110deg,#223f4cf7,#0c1924f7);
+  border:1px solid #739caa;border-left:3px solid #9dd6ce;
+  box-shadow:0 5px 17px #04080c91,inset 0 0 0 3px #07111a66;
+}
+.facility-link span { flex:1; }
+.facility-link strong { font-size:15px;font-weight:600;color:#e4efed; }
+.facility-link small { display:block;margin-top:4px;font-size:11px;color:#a6bac2; }
+.facility-marker .port-dispatch,.facility-marker .contract-tracker {
+  border-color:#ae915e;border-left-color:#ffe4a5;background:linear-gradient(110deg,#433a2cf7,#211e19f7);
+  color:#f5db9e;font-size:14px;
+}
+.facility-marker .port-dispatch span { margin-left:auto;border-color:#b8995e; }
+.facility-marker .contract-tracker.ready { color:#a6efc8;border-color:#70b697;background:#153835; }
+.facility-marker .contract-tracker .contract-place { display:none; }
+.facility-marker>button:hover,.facility-marker>button:focus-visible {
+  border-color:#f7e3a9;filter:brightness(1.19);box-shadow:0 0 20px #fbbf5638,inset 0 0 0 3px #ffe28112;
+}
+.port-prices { display:grid;grid-template-columns:1fr 1fr;border:1px solid #3b4b54;background:#111b24; }
+.port-prices.compact { border-width:1px 0 0; }
+.price-group { padding:15px 20px; }
+.price-group+.price-group { border-left:1px solid #3a4850;background:#192127; }
+.price-group h3 { margin:0 0 11px;font-size:13px;font-weight:500;letter-spacing:.08em;color:#90d0bf; }
+.price-group+.price-group h3 { color:#e6ca91; }
+.price-group>div { display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:12px; }
+.port-price { display:flex;align-items:center;gap:10px; }
+.port-price>svg { flex:none;width:44px;height:44px;padding:3px;border:1px solid #485362;background:#0d1621; }
+.port-price>div { display:grid;gap:3px; }
+.port-price strong { color:var(--rarity-color);font-size:13px;font-weight:500; }
+.port-price span { font-size:12px;color:#9fb3ba; }
+.port-price b { color:#e2e6dc;font:13px var(--mono); }
+.port-price small { color:#8fa1aa;font-size:11px; }
+.compact .price-group { display:flex;align-items:center;gap:clamp(12px,2vw,40px); }
+.compact .price-group>div { flex:1; }
+.compact h3 { margin:0; }
+
+/* Interiors keep the same radio panel next to the facility illustration. */
+.facility-layout {
+  flex:1;min-height:360px;display:grid;grid-template-columns:minmax(0,1fr) clamp(285px,24vw,365px);
+  grid-template-rows:minmax(0,1fr);gap:14px;
+}
+.facility-main { display:flex;flex-direction:column;gap:12px;min-width:0; }
+.facility-scene { flex:1;isolation:isolate;overflow:hidden;min-height:174px; }
+.facility-scene>svg { position:absolute;inset:0;z-index:-1;display:block; }
+.facility-caption {
+  position:absolute;bottom:0;left:0;right:0;padding:50px 25px 22px;
+  background:linear-gradient(transparent,#030b12dc);text-shadow:0 2px 4px #000;
+}
+.facility-caption small,.gate-terminal small,.yard-services .eyebrow { color:#afded8;letter-spacing:.13em;font-size:12px; }
+.facility-caption h2 { margin:5px 0 0;font-size:clamp(21px,2.2vw,32px);letter-spacing:.1em; }
+.facility-caption span { display:block;color:#beced2;font-size:12px;margin-top:7px; }
+.yard-services { display:flex;flex-direction:column;gap:13px;padding:21px;overflow:auto; }
+.yard-services h2,.gate-terminal h3 { margin:0;font-size:20px;font-weight:500; }
+.yard-services .hull-label { display:flex;justify-content:space-between;color:#bfd1d1;font-size:13px; }
+.yard-services .progress-track { height:6px;background:#303d47; }
+.yard-services .progress-track i { display:block;height:100%;background:#81c6b7; }
+.gate-terminal { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px; }
+.gate-terminal h3 { margin-top:6px; }
+.gate-terminal p { margin:7px 0 0;font-size:12px;color:var(--amber); }
+
+@media(max-width:1120px) {
+  .compact .price-group { display:block; }
+  .compact h3 { margin-bottom:8px; }
+  .price-group { padding:12px; }
+  .chart-region { display:none; }
+}
+@media(max-width:980px) {
+  /* The scrolling page has no fixed height. Size the chart by its available width. */
+  .port-chart { container-type:inline-size;min-height:clamp(360px,49dvh,610px); }
+  .port-diagram { width:100%; }
+  .facility-layout { grid-template-columns:minmax(0,1fr) 270px; }
+  .facility-scene { min-height:310px; }
+  .contact-list { padding:7px; }
+  .port-prices:not(.compact) { grid-template-columns:1fr; }
+  .price-group+.price-group { border:0;border-top:1px solid #3a4850; }
+}
+@media(max-width:740px) {
+  .facility-layout { grid-template-columns:1fr;grid-template-rows:auto;gap:10px; }
+  .facility-main { display:contents; }
+  .facility-scene { min-height:clamp(180px,46vw,270px); }
+  .facility-caption { padding:35px 16px 14px; }
+  .facility-main .port-prices { order:2; }
+  .facility-layout .contact-list { display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .facility-marker>button { width:134px;min-height:46px;padding:7px;gap:6px;font-size:13px; }
+  .facility-link strong { font-size:13px; }
+  .facility-link small,.facility-marker>button>svg:last-child { display:none; }
+  .facility-marker .contract-tracker strong { display:none; }
+  .facility-marker .port-dispatch span { padding-inline-start:7px; }
+  .port-prices { grid-template-columns:1fr; }
+  .game-shell .local-topline { padding:5px 9px;font-size:11px;gap:6px; }
+  .chart-locality { gap:6px; }
+  .chart-locality strong { font-size:12px; }
+  .game-shell .chart-locality .btn { padding:5px 8px;font-size:12px; }
+  .chart-contacts {
+    flex-direction:row;bottom:auto;right:0;width:auto;height:64px;border-width:0 0 1px;
+  }
+  .chart-contacts .contact-heading { padding:6px;writing-mode:vertical-rl; }
+  .chart-contacts .contact-list { flex:1;flex-direction:row;overflow:auto;padding:6px; }
+  .chart-contacts .contact-person { display:flex;gap:0; }
+  .chart-contacts .contact-face { width:45px;height:50px; }
+  .chart-contacts .contact-copy { padding-inline:7px;gap:1px; }
+  .chart-contacts .contact-copy strong { padding:0;text-align:left; }
+  .chart-contacts .contact-copy .contact-role { display:block;font-size:10px; }
+  .game-shell .chart-contacts + .starmap-viewport { left:0;width:100%;top:64px;height:calc(100% - 64px); }
+}
+@media(max-width:500px) {
+  .port-chart { min-height:340px; }
+  .port-meta { top:9px;left:10px;right:10px; }
+  .port-meta .destination-occupation { padding:0 5px; }
+  .port-diagram { width:125%; }
+  .facility-marker { left:var(--nx);top:var(--ny); }
+  .leader-narrow { display:inline; }
+  .leader-wide { display:none; }
+  .facility-marker>button { width:clamp(110px,35vw,134px);gap:4px; }
+  .facility-marker>button>svg:first-child { width:17px; }
+  .facility-marker .port-dispatch { font-size:12px;white-space:nowrap;padding-inline:5px; }
+  .port-price { gap:6px; }
+  .port-price>svg { width:35px;height:35px; }
+  .price-group>div { gap:7px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
+  .gate-terminal { padding:12px;flex-wrap:wrap; }
+}

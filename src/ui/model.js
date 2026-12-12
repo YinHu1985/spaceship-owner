@@ -5,7 +5,7 @@ import { DEFAULT_SHIP_IDENTITY } from '../ship-identity.js';
 export function createUIState(state, quality = 'high') {
   return {
     screen: 'menu', newConfig: { ...DEFAULT_CAMPAIGN_CONFIG }, newShip: { ...DEFAULT_SHIP_IDENTITY },
-    page: 'hangar', selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
+    page: 'map', facility: null, catalogOrigin: null, selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', sector: state.sector, npcId: null,
     refitSelected: null, buy: [], sell: [], modal: null, quality,
@@ -15,10 +15,18 @@ export function createUIState(state, quality = 'high') {
 }
 
 export function resetGameSelection(ui, state) {
+  returnToShipPosition(ui, state);
   Object.assign(ui, {
-    screen: 'game', page: 'hangar', selected: null, grab: null, lootSelected: null,
-    income: null, campaignNotice: null, discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
-    node: state.map.currentId, sector: state.sector, mapView: 'local',
-    npcId: null, refitSelected: null, buy: [], sell: [],
+    screen: 'game', lootSelected: null, income: null, campaignNotice: null, discardId: null,
+    discardReturn: false, battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null,
+  });
+}
+
+/** Return to the local chart while keeping session preferences, reports and pending receipts. */
+export function returnToShipPosition(ui, state) {
+  Object.assign(ui, {
+    page:'map', mapView:'local', node:state.map.currentId, sector:state.sector,
+    facility:null, catalogOrigin:null, npcId:null, buy:[], sell:[], selected:null, grab:null,
+    preparingEncounter:false,
   });
 }

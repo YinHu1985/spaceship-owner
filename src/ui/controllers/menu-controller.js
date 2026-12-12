@@ -7,7 +7,7 @@ import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign
 import { shipArt } from '../../art.js';
 import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro } from '../../main-menu.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
-import { resetGameSelection } from '../model.js';
+import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
 
 /** Title/new-game/settings/file workflows. Host services are injected and replaceable. */
@@ -33,6 +33,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
       $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=false;
       audio.setScene('battle');battle.setQuality(getUI().quality);battle.refreshAfterMenu();return;
     }
+    returnToShipPosition(getUI(), session.getState());
     persist();render();
   }
   function newGame() {

@@ -36,7 +36,7 @@ export function createContractActions({ getState, getUI, host, act, render, navi
       if (job && job.id === button.dataset.contract) host.show(renderCancellation(job), 'contract-cancel-modal');
     },
     'confirm-cancel-contract': button => run(cancelContract, button.dataset.contract),
-    'dispatch-market'() { host.close(); navigate('commercial'); },
+    'dispatch-market'() { host.close(); navigate('commercial','shop'); },
     'dispatch-bay'() { host.close(); navigate('hangar'); },
   };
 }

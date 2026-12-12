@@ -30,6 +30,9 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(battle.isActive()&&ui.screen==='game'&&!ui.modal){const key=weaponKey(event);if(key){event.preventDefault();event.stopPropagation();battle.fireBoundWeapon(key);return;}}
     if(event.repeat&&(event.key==='Enter'||event.key===' ')&&event.target.closest('[data-action="fire-weapon"]')){event.preventDefault();return;}
     if(host.trapFocus(event))return;
+    if(!ui.modal && ui.screen==='game' && event.key==='Escape' && ui.page==='catalog' && !event.target.matches('input,textarea,select')){
+      event.preventDefault();router.dispatch('catalog-return');return;
+    }
     if(ui.modal&&battle.isActive()){if(event.key==='Escape'){event.preventDefault();host.close();}event.stopPropagation();return;}
     if(event.key.toLowerCase()==='r'&&inventory.inventoryOpen()&&(inventory.selectedItem()||inventory.hasStartedDrag())){event.preventDefault();inventory.rotateSelection();}
     if(event.key==='Escape'&&ui.modal){event.preventDefault();dialogs.requestClose();}

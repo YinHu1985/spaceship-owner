@@ -56,7 +56,9 @@ test('occupied and emergency docking hide commerce while preserving known supply
   let html=renderCommercialPage({state,ui});
   assert.match(html,/港口服务封锁/);assert.match(html,/高价收购/);assert.doesNotMatch(html,/data-action="npc-talk"/);
   state.campaign.occupationClearance={sector:state.sector,nodeId:node.id,step:state.npcs.steps};
-  html=renderCommercialPage({state,ui});assert.match(html,/本次停靠已取得通行许可/);assert.match(html,/data-action="npc-talk"/);
+  html=renderCommercialPage({state,ui});assert.match(html,/本次停靠已取得通行许可/);
+  assert.match(html,/data-facility="shop"/);assert.doesNotMatch(html,/data-action="npc-talk"/);
+  ui.facility='shop';assert.match(renderCommercialPage({state,ui}),/data-action="npc-talk"/);
   state.campaign.emergencyShelter=true;
   html=renderCommercialPage({state,ui});assert.match(html,/应急避难/);assert.doesNotMatch(html,/data-action="npc-talk"/);
 });

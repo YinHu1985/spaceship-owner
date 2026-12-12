@@ -1,10 +1,16 @@
 import * as G from '../../domain.js';
-import { getNpc } from '../../npcs.js';
+import { localContact } from '../locations.js';
 import { enhanceItem, dismantleItem } from '../../refit.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop}) {
   return {
+    'visit-facility'(button) { navigate('commercial', button.dataset.facility); },
+    'leave-trade'() {
+      const { facility } = getUI();
+      if (facility) navigate('commercial', facility);
+      else navigate('map');
+    },
     'locate-market'(button) {
       const state = getState(), id = button.dataset.nodeId;
       if (!state.encounter && state.map.nodes.some(n => n.id === id && n.type === 'station')) navigate('map', id);
@@ -12,9 +18,9 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     'npc-talk': button => dialogs.openNpcDialogue(button.dataset.npc),
     'npc-chat': button => dialogs.openNpcDialogue(button.dataset.npc,'chat'),
     'npc-trade'(button) {
-      const state=getState(),ui=getUI(),npc=getNpc(state,button.dataset.npc);
+      const state=getState(),ui=getUI(),npc=localContact(state,ui,button.dataset.npc);
       if(state.encounter)return notify('请先处理当前遭遇，再与此处人员交易。',true);
-      if(!npc)return notify('对方已离开，请返回停泊页。',true);
+      if(!npc)return notify('当前无法联系对方。',true);
       ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();scrollTop();
     },
     'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },

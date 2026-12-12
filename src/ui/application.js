@@ -1,5 +1,5 @@
 import { computeStats } from '../ship-stats.js';
-import { getNpc } from '../npcs.js';
+import { canVisit, localContact } from './locations.js';
 import { getCargoItems } from '../cargo.js';
 import { renderMainMenu, renderNewGame } from '../main-menu.js';
 import { createSession } from './session.js';
@@ -45,6 +45,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     createMapActions({getState,getUI,map,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
       nav(button,event){event.preventDefault();navigate(button.dataset.page);},
+      'catalog-return':closeCatalog,
       help:()=>dialogs.help(),'context-help':button=>dialogs.help(button.dataset.topic),
       'item-info':button=>dialogs.itemHelp(button.dataset.moduleId),
       'close-modal':()=>battle.isActive()?host.close():dialogs.requestClose(),
@@ -66,14 +67,32 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
     return result.ok;
   }
+  function closeCatalog() {
+    if(ui.page!=='catalog')return;
+    ui.page=ui.catalogOrigin||'map';
+    ui.catalogOrigin=null;
+    render();
+  }
   function navigate(page, destinationId) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
-    if(!isPage(page)||page==='battle')return;
+    if(!isPage(page)||['battle','trade'].includes(page))return;
     if(getState().encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
+    if(page==='commercial'&&(!canVisit(getState(),destinationId)||map.isActive()))return notify('当前无法进入该地点。',true);
     if(getState().encounter)ui.preparingEncounter=true;
-    map.stop('navigation');ui.page=page;if(page!=='trade')ui.npcId=null;
+    map.stop('navigation');
+    // Reading the reference does not discard an unfinished trade or selection.
+    if(page==='catalog'){
+      if(ui.page==='catalog')return closeCatalog();
+      ui.catalogOrigin=ui.page;ui.page=page;render();return;
+    }
+    ui.catalogOrigin=null;
+    if(page==='commercial')ui.facility=destinationId||null;
+    else if(page==='map'||ui.facility!=='yard')ui.facility=null;
+    ui.page=page;ui.npcId=null;
     if(page==='map' && destinationId) { ui.mapView='local'; ui.node=destinationId; }
-    ui.selected=null;ui.buy=[];ui.sell=[];render();if(page==='map')map.center(destinationId);window.scrollTo(0,0);
+    ui.selected=null;ui.buy=[];ui.sell=[];render();
+    if(page==='map'&&destinationId)map.center(destinationId);
+    window.scrollTo(0,0);
   }
   function render() {
     if(destroyed)return;
@@ -88,7 +107,10 @@ export function createGameApplication({document,window,state,hasSave,repository,
     $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=!!ui.modal;
     const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
     map.disposeView();inventory.beforeRender();catalog.destroy();
-    if(ui.page==='trade'&&!getNpc(state,ui.npcId)){ui.page='commercial';ui.npcId=null;ui.buy=[];ui.sell=[];}
+    if(ui.page==='trade'&&!localContact(state,ui,ui.npcId)){
+      ui.page=ui.facility?'commercial':'map';ui.npcId=null;ui.buy=[];ui.sell=[];
+    }
+    if(ui.page==='commercial'&&!canVisit(state,ui.facility)){ui.page='map';ui.facility=null;}
     if(ui.page==='refit'&&!getCargoItems(state).some(item=>item.id===ui.refitSelected))ui.refitSelected=null;
     const stats=computeStats(state),inBattle=ui.page==='battle';
     audio.setScene(inBattle?'battle':'ambient');if(!inBattle)audio.setPaused(false);
@@ -96,6 +118,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     $('#app').innerHTML=renderShell({state,ui,content});
     if(ui.page==='map')map.bind();
     for(const {selector,positions} of scrollPositions)document.querySelectorAll(selector).forEach((node,index)=>{node.scrollTop=positions[index]?.top||0;node.scrollLeft=positions[index]?.left||0;});
+    if(ui.page==='map'&&ui.mapView==='local'&&!scrollPositions.find(s=>s.selector==='.starmap-viewport').positions.length)map.center(ui.node);
     map.refreshAnnotations();
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){

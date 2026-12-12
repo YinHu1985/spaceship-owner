@@ -1,6 +1,7 @@
 import { renderHangar } from './hangar.js';
 import { renderMapPage, renderSectorPage } from './map.js';
-import { renderCommercialPage, renderTradePage, renderRefitPage, renderUpgradePage } from './commerce.js';
+import { renderCommercialPage } from './port.js';
+import { renderTradePage, renderRefitPage, renderUpgradePage } from './commerce.js';
 import { renderBattlePage } from './battle.js';
 import { renderCatalogPage } from './catalog.js';
 

@@ -1,4 +1,5 @@
 import { newSector } from '../../voyage.js';
+import { returnToShipPosition } from '../model.js';
 
 export function createMapActions({getState,getUI,map,act,render}) {
   return {
@@ -7,7 +8,7 @@ export function createMapActions({getState,getUI,map,act,render}) {
     'cancel-travel': () => map.cancel(),
     sector() {
       const state=getState(),ui=getUI();
-      if(act(newSector(state))){ui.node=state.map.currentId;ui.sector=state.sector;ui.mapView='local';ui.buy=[];ui.sell=[];ui.npcId=null;}
+      if(act(newSector(state)))returnToShipPosition(ui,state);
       render();map.center();
     },
     'map-center'() { const ui=getUI();ui.mapView='local';ui.node=getState().map.currentId;render();map.center(); },
