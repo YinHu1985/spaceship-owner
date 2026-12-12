@@ -110,12 +110,12 @@ test('replaced state, changed maps, and externally changed positions prevent sta
   }
 });
 
-test('encounters, every income type, pending loot, and ports interrupt a route at the arrived node',async()=>{
+test('encounters, campaign notices, actual income and pending loot interrupt a route at the arrived node',async()=>{
   const cases=[
     ['encounter',s=>{s.encounter={seed:1};}],
     ['loot',s=>{s.pendingLoot=[{id:'reward'}];}],
-    ['station',s=>{s.map.nodes.find(n=>n.id==='b').type='station';}],
-    ...['credits','scrap','fuel'].map(key=>['income',undefined,()=>({ok:true,income:{[key]:1}})]),
+    ['campaign-notice',undefined,()=>({ok:true,campaignNotice:{}})],
+    ...['credits','scrap'].map(key=>['income',undefined,()=>({ok:true,income:{[key]:1}})]),
   ];
   for(const [reason,move,result]of cases){
     const h=harness({move,result}),started=h.navigator.start('d');h.flights[0].resolve(true);
@@ -132,13 +132,33 @@ test('invalid starts, failed game actions and cancelled animations do not advanc
   assert.equal((await failed.finished).reason,'failed');assert.equal(fail.flights.length,1);
 });
 
-test('real game rules run only after animation and stop at the first reward without skipping fuel or days',async()=>{
-  const state=G.createGame(43),before={fuel:state.fuel,day:state.day,credits:state.credits};let finish;
-  const navigator=createRouteNavigator({getState:()=>state,animateStep:()=>new Promise(resolve=>{finish=resolve;}),moveStep:id=>G.moveTo(state,id),delay:0});
-  const run=navigator.start('n4');assert.equal(state.map.currentId,'n0');assert.equal(state.day,before.day);
-  finish(true);const done=await run.finished;
-  assert.equal(state.map.currentId,'n1');assert.equal(state.day,before.day+1);assert.equal(state.fuel,before.fuel-1);
-  assert.ok(state.credits>before.credits);assert.ok(['income','loot'].includes(done.reason));assert.equal(G.validateState(state),true);
+test('animation commits each hop through a wreck to the destination port without collecting income',async()=>{
+  const state=G.createGame(43),before={fuel:state.fuel,day:state.day,credits:state.credits,scrap:state.scrap};
+  let finish;
+  const moves=[];
+  const navigator=createRouteNavigator({getState:()=>state,animateStep:()=>finish?true:new Promise(resolve=>{finish=resolve;}),
+    moveStep:id=>{moves.push(id);return G.moveTo(state,id);},delay:0});
+  const run=navigator.start('n4');
+  assert.equal(state.map.currentId,'n0');assert.equal(state.day,before.day);
+  finish(true);assert.equal((await run.finished).reason,'arrived');
+  assert.deepEqual(moves,['n1','n4']);
+  assert.equal(state.day,before.day+moves.length);assert.equal(state.fuel,before.fuel);
+  assert.equal(state.credits,before.credits);assert.equal(state.scrap,before.scrap);
+  assert.equal(state.pendingLoot.length,0);assert.equal(G.validateState(state),true);
+});
+
+test('a route crosses a port, a wreck and a signal without stopping or spending dormant fuel',async()=>{
+  const state=G.createGame(42);
+  state.map.edges=[['n0','n1'],['n1','n4'],['n4','n3'],['n3','n2']];
+  state.fuel=0;
+  const moves=[];
+  const navigator=createRouteNavigator({getState:()=>state,animateStep:()=>true,
+    moveStep:id=>{moves.push(id);return G.moveTo(state,id);},delay:0});
+  const done=await navigator.start('n2').finished;
+  assert.equal(done.reason,'encounter');
+  assert.deepEqual(moves,['n1','n4','n3','n2']);
+  assert.equal(state.day,5);assert.equal(state.npcs.steps,4);assert.equal(state.fuel,0);
+  assert.equal(state.pendingLoot.length,0);assert.equal(state.credits,1240);
 });
 
 test('map route preview highlights the full route and draws travel at the source without moving the saved position',()=>{

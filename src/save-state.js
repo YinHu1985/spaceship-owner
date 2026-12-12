@@ -8,7 +8,7 @@ import { validContractState } from './contracts.js';
 import { normalizeNpcStocks } from './commerce.js';
 import { normalizeItemInstance } from './equipment.js';
 import { ensureWorldMetadata, SECTOR_MAP_VERSION, expectedSectorNodeCount } from './world.js';
-import { getCelestialBody } from './celestial-data.js';
+import { encounterSceneContext } from './encounter-state.js';
 import { SECTOR_COUNT, createCampaign, getCampaignConfig, getSectorCount, getLocationInfo, getDifficultyInfo, normalizeCampaignConfig } from './campaign.js';
 import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
@@ -24,7 +24,6 @@ const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
 const knownType = type => typeof type==='string'&&Object.hasOwn(CATALOG,type);
 const safeId = id => typeof id==='string'&&/^[A-Za-z0-9:._-]{1,150}$/.test(id);
-function encounterSceneContext(state,node) {return {stellarType:getCelestialBody(state,node).id,nodeType:node.type,lootProfile:node.lootProfile||null};}
 
 function validSectorMap(map,sector,seed,day,source) {
   const config=getCampaignConfig(source),count=getSectorCount(source);
@@ -53,6 +52,7 @@ function validSectorMap(map,sector,seed,day,source) {
   for(const node of map.nodes){
     if(node.lastActivityDay===undefined)node.lastActivityDay=node.visited&&node.cleared?day:0;
     if(!Number.isSafeInteger(node.lastActivityDay)||node.lastActivityDay<0||node.lastActivityDay>day)return false;
+    if(node.lastInvestigationDay!==undefined&&(!Number.isSafeInteger(node.lastInvestigationDay)||node.lastInvestigationDay<0||node.lastInvestigationDay>day))return false;
     if(node.visited!==undefined&&typeof node.visited!=='boolean'||node.cleared!==undefined&&typeof node.cleared!=='boolean')return false;
     if(node.finalBoss!==undefined&&typeof node.finalBoss!=='boolean')return false;
     if(node.difficulty!==undefined&&(!Number.isInteger(node.difficulty)||node.difficulty<1||node.difficulty>10))return false;
@@ -137,6 +137,13 @@ function validSave(s) {
     if(s.encounter.phase!==undefined&&!['preparation','combat'].includes(s.encounter.phase))return false;
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
     const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),base=getLocationInfo(s,target);
+    const story=s.encounter.investigationChallenge;
+    if(story!==undefined&&(!s.encounter.investigation||!story||typeof story.title!=='string'||!story.title.length||
+      story.title.length>80||typeof story.outcome!=='string'||story.outcome.length>300))return false;
+    if(s.encounter.investigation!==undefined&&(
+      s.encounter.investigation!==true||s.encounter.occupation||target.type!=='anomaly'||
+      !target.investigationSite||target.lastInvestigationDay!==s.day
+    ))return false;
     if(s.encounter.occupation!==undefined&&typeof s.encounter.occupation!=='boolean')return false;
     if(s.encounter.occupation){
       if(target.finalBoss||!getOccupationInfo(s,target).occupied)return false;
@@ -161,8 +168,12 @@ function validSave(s) {
   }
   if(!Array.isArray(s.log)||!s.log.every(e=>e&&typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
   if(!validNpcState(s))return false;
+  const visit=s.campaign.visitEvents;
+  if(visit!==undefined&&(!visit||!Number.isSafeInteger(visit.step)||visit.step<0||visit.step>s.npcs.steps||
+    !Array.isArray(visit.completed)||visit.completed.length>32||!visit.completed.every(safeId)||
+    new Set(visit.completed).size!==visit.completed.length))return false;
   const clearance=s.campaign.occupationClearance,current=s.map.nodes.find(node=>node.id===s.map.currentId);
-  if(clearance!==undefined&&(!clearance||s.encounter||clearance.sector!==s.sector||clearance.nodeId!==current.id||clearance.step!==s.npcs.steps||!getOccupationInfo(s,current).occupied))return false;
+  if(clearance!==undefined&&(!clearance||(s.encounter&&!s.encounter.investigation)||clearance.sector!==s.sector||clearance.nodeId!==current.id||clearance.step!==s.npcs.steps||!getOccupationInfo(s,current).occupied))return false;
   if(s.campaign.emergencyShelter!==undefined&&(s.campaign.emergencyShelter!==true||s.encounter||clearance||current.type!=='station'||!getOccupationInfo(s,current).occupied))return false;
   if(!s.shops||typeof s.shops!=='object'||Array.isArray(s.shops))s.shops={};
   for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>i&&safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=1e8&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];

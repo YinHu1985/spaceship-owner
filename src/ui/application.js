@@ -11,6 +11,7 @@ import { createInventoryController } from './controllers/inventory-controller.js
 import { createMapController } from './controllers/map-controller.js';
 import { createBattleController } from './controllers/battle-controller.js';
 import { createDialogController } from './controllers/dialog-controller.js';
+import { createEventController } from './controllers/event-controller.js';
 import { createMenuController } from './controllers/menu-controller.js';
 import { createCatalogController } from './controllers/catalog-controller.js';
 import { createInputController } from './controllers/input-controller.js';
@@ -24,7 +25,7 @@ import { renderPage, isPage } from './views/pages.js';
 import { renderCampaignNotice } from './views/dialogs.js';
 
 /** Composition root. Feature internals are private; only host services cross this boundary. */
-export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences}) {
+export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
   const session=createSession({state,hasSave,repository}),getState=session.getState;
   const ui=createUIState(state,files.readQuality()),getUI=()=>ui,$=selector=>document.querySelector(selector);
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
@@ -34,11 +35,12 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const inventory=createInventoryController({getState,getUI,document,window,isCombatActive:()=>battle.isActive(),act,render,notify,openLootDialog:()=>dialogs.openLootDialog()});
   const map=createMapController({getState,getUI,document,window,preferences:mapPreferences,audio,act,render,notify,showModal:host.show,isBattleActive:()=>battle.isActive()});
   const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear});
-  const dialogs=createDialogController({getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
+  const events=createEventController({getState,getUI,map,host,act,render,catalog:eventCatalog});
+  const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
   const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const router=createActionRouter(
-    menu.actions,catalog.actions,
+    menu.actions,catalog.actions,events.actions,
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop:()=>window.scrollTo(0,0)}),
@@ -86,11 +88,14 @@ export function createGameApplication({document,window,state,hasSave,repository,
       ui.catalogOrigin=ui.page;ui.page=page;render();return;
     }
     ui.catalogOrigin=null;
+    const entering=page==='commercial' && ui.page!=='trade' &&
+      (ui.page!=='commercial'||ui.facility!==(destinationId||null));
     if(page==='commercial')ui.facility=destinationId||null;
     else if(page==='map'||ui.facility!=='yard')ui.facility=null;
     ui.page=page;ui.npcId=null;
     if(page==='map' && destinationId) { ui.mapView='local'; ui.node=destinationId; }
     ui.selected=null;ui.buy=[];ui.sell=[];render();
+    if(entering)events.visit('location-enter');
     if(page==='map'&&destinationId)map.center(destinationId);
     window.scrollTo(0,0);
   }

@@ -124,7 +124,7 @@ for(const [type,name,rarity,price,shape,description]of [
   ['superconducting_coil','超导线圈','purple',6000,[[0,0],[1,0]],'精密能源设备所需的超导工业组件。'],
   ['nav_chip','导航芯片','purple',7500,[[0,0]],'储存高精度星际导航数据的运算芯片。'],
   ['antimatter_catalyst','反物质催化剂','orange',30000,[[0,0],[0,1]],'用于反物质反应的稀有稳定材料。'],
-  ['helium3','超流体氦三','orange',24000,[[0,0],[1,0],[0,1],[1,1]],'深空聚变工业所需的低温燃料。'],
+  ['helium3','超流体氦三','orange',24000,[[0,0],[1,0],[0,1],[1,1]],'深空聚变工业所需的低温原料。'],
   ['quantum_processor','量子处理器','orange',40000,[[0,0],[1,0]],'用于大型量子计算系统的核心组件。'],
 ]){
   CATALOG[type]={family:type,name,rarity,category:'commodity',commodityCategory:commodityCategory(type),cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价供应，需求该类货物的空间站高价收购。`,synergy:'贸易商品：不能安装，不提供舰船属性'};

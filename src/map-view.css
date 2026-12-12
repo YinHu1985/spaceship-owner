@@ -36,6 +36,16 @@
 .game-shell .sector-map-node>.sector-region-art { position:absolute;left:50%;top:50%;width:var(--map-node-width);height:var(--map-node-height);transform:translate(-50%,-50%);pointer-events:none; }
 .map-node-hud { position:absolute;left:50%;top:50%;width:max(34px,calc(var(--map-node-width)*var(--map-zoom,1)));height:max(34px,calc(var(--map-node-height)*var(--map-zoom,1)));transform:translate(-50%,-50%) scale(var(--map-inverse-zoom));transform-origin:center;pointer-events:none; }
 .game-shell .starmap-marker { width:22px;height:22px; }
+/* Leave the upper-left warning, centre contract pin and star unobstructed
+   even when the HUD has contracted to its 34px minimum. */
+.game-shell .investigation-site .starmap-marker {
+  --lens-box:clamp(17px,calc(24px * var(--map-zoom,1)),22px);
+  width:var(--lens-box);
+  height:var(--lens-box);
+}
+.investigation-site:has(.contract-pin) .starmap-marker { top:2px; }
+.starmap-marker[data-investigation=ready] { color:color-mix(in srgb,var(--node-color) 75%,white); }
+.starmap-marker[data-investigation]:not([data-investigation=ready]) { color:#95a5ae; border-color:#485862; }
 .game-shell :is(.starmap-label,.sector-map-node-label) strong { font-size:12px; }
 .game-shell :is(.starmap-label,.sector-map-node-label) small { font-size:10px; }
 .game-shell :is(.starmap-level,.sector-map-difficulty) { font-size:11px; }

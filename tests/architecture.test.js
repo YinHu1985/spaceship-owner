@@ -28,7 +28,8 @@ const coreModules = new Set([
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
   'random.js', 'state-events.js', 'inventory.js', 'shipyard.js', 'refit.js',
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js', 'location-profiles.js', 'campaign-pressure.js', 'campaign-operations.js', 'loot-rules.js',
-  'voyage.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',
+  'events.js', 'event-catalog.js', 'visit-events.js', 'location-access.js',
+  'voyage.js', 'investigation.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',
   'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'combat-ripple.js',
   'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js',
 ]);

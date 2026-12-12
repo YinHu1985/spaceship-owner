@@ -102,5 +102,5 @@ export function dismantleItem(state,id){
   const recovered=yields.map(({type,count})=>`${MATERIAL_DEFINITIONS[type].name} ×${count}`).join('、');
   const message=`已拆解${info.item.name}。${total?`回收${recovered}，请选择装入货仓或丢弃。`:'未回收到可用原料。'}`;
   log(state,message);
-  return {ok:true,message,dismantled:id,materials,yields,receipt:true,income:{credits:0,scrap:0,fuel:0}};
+  return {ok:true,message,dismantled:id,materials,yields,receipt:true,income:{credits:0,scrap:0}};
 }

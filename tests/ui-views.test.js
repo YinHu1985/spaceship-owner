@@ -114,3 +114,17 @@ test('map radio uses local contacts only, hides empty and moving rosters, and ig
     assert.ok(!traveling.includes('chart-contacts'));
   }
 });
+
+test('historical log messages omit dormant travel notices without modifying the saved log',()=>{
+  const input=fixture();
+  input.state.log=[
+    {message:'抵达旧港。应急帆航耗费了额外一天。港口已补满燃料，可以交易和整备。'},
+    {message:'解析远古信号，获得 9 合金与 3 格燃料。'},
+    {message:'舰体修复至 55%，燃料已补满。'},
+  ];
+  const html=renderMapPage(freeze(input));
+  assert.ok(!/燃料|帆航/.test(html));
+  assert.ok(html.includes('抵达旧港。港口开放，可以交易和整备。'));
+  assert.ok(html.includes('获得 9 合金。'));
+  assert.ok(html.includes('舰体修复至 55%。'));
+});

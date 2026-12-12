@@ -1,0 +1,65 @@
+import { CATALOG } from '../../catalog.js';
+import { icon } from '../../art.js';
+import { esc, fmt, precise, rarityStyle } from '../view-helpers.js';
+
+const sources = {
+  investigation: ['scan', '调查事件'],
+  'npc-dialogue': ['ship', '通讯事件'],
+  'location-enter': ['map', '抵达事件'],
+};
+
+function resources({ credits, scrap } = {}) {
+  return [
+    credits > 0 && `<span>${fmt(credits)} 信用点</span>`,
+    scrap > 0 && `<span>${fmt(scrap)} 合金</span>`,
+  ].filter(Boolean);
+}
+
+function rewards(choice) {
+  const entries = resources(choice);
+  const counts = new Map();
+  for (const type of choice.items || []) counts.set(type, (counts.get(type) || 0) + 1);
+  for (const [type, count] of counts) {
+    const name = esc(CATALOG[type]?.name || '未知物品');
+    entries.push(`<span class="event-item" style="${rarityStyle(type)}">${name}${count > 1 ? ' × ' + fmt(count) : ''}</span>`);
+  }
+  if (choice.repair > 0) entries.push(`<span>恢复 ${precise(choice.repair)} 点舰体耐久</span>`);
+  return entries;
+}
+
+function summary(kind, label, entries) {
+  if (!entries.length) return '';
+  return `<span class="event-terms ${kind}"><span>${label}</span><span>${entries.join('')}</span></span>`;
+}
+
+function choiceGlyph(choice) {
+  if (choice.battle) return 'target';
+  if (choice.repair != null) return 'armor';
+  if (choice.items?.length) return 'cargo';
+  if (choice.credits) return 'credits';
+  return choice.scrap ? 'scrap' : 'arrow';
+}
+
+function renderChoice(choice) {
+  const disabled = Boolean(choice.disabledReason);
+  return `<button type="button" class="event-choice${choice.battle ? ' battle' : ''}"
+      data-action="event-choice" data-choice="${esc(choice.id)}"${disabled ? ' disabled' : ''}>
+    ${icon(choiceGlyph(choice),22)}
+    <span class="event-choice-body">
+      <strong>${esc(choice.label)}</strong>
+      ${summary('cost', '消耗', resources(choice.cost))}
+      ${summary('gain', '收益', rewards(choice))}
+      ${choice.repair === 0 && choice.disabledReason !== '舰体耐久已满' ? '<small>舰体耐久已满</small>' : ''}
+      ${choice.battle ? '<small class="event-battle">进入战前准备</small>' : ''}
+      ${disabled ? `<small class="event-reason">${esc(choice.disabledReason)}</small>` : ''}
+    </span>
+    ${disabled ? '' : icon('chevron',16)}
+  </button>`;
+}
+
+export function renderEvent(event) {
+  const [glyph, source] = sources[event.trigger];
+  return `<div class="eyebrow event-source">${icon(glyph,16)}${source}</div>
+    <h2>${esc(event.title)}</h2><p>${esc(event.description)}</p>
+    <div class="event-choices">${event.choices.map(renderChoice).join('')}</div>`;
+}

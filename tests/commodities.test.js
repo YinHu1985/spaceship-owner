@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import {CATALOG,COMMODITY_TYPES,createGame,getStationSpecialties,getTradePrice,getShop,transact,canPlace,placeItem,computeStats,moveTo,completeBattle,validateState,autoArrangeCargo,discardPendingLoot} from '../src/game.js';
 import {getCommercialNpcs} from '../src/npcs.js';
 import {commodityPriceMultiplier,getCommodityMarketRelation} from '../src/location-profiles.js';
@@ -60,9 +61,9 @@ test('a real bidirectional route supports export profit and return travel',()=>{
 });
 
 test('salvage and patrols refresh after three travel days without resetting exploration',()=>{
-  const s=createGame(42),go=id=>{discardPendingLoot(s);return moveTo(s,id);};go('n1');const salvage=s.map.nodes.find(n=>n.id==='n1');assert.equal(salvage.lastActivityDay,2);
-  go('n0');const before=s.credits;go('n1');assert.equal(s.credits,before);assert.equal(salvage.lastActivityDay,2);
-  go('n0');go('n1');assert.ok(s.credits>before);assert.equal(salvage.lastActivityDay,6);assert.equal(salvage.visited,true);
+  const s=createGame(42),go=id=>{discardPendingLoot(s);return moveTo(s,id);};go('n1');assert.ok(investigate(s).ok);const salvage=s.map.nodes.find(n=>n.id==='n1');assert.equal(salvage.lastInvestigationDay,2);
+  go('n0');const before=s.credits;go('n1');assert.equal(investigate(s).ok,false);assert.equal(s.credits,before);assert.equal(salvage.lastInvestigationDay,2);
+  go('n0');go('n1');assert.equal(s.credits,before);assert.ok(investigate(s).ok);assert.ok(s.credits>before);assert.equal(salvage.lastInvestigationDay,6);assert.equal(salvage.visited,true);
   go('n0');go('n2');assert.ok(s.encounter);completeBattle(s,{victory:true,hull:120,kills:0,bosses:1});
   const patrol=s.map.nodes.find(n=>n.id==='n2'),clearedDay=patrol.lastActivityDay;go('n0');go('n2');assert.equal(s.encounter,null);
   go('n0');go('n2');assert.ok(s.encounter);assert.ok(patrol.lastActivityDay>=clearedDay+3);

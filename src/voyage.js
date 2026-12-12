@@ -3,7 +3,7 @@ import { CATALOG } from './catalog.js';
 import { configurationDimensions } from './ship-config.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { generateWorld } from './world.js';
-import { getCelestialBody } from './celestial-data.js';
+import { createLocalEncounter, encounterSceneContext } from './encounter-state.js';
 import { createCampaign, getSectorInfo, getGateAccess, getLocationInfo } from './campaign.js';
 import { SHOP_CATALOG_VERSION, initializeNpcCommerce } from './commerce.js';
 import { advanceNpcTravel } from './npcs.js';
@@ -12,7 +12,6 @@ import { computeStats } from './ship-stats.js';
 import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { autoArrangeCargo } from './inventory.js';
 import { log, good, bad, queueLoot, hasPendingLoot } from './state-events.js';
-import { createEncounterPlan } from './encounter-plan.js';
 import { getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
 import { clearVisitAccess, occupationEncounter, grantVisitAccess, retreatFromOccupation, rescueToSafePort, campaignTravelNotice } from './campaign-operations.js';
 import { rollLoot } from './loot-rules.js';
@@ -26,7 +25,7 @@ export function generateMap(seed=Date.now(),sector=1,source) {return generateWor
 export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOptions={}) {
   const campaign=createCampaign(config);
   const identity=normalizeShipIdentity(shipOptions),dimensions=configurationDimensions(identity.configuration);
-  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:12,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
+  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
   state.campaign=campaign;state.sectorMaps={1:state.map};
   // Freight starters use a compact factory layout; later configuration changes
   // still retain the player's exact positions and refuse an overflowing bay.
@@ -38,8 +37,7 @@ export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOpt
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
   return state;
 }
-/** Derive battlefield conditions from the same star shown on the navigation map. */
-export function encounterSceneContext(state,node) {return {stellarType:getCelestialBody(state,node).id,nodeType:node.type,lootProfile:node.lootProfile||null};}
+export { encounterSceneContext } from './encounter-state.js';
 export function moveTo(state,nodeId) {
   if(hasPendingLoot(state))return bad('请先将待收取物品装入货仓，或丢弃后再出发。');
   if(state.encounter) return bad('需要先处理当前遭遇。');
@@ -47,57 +45,28 @@ export function moveTo(state,nodeId) {
   if(!target) return bad('未知的星区坐标。');
   if(nodeId===state.map.currentId) return bad('已经抵达这个星系。');
   if(!state.map.edges.some(([a,b])=>(a===nodeId&&b===state.map.currentId)||(b===nodeId&&a===state.map.currentId))) return bad('只能沿航线前往相邻星系。');
-  const random=rng(`${state.seed}:${state.sector}:${state.day}:${nodeId}`),firstVisit=!target.visited;
-  const sectorInfo=getLocationInfo(state,target);
   const occupied=getOccupationInfo(state,target,state.sector,{steps:state.npcs.steps+1}).occupied;
   const retreat={sector:state.sector,nodeId:state.map.currentId};
-  const activityReady=firstVisit||state.day+1-(target.lastActivityDay||0)>=3;
-  let salvage=null;
-  if(!occupied&&target.type==='salvage'&&activityReady){
-    const credits=Math.round((70+Math.floor(random()*80))*sectorInfo.rewardScale),scrap=Math.round((5+Math.floor(random()*7))*Math.sqrt(sectorInfo.rewardScale));
-    const type=random()<.65?rollLoot(random,{source:'salvage',difficulty:sectorInfo.difficulty,profile:target.lootProfile}):null;
-    if(type&&!canAllocateItems(state,1))return bad('无法创建回收物品实例，请重新载入存档。');
-    salvage={credits,scrap,type};
-  }
-  // Resolve the exact salvage roll and ID budget before travel advances the world.
+  const activityReady=!target.visited||state.day+1-(target.lastActivityDay||0)>=3;
   clearVisitAccess(state);
   state.map.currentId=nodeId; state.day++; target.visited=true;advanceNpcTravel(state);
-  const income={credits:0,scrap:0,fuel:0};
   let message=`抵达${target.name}。`;
-  if(state.fuel>0) state.fuel--; else { state.day++; message+='应急帆航耗费了额外一天。'; }
-  if(!occupied&&target.type==='station') {income.fuel+=Math.max(0,state.maxFuel-state.fuel);state.fuel=state.maxFuel; message+='港口已补满燃料，可以交易和整备。';}
-  if(salvage) {
-    const {credits,scrap,type}=salvage;
-    state.credits+=credits; state.scrap+=scrap;income.credits+=credits;income.scrap+=scrap;
-    message+=`回收 ${credits} 信用点、${scrap} 合金。`;
-    if(type) {queueLoot(state,createOwnedItem(state,type));message+=`找到${CATALOG[type].name}，请选择装入货仓或丢弃。`;}
-    target.cleared=true;target.lastActivityDay=state.day;
-  }
-  let ambush=false;
-  if(!occupied&&target.type==='anomaly'&&activityReady) {
-    target.lastActivityDay=state.day;
-    ambush=random()<.35;
-    if(ambush)message+='信标是海盗布下的诱饵，遭遇伏击！';
-    else {const scrap=Math.round((9+Math.floor(random()*8))*Math.sqrt(sectorInfo.rewardScale));state.scrap+=scrap;income.scrap+=scrap;income.fuel+=Math.min(3,state.maxFuel-state.fuel);state.fuel=Math.min(state.maxFuel,state.fuel+3);target.cleared=true;message+=`解析远古信号，获得 ${scrap} 合金与 ${income.fuel} 格燃料。`;}
-  }
+  if (!occupied && target.type==='station') message+='港口开放，可以交易和整备。';
   const finalEncounter=target.finalBoss===true&&!state.campaign.finalBossDefeated;
   if(occupied&&!finalEncounter){
     state.encounter=occupationEncounter(state,target,encounterSceneContext(state,target),retreat);
     message+='该地已被失控 AI 接管，10 级无人守军封锁了停泊与回收设施。';
-  }else if(finalEncounter||ambush||(target.type==='combat'&&!target.finalBoss&&(!target.cleared||activityReady))) {
-    const danger=finalEncounter?5:Math.max(1,Math.min(5,target.danger));
-    state.encounter={danger,bossCount:finalEncounter?1:danger>=3?2:1,sector:state.sector,difficulty:sectorInfo.difficulty,enemyScale:sectorInfo.enemyScale,rewardScale:sectorInfo.rewardScale,seed:hash(`${state.seed}:${state.sector}:${state.day}:${nodeId}`),nodeId,escapeAttempted:false,sceneContext:encounterSceneContext(state,target),...(finalEncounter?{finalBoss:true,majorBoss:true}:{})};
-    state.encounter.battleType=createEncounterPlan(state.encounter).battleType;
-    state.encounter.phase='preparation';
+  }else if(finalEncounter||(target.type==='combat'&&!target.finalBoss&&(!target.cleared||activityReady))) {
+    state.encounter=createLocalEncounter(state,target,{finalBoss:finalEncounter});
     target.lastActivityDay=state.day;
     message+=finalEncounter?'失控 AI 的控制中枢仍在运行。守门旗舰「归零者」已锁定本舰，摧毁它将解除全境封锁。':'侦测到敌对舰队，可以迎战或尝试逃离。';
   }
   if(target.type==='gate') {const access=getGateAccess(state,target);message+=access.open?`星门通往第 ${target.targetSector} 星区 · ${getSectorInfo(target.targetSector,state).name}。`:access.reason;}
   if(target.finalBoss&&state.campaign.finalBossDefeated)message+='封锁中枢已经沉寂，开放的航道仍可自由通行。';
-  if(['salvage','anomaly','combat'].includes(target.type)&&!target.finalBoss&&!activityReady&&!state.encounter)message+=`区域仍在恢复，约 ${Math.max(0,3-(state.day-target.lastActivityDay))} 天后可能出现新物资或巡逻。`;
+  if(target.type==='combat'&&!target.finalBoss&&!activityReady&&!state.encounter)message+=`区域仍在恢复，约 ${Math.max(0,3-(state.day-target.lastActivityDay))} 天后可能出现新巡逻。`;
   initializeNpcCommerce(state);
   log(state,message);
-  return good(message,{encounter:state.encounter,loot:[...(state.pendingLoot||[])],income,campaignNotice:campaignTravelNotice(state)});
+  return good(message,{encounter:state.encounter,loot:[],income:{credits:0,scrap:0},campaignNotice:campaignTravelNotice(state)});
 }
 export function escapeEncounter(state) {
   if(!state.encounter) return bad('当前没有敌对遭遇。');
@@ -135,17 +104,15 @@ export function completeBattle(state,result) {
     const item=queueLoot(state,createOwnedItem(state,type));
     const recovered=recoveredTypes.map(type=>queueLoot(state,createOwnedItem(state,type)));
     const finalReward=campaignCompleted?queueLoot(state,createOwnedItem(state,'beam_red')):null;
-    const fuel=encounter.occupation&&['station','gate'].includes(node?.type)?Math.max(0,state.maxFuel-state.fuel):0;
-    state.fuel+=fuel;initializeNpcCommerce(state);
+    initializeNpcCommerce(state);
     const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 合金与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件特殊敌机掉落物。`:''}${encounter.occupation?'本次停靠已突破封锁，可安全停泊；离开后占领军会重新接管。':''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}`;
-    log(state,message);return good(message,{credits,scrap,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap,fuel},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
+    log(state,message);return good(message,{credits,scrap,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
-  const refueled=Math.max(0,state.maxFuel-state.fuel);
-  state.hull=Math.ceil(stats.maxHull*.55);state.fuel=state.maxFuel;
+  state.hull=Math.ceil(stats.maxHull*.55);
   const recovery=rescueToSafePort(state);state.day++;initializeNpcCommerce(state);
-  const message=`救援队将本舰拖回${recovery.name}${recovery.emergency?'外围的应急避难锚地（港口仍被封锁，无法交易）':''}，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%，燃料已补满。`;
-  log(state,message);return good(message,{defeat:true,credits:-lost,scrap:0,loot:[],income:{fuel:refueled}});
+  const message=`救援队将本舰拖回${recovery.name}${recovery.emergency?'外围的应急避难锚地（港口仍被封锁，无法交易）':''}，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%。`;
+  log(state,message);return good(message,{defeat:true,credits:-lost,scrap:0,loot:[]});
 }
 export function newSector(state) {
   if(hasPendingLoot(state))return bad('请先处理待收取物品，再使用星门。');
@@ -165,6 +132,6 @@ export function newSector(state) {
   state.sector=targetSector;state.map=destination;state.sectorMaps[targetSector]=destination;
   state.map.currentId=arrival.id;arrival.visited=true;state.day++;advanceNpcTravel(state);
   state.encounter=occupationEncounter(state,arrival,encounterSceneContext(state,arrival),retreat);
-  const refueled=state.encounter?0:Math.max(0,state.maxFuel-state.fuel);state.fuel+=refueled;initializeNpcCommerce(state);
-  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector,state).name}。${state.encounter?'出口星门已沦陷，10 级无人守军正在拦截本舰。':''}`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id,encounter:state.encounter,income:{fuel:refueled},campaignNotice:campaignTravelNotice(state)});
+  initializeNpcCommerce(state);
+  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector,state).name}。${state.encounter?'出口星门已沦陷，10 级无人守军正在拦截本舰。':''}`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id,encounter:state.encounter,campaignNotice:campaignTravelNotice(state)});
 }

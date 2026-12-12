@@ -198,7 +198,7 @@ test('rescue settles once, preserves equipment and prevents the abandoned runtim
   assert.equal(result.defeat, true);
   assert.equal(state.credits, credits - Math.min(credits, Math.floor(credits * .12) + 40));
   assert.equal(state.hull, Math.ceil(computeStats(state).maxHull * .55));
-  assert.equal(state.fuel, state.maxFuel);
+  assert.equal(state.fuel, 0);
   assert.equal(state.map.nodes.find(node => node.id === state.map.currentId).type, 'station');
   assert.deepEqual(state.items, items);
   assert.equal(state.encounter, null);

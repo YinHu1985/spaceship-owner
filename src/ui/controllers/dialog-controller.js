@@ -8,7 +8,7 @@ import { renderNpcDialogue } from '../../npc-dialogue.js';
 import { renderIncome, renderLoot, renderLootDiscard, renderDiscard, renderDismantle, renderEncounter, renderItemHelp, renderUpgrade } from '../views/dialogs.js';
 
 /** Dialog workflows; the injected host alone owns focus/inert and modal DOM. */
-export function createDialogController({ getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render }) {
+export function createDialogController({ events, getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render }) {
   const $ = selector => document.querySelector(selector);
   function openIncome() {
     const state = getState(), ui = getUI(), receipt = ui.income;
@@ -82,6 +82,7 @@ export function createDialogController({ getState, getUI, document, host, invent
   function openNpcDialogue(id, topic = 'greeting') {
     const state = getState(), npc = localContact(state,getUI(),id);
     if (!npc) return notify('当前无法联系对方。', true);
+    if (topic === 'chat' && events?.visit('npc-dialogue',id)) return;
     host.show(renderNpcDialogue(npc,{player:state.ship,topic}), 'npc-dialogue-modal');
   }
   function help(topic = 'help', rank = null) {

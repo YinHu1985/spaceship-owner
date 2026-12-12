@@ -101,11 +101,11 @@ test('purchases, funds, sold-out inventories and relationships persist across tr
   assert.equal(getNpc(s,supplier.id).relationship,'friendly');assert.equal('level' in getNpc(s,supplier.id),false);
 });
 
-test('unsuccessful movement, emergency extra days and UI reads never grant extra refresh turns',()=>{
+test('unsuccessful movement, dormant fuel and UI reads never grant extra refresh turns',()=>{
   const s=peacefulGame(4),npc=getCommercialNpcs(s)[0];getNpcRecord(s,npc.id).credits=0;
   for(let i=0;i<30;i++){assert.equal(G.moveTo(s,s.map.currentId).ok,false);getCommercialNpcs(s);G.getShop(s);}
   assert.equal(s.npcs.steps,0);assert.equal(getNpc(s,npc.id).credits,0);
-  s.fuel=0;step(s);assert.equal(s.day,3);assert.equal(s.npcs.steps,1);
+  s.fuel=0;step(s);assert.equal(s.day,2);assert.equal(s.npcs.steps,1);
 });
 
 test('cash-poor NPCs refuse unaffordable sales atomically but can use proceeds from a simultaneous swap',()=>{

@@ -75,7 +75,7 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
   let destroyed=false,hovered=null,focused=null,lastZoom=1,hitGeometry=[];
   const listeners=[];
   const identify=target=>target?.closest?.(NODE_SELECTOR)?.dataset.node??target?.closest?.(NODE_SELECTOR)?.dataset.sectorSelect??null;
-  const flags=record=>({id:record.id,focused:record.id===hovered||record.id===focused,selected:record.node.classList.contains('selected'),current:record.node.classList.contains('current'),important:kind==='sectors'?record.node.classList.contains('visited'):['station','gate','final-boss'].some(name=>record.node.classList.contains(name))});
+  const flags=record=>({id:record.id,focused:record.id===hovered||record.id===focused,selected:record.node.classList.contains('selected'),current:record.node.classList.contains('current'),important:kind==='sectors'?record.node.classList.contains('visited'):['station','gate','final-boss','investigation-site'].some(name=>record.node.classList.contains(name))});
   const refresh=({zoom}={})=>{
     if(destroyed)return;
     const computed=stage.ownerDocument?.defaultView?.getComputedStyle?.(stage);

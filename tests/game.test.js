@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import {createGame,CATALOG,getShape,canPlace,placeItem,toCargo,computeStats,moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot,discardPendingLoot} from '../src/game.js';
 
 test('starter modules fit and cargo provides no active attributes',()=>{
@@ -58,12 +59,12 @@ test('travel respects graph, encounters block travel and active combat locks equ
   assert.equal(s.items.length,items);assert.equal(s.pendingLoot.length,1);assert.equal(collectLoot(s,s.pendingLoot[0].id).ok,true);assert.equal(s.items.length,items+1);
   assert.equal(completeBattle(s,{victory:true,hull:120,kills:999,bosses:1}).ok,false);
   assert.equal(moveTo(s,'n0').ok,true);
-  assert.equal(s.fuel,12);
+  assert.equal(s.fuel,0);
 });
-test('empty fuel permits slow travel and defeat preserves modules with rescue',()=>{
+test('dormant fuel does not affect travel time and defeat preserves modules with rescue',()=>{
   const s=createGame(7);s.fuel=0;
   assert.equal(moveTo(s,'n2').ok,true);
-  assert.equal(s.day,3);
+  assert.equal(s.day,2);
   const ids=s.items.map(i=>i.id);
   completeBattle(s,{victory:false,hull:0,kills:2,bosses:0});
   assert.equal(s.map.currentId,'n0');assert.deepEqual(s.items.map(i=>i.id),ids);assert.ok(s.hull>0);
@@ -128,8 +129,16 @@ test('anomalies yield either an ambush or resources, with resumable valid encoun
   for(let seed=0;seed<50;seed++){
     const s=createGame(seed),before=s.scrap;
     assert.equal(moveTo(s,'n3').ok,true);
+    assert.equal(s.encounter,null);assert.equal(s.scrap,before);
+    const {event}=investigate(s);
+    if(event){
+      const free=event.choices.find(choice=>!choice.disabledReason&&!choice.cost&&!choice.battle);
+      const credits=s.credits;
+      assert.ok(investigate(s,'n3',{key:event.key,choiceId:free.id}).ok);
+      assert.ok(s.scrap>before||s.credits>credits||s.pendingLoot.length);
+    }
     if(s.encounter){ambushes++;assert.equal(s.scrap,before);assert.equal(s.encounter.nodeId,'n3');assert.equal(validateState(s),true);assert.equal(completeBattle(s,{victory:true,hull:60,kills:10,bosses:1}).ok,true);}
-    else {rewards++;assert.ok(s.scrap>before);}
+    else {rewards++;if(!event)assert.ok(s.scrap>before);}
     assert.equal(validateState(s),true);
   }
   assert.ok(ambushes>0&&rewards>0);

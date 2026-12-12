@@ -1,3 +1,26 @@
+import { getCelestialBody } from './celestial-data.js';
+import { getLocationInfo } from './campaign.js';
+import { createEncounterPlan } from './encounter-plan.js';
+import { hash } from './random.js';
+
+/** Keep the star, difficulty and combat plan consistent across patrols, investigations and saves. */
+export function encounterSceneContext(state,node) {
+  return {stellarType:getCelestialBody(state,node).id,nodeType:node.type,lootProfile:node.lootProfile||null};
+}
+
+export function createLocalEncounter(state,node,{finalBoss=false,investigation=false}={}) {
+  const {difficulty,enemyScale,rewardScale}=getLocationInfo(state,node);
+  const danger=finalBoss?5:Math.max(1,Math.min(5,node.danger));
+  const encounter={
+    danger,bossCount:finalBoss?1:danger>=3?2:1,sector:state.sector,difficulty,enemyScale,rewardScale,
+    seed:hash(`${state.seed}:${state.sector}:${state.day}:${node.id}`),nodeId:node.id,
+    escapeAttempted:false,sceneContext:encounterSceneContext(state,node),phase:'preparation',
+    ...(finalBoss?{finalBoss:true,majorBoss:true}:{}),...(investigation?{investigation:true}:{}),
+  };
+  encounter.battleType=createEncounterPlan(encounter).battleType;
+  return encounter;
+}
+
 /** A pending contact permits loadout work; a running battle never does. */
 export function isEncounterPreparation(state) {
   return state.encounter?.phase === 'preparation';

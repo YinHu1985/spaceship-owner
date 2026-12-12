@@ -59,7 +59,24 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
   if(typeof map.name!=='string')map.name=getSectorInfo(sector,config).name;
   if(!Array.isArray(map.regions))map.regions=[{id:'inner',name:'环星商路',x:50,y:49},...REGION_NAMES.map((name,i)=>({id:`region-${i}`,name,x:[76,25,24,76][i],y:[81,81,18,18][i]}))];
   ensureSectorGates(map,sector,config);
-  return ensureCampaignObjectives(map,sector,config);
+  ensureCampaignObjectives(map,sector,config);
+  assignInvestigationSites(map,seed,sector);
+  return map;
+}
+
+// Keep one site of each available kind, then leave a third of the other
+// wrecks and signals inactive. Layout, routes and quest locations stay intact.
+function assignInvestigationSites(map,seed,sector) {
+  const kinds=new Set(), extras=[];
+  for(const node of map.nodes) {
+    if(!['salvage','anomaly'].includes(node.type))continue;
+    if(node.lastInvestigationDay===undefined)node.lastInvestigationDay=0;
+    node.investigationSite=true;
+    if(kinds.has(node.type))extras.push({node,rank:hash(`${seed}:${sector}:${node.id}:survey-site`)});
+    kinds.add(node.type);
+  }
+  extras.sort((a,b)=>a.rank-b.rank);
+  for(const {node} of extras.slice(0,Math.ceil(extras.length/3)))node.investigationSite=false;
 }
 
 /** Nearby ports offer consecutive links in the production chain, independent of node IDs. */

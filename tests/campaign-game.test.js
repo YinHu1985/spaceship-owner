@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import {createGame, generateMap, newSector, moveTo, completeBattle, validateState, getSectorInfo, getLocationInfo, discardPendingLoot, getShop} from '../src/game.js';
 
 function jump(state,target){
@@ -58,10 +59,10 @@ test('single-sector encounters and salvage rewards use local distance difficulty
     rewards.push(completeBattle(state,{victory:true,hull:100,kills:8,bosses:1}).credits);clearPending(state);
   }
   assert.ok(rewards[1]>rewards[0]);
-  const salvage=state.map.nodes.filter(node=>node.type==='salvage').sort((a,b)=>a.difficulty-b.difficulty);
+  const salvage=state.map.nodes.filter(node=>node.type==='salvage'&&node.investigationSite).sort((a,b)=>a.difficulty-b.difficulty);
   const rewardByLocation=[];
   for(const node of [salvage[0],salvage.at(-1)]){
-    const r=approach(state,node);assert.equal(r.ok,true);assert.ok(r.income.credits>=70*getLocationInfo(state,node).rewardScale);rewardByLocation.push(r.income.credits);clearPending(state);
+    assert.equal(approach(state,node).ok,true);const r=investigate(state);assert.equal(r.ok,true);assert.ok(r.income.credits>=70*getLocationInfo(state,node).rewardScale);rewardByLocation.push(r.income.credits);clearPending(state);
   }
   assert.ok(rewardByLocation[1]>rewardByLocation[0]);assert.equal(validateState(state),true);
 });

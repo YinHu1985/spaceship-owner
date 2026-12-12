@@ -26,9 +26,9 @@ export function createRouteNavigator({getState,animateStep,moveStep,beforeStep=(
   }
   function interruption(state,result){
     if(state.encounter)return 'encounter';
+    if(result?.campaignNotice)return 'campaign-notice';
     if(state.pendingLoot?.length||result?.loot?.length)return 'loot';
-    if(Object.values(result?.income||{}).some(value=>Number(value)>0))return 'income';
-    if(state.map.nodes.find(n=>n.id===state.map.currentId)?.type==='station')return 'station';
+    if(Object.entries(result?.income||{}).some(([key,value])=>key!=='fuel'&&Number(value)>0))return 'income';
     return null;
   }
   function consistent(current){

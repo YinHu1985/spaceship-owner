@@ -58,7 +58,6 @@ export function renderShell({state,ui,content}) {
       <div class="resources">
         ${resource('credits',fmt(state.credits),'信用点')}
         ${resource('scrap',fmt(state.scrap),'合金')}
-        ${resource('fuel',`${state.fuel}<em> / ${state.maxFuel||12}</em>`,'燃料')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
       ${renderTools(ui.page)}

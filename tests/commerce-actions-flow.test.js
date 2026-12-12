@@ -48,7 +48,7 @@ test('trade actions retain the chosen NPC and commit customized purchases once w
   assert.equal(bought.upgradeLevel, 2); assert.equal(bought.mode, offer.mode);
   assert.notEqual(bought.id, offer.id);
   assert.deepEqual(purchase.receipt.items.map(item => item.id), [bought.id]);
-  assert.deepEqual(purchase.receipt.gains, { credits: 0, scrap: 0, fuel: 0 });
+  assert.deepEqual(purchase.receipt.gains, { credits: 0, scrap: 0 });
   assert.equal(f.ui.income, null, 'an explicit exchange does not interrupt the trade screen with a receipt');
   assert.equal(state.credits + getNpcRecord(state, npc.id).credits, total);
   assert.deepEqual(f.ui.buy, []); assert.deepEqual(f.ui.sell, []);

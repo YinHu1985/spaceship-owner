@@ -14,9 +14,8 @@ export function repair(state) {
   const missing=Math.max(0,computeStats(state).maxHull-state.hull),cost=Math.ceil(missing*1.3);
   if(!missing)return bad('舰体状态完好，无需维修。');
   if(state.credits<cost)return bad(`维修需要 ${cost} 信用点。`);
-  const refueled=Math.max(0,state.maxFuel-state.fuel);
-  state.credits-=cost;state.hull=computeStats(state).maxHull;state.fuel=state.maxFuel;
-  return good(`维修完成，支付 ${cost} 信用点。`,{income:{fuel:refueled}});
+  state.credits-=cost;state.hull=computeStats(state).maxHull;
+  return good(`维修完成，支付 ${cost} 信用点。`);
 }
 /** Preview exact surviving cells; switching never rearranges the player's loadout. */
 export function getConfigurationInfo(state,key) {

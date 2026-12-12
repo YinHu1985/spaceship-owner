@@ -198,3 +198,43 @@
   .price-group>div { gap:7px;grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); }
   .gate-terminal { padding:12px;flex-wrap:wrap; }
 }
+
+/* Event decisions share the same local radio and station palette. */
+.modal.event-modal { width:min(100%,570px);min-width:0;overflow-wrap:anywhere; }
+.event-modal>.event-source {
+  display:flex;align-items:center;gap:8px;color:#ddc58f;font-size:12px;letter-spacing:.12em;
+}
+.event-modal>.event-source::after {
+  content:"";height:1px;flex:1;margin-right:35px;background:linear-gradient(90deg,#857959,transparent);
+}
+.event-modal>h2 { margin:11px 0; }
+.event-modal>p { margin:0 0 20px;color:#b2c5cb;line-height:1.75;white-space:pre-line; }
+.event-choices { display:grid;grid-template-columns:minmax(0,1fr);gap:10px; }
+.event-choice {
+  --choice-accent:#97d7cd;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:54px;
+  padding:12px 14px;text-align:left;background:linear-gradient(110deg,#213440,#101c24);
+  color:var(--choice-accent);border:1px solid #455e68;border-left:2px solid var(--choice-accent);
+}
+.event-choice.battle { --choice-accent:#e8a084;background:linear-gradient(110deg,#392a28,#171d23); }
+.event-choice-body { display:grid;gap:5px;color:#e2edeb;font-size:14px;line-height:1.5; }
+.event-choice-body strong { font-weight:600;letter-spacing:.04em; }
+.event-terms { display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:13px;color:#a6dfce; }
+.event-terms.cost { color:#ecc688; }
+.event-terms>span:last-child { display:flex;flex-wrap:wrap;gap:2px 14px;font-variant-numeric:tabular-nums; }
+.event-item { color:color-mix(in srgb,var(--rarity-color) 75%,white); }
+.event-choice small { font-size:12px;color:#a9bdc6; }
+.event-choice .event-battle { color:var(--choice-accent); }
+.event-choice:enabled:is(:hover,:focus-visible) {
+  border-color:var(--choice-accent);box-shadow:inset 0 0 0 2px #a1d7ce14;filter:brightness(1.15);
+}
+.event-choice:disabled { opacity:1;background:#101b23;border-color:#3d4a52;color:#788d95; }
+.event-choice:disabled .event-choice-body { color:#9caeb6; }
+.event-choice:disabled .event-terms { opacity:.78; }
+.event-choice .event-reason { color:#ffab99; }
+@media(max-width:500px) {
+  .event-choice { padding:10px;gap:8px;min-height:48px; }
+  .event-choice>svg:first-child { width:18px; }
+  .event-terms { gap:7px;font-size:12px; }
+  .event-terms>span:last-child { column-gap:9px; }
+}

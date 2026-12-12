@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import { createGame,moveTo,validateState,saveGame,loadGame } from '../src/game.js';
 import { CELESTIAL_TYPES,getCelestialBody } from '../src/celestial-art.js';
 
@@ -9,6 +10,7 @@ test('new combat and anomaly encounters inherit the actual map star',()=>{
     for(const nodeId of ['n2','n3']){
       const state=createGame(seed),node=state.map.nodes.find(node=>node.id===nodeId);
       assert.equal(moveTo(state,nodeId).ok,true);
+      if(node.type==='anomaly') investigate(state);
       if(!state.encounter)continue;
       const stellarType=getCelestialBody(state,node).id;
       assert.deepEqual(state.encounter.sceneContext,{stellarType,nodeType:node.type,lootProfile:node.lootProfile});

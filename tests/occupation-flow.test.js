@@ -40,19 +40,19 @@ test('occupation intercepts station, salvage, anomaly, combat and gate visits be
     assert.equal(state.encounter.occupation,true,type);assert.equal(state.encounter.difficulty,10);assert.equal(state.encounter.enemyScale,3.88);
     assert.equal(state.encounter.baseDifficulty,before.difficulty);assert.equal(node.difficulty,before.difficulty);
     assert.deepEqual(state.encounter.retreat,origin);
-    assert.deepEqual(result.income,{credits:0,scrap:0,fuel:0});assert.equal(state.credits,before.credits);assert.equal(state.scrap,before.scrap);
-    assert.equal(state.pendingLoot.length,0);assert.equal(state.fuel,4);assert.equal(state.npcs.steps,before.steps+1);
+    assert.deepEqual(result.income,{credits:0,scrap:0});assert.equal(state.credits,before.credits);assert.equal(state.scrap,before.scrap);
+    assert.equal(state.pendingLoot.length,0);assert.equal(state.fuel,5);assert.equal(state.npcs.steps,before.steps+1);
     assert.equal(getCommercialNpcs(state).length,0);assert.equal(getShop(state).length,0);
     assert.equal(validateState(state),true,`occupied ${type} can be saved`);
   }
 });
 
-test('winning at an occupied port restores services and fuel for this visit, but leaving and returning requires another fight',()=>{
+test('winning at an occupied port restores services without changing fuel for this visit, but leaving and returning requires another fight',()=>{
   const state=occupiedGame(),port=state.map.nodes.find(n=>n.type==='station'&&n.id!=='n0');
   state.fuel=3;approach(state,port);const steps=state.npcs.steps;
   const result=finishWin(state);
   assert.equal(state.npcs.steps,steps,'fighting does not advance the invasion clock');
-  assert.equal(state.fuel,state.maxFuel);assert.ok(result.income.fuel>0);
+  assert.equal(state.fuel,3);assert.equal(result.income.fuel,undefined);
   assert.equal(getOccupationInfo(state,port).occupied,true,'the global occupation remains');
   assert.equal(getOccupationInfo(state,port).clearedVisit,true);assert.equal(isLocationServiceAvailable(state),true);
   assert.ok(getCommercialNpcs(state).length>0);assert.ok(getShop(state).length>0);assert.equal(validateState(state),true);
@@ -88,7 +88,7 @@ test('an occupied arrival gate starts combat without refuelling and both escape 
       approach(candidate,gate);finishWin(candidate);candidate.fuel=2;
       const steps=candidate.npcs.steps,result=newSector(candidate);
       assert.equal(result.ok,true);assert.equal(candidate.npcs.steps,steps+1);assert.equal(candidate.sector,2);
-      assert.equal(candidate.encounter.occupation,true);assert.equal(candidate.fuel,2);assert.equal(result.income.fuel,0);
+      assert.equal(candidate.encounter.occupation,true);assert.equal(candidate.fuel,2);assert.equal(result.income?.fuel,undefined);
       assert.deepEqual(candidate.encounter.retreat,{sector:1,nodeId:gate.id});
       assert.equal(validateState(candidate),true,'cross-sector retreat target survives validation');
       if(!preBattle||canEscape(candidate)){state=candidate;sourceGate=gate.id;break;}
@@ -108,7 +108,7 @@ test('defeat when every known port is occupied provides emergency shelter with n
   const result=completeBattle(state,{victory:false,hull:0,kills:0,bosses:0});
   assert.equal(result.ok,true);assert.equal(result.defeat,true);assert.equal(state.encounter,null);
   assert.equal(state.campaign.emergencyShelter,true);assert.equal(state.map.nodes.find(n=>n.id===state.map.currentId).type,'station');
-  assert.equal(state.npcs.steps,steps);assert.equal(state.day,day+1);assert.ok(state.hull>0);assert.equal(state.fuel,state.maxFuel);
+  assert.equal(state.npcs.steps,steps);assert.equal(state.day,day+1);assert.ok(state.hull>0);assert.equal(state.fuel,0);
   assert.deepEqual(state.items,items);assert.equal(isLocationServiceAvailable(state),false);assert.equal(getCommercialNpcs(state).length,0);
   assert.equal(getShop(state).length,0);assert.equal(transact(state,{sellIds:[state.items.find(i=>i.x===null).id]}).ok,false);
   assert.equal(repair(state).ok,false);assert.equal(upgrade(state,'hull').ok,false);assert.equal(switchConfiguration(state,'freight').ok,false);
@@ -154,7 +154,7 @@ test('only successful navigation advances occupation: rejected travel, menus, da
   assert.deepEqual(getCampaignPressureInfo(state),before);
   state.fuel=0;const target=state.map.nodes.find(n=>n.type==='combat'&&n.id==='n2');
   const steps=state.npcs.steps,day=state.day;assert.equal(moveTo(state,target.id).ok,true);
-  assert.equal(state.npcs.steps,steps+1);assert.equal(state.day,day+2,'fuel starvation affects days, not two invasion turns');
+  assert.equal(state.npcs.steps,steps+1);assert.equal(state.day,day+1,'zero fuel does not affect navigation');
   assert.equal(moveTo(state,'n0').ok,false);assert.equal(state.npcs.steps,steps+1);
   finishWin(state);assert.equal(state.npcs.steps,steps+1);
   assert.equal(validateState(state),true);

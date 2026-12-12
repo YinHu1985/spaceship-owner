@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import * as Voyage from '../src/voyage.js';
 import * as Inventory from '../src/inventory.js';
 import * as Shipyard from '../src/shipyard.js';
@@ -68,15 +69,17 @@ test('shared pending-income queue blocks departure and configuration until physi
   assert.equal(validateState(state), true);
 });
 
-test('salvage refuses exhausted IDs before moving, paying income or advancing NPCs, but no-item visits still work', () => {
+test('exhausted IDs only block item-bearing investigations, never transit', () => {
   let checkedLoot = false, checkedEmpty = false;
   for (let seed = 1; seed <= 30 && (!checkedLoot || !checkedEmpty); seed++) {
     const preview = Voyage.createGame(seed);
     assert.equal(Voyage.moveTo(preview, 'n1').ok, true);
+    if(investigate(preview).event)continue;
     const state = Voyage.createGame(seed);
     state.nextId = Number.MAX_SAFE_INTEGER;
     assert.equal(validateState(state), true, 'ID exhaustion is possible in a valid imported state');
-    const before = JSON.stringify(state), result = Voyage.moveTo(state, 'n1');
+    assert.equal(Voyage.moveTo(state, 'n1').ok,true);
+    const before = JSON.stringify(state), result = investigate(state);
     if (preview.pendingLoot.length) {
       assert.equal(result.ok, false);
       assert.match(result.message, /物品实例/);

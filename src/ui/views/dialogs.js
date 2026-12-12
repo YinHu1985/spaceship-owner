@@ -23,7 +23,7 @@ export function renderCampaignNotice(notice) {
 
 export function renderIncome({state,receipt}) {
 
- return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金'],['fuel','燃料']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
+ return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
 }
 
 export function renderLoot({state,ui,selected}) {
@@ -47,8 +47,11 @@ export function renderDismantle({info,id,item}) {
 }
 
 export function renderEncounter({state,ui,testAutopilot=false}) {
- const en=state.encounter,st=computeStats(state);
- return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${en.finalBoss?FINAL_STORY.introTitle:en.occupation?'AI 占领军封锁此地':'前方发现敌对舰群'}</h2>${en.finalBoss?`<p>${FINAL_STORY.intro}</p>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>${en.occupation?'占领军等级 / 威胁':'区域难度 / 当地威胁'}</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
+ const en=state.encounter,st=computeStats(state),story=en.investigationChallenge;
+ const title=en.finalBoss?FINAL_STORY.introTitle:en.occupation?'AI 占领军封锁此地':
+   story?`${story.title} · 主动迎战`:en.investigation?'异常信标 · 遭遇伏击':'前方发现敌对舰群';
+ const intro=en.finalBoss?FINAL_STORY.intro:story?.outcome;
+ return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${esc(title)}</h2>${intro?`<p>${esc(intro)}</p>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>${en.occupation?'占领军等级 / 威胁':'区域难度 / 当地威胁'}</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
 }
 
 export function renderItemHelp(item) {

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { investigate } from '../src/investigation.js';
 import {CATALOG,RARITIES,NUMERIC_FAMILIES,createGame,computeStats,getShop,quoteTrade,transact,moveTo,completeBattle,validateState,saveGame,loadGame} from '../src/game.js';
 import {getCommercialNpcs} from '../src/npcs.js';
 
@@ -85,7 +86,7 @@ test('NPC stock is deterministic, separate, and cannot refresh through aliases o
 test('salvage and both patrol reward tiers never randomly award red modules',()=>{
   const battleRarities=new Set(),salvageRarities=new Set();
   for(let seed=0;seed<500;seed++){
-    const salvage=createGame(seed),count=salvage.items.length;moveTo(salvage,'n1');
+    const salvage=createGame(seed),count=salvage.items.length;moveTo(salvage,'n1');investigate(salvage);
     for(const item of salvage.pendingLoot){salvageRarities.add(CATALOG[item.type].rarity);assert.notEqual(CATALOG[item.type].rarity,'red');if(CATALOG[item.type].category!=='commodity')assert.ok(RARITIES[CATALOG[item.type].rarity].order<=2);}
     for(const danger of [1,3]){
       const s=createGame(seed);moveTo(s,'n2');s.encounter.danger=danger;

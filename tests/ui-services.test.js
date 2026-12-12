@@ -27,10 +27,10 @@ function clock() {
 test('session receipts count newly acquired items once across pending loot and cargo placement', () => {
   const state = game(), writes = [];
   const session = createSession({ state, repository: { save: value => { writes.push(structuredClone(value)); return true; } } });
-  state.credits += 70; state.fuel--;
+  state.credits += 70;
   state.pendingLoot.push({ id: 'recovered', type: 'beam' });
   const acquired = session.accept({ ok: true, message: '回收完成' });
-  assert.deepEqual(acquired.receipt.gains, { credits: 70, scrap: 0, fuel: 0 });
+  assert.deepEqual(acquired.receipt.gains, { credits: 70, scrap: 0 });
   assert.deepEqual(acquired.receipt.items.map(item => item.id), ['recovered']);
   assert.equal(acquired.saved, true);
   assert.equal(session.hasSave(), true);
@@ -40,13 +40,27 @@ test('session receipts count newly acquired items once across pending loot and c
   assert.equal(writes.length, 3);
 });
 
+test('legacy fuel values and grants never trigger income receipts', () => {
+  const state = game();
+  const session = createSession({ state, repository: { save: () => true } });
+  state.fuel++;
+  assert.equal(session.accept({ ok: true }).receipt, null);
+  assert.equal(session.accept({ ok: true, income: { fuel: 1 } }).receipt, null);
+});
+
+test('event receipts use their event title even without a resource gain', () => {
+  const session = createSession({ state: game(), repository: { save: () => true } });
+  const result = session.accept({ ok: true, receipt: true, eventTitle: '异常信标' });
+  assert.equal(result.receipt.title, '异常信标');
+});
+
 test('zero-yield dismantling still produces its explicit receipt without inventing income', () => {
   const state = game();
   const session = createSession({ state, repository: { save: () => true } });
   state.items = [];
-  const result = session.accept({ ok: true, receipt: true, dismantled: 'owned', message: '未回收到原料', income: { credits: 0, scrap: 0, fuel: 0 } });
+  const result = session.accept({ ok: true, receipt: true, dismantled: 'owned', message: '未回收到原料', income: { credits: 0, scrap: 0 } });
   assert.equal(result.receipt.title, '拆解结果');
-  assert.deepEqual(result.receipt.gains, { credits: 0, scrap: 0, fuel: 0 });
+  assert.deepEqual(result.receipt.gains, { credits: 0, scrap: 0 });
   assert.deepEqual(result.receipt.items, []);
   assert.equal(session.accept({ ok: true, message: '下一次普通操作' }).receipt, null);
 });

@@ -10,7 +10,7 @@ const requests = {
   ore_titanium: '船坞正在更换龙骨，缺一批高纯度矿料。',
   superconducting_coil: '磁悬浮船台停机检修，急需一套替换线圈。',
   nav_chip: '外围信标偏离轨道，维修艇需要新的导航芯片。',
-  helium3: '备用堆即将点火，低温燃料罐还缺一批氦三。',
+  helium3: '备用堆即将点火，低温储罐还缺一批氦三。',
   antimatter_catalyst: '实验舱已完成隔离，正在等最后一批催化剂。',
   quantum_processor: '港口计算阵列损毁，需要替换运算核心。',
 };

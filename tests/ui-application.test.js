@@ -298,3 +298,88 @@ test('field radio and single-level gate trades return to their actual point of o
     app.destroy();
   }
 });
+
+test('only a deliberate local search opens choices, receipts or an ambush briefing',()=>{
+  for(const [seed,site] of [[40,'n1'],[42,'n3']]){
+    const browser=browserFixture(),services=serviceFixture(),state=createGame(seed);
+    moveTo(state,site);
+    const app=createGameApplication({...browser,...services,state,hasSave:true});
+    app.mount();browser.click('continue-game');
+    const modal=()=>browser.roots['modal-root'].innerHTML;
+    assert.equal(modal(),'');
+    assert.ok(browser.roots.app.innerHTML.includes('data-action="investigate"'));
+    assert.ok(!browser.roots.app.innerHTML.includes('燃料'));
+    browser.click('investigate',{site});
+    if(site==='n1'){
+      assert.ok(modal().includes('失压货舱'));
+      browser.click('close-modal');
+      assert.equal(modal(),'');
+      browser.click('investigate',{site});
+      browser.click('event-choice',{choice:'hold'});
+      assert.ok(modal().includes('income-modal'));
+      assert.ok(modal().includes('合金'));
+      browser.click('close-modal');
+      assert.ok(browser.roots.app.innerHTML.includes('3 日后可调查'));
+      assert.equal(modal(),'');
+    }else{
+      assert.ok(modal().includes('遭遇伏击'));
+      assert.ok(modal().includes('encounter-loadout'));
+    }
+    app.destroy();
+  }
+});
+
+test('explicit location entry and NPC chat reuse the event modal without triggering on ordinary renders',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const eventCatalog=[
+    {id:'arrival',trigger:'location-enter',facility:'shop',title:'入店抽签',description:'可领取一次。',choices:()=>[{id:'take',label:'收下',credits:15}]},
+    {id:'contact',trigger:'npc-dialogue',npcKind:'standard',title:'故人来信',description:'一封代转的信。',choices:()=>[{id:'read',label:'拆信',scrap:3}]},
+  ];
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog});
+  const modal=()=>browser.roots['modal-root'].innerHTML;
+  const npc=getCommercialNpcs(state)[0].id, {credits,scrap}=state;
+  app.mount();browser.click('continue-game');
+  browser.click('nav',{page:'commercial'});
+  assert.equal(modal(),'');
+  browser.click('visit-facility',{facility:'shop'});
+  assert.ok(modal().includes('入店抽签')&&modal().includes('event-modal'));
+  browser.click('close-modal');
+  assert.equal(modal(),'');
+  browser.click('event-choice',{choice:'take'});
+  assert.equal(state.credits,credits);
+  browser.click('nav',{page:'commercial'});
+  browser.click('visit-facility',{facility:'shop'});
+  browser.click('event-choice',{choice:'take'});
+  assert.ok(modal().includes('income-modal'));
+  assert.equal(state.credits,credits+15);
+  browser.click('close-modal');
+  browser.click('npc-talk',{npc});
+  assert.ok(modal().includes('npc-chat'));
+  browser.click('npc-chat',{npc});
+  assert.ok(modal().includes('故人来信')&&modal().includes('event-modal'));
+  browser.click('event-choice',{choice:'read'});
+  assert.ok(modal().includes('income-modal'));
+  assert.equal(state.scrap,scrap+3);
+  browser.click('close-modal');
+  browser.click('nav',{page:'commercial'});
+  browser.click('visit-facility',{facility:'shop'});
+  assert.equal(modal(),'');
+  browser.click('npc-talk',{npc});
+  browser.click('npc-chat',{npc});
+  assert.ok(modal().includes('npc-dialogue-modal'));
+  app.destroy();
+});
+
+test('choosing a fight from an event leads directly into preparation, with no premature loot window',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(3);
+  moveTo(state,'n3');
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();browser.click('continue-game');
+  browser.click('investigate',{site:'n3'});
+  assert.ok(modal().includes('重复的呼救'));
+  browser.click('event-choice',{choice:'answer'});
+  assert.ok(modal().includes('主动迎战') && modal().includes('encounter-loadout'));
+  assert.equal(state.pendingLoot.length,0);
+  app.destroy();
+});

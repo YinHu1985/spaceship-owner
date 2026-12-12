@@ -44,8 +44,8 @@ export function lootRarityRates({ source = 'battle', difficulty = 1, danger = 1 
 }
 
 /** Inject the caller's dedicated loot stream; this never advances combat AI RNG. */
-export function rollLoot(random, { source = 'battle', difficulty = 1, danger = 1, profile = null } = {}) {
-  const kind = chooseWeighted(random, source === 'salvage' ? [['equipment', .55], ['material', .35], ['commodity', .10]]
+export function rollLoot(random, { source = 'battle', difficulty = 1, danger = 1, profile = null, equipmentOnly = false } = {}) {
+  const kind = equipmentOnly ? 'equipment' : chooseWeighted(random, source === 'salvage' ? [['equipment', .55], ['material', .35], ['commodity', .10]]
     : source === 'courier' ? [['equipment', .65], ['material', .05], ['commodity', .30]]
     : [['equipment', .75], ['material', .18], ['commodity', .07]]);
   const t = (level(difficulty) - 1) / 9;

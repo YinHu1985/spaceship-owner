@@ -2,7 +2,7 @@
 export function createSession({ state: initialState, hasSave: initialHasSave = false, repository }) {
   let state = initialState, hasSave = initialHasSave;
   const snapshot = () => ({
-    credits: state.credits, scrap: state.scrap, fuel: state.fuel,
+    credits: state.credits, scrap: state.scrap,
     ids: new Set([...state.items, ...(state.pendingLoot || [])].map(item => item.id)),
   });
   let baseline = snapshot();
@@ -13,10 +13,10 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   }
   function accept(result) {
     if (!result.ok) return { receipt: null, saved: null };
-    const gains = Object.fromEntries(['credits', 'scrap', 'fuel'].map(key => [key, Math.max(0, result.income?.[key] ?? state[key] - baseline[key])]));
+    const gains = Object.fromEntries(['credits', 'scrap'].map(key => [key, Math.max(0, result.income?.[key] ?? state[key] - baseline[key])]));
     const items = [...state.items, ...(state.pendingLoot || [])].filter(item => !baseline.ids.has(item.id));
     const receipt = Object.values(gains).some(Boolean) || items.length || result.receipt
-      ? { title: result.contractPaid ? '委托结算' : result.dismantled ? '拆解结果' : '收入结算', message: result.message, gains, items: items.map(item => ({ ...item })) }
+      ? { title: result.eventTitle || (result.contractPaid ? '委托结算' : result.dismantled ? '拆解结果' : '收入结算'), message: result.receiptMessage || result.message, gains, items: items.map(item => ({ ...item })) }
       : null;
     return { receipt, saved: persist() };
   }

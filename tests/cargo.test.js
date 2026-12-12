@@ -96,9 +96,22 @@ test('collection and every cargo mutation remain unavailable during active comba
   assert.equal(snapshot(s),before);
 });
 
-test('income reports actual fuel grants even when travel consumption hides them in the net balance',()=>{
-  const s=G.createGame(42);s.map.currentId='n1';s.fuel=12;const result=G.moveTo(s,'n0');assert.equal(result.ok,true);assert.equal(s.fuel,12);assert.equal(result.income.fuel,1);
-  s.hull=80;s.fuel=7;assert.equal(G.repair(s).income.fuel,5);
-  G.moveTo(s,'n2');s.fuel=3;assert.equal(G.completeBattle(s,{victory:false}).income.fuel,9);
-  const salvage=G.createGame(42),gain=G.moveTo(salvage,'n1');assert.ok(gain.income.credits>0);assert.ok(gain.income.scrap>0);
+test('travel, repairs and rescue leave dormant fuel untouched and out of income',()=>{
+  const s=G.createGame(42);s.map.currentId='n1';s.fuel=3;
+  const check=result=>{
+    assert.equal(result.ok,true,result.message);
+    assert.equal(s.fuel,3);
+    assert.equal(Object.hasOwn(result.income||{},'fuel'),false);
+  };
+  check(G.moveTo(s,'n0'));
+  s.hull=80;check(G.repair(s));
+  check(G.moveTo(s,'n2'));
+  check(G.completeBattle(s,{victory:false}));
+});
+
+test('salvage income comes from investigating a site after arrival',()=>{
+  const salvage=G.createGame(42),arrival=G.moveTo(salvage,'n1');
+  assert.equal(arrival.ok,true);assert.ok(!arrival.income?.credits&&!arrival.income?.scrap);
+  const gain=G.investigate(salvage);
+  assert.equal(gain.ok,true);assert.ok(gain.income.credits>0);assert.ok(gain.income.scrap>0);
 });
