@@ -8,6 +8,7 @@ import { clearWeaponBinding } from './weapon-bindings.js';
 import { rng } from './random.js';
 import { getStationProfile, commodityPriceMultiplier, stationDemandGoods } from './location-profiles.js';
 import { isLocationServiceAvailable } from './campaign-pressure.js';
+import { chartDistances } from './routes.js';
 
 export const SHOP_CATALOG_VERSION = 5;
 const knownType = type => typeof type === 'string' && Object.hasOwn(CATALOG, type);
@@ -48,11 +49,23 @@ export function getStationDemandGoods(state, nodeId = state.map.currentId) {
   return stationDemandGoods(state.map.nodes.find(n => n.id === nodeId));
 }
 
+function cargoPrice(node, resolved, side) {
+  const local = resolved.price * commodityPriceMultiplier(node, resolved.type);
+  return side === 'sell' ? Math.floor(local * .6) : Math.round(local);
+}
+
+/** Published unit prices only. Browsing a remote port never creates an NPC or a stock record. */
+export function getCommodityMarkets(state, item) {
+  const resolved = resolveItem(item);
+  if (resolved?.category !== 'commodity' || resolved.untradeable) return [];
+  const distances = chartDistances(state.map, state.map.currentId);
+  return state.map.nodes.filter(node => getStationProfile(node) && distances.has(node.id))
+    .map(node => ({ node, hops:distances.get(node.id), price:cargoPrice(node, resolved, 'sell') }))
+    .sort((a,b) => b.price - a.price || a.hops - b.hops);
+}
+
 function resolvedTradePrice(state, itemOrType, resolved, side, npc) {
-  if (resolved.cargoOnly) {
-    const local = resolved.price * commodityPriceMultiplier(state.map.nodes.find(n => n.id === state.map.currentId), resolved.type);
-    return side === 'sell' ? Math.floor(local * .6) : Math.round(local);
-  }
+  if (resolved.cargoOnly) return cargoPrice(state.map.nodes.find(n => n.id === state.map.currentId), resolved, side);
   if (side === 'sell') return Math.floor(resolved.price * .6);
   if (!npc || npc.kind === 'standard') return resolved.price;
   const id = typeof itemOrType === 'string' ? itemOrType : itemOrType.id || resolved.type;

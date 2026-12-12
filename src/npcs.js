@@ -6,20 +6,42 @@ import {hash, rng as randomFor} from './random.js';
 export const NPC_REFRESH_STEPS=12;
 export const NPC_STATE_VERSION=1;
 const SUPPLIERS = [
-  {id:'sera',name:'塞拉·温恩',role:'轨道物资官',portrait:'vendor',accent:'#8bbfd3',bio:'经营经过港口检验的常规舰装，定期接收运输船送来的补给。',greeting:'欢迎靠港。我的清单里都是登记在册的舰装，品质从白色到蓝色。先检查你的货仓，我们可以一起结算差价。',rumor:'商店的货品按港口供货规则更新，最多到蓝色。想找更稀有的东西，可以和旁边刚返航的船长聊聊。'},
-  {id:'orin',name:'奥林·凯',role:'联合补给站长',portrait:'vendor',accent:'#8bbfd3',bio:'熟悉每条补给航线，总会备好实用的武装与能源模块。',greeting:'船长，补给单已经到了。常规装备与驾驶核心都在货架上，你的闲置模块也可以折价交换。',rumor:'装进舰载格仓的模块才会工作。备用货仓只是仓库，再好的反应堆放在那里也不会多发一度电。'},
-  {id:'naia',name:'奈雅·沃斯',role:'船员合作社理事',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，白、绿、蓝色模块明码标价。',greeting:'合作社照常营业。白、绿、蓝色的常规货都有机会入库，挑好了我们再算总价。',rumor:'稀有度不是装配的全部。把电池放在光束炮旁边、让反应堆贴着电池，有限的格子也能多做不少事。'},
+  {id:'sera',name:'塞拉·温恩',role:'轨道物资官',portrait:'vendor',accent:'#8bbfd3',bio:'经营经过港口检验的常规舰装，定期接收运输船送来的补给。',
+    greeting:'欢迎靠港，舰长。刚过检的那批货在左边，旧件也可以在我这里折价。',
+    rumor:'昨天验了一船货，箱子里居然有张手绘星图。画图的人把每个补给站都画成了一只茶壶。'},
+  {id:'orin',name:'奥林·凯',role:'联合补给站长',portrait:'vendor',accent:'#8bbfd3',bio:'熟悉每条补给航线，总会备好实用的武装与能源模块。',
+    greeting:'刚好赶上交班。我还有几分钟，先把两边的货单对一下？',
+    rumor:'前一班的人拿电池给咖啡机供电，忘了拔。那台机器现在比我的小艇还耐跑。'},
+  {id:'naia',name:'奈雅·沃斯',role:'船员合作社理事',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，白、绿、蓝色模块明码标价。',
+    greeting:'合作社收到你的靠泊申请了。要是仓里有用不上的东西，连同清单一起发来吧。',
+    rumor:'最近跑货的船长都来打听回程货。空着半个货仓跑回去，连食堂的老钟都替他们心疼。'},
 ];
 
 const ADVENTURERS = [
-  {id:'ilan',name:'伊岚',role:'巡航商人',portrait:'pilot',accent:'#d7b47b',bio:'载着沿途收来的舰装，打算在下次跃迁前腾出货仓。',greeting:'正好，我要在起飞前清一清货仓。你带了什么？只要差价合适，咱们就交换。',rumor:'每次去新空间站我都先补满燃料。货仓可以慢慢装，航道上可没有随叫随到的补给船。'},
-  {id:'rook',name:'罗克',role:'残骸拾荒者',portrait:'mechanic',accent:'#c39271',bio:'从废船深处拆出可用模块，手套上还留着焊接的痕迹。',greeting:'别看我这身灰，东西都还能用。找个你需要的，也许我正好想要你那件闲置装备。',rumor:'不规则模块别急着嫌弃。转一下角度，有时正好能填上舱里最难用的一块空隙。'},
-  {id:'seph',name:'赛芙',role:'遗迹勘探员',portrait:'scout',accent:'#8fbbd9',bio:'刚从边境遗迹返航，偶尔会带回少见的精密设备。',greeting:'勘探船的货仓比想象中小。我带回了几件模块，看看有没有值得交换的。',rumor:'异常信号并不总是宝藏。有时那是诱饵；推进器和扫描仪会让你脱离追兵时多一点把握。'},
-  {id:'aga',name:'阿迦',role:'独立护航飞手',portrait:'pilot',accent:'#80b6aa',bio:'长期护送民用船队，乐于交换适合长途战斗的舰装。',greeting:'护航任务结束了，我暂时用不上这些备用件。让我们看看双方的清单。',rumor:'护盾擅长吸收光束，装甲抵御实弹，近防则盯着导弹。遇到有特殊防御的指挥舰，混合火力通常更从容。'},
-  {id:'talo',name:'塔洛',role:'星图测绘员',portrait:'scout',accent:'#afabd6',bio:'把未知航道画进星图，用多余装备换取下一趟航行的预算。',greeting:'我需要为下一次测绘筹备物资。你可以看看这些装备，我们按差价结算就好。',rumor:'地图上的线才是可用航路。两颗星看起来再近，没有连接也没法直接跃迁过去。'},
-  {id:'vel',name:'维尔',role:'退役军械官',portrait:'mechanic',accent:'#a9b7c9',bio:'对每一件舰装都能说上几句，带着自己的备用零件箱。',greeting:'设备要先看用途，再看稀有度。我有一些备用舰装，合适的话就交换。',rumor:'更聪明的驾驶核心会选更好的航迹，但不会替你凭空增加护盾或火力。别把全部舱位都留给脑子。'},
-  {id:'mira',name:'米娅',role:'回声研究员',portrait:'scout',accent:'#8bc4be',bio:'研究航道上的异常回波，随船设备时常需要更换。',greeting:'实验结束了，正好有几件闲置模块。你也有想换出去的东西吗？',rumor:'我研究回波时常把驾驶交给核心。不过，再聪明的核心也不会凭空造出能量，出发前记得检查电池和反应堆。'},
-  {id:'ulo',name:'乌洛',role:'深空矿工',portrait:'mechanic',accent:'#ceab73',bio:'刚卸下一船矿石，带着淘换下来的工具与护航装备。',greeting:'矿舱已经清空，该整理装备了。有你用得上的就拿来谈谈，别让好东西一直躺在仓里。',rumor:'维修机器人在胜利结算后才维护船体。要扛住眼前的弹幕，还是得靠装甲、护盾和走位。'},
+  {id:'ilan',name:'伊岚',role:'巡航商人',portrait:'pilot',accent:'#d7b47b',bio:'载着沿途收来的舰装，打算在下次跃迁前腾出货仓。',
+    greeting:'正想给下趟货腾个位子。来，看看咱俩能不能换出点空当。',wildGreeting:'收到你的信号了。趁跃迁引擎还在冷却，咱们对一下货单？',
+    rumor:'我第一次跑矿，带着整船矿石绕了一圈，又回采掘站问价。柜台那位笑到交班。'},
+  {id:'rook',name:'罗克',role:'残骸拾荒者',portrait:'mechanic',accent:'#c39271',bio:'从废船深处拆出可用模块，手套上还留着焊接的痕迹。',
+    greeting:'等我把手套摘了……好了，能接收清单了。刚拆下来的几件，你先挑。',wildGreeting:'接收正常。我把切割机停了，刚才那阵杂音是我这边的。想看看打捞件？',
+    rumor:'上回在一艘废船里找到了失踪三年的维修机。它还在补同一个洞，旁边已经没船壳了。'},
+  {id:'seph',name:'赛芙',role:'遗迹勘探员',portrait:'scout',accent:'#8fbbd9',bio:'刚从边境遗迹返航，偶尔会带回少见的精密设备。',
+    greeting:'勘探队只肯报销样本的运费。我得把这几件备用装备换出去，才装得下石头。',wildGreeting:'信号有点飘。勘探船正在收探针，我把闲置设备的清单传给你。',
+    rumor:'有座遗迹的门锁用的是老式港口协议。我们敲了两天，最后刷食堂卡进去了。'},
+  {id:'aga',name:'阿迦',role:'独立护航飞手',portrait:'pilot',accent:'#80b6aa',bio:'长期护送民用船队，乐于交换适合长途战斗的舰装。',
+    greeting:'护航队已经解散了。清单上都是我这趟没用上的备件，你要哪件？',wildGreeting:'我这边能看见你的航灯。保持现在的间距，货单走短波发给你。',
+    rumor:'有个货船队把船都漆成一样的颜色，交接班时全靠认船尾的补丁。'},
+  {id:'talo',name:'塔洛',role:'星图测绘员',portrait:'scout',accent:'#afabd6',bio:'把未知航道画进星图，用多余装备换取下一趟航行的预算。',
+    greeting:'测绘经费又用光了。你要是看上什么，就当赞助下一张星图吧。',wildGreeting:'刚好测完这段航道。航灯别关，我顺着你的定位信标把货单发过去。',
+    rumor:'上周有人嫌两颗星挨得这么近还得绕路。我把图转了半圈，他才看见那道引力井。'},
+  {id:'vel',name:'维尔',role:'退役军械官',portrait:'mechanic',accent:'#a9b7c9',bio:'对每一件舰装都能说上几句，带着自己的备用零件箱。',
+    greeting:'清单按检修日期排好了。碰到不熟的型号，把序列号念给我听。',wildGreeting:'这里是维尔。我的货单只有一页，走备用频道也能收全。',
+    rumor:'以前带过个新兵，能听着电池响声报剩余电量。后来他去修乐器了。'},
+  {id:'mira',name:'米娅',role:'回声研究员',portrait:'scout',accent:'#8bc4be',bio:'研究航道上的异常回波，随船设备时常需要更换。',
+    greeting:'实验刚结束。我这儿有几件用完的设备，正想和人换点别的。',wildGreeting:'等等，我先关掉信号源。好了，这次听见的的确是你。要交换设备吗？',
+    rumor:'前天收到一段重复的求救信号，追了四个小时才发现，是我自己去年的通话测试。'},
+  {id:'ulo',name:'乌洛',role:'深空矿工',portrait:'mechanic',accent:'#ceab73',bio:'刚卸下一船矿石，带着淘换下来的工具与护航装备。',
+    greeting:'矿舱总算卸空了。现在轮到工具箱，帮我看看有什么能换的？',wildGreeting:'听得清，我刚把钻机停下。手头有一箱备用件，你看得上就开价。',
+    rumor:'矿队有条老规矩，谁先看见新矿脉，谁来起名。所以这附近有三块石头都叫“下班”。'},
 ];
 
 const SURNAMES=['温恩','凯','沃斯','雷恩','索尔'];
@@ -63,7 +85,8 @@ function currentLocation(state){
 }
 function projectNpc(state,npc,node){
   const profiles=npc.kind==='standard'?SUPPLIERS:ADVENTURERS,profile=profiles.find(p=>p.id===npc.profileId)||profiles[0];
-  return {...profile,id:npc.id,name:npc.name,profileId:npc.profileId,kind:npc.kind,stockRule:npc.kind==='standard'?'standard':'adventurer',scene:node.type==='station'?'station':'wild',locationId:node.id,locationName:node.name,availableDay:state.day,credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(state.npcs.steps-npc.lastRefreshStep)),stockLabel:npc.kind==='standard'?'港口供货 · 白 / 绿 / 蓝':'远航货源 · 偶见紫色 / 极少橙色'};
+  const greeting=node.type==='station'?profile.greeting:profile.wildGreeting||profile.greeting;
+  return {...profile,greeting,id:npc.id,name:npc.name,profileId:npc.profileId,kind:npc.kind,stockRule:npc.kind==='standard'?'standard':'adventurer',scene:node.type==='station'?'station':'wild',locationId:node.id,locationName:node.name,availableDay:state.day,credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(state.npcs.steps-npc.lastRefreshStep)),stockLabel:npc.kind==='standard'?'港口供货 · 白 / 绿 / 蓝':'远航货源 · 偶见紫色 / 极少橙色'};
 }
 /** Weighted sampling is deterministic per visit; reads never reroll or mutate NPCs. */
 export function getCommercialNpcs(state){

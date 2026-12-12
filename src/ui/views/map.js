@@ -9,6 +9,8 @@ import { renderSectorMap, renderSectorRegion } from '../../sector-map.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { renderMapControls } from '../map-display.js';
 import { renderTravelStatus } from './navigation-status.js';
+import { getActiveContract } from '../../contracts.js';
+import { renderContractTracker } from './contracts.js';
 import { getOccupationInfo, isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderCampaignStatus, renderOccupationIntel, renderLocationEconomy, renderSectorOccupationIntel, renderRouteRisk } from './campaign-intel.js';
 
@@ -35,8 +37,11 @@ export function renderMapPage({state,ui,mapPreferences,travelState}){
  const gateReady=gate?.open&&services;
  const gateLabel=!gate?.open?'星门未解锁':occupation.occupied&&!occupation.clearedVisit?'星门封锁':state.encounter?'遭遇处理中':`跃迁至 ${String(destination?.id).padStart(2,'0')} 星区`;
  const gateAction=gate?button('sector',gateLabel,'map','primary wide',gateReady?'':'disabled'):'';
+ const job = getActiveContract(state);
  return `${pageHead(ui,`SECTOR ${String(state.sector).padStart(2,'0')} / ${getSectorCount(state)}`,esc(sector.name),'',mapTabs(state,ui))}
- <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline"><span>${esc(sector.region)} <b>难度 ${sector.difficulty} / 10 · 强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${renderCampaignStatus(state)}${renderMapControls('local',mapPreferences.local)}${travelState.active?`<div class="map-route-status" role="status"><span data-travel-status>${renderTravelStatus({state,travel:travelState})}</span>${button('cancel-travel','取消航行','','subtle')}</div>`:''}${renderStarMap(state,selected.id,{...mapPreferences.local,routeIds:travelState.active?travelState.routeIds:route||[],travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null})}${renderMapLegend()}</section>
+ <div class="map-layout"><section class="panel galaxy-panel"><div class="map-topline"><span>${esc(sector.region)} <b>难度 ${sector.difficulty} / 10 · 强度 ×${precise(sector.enemyScale)}</b></span><span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已探索</span></div>${renderCampaignStatus(state)}
+ ${job&&!state.encounter&&!travelState.active?renderContractTracker(job,state):''}
+ ${renderMapControls('local',mapPreferences.local)}${travelState.active?`<div class="map-route-status" role="status"><span data-travel-status>${renderTravelStatus({state,travel:travelState})}</span>${button('cancel-travel','取消航行','','subtle')}</div>`:''}${renderStarMap(state,selected.id,{...mapPreferences.local,contractTarget:job?.sector===state.sector?job.target.id:null,routeIds:travelState.active?travelState.routeIds:route||[],travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null})}${renderMapLegend()}</section>
  <aside class="map-detail right-stack"><section class="panel destination-panel">${destinationHeader({
    name: selected.name, context: `${selected.region || sector.region} · ${selected.visited ? '已探索' : '坐标已知'}`,
    description: getCelestialBody(state, selected).name, kind: 'celestial',

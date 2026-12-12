@@ -16,7 +16,7 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
     const gains = Object.fromEntries(['credits', 'scrap', 'fuel'].map(key => [key, Math.max(0, result.income?.[key] ?? state[key] - baseline[key])]));
     const items = [...state.items, ...(state.pendingLoot || [])].filter(item => !baseline.ids.has(item.id));
     const receipt = Object.values(gains).some(Boolean) || items.length || result.receipt
-      ? { title: result.dismantled ? '拆解结果' : '收入结算', message: result.message, gains, items: items.map(item => ({ ...item })) }
+      ? { title: result.contractPaid ? '委托结算' : result.dismantled ? '拆解结果' : '收入结算', message: result.message, gains, items: items.map(item => ({ ...item })) }
       : null;
     return { receipt, saved: persist() };
   }

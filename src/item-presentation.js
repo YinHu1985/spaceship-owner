@@ -12,6 +12,7 @@ const pct=value=>Math.round(value*100);
 
 export function itemDisplayName(item,{includeEnhancements=true}={}) {
   const d=definition(item);if(!d)return '未知物品';
+  if(item?.shipment)return '封存 · '+d.name;
   return `${d.name}${d.upgradeLevel>0?' +'+d.upgradeLevel:''}${includeEnhancements&&d.enhancementLevel?' · 改造 '+d.enhancementLevel:''}`;
 }
 export function itemCategoryLabel(itemOrCategory,{compact=false}={}) {

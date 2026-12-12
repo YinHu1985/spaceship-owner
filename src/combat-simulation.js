@@ -235,7 +235,15 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const heading=e.heading||0;
     const x = e.surface ? e.x + Math.sin(angle) * e.r * .8 + Math.cos(angle) * offset : e.x + Math.cos(heading)*offset-Math.sin(heading)*e.r*.65;
     const y = e.surface ? e.y + Math.cos(angle) * e.r * .8 - Math.sin(angle) * offset : e.y + Math.sin(heading)*offset+Math.cos(heading)*e.r*.65;
-    if(bullet({ x, y, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed, type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12 })) {e.shots=(e.shots||0)+1;hostileShotsFired++;}
+    // Wide bomber salvos cover separate lanes. Guiding every missile to the
+    // same pixel made five or six overlapping warheads look like one shot.
+    const laneOffset = swarm && difficulty >= 5 && e.modelId === 'bomber' ? offset : 0;
+    if (bullet({ x, y, vx: Math.sin(angle) * speed, vy: Math.cos(angle) * speed,
+      type, friendly: false, damage: damage * enemyScale, r: type === 'missile' ? 6 : 4, life: 12,
+      ...(laneOffset ? { laneOffset } : {}) })) {
+      e.shots = (e.shots || 0) + 1;
+      hostileShotsFired++;
+    }
   }
   function fire() {
     // Oldest ready weapon gets the next energy allocation. Reserving for it
@@ -330,7 +338,10 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const count = Math.min(patrolLimit-activePatrols,swarm?9:7,Math.max(1,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra+(swarm?2:fortified?-1:0)));
     patrolSpawned+=count;
     const formation = planCombatFormation({seed:encounter.seed,wave:waveIndex,count,difficulty,width:W});
-    formationGap = formation.gap;
+    // The extra salvos at high difficulty also need time to leave the screen.
+    // Stretch only the breather after a group of waves, not the rush itself.
+    const breather = swarm && formation.gap > 1 ? Math.max(0, difficulty - 5) * .06 : 0;
+    formationGap = formation.gap + breather;
     for (let i = 0; i < count; i++) {
       const flight = formation.slots[i];
       const special = waveIndex > 2 && i === 0 && waveIndex % 4 === 0;
@@ -488,8 +499,11 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if(e.dead)return;
     const hit=resolveHit(e,{...attack,damage:attack.damage*(e.major&&e.attackPhase==='cooling'?1.5:1)});
     telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0});
-    e.hp=hit.hull;e.shield=hit.shield;e.hitAt=elapsed;
-    emit({ type: 'enemy-hit', x: attack.x ?? e.x, y: attack.y ?? e.y, attackType: attack.type });
+    e.hp = hit.hull;
+    e.shield = hit.shield;
+    if (hit.hullDamage > 0) e.hitAt = elapsed;
+    emit({ type: 'enemy-hit', enemyId: e.id, x: attack.x ?? e.x, y: attack.y ?? e.y,
+      attackType: attack.type, blocked: hit.blocked, shieldDamage: hit.shieldDamage, hullDamage: hit.hullDamage });
     if(e.hp<=0)destroyEnemy(e);
   }
   function visibleHazards(){return enemies.filter(e=>e.major&&!e.dead&&['charging','locked','firing'].includes(e.attackPhase)).map(e=>({x:e.beamX,y:e.y+45,width:e.beamWidth,phase:e.attackPhase,timeToFire:e.attackPhase==='firing'?0:Math.max(0,e.phaseUntil-elapsed)+(e.attackPhase==='charging'?1:0)}));}
@@ -547,7 +561,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     player.shield = hit.shield;
     incomingHits++;incomingDamage+=Math.max(0,Number(b.damage)||0);
     player.hitAt = elapsed;
-    emit({ type: 'player-hit', x: b.x, y: b.y, hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
+    emit({ type: 'player-hit', x: b.x, y: b.y, attackType: b.type, blocked: hit.blocked,
+      hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
     if (hit.hullDamage + hit.shieldDamage > 0) sound({ type: 'impact', attackType: b.type, damage: hit.hullDamage + hit.shieldDamage, hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
     if (player.hull <= 0) finish(false);
   }
@@ -636,7 +651,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
         } else {
           const aim = b.friendly ? enemies.find(e => !e.dead && e.y < b.y + 30) : player;
           if (aim) {
-            const desiredVx = clamp((aim.x - b.x) * 3, -220, 220);
+            const desiredVx = clamp((aim.x + (b.laneOffset || 0) - b.x) * 3, -220, 220);
             b.vx += (desiredVx - b.vx) * dt * (b.friendly ? 4 : .8);
           }
         }

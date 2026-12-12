@@ -52,7 +52,10 @@ export function createInventoryController({
    const grid=target.closest('#ship-grid,.cargo-grid'),metrics=readGridMetrics(grid||cargoGrid()),shape=G.getShape(item.type,rotation);
    if(grid){
     const cell=pointerToCell(metrics,clientX,clientY),origin=grid.id==='ship-grid'?item:{x:item.cargoX,y:item.cargoY};
-    return cell&&occupiedCell(shape,cell.x-origin.x,cell.y-origin.y)?grabOffset(metrics,clientX,clientY,origin):null;
+    // An item can also be grabbed at the join between its cells. The rendered
+    // hit area excludes empty corners, and grid gaps are still invalid drops.
+    if(cell&&!occupiedCell(shape,cell.x-origin.x,cell.y-origin.y))return null;
+    return grabOffset(metrics,clientX,clientY,origin);
    }
    const rect=target.getBoundingClientRect(),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
    const x=(clientX-rect.left)/rect.width*w,y=(clientY-rect.top)/rect.height*h;
@@ -71,7 +74,7 @@ export function createInventoryController({
    const state=getState(),ui=getUI();
    clearPlacementPreview();if(!grid)return false;
    const cargo=grid.dataset.grid==='cargo',good=cargo?G.canPlaceCargo(state,item,x,y,rotation,item.id):!isLootItem(item)&&G.canPlace(state,item,x,y,rotation,item.id);
-   if(!ui.modal&&!isLootItem(item))updateLoadoutPreview(item.id,cargo?null:x,cargo?null:y,rotation,cargo);
+   if(!ui.modal&&!isLootItem(item)&&!G.CATALOG[item.type]?.cargoOnly)updateLoadoutPreview(item.id,cargo?null:x,cargo?null:y,rotation,cargo);
    for(const [dx,dy]of G.getShape(item.type,rotation))grid.querySelector(`[data-x="${x+dx}"][data-y="${y+dy}"]`)?.classList.add(good?'preview-good':'preview-bad');
    return good;
   }

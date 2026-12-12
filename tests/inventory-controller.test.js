@@ -110,6 +110,22 @@ function fixture({ pending = false } = {}) {
   };
 }
 
+test('dragging an L from its central seam keeps the original grab through rotation and a one-cell move', () => {
+  const f = fixture();
+  f.controller.mount();
+  Object.assign(f.item,{type:'reactor',x:1,y:1});
+  f.state().items = [f.item];
+  assert.equal(f.controller.itemGrab(f.item, f.module, 96, 57), null, 'empty upper-right corner stays open');
+  f.pointer('pointerdown',{clientX:76.5,clientY:76.5});
+  f.pointer('pointermove',{clientX:115.5,clientY:76.5});
+  assert.equal(f.nodes.get('drag-ghost').style.left,'78px');
+  assert.equal(f.nodes.get('drag-ghost').style.top,'39px');
+  f.controller.rotateActiveDrag();
+  f.pointer('pointerup',{clientX:115.5,clientY:76.5});
+  assert.deepEqual([f.item.x,f.item.y,f.item.rotation],[2,1,1]);
+  f.controller.destroy();
+});
+
 test('inventory mounting, grid replacement and disposal own every listener exactly once', () => {
   const f = fixture();
   assert.equal(f.document.total(), 0, 'construction is inert');

@@ -22,10 +22,12 @@ export function renderCargoGrid({id='cargo-grid',items=[],width=8,height=6,selec
     const shapeBounds=bounds(shape),solidSelection=selection&&shape.length===shapeBounds.width*shapeBounds.height;
     const amount=trade?priceFor(prices,item):null,price=Number.isFinite(amount)?Math.round(amount).toLocaleString('zh-CN'):null;
     const [px,py]=lowerRight(shape);
+    const [sealX,sealY]=upperRight(shape);
+    const seal=item.shipment?`<small class="shipment-seal" style="grid-column:${sealX+1};grid-row:${sealY+1}" aria-hidden="true">${icon('cargo',12)}</small>`:'';
     return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} ${solidSelection?'cargo-selection-solid':''} rarity-surface`,tag:trade||selection?'button':'div',selected:selectedId===item.id,
       attributes:{...(selection?{'data-action':selectAction,'data-module-id':item.id,'aria-pressed':selectedId===item.id}:trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id,...(unsellable?{'aria-disabled':'true'}:{})},
       label:`${itemName(item)}，${rarity(item).label}，${unsellable?'不可出售':trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}`,title:`${title}${price!==null?' · '+price+' 信用点':''}`,
-      after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
+      before:seal,after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
   }).join('');
   const selected=rotate&&!trade&&!selection?visible.find(item=>item.id===selectedId):null;
   const corner=selected?upperRight(getShape(selected.type,selected.rotation)):null;

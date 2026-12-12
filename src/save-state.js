@@ -4,6 +4,7 @@ import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
 import { SHIP_COLORS } from './ship-identity.js';
 import { getCargoItems, getCargoSize, packCargoPartial, validCargoLayout } from './cargo.js';
 import { validNpcState } from './npcs.js';
+import { validContractState } from './contracts.js';
 import { normalizeNpcStocks } from './commerce.js';
 import { normalizeItemInstance } from './equipment.js';
 import { ensureWorldMetadata, SECTOR_MAP_VERSION, expectedSectorNodeCount } from './world.js';
@@ -196,6 +197,7 @@ function validSave(s) {
     for(const item of fit.rejected)queueLoot(s,item);
     if(overflow.size)log(s,`货仓更新：${overflow.size} 件旧物品等待整理，物品已保留，请选择装入或丢弃。`);
   }
+  if(!validContractState(s))return false;
   s.hull=clamp(s.hull,1,computeStats(s).maxHull);s.maxFuel=12;s.fuel=clamp(s.fuel,0,12);s.victories=finite(s.victories);
   return true;
 }

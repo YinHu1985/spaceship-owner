@@ -77,10 +77,12 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
       const level=getLocationInfo(state,n).difficulty,body=getCelestialBody(state,n);
       const station=getStationProfile(n),loot=getLootProfile(n),occupation=getOccupationInfo(state,n);
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
-      const label=`${n.name}，${body.name}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${occupation.occupied?'，已沦陷，守军难度 10':occupation.warning?`，${occupation.remainingSteps} 步后失守`:''}`;
+      const objective = options.contractTarget === n.id;
+      const label=`${n.name}，${objective?'委托目标，':''}${body.name}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${occupation.occupied?'，已沦陷，守军难度 10':occupation.warning?`，${occupation.remainingSteps} 步后失守`:''}`;
       return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-occupation="${occupation.status}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}" title="${escape(label)}">
         <span class="starmap-body">${renderCelestialBody(state,n,{instance:`map-${n.id}`})}</span><span class="map-node-hud"><span class="starmap-selection" aria-hidden="true"></span>
         <span class="starmap-marker" aria-hidden="true">${icon(n.finalBoss?'target':station?STATION_ICONS[n.stationType]:MARKER_ICONS[n.type],14)}</span>
+        ${objective?'<span class="contract-pin" aria-hidden="true"></span>':''}
         ${occupation.occupied||occupation.warning?`<span class="starmap-occupation ${occupation.status}" aria-hidden="true">${occupation.occupied?'10':'!'}</span>`:''}
         <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(station?.name||loot?.name||body.name)}</small></span>
         <span class="starmap-level" aria-hidden="true">${level}</span>${current?'<span class="starmap-player-pip" aria-hidden="true"></span>':''}</span>

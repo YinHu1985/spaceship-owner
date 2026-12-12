@@ -16,10 +16,18 @@ import { renderCargoGrid } from '../../cargo-ui.js';
 import { getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
+import { renderDockDispatch } from './contracts.js';
 
 export function renderCommercialPage({state,ui}){
  const node=currentNode(state),npcs=getCommercialNpcs(state),available=isLocationServiceAvailable(state);
- return `${pageHead(ui,'LOCAL / DOCKING','停泊','',button('nav','返回星图','map','subtle','data-page="map"'))}${renderOccupationIntel(state,node)}${renderDocking({node,npcs,specialtyHtml:node.type==='station'?renderSpecialtyPanel({state}):'',encounter:!!state.encounter,serviceBlocked:!available,blockedReason:state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁'})}`;
+ const dispatchHtml = !state.encounter && (available || state.contracts?.active) ? renderDockDispatch(state) : '';
+ const heading = pageHead(ui,'LOCAL / DOCKING','停泊','',button('nav','返回星图','map','subtle','data-page="map"'));
+ return heading + renderDocking({
+   node, npcs, dispatchHtml, intelHtml:renderOccupationIntel(state,node),
+   specialtyHtml:node.type==='station'?renderSpecialtyPanel({state}):'',
+   encounter:!!state.encounter, serviceBlocked:!available,
+   blockedReason:state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁',
+ });
 }
 
 export function renderRefitPage({state,ui}){

@@ -267,7 +267,8 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
   const model=getEnemyModel(e.modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(e.rank)];
   const defense=e.defenseType??(e.special?e.type:model.defenseType);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
-  if(e.special&&!model.boss)ctx.scale(1.12,1.12);
+  const hullScale = e.special && !model.boss ? 1.12 : 1;
+  if (hullScale !== 1) ctx.scale(hullScale, hullScale);
   const flame=quality?1+Math.sin(elapsed*23)*.12:1;
   for(const [x,y,size]of hull.engines){
     ctx.beginPath();ctx.moveTo(x-size,y);ctx.lineTo(x,y-size*2.5*flame);ctx.lineTo(x+size,y);ctx.closePath();ctx.fillStyle=colors.color;ctx.fill();
@@ -276,10 +277,16 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
   // Aiming is simulation data. The warning remains visible at low quality.
   if((model.id==='lancer'||model.id==='lance')&&e.charge>0){
     const charge=Math.min(1,e.charge),nose=model.boss?73:28,length=model.boss?230:140;
-    ctx.save();ctx.rotate(-(e.aimAngle||0));ctx.globalAlpha*=.25+charge*.65;
+    // The hull banks with the flight tangent, while the aim is in world space.
+    // Start at the rotating muzzle, then cancel the bank before drawing its ray.
+    ctx.save();
+    const muzzle = (e.r || nose) * .65 / hullScale;
+    ctx.translate(0, muzzle);
+    ctx.rotate(-(e.aimAngle || 0) - (model.boss ? 0 : e.heading || 0));
+    ctx.globalAlpha *= .25 + charge * .65;
     ctx.strokeStyle='#f5e4c0';ctx.lineWidth=1+charge;
-    ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,nose);ctx.lineTo(0,nose+length);ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,length);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose-muzzle,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
   paintCanvas(ctx,hull.parts,colors);
   if(hull.turret){

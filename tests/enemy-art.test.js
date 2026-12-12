@@ -60,6 +60,17 @@ function context(){
   return {ctx,commands,states};
 }
 
+test('the lance warning points along the locked shot even when the hull banks',()=>{
+  const heading=1.3,aimAngle=.28;
+  const {ctx,commands}=context();
+  ctx.rotate(heading);
+  drawEnemyHull(ctx,{modelId:'lancer',rank:0,heading,aimAngle,charge:.9,r:17},{quality:false});
+  const warning=commands.findIndex(c=>c[0]==='setLineDash');
+  assert.ok(warning>0);
+  const rotation=commands.slice(0,warning).reduce((sum,c)=>c[0]==='rotate'?sum+c[1]:sum,0);
+  assert.ok(Math.abs(rotation+aimAngle)<1e-9);
+});
+
 test('canvas hull rendering preserves enemy data and drawing state at both qualities',()=>{
   for(const model of Object.values(ENEMY_MODELS))for(const quality of [false,true]){
     const enemy={modelId:model.id,rank:5,defenseType:model.defenseType,shield:100,boss:model.boss,special:!model.boss,charge:.8,aimAngle:.3};

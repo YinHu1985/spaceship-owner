@@ -61,6 +61,30 @@ test('rectangular item hit regions include internal gaps across ship, cargo and 
   }
 });
 
+test('all four rotations of an L cover the central junction without stealing the empty cell',()=>{
+  const pitch=SLOT_CELL_SIZE+SLOT_GAP;
+  for(let rotation=0;rotation<4;rotation++){
+    const item={id:'ore',type:'ore_titanium',rotation,x:null,y:null,cargoX:0,cargoY:0};
+    const html=renderCargoGrid({items:[item],interaction:'trade'});
+    const tiles=tilePositions(html);
+    const seams=[...html.matchAll(/class="slot-seam"[^>]+inset:([^"]+)/g)];
+    assert.equal(seams.length,tiles.length);
+    const hit=(px,py)=>tiles.some(([x,y],index)=>{
+      const [top,right,bottom,left]=seams[index][1].split(' ').map(s=>parseInt(s,10)+1);
+      const dx=px-x*pitch,dy=py-y*pitch;
+      return dx>=left&&dx<SLOT_CELL_SIZE-right&&dy>=top&&dy<SLOT_CELL_SIZE-bottom;
+    });
+    const center=SLOT_CELL_SIZE+SLOT_GAP/2;
+    assert.equal(hit(center,center),true);
+    for(const x of [0,1])for(const y of [0,1]){
+      const occupied=tiles.some(([tx,ty])=>tx===x&&ty===y);
+      for(const ox of [.5,SLOT_CELL_SIZE-.5])for(const oy of [.5,SLOT_CELL_SIZE-.5]){
+        assert.equal(hit(x*pitch+ox,y*pitch+oy),occupied);
+      }
+    }
+  }
+});
+
 test('shape previews use full-size cells and keep their unoccupied corner visible',()=>{
   const shape=[[0,0],[0,1],[1,1]],html=renderSlotFootprint(shape,{label:'三格模块'});
   assert.equal(cellTags(html).length,4);assert.equal((html.match(/class="slot-footprint-fill"/g)||[]).length,3);

@@ -16,6 +16,7 @@ import { createCatalogController } from './controllers/catalog-controller.js';
 import { createInputController } from './controllers/input-controller.js';
 import { createInventoryActions } from './actions/inventory-actions.js';
 import { createCommerceActions } from './actions/commerce-actions.js';
+import { createContractActions } from './actions/contract-actions.js';
 import { createMapActions } from './actions/map-actions.js';
 import { createBattleActions } from './actions/battle-actions.js';
 import { renderShell } from './views/shell.js';
@@ -38,6 +39,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const router=createActionRouter(
     menu.actions,catalog.actions,
+    createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop:()=>window.scrollTo(0,0)}),
     createMapActions({getState,getUI,map,act,render}),createBattleActions({getUI,battle,dialogs}),
@@ -64,13 +66,14 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
     return result.ok;
   }
-  function navigate(page) {
+  function navigate(page, destinationId) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
     if(!isPage(page)||page==='battle')return;
     if(getState().encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
     if(getState().encounter)ui.preparingEncounter=true;
     map.stop('navigation');ui.page=page;if(page!=='trade')ui.npcId=null;
-    ui.selected=null;ui.buy=[];ui.sell=[];render();if(page==='map')map.center();window.scrollTo(0,0);
+    if(page==='map' && destinationId) { ui.mapView='local'; ui.node=destinationId; }
+    ui.selected=null;ui.buy=[];ui.sell=[];render();if(page==='map')map.center(destinationId);window.scrollTo(0,0);
   }
   function render() {
     if(destroyed)return;

@@ -260,8 +260,12 @@
 #drag-ghost.grid-drag-ghost>.slot-item-cell { pointer-events:none; }
 #drag-ghost.grid-drag-ghost>.slot-item-art>svg { filter:drop-shadow(0 2px 2px #0009); }
 
-/* A small bridge joins occupied tiles within the same module. The actual
-   hit areas stay on the existing tiles, including the holes in an L shape. */
+/* The transparent hit area follows the same joins as the painted bridges. */
+.slot-grid .slot-item-cell > .slot-seam {
+  position:absolute;
+  pointer-events:auto;
+  touch-action:inherit;
+}
 .slot-item-cell[data-join~="right"]::after,
 .slot-item-cell[data-join~="below"]::before {
   content: '';

@@ -5,6 +5,10 @@ import { enhanceItem, dismantleItem } from '../../refit.js';
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop}) {
   return {
+    'locate-market'(button) {
+      const state = getState(), id = button.dataset.nodeId;
+      if (!state.encounter && state.map.nodes.some(n => n.id === id && n.type === 'station')) navigate('map', id);
+    },
     'npc-talk': button => dialogs.openNpcDialogue(button.dataset.npc),
     'npc-chat': button => dialogs.openNpcDialogue(button.dataset.npc,'chat'),
     'npc-trade'(button) {

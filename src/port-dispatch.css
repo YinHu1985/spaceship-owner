@@ -1,0 +1,260 @@
+/* The station and the relay share a horizon with a fixed reading edge. */
+.docking-header { position:relative; }
+.docking-header > .destination-occupation {
+  position:absolute;
+  top:12px;
+  right:12px;
+  margin:0;
+  padding:7px 10px;
+  font-size:11px;
+  background:#08111be8;
+}
+.docking-header > .destination-occupation.occupied { background:#281514ed; }
+.docking-header > .destination-occupation.warning { background:#241e10ed; }
+.game-shell .docking-location {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:clamp(128px, 16dvh, 175px);
+  padding:18px 24px;
+  background:#0a1420;
+  border:1px solid #445761;
+  border-inline-start:3px solid #92b9b7;
+}
+.docking-location > .port-art {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  z-index:-1;
+  pointer-events:none;
+}
+.game-shell .docking-location h2 {
+  color:#e9efed;
+  font-size:clamp(21px,2vw,30px);
+  letter-spacing:.06em;
+  margin:5px 0 0;
+  text-shadow:0 2px 5px #000;
+}
+.port-identification { min-width:0; max-width:min(80%,540px); }
+.game-shell .docking-channel { font-size:11px; color:#b0d9d2; letter-spacing:.1em; }
+.game-shell .docking-channel i { width:6px; height:6px; box-shadow:0 0 7px #72e0d6; }
+.port-dispatch,.contract-tracker {
+  display:flex;
+  align-items:center;
+  gap:9px;
+  min-height:36px;
+  padding:7px 12px;
+  color:#e6ce9a;
+  background:#24251eee;
+  border:1px solid #87714c;
+  font:500 13px var(--font);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.04em;
+}
+.port-identification :is(.port-dispatch,.contract-tracker) { margin-top:14px; }
+.port-dispatch { background:linear-gradient(105deg,#eed39e,#cfad6d); color:#1c2221; border-color:#f1dcac; }
+.port-dispatch span { padding-inline-start:10px; border-left:1px solid #40382255; font:600 14px var(--mono); }
+.port-dispatch:hover { filter:brightness(1.1); }
+.contract-tracker {
+  flex:none;
+  min-width:0;
+  max-width:100%;
+  text-align:left;
+  font-size:12px;
+}
+.contract-tracker strong { font-weight:500; }
+.contract-tracker :is(strong,.contract-place) { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.contract-tracker .contract-place { font-size:11px; color:#c1c8c6; }
+.contract-tracker > svg:last-child { margin-left:auto; }
+.contract-tracker svg,.contract-tracker > span:first-of-type { flex:none; }
+.contract-tracker.ready { background:#163534; color:#9ee6cb; border-color:#4f9084; }
+.loadout-preview .contract-tracker { width:100%; padding:6px; gap:5px; }
+.cargo-quote {
+  display:flex;
+  align-items:center;
+  width:100%;
+  gap:6px;
+  padding:9px 4px;
+  border:0;
+  border-top:1px solid #455653;
+  background:transparent;
+  color:#d3e1de;
+  text-align:left;
+  font-size:13px;
+}
+.cargo-quote:hover,.cargo-quote:focus-visible { background:#ffffff0d; }
+.cargo-quote small { display:block; margin-top:3px; color:#a8c1bc; font-size:11px; }
+.cargo-quote b { margin-left:auto; color:#edd298; font:500 14px var(--mono); }
+.contract-tracker:hover { border-color:#dec48d; background:#393529; }
+.galaxy-panel > .contract-tracker {
+  width:100%;
+  background:linear-gradient(95deg,#302e24,#191e22);
+  border-width:0 0 1px;
+  border-color:#594f3a;
+  padding-inline:16px;
+}
+.galaxy-panel > .contract-tracker.ready { background:linear-gradient(95deg,#173633,#132327); }
+.galaxy-panel > .contract-tracker:hover { box-shadow:inset 3px 0 currentColor; }
+.contract-pin {
+  display:block;
+  position:absolute;
+  width:10px;
+  height:10px;
+  left:50%;
+  top:-6px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  background:#e9c77d;
+  border:2px solid #2d2417;
+  outline:1px solid #ecce88;
+  pointer-events:none;
+  box-shadow:0 0 8px #f2b35955;
+}
+[data-map-markers=false] .contract-pin { display:none; }
+.shipment-seal {
+  place-self:start end;
+  display:grid;
+  place-items:center;
+  pointer-events:none;
+  width:16px;
+  height:16px;
+  z-index:3;
+  background:#352b16;
+  color:#f2d594;
+  border:1px solid #e2c07b;
+}
+.detail-panel .contract-tracker { width:100%; flex-wrap:wrap; }
+.detail-panel .contract-tracker .contract-place { flex-basis:100%; order:1; }
+
+.modal.contract-modal {
+  width:min(720px,100%);
+  padding:28px;
+  background:linear-gradient(155deg,#20323b,#101c25 53%,#101922);
+}
+.contract-modal > h2 { margin:0 40px 12px 0; text-align:left; }
+.dispatch-subhead,.dispatch-actions,.dispatch-overview,.dispatch-target {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.dispatch-subhead { color:#a7b9bc; font-size:12px; margin:0 0 20px; }
+.dispatch-subhead strong { color:#c4d9d5; font-weight:500; }
+.dispatch-list { display:grid; gap:12px; }
+.dispatch-order,.dispatch-active {
+  --order-color:#a0d2c7;
+  display:grid;
+  grid-template-columns:74px minmax(0,1fr) max-content;
+  gap:16px;
+  align-items:center;
+  background:linear-gradient(105deg,#1a2a32,#0c171f);
+  border:1px solid #394d56;
+  border-inline-start:3px solid var(--order-color);
+  text-align:left;
+  padding:18px 16px;
+}
+.dispatch-order.escort,.dispatch-active.escort { --order-color:#99bce2; }
+.dispatch-order.purchase,.dispatch-active.purchase { --order-color:#d7b57d; }
+.dispatch-art {
+  aspect-ratio:1;
+  background:radial-gradient(ellipse,#29424b,#0d1923);
+  border:1px solid #415660;
+  display:grid;
+  place-items:center;
+  overflow:hidden;
+}
+.dispatch-art svg { width:83%; height:83%; display:block; }
+.escort .dispatch-art svg { width:100%; height:100%; }
+.dispatch-kind { display:flex; align-items:center; gap:6px; font-size:12px; color:var(--order-color); }
+.dispatch-kind small { font-size:11px; color:#a6b9bd; margin-left:5px; }
+.contract-modal h3 { font-size:17px; margin:6px 0; color:#e2ece9; font-weight:550; }
+.dispatch-info strong { font-size:13px; font-weight:500; color:#c6d6d9; overflow-wrap:anywhere; }
+.modal .dispatch-info p { margin:5px 0 0; font-size:12px; line-height:1.55; color:#9bafb2; }
+.dispatch-quote {
+  text-align:right;
+  border-inline-start:1px solid #334751;
+  padding-left:16px;
+  font-variant-numeric:tabular-nums;
+}
+.dispatch-quote small,.dispatch-overview small { color:#acbfbd; font-size:11px; }
+.dispatch-quote b,.dispatch-overview b {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:6px;
+  color:#e8c98f;
+  font:500 20px var(--mono);
+  margin-top:4px;
+}
+.dispatch-quote .btn { margin-top:12px; }
+.dispatch-quote small.dispatch-full,.dispatch-full { display:block; color:#eda28d; margin-top:6px; }
+.contract-modal .btn { min-height:36px; padding:8px 15px; font-size:13px; }
+.contract-modal .btn.primary { background:linear-gradient(115deg,#e2c58d,#bea06d); color:#1e201b; border-color:#dec38b; }
+.contract-modal .btn.primary:hover { filter:brightness(1.12); }
+.contract-modal:has(.dispatch-active) { width:min(520px,100%); }
+.dispatch-active { display:block; padding:20px; margin-top:18px; }
+.dispatch-overview .dispatch-art { width:62px; flex:none; }
+.dispatch-overview b { margin:0 0 0 auto; }
+.dispatch-overview h3 { margin-bottom:0; }
+.dispatch-steps {
+  display:flex;
+  list-style:none;
+  justify-content:space-between;
+  align-items:stretch;
+  margin:19px 0 0;
+  padding:0;
+  gap:4px;
+}
+.dispatch-steps li {
+  flex:1;
+  display:flex;
+  gap:4px;
+  align-items:center;
+  border-top:3px solid #394750;
+  padding:9px 0;
+  font-size:12px;
+  color:#98a9b1;
+}
+.dispatch-steps .now { color:#eed29e; border-color:#ceaa6b; }
+.dispatch-steps .done { color:#90cac1; border-color:#689e96; }
+.modal .dispatch-active p { font-size:13px; color:#b0c3c6; margin:8px 0 16px; }
+.dispatch-target { font-size:13px; color:#9eb2b7; margin-top:8px; }
+.dispatch-target strong { color:#deebe4; font-weight:500; overflow-wrap:anywhere; }
+.dispatch-actions { margin-top:21px; border-top:1px solid #35464d; padding-top:15px; }
+.dispatch-actions .text-button { padding-left:0; color:#adb2b3; }
+.dispatch-actions .text-button:hover { color:#eca38c; }
+@media(max-width:650px) {
+  .docking-header > .destination-occupation {
+    position:static;
+    display:flex;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:4px 12px;
+    border-top:none;
+  }
+  .docking-header > .destination-occupation small { margin:0; font-size:10px; }
+  .game-shell .docking-location { padding:13px 14px; min-height:119px; }
+  .game-shell .docking-location h2 { font-size:20px; }
+  .port-identification { max-width:100%; }
+  .port-identification .contract-tracker { margin-top:11px; background:#192126f5; }
+  .port-identification .port-dispatch { margin-top:11px; }
+  .contract-tracker { font-size:11px; gap:6px; }
+  .galaxy-panel > .contract-tracker { padding-inline:10px; }
+  .modal.contract-modal { padding:20px 14px 16px; }
+  .dispatch-subhead { font-size:11px; gap:8px; margin-bottom:12px; }
+  .dispatch-order { padding:12px; grid-template-columns:51px minmax(0,1fr); gap:11px; }
+  .dispatch-kind { flex-wrap:wrap; font-size:11px; }
+  .dispatch-kind small { font-size:10px; margin:0; }
+  .contract-modal h3 { font-size:15px; margin-block:4px; }
+  .dispatch-info strong { font-size:12px; }
+  .modal .dispatch-info p { font-size:11px; }
+  .dispatch-quote { grid-column:1/-1; border:0; border-top:1px solid #36464e; padding:10px 0 0; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; }
+  .dispatch-quote > div { display:flex; align-items:center; gap:6px; }
+  .dispatch-quote b,.dispatch-overview b { font-size:16px; margin-top:0; }
+  .dispatch-quote .btn,.dispatch-quote small.dispatch-full { margin:0; }
+  .dispatch-active { padding:14px 12px; }
+  .dispatch-overview { gap:9px; }
+  .dispatch-overview .dispatch-art { width:48px; }
+  .dispatch-steps li { font-size:11px; }
+  .dispatch-actions .btn { padding-inline:10px; }
+}

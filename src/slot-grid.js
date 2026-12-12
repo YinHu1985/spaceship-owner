@@ -32,7 +32,15 @@ export function renderSlotItemContents(item,{rotation=item.rotation||0,shape=get
     if (occupied.has(`${x+1},${y}`)) joins.push('right');
     if (occupied.has(`${x},${y+1}`)) joins.push('below');
     const connections = joins.length ? ` data-join="${joins.join(' ')}"` : '';
-    return `<span class="${esc(tileClass)} slot-item-cell" style="grid-column:${x+1};grid-row:${y+1}"${connections}></span>`;
+    // For nonrectangular modules, extend the hit area only toward occupied
+    // neighbours. Two perpendicular joins also cover the tiny central junction.
+    let seam = '';
+    if (shape.length !== w*h) {
+      const inset = [[0,-1],[1,0],[0,1],[-1,0]].map(([dx,dy]) =>
+        occupied.has(`${x+dx},${y+dy}`) ? -(SLOT_GAP + 1) + 'px' : '-1px');
+      seam = `<i class="slot-seam" aria-hidden="true" style="inset:${inset.join(' ')}"></i>`;
+    }
+    return `<span class="${esc(tileClass)} slot-item-cell" style="grid-column:${x+1};grid-row:${y+1}"${connections}>${seam}</span>`;
   }).join('');
   const selection=selector?`<button type="button" class="${esc(selector.className||'')} slot-item-select" ${attrs({...selector.attributes,'aria-label':selector.label||label})}>${tiles}${selector.content||''}</button>`:tiles;
   const art=`<span class="${esc(artClass)} slot-item-art" style="left:50%;top:50%;width:calc(100% * ${(rotation%2?h:w)/w} - 12px);height:calc(100% * ${(rotation%2?w:h)/h} - 12px);transform:translate(-50%,-50%) rotate(${rotation*90}deg)">${moduleArt(item.type)}</span>`;

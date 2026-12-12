@@ -41,6 +41,24 @@ test('encounter roles change actual formation and projectile density at equal re
   }
 });
 
+test('a high-tier swarm bomber salvo stays readable as it reaches the pilot',()=>{
+  const battle=make('swarm',{encounter:{difficulty:10,danger:5}});
+  for(let tick=0;tick<600;tick++){
+    battle.step();
+    const {bullets,player}=battle.frame();
+    const missiles=bullets.filter(b=>!b.friendly&&b.type==='missile');
+    if(!missiles.some(b=>b.y>player.y-100))continue;
+    const oldest=Math.min(...missiles.map(b=>b.life));
+    const salvo=missiles.filter(b=>b.life===oldest).sort((a,b)=>a.x-b.x);
+    assert.equal(salvo.length,6);
+    for(let i=1;i<salvo.length;i++){
+      assert.ok(salvo[i].x-salvo[i-1].x>=salvo[i].r*2,'neighboring missiles keep distinct lanes');
+    }
+    return;
+  }
+  assert.fail('expected a bomber salvo to reach the pilot');
+});
+
 test('swarm ships are lighter targets and their commander is less durable without increasing incoming shot damage',()=>{
   const balanced=make('balanced'),swarm=make('swarm');
   balanced.step(60);swarm.step(60);

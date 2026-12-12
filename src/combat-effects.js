@@ -1,0 +1,123 @@
+/** Short, local impact cues. The renderer supplies simulation time and owns their lifetime. */
+export function drawDefensePulse(ctx, impact, ship, quality) {
+  const player = impact.type === 'player-hit';
+  const radius = player ? 43 : ship.major ? 106 : ship.boss ? 77 : 30;
+  const progress = 1 - impact.life / impact.duration;
+  const shield = impact.shieldDamage > 0 || (impact.attackType === 'beam' && impact.blocked > 0);
+  ctx.save();
+  ctx.translate(ship.x, ship.y);
+  // Face toward the opposing squadron and follow the ship while it moves.
+  if (!player) ctx.rotate(Math.PI);
+  ctx.globalAlpha = Math.min(1, (1 - progress) * 1.6);
+  if (shield) {
+    const width = radius + progress * 7;
+    const height = width * (player ? 1.23 : 1);
+    const sweep = .46 + progress * .98;
+    ctx.beginPath();
+    ctx.ellipse(0, player ? -5 : 0, width, height, 0, -Math.PI/2 - sweep, -Math.PI/2 + sweep);
+    if (quality) {
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#60edee38';
+      ctx.stroke();
+    }
+    ctx.lineWidth = 3.5 - 2 * progress;
+    ctx.strokeStyle = '#abfff6';
+    ctx.stroke();
+  }
+  if (impact.blocked > 0 && impact.attackType !== 'beam') {
+    const armor = impact.attackType === 'kinetic';
+    ctx.translate(0, -(radius * .72 + 8 * progress));
+    ctx.strokeStyle = armor ? '#ffce79' : '#e3baff';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (armor) {
+      // Overlapping plates read distinctly from the smooth shield arc.
+      for (let i = 0; i < 2; i++) {
+        ctx.moveTo(-19, 7 + i * 7);
+        ctx.lineTo(0, i * 7);
+        ctx.lineTo(19, 7 + i * 7);
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        ctx.moveTo(side * 16, -8);
+        ctx.lineTo(side * 8, 0);
+        ctx.lineTo(side * 16, 8);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A brief hot core and an expanding shock front. Draw below live projectiles. */
+export function drawExplosion(ctx, effect, quality) {
+  const age = 1 - effect.life / effect.duration;
+  const size = effect.boss ? 94 : 30;
+  const radius = size * (.23 + .77 * Math.sqrt(age));
+  ctx.save();
+  ctx.translate(effect.x, effect.y);
+  ctx.globalAlpha = (1 - age) ** 2;
+  ctx.fillStyle = '#ff9c544a';
+  ctx.strokeStyle = '#ffc98e';
+  ctx.lineWidth = (effect.boss ? 6 : 3.5) * (1 - age);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (quality && age < .55) {
+    const flare = 1 - age / .55;
+    ctx.globalAlpha = flare;
+    ctx.fillStyle = '#ffe5b0';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, size * flare, size * .2 * flare, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff9de';
+    ctx.beginPath();
+    ctx.arc(0, 0, size * .46 * flare, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** A dark rim keeps incoming fire legible over decks and friendly effects. */
+export function drawHostileProjectile(ctx, b, color, quality) {
+  ctx.strokeStyle = '#100f19';
+  ctx.fillStyle = color;
+  if (b.type === 'beam') {
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - b.vx * .065, b.y - b.vy * .065);
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  } else if (b.type === 'kinetic') {
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, 4.8, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fill();
+  } else {
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(5.5, 6);
+    ctx.lineTo(0, 3);
+    ctx.lineTo(-5.5, 6);
+    ctx.closePath();
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fill();
+    ctx.fillStyle = '#ffc877';
+    ctx.fillRect(-1.5, 5, 3, 9);
+    ctx.restore();
+  }
+  if (quality) {
+    ctx.fillStyle = '#fffbee';
+    ctx.fillRect(b.x - 1.5, b.y - 1.5, 3, 3);
+  }
+}

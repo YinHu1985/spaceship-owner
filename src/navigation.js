@@ -1,22 +1,5 @@
-/** Deterministic shortest routes on the undirected, local-sector chart. */
-export function findRoute(map,targetId,fromId=map?.currentId) {
-  if(!Array.isArray(map?.nodes)||!Array.isArray(map?.edges))return null;
-  const ids=new Set(map.nodes.map(n=>n.id));
-  if(!ids.has(fromId)||!ids.has(targetId))return null;
-  const neighbors=new Map([...ids].map(id=>[id,new Set()]));
-  for(const edge of map.edges){
-    if(!Array.isArray(edge)||edge.length!==2)continue;
-    const [a,b]=edge;if(a===b||!ids.has(a)||!ids.has(b))continue;
-    neighbors.get(a).add(b);neighbors.get(b).add(a);
-  }
-  const previous=new Map([[fromId,null]]),queue=[fromId];
-  for(let cursor=0;cursor<queue.length;cursor++){
-    const id=queue[cursor];
-    if(id===targetId){const path=[];for(let next=id;next!==null;next=previous.get(next))path.push(next);return path.reverse();}
-    for(const next of [...neighbors.get(id)].sort())if(!previous.has(next)){previous.set(next,id);queue.push(next);}
-  }
-  return null;
-}
+import { findRoute } from './routes.js';
+export { findRoute } from './routes.js';
 
 function wait(milliseconds,signal){
   if(signal.aborted)return Promise.resolve(false);
