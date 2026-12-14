@@ -128,7 +128,8 @@ test('firepower sums complete active rounds while auto energy sums one cost per 
     item('off', 'missile', 5, 1, { mode: 'off' }), item('drone', 'drone', 1, 4),
   ]);
   const stats = computeStats(state), automatic = weapon(stats, 'auto'), manual = weapon(stats, 'manual'), drone = weapon(stats, 'drone');
-  close(stats.missile, automatic.damage * 3 + manual.damage * 4 + drone.damage);
+  close(stats.missile, automatic.damage * 3 + manual.damage * 4);
+  close(stats.beam, drone.damage);
   close(stats.fireEnergyPerSecond, automatic.energyCost / automatic.interval + drone.energyCost / drone.interval);
   assert.equal(stats.installedWeaponCount, 4);
   assert.equal(stats.weaponCount, 3);

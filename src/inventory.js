@@ -1,5 +1,6 @@
 /** Player inventory commands. No rendering, storage or campaign orchestration. */
 import { CATALOG } from './catalog.js';
+import { isWeaponDefinition } from './weapon-profiles.js';
 import { resolveItem, isItemModeAllowed } from './equipment.js';
 import { cargoShape, getCargoItems, getCargoSize, canFitCargo, findCargoPlacement, packCargo } from './cargo.js';
 import { canPlace } from './ship-layout.js';
@@ -85,7 +86,7 @@ export function setItemMode(state,id,mode) {
 export function bindWeapon(state,key,id=null) {
   if(!WEAPON_SHORTCUTS.includes(key))return bad('未知武器快捷键。');
   const item=id===null?null:state.items.find(item=>item.id===id);
-  if(id!==null&&(!item||CATALOG[item.type]?.category!=='weapon'||!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('只能绑定已安装的武器。');
+  if(id!==null&&(!item||!isWeaponDefinition(CATALOG[item.type])||!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('只能绑定已安装的武器。');
   if(!state.weaponBindings)state.weaponBindings=Object.fromEntries(WEAPON_SHORTCUTS.map(key=>[key,null]));
   if(item){clearWeaponBinding(state,id);item.mode='manual';}
   state.weaponBindings[key]=id;

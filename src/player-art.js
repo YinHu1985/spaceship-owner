@@ -6,14 +6,18 @@ export { SHIP_COLORS, SHIP_NAME_POOL, DEFAULT_SHIP_IDENTITY, normalizeShipIdenti
 
 const geometryCache=new Map();
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function geometry(configuration,color) {
-  const key=`${configuration}:${color}`;
-  if(geometryCache.has(key))return geometryCache.get(key);
-  const palette=SHIP_COLORS[color],shapes=[];
+function hullParts() {
+  const shapes=[];
   const poly=(points,fill,stroke='#849da2',lineWidth=.45,detail=false)=>shapes.push({kind:'poly',points,fill,stroke,lineWidth,detail});
   const line=(points,stroke='#233944',lineWidth=.6,detail=true)=>shapes.push({kind:'line',points,stroke,lineWidth,detail});
   const dot=(x,y,r,fill,detail=true)=>shapes.push({kind:'dot',x,y,r,fill,detail});
   const mirror=(points,side)=>points.map(([x,y])=>[x*side,y]);
+  return {shapes,poly,line,dot,mirror};
+}
+function geometry(configuration,color) {
+  const key=`${configuration}:${color}`;
+  if(geometryCache.has(key))return geometryCache.get(key);
+  const palette=SHIP_COLORS[color],{shapes,poly,line,dot,mirror}=hullParts();
   // Structural spars remain visible between the fuselage and replaceable side pods.
   poly([[-23,-12],[23,-12],[27,19],[-27,19]],'#233b48','#58717a');
   for(const side of [-1,1]){
@@ -73,9 +77,44 @@ function geometry(configuration,color) {
   return shapes;
 }
 
+// Forward-swept vanes and a single optic distinguish wing drones at combat scale.
+function wingGeometry(color) {
+  const key='wing:'+color;
+  if(geometryCache.has(key))return geometryCache.get(key);
+  const palette=SHIP_COLORS[color],{shapes,poly,line,dot,mirror}=hullParts();
+  poly([[-1.3,-11],[1.3,-11],[2,-4],[-2,-4]],'#7997a3','#cde2e2',.65);
+  line([[0,-10.7],[0,-6]],'#bbfff2',1);
+  for(const side of [-1,1]){
+    const wing=points=>mirror(points,side);
+    poly(wing([[2,-3],[6,-4],[8,-8],[11,-6],[10,1],[7,4],[3,2]]),palette.paint,'#c3dcd8',.85);
+    poly(wing([[4,-2],[8,-3],[10,-5],[9,0],[7,2.8],[4,1]]),palette.dark,'none',0,true);
+    poly(wing([[6,-4],[8,-8],[10,-6],[9,-3],[7,-1]]),palette.light,'none',0,true);
+    line(wing([[7.6,-1],[7,1]]),'#91fdf2',1.15);
+  }
+  poly([[-2.5,4],[2.5,4],[2,8],[-2,8]],'#193643','#97b4bd',.7);
+  line([[-1.5,7.4],[1.5,7.4]],'#a8fff0',1);
+  poly([[0,-8],[4,-4],[4,1],[2,5],[-2,5],[-4,1],[-4,-4]],'#49626f','#d4e3db',.8);
+  poly([[0,-7],[3,-4],[3,1],[1.5,4],[0,4]],palette.light,'none',0,true);
+  dot(0,-1.5,3.2,'#0c2431',false);
+  dot(0,-1.5,1.9,'#7df9ec',false);
+  dot(-.4,-2,.85,'#f0fff7');
+  line([[-1.4,3],[1.4,3]],'#1c3344',.85);
+  geometryCache.set(key,shapes);
+  return shapes;
+}
+
+function hullMarkup(shapes) {
+  return shapes.map(shape=>shape.kind==='dot'?`<circle cx="${shape.x}" cy="${shape.y}" r="${shape.r}" fill="${shape.fill}"/>`:`<${shape.kind==='poly'?'polygon':'polyline'} points="${shape.points.map(p=>p.join(',')).join(' ')}" fill="${shape.fill||'none'}" stroke="${shape.stroke||'none'}" stroke-width="${shape.lineWidth}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+}
+
+let parkedDrone;
+/** Parked airframe, without exhaust, for the launcher tile. */
+export function renderDockedDrone() {
+  return parkedDrone ??= hullMarkup(wingGeometry('teal'));
+}
+
 export function renderPlayerShip(ship={}) {
-  const identity=normalizeShipIdentity(ship),shapes=geometry(identity.configuration,identity.color);
-  const parts=shapes.map(shape=>shape.kind==='dot'?`<circle cx="${shape.x}" cy="${shape.y}" r="${shape.r}" fill="${shape.fill}"/>`:`<${shape.kind==='poly'?'polygon':'polyline'} points="${shape.points.map(p=>p.join(',')).join(' ')}" fill="${shape.fill||'none'}" stroke="${shape.stroke||'none'}" stroke-width="${shape.lineWidth}" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  const identity=normalizeShipIdentity(ship),parts=hullMarkup(geometry(identity.configuration,identity.color));
   const plumes=[-15,15].map(x=>`<path d="M${x-4} 31L${x-3} 44 ${x} 58 ${x+3} 44 ${x+4} 31Z" fill="#4ad4db" opacity=".2"/><path d="M${x-2} 31L${x} 46 ${x+2} 31Z" fill="#bdfff0" opacity=".8"/>`).join('');
   return `<svg class="ship-art player-ship-art" viewBox="-46 -53 92 116" fill="none" role="img" aria-label="${escape(identity.name)}号 · ${SHIP_CONFIGURATIONS[identity.configuration].name}构型 · ${SHIP_COLORS[identity.color].name}涂装"><ellipse cx="0" cy="10" rx="32" ry="38" fill="#000" opacity=".2"/>${plumes}${parts}</svg>`;
 }
@@ -90,13 +129,51 @@ export function drawPlayerShip(ctx,ship={}, {detail=true,thrust=1}={}) {
     ctx.beginPath();ctx.moveTo(x-3,31);ctx.lineTo(x,35+flame*15);ctx.lineTo(x+3,31);ctx.closePath();ctx.fillStyle='#73e2df';ctx.fill();
     ctx.beginPath();ctx.moveTo(x-1.3,31);ctx.lineTo(x,34+flame*8);ctx.lineTo(x+1.3,31);ctx.closePath();ctx.fillStyle='#defff2';ctx.fill();
   }
+  drawHull(ctx,shapes,detail);
+  ctx.restore();
+}
+
+function drawHull(ctx,shapes,detail) {
   for(const shape of shapes){
     if(!detail&&shape.detail)continue;
     ctx.beginPath();
     if(shape.kind==='dot')ctx.arc(shape.x,shape.y,shape.r,0,Math.PI*2);
-    else{shape.points.forEach(([x,y],index)=>index?ctx.lineTo(x,y):ctx.moveTo(x,y));if(shape.kind==='poly')ctx.closePath();}
+    else{
+      const points=shape.points;
+      ctx.moveTo(points[0][0],points[0][1]);
+      for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
+      if(shape.kind==='poly')ctx.closePath();
+    }
     if(shape.fill&&shape.fill!=='none'){ctx.fillStyle=shape.fill;ctx.fill();}
     if(shape.stroke&&shape.stroke!=='none'){ctx.strokeStyle=shape.stroke;ctx.lineWidth=shape.lineWidth;ctx.stroke();}
+  }
+}
+
+/** Called at the simulated drone position. Banking pivots about its muzzle. */
+export function drawWingDrone(ctx,ship={}, {detail=true,thrust=1,flash=0,bank=0}={}) {
+  const color=Object.hasOwn(SHIP_COLORS,ship.color)?ship.color:'teal';
+  const flame=Math.max(0,Math.min(1.2,Number(thrust)||0));
+  const lean=Math.max(-1,Math.min(1,Number(bank)||0));
+  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  if(lean){
+    ctx.translate(0,-11);ctx.rotate(lean*.08);ctx.translate(0,11);
+  }
+  if(flame){
+    ctx.beginPath();ctx.moveTo(-1.9,8);ctx.lineTo(0,8+6*flame);ctx.lineTo(1.9,8);
+    ctx.fillStyle='#61dedd';ctx.fill();
+    if(detail){
+      ctx.beginPath();ctx.moveTo(-1.1,8);ctx.lineTo(0,8+3.7*flame);ctx.lineTo(1.1,8);
+      ctx.fillStyle='#d6fff2';ctx.fill();
+    }
+  }
+  drawHull(ctx,wingGeometry(color),detail);
+  if(flash>0){
+    ctx.globalAlpha=Math.min(1,flash);
+    ctx.beginPath();ctx.arc(0,-11,2.1,0,Math.PI*2);ctx.fillStyle='#dafffd';ctx.fill();
+    if(detail){
+      ctx.beginPath();ctx.moveTo(-4,-11);ctx.lineTo(4,-11);
+      ctx.strokeStyle='#94fff6';ctx.lineWidth=.95;ctx.stroke();
+    }
   }
   ctx.restore();
 }

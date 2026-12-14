@@ -1,5 +1,6 @@
 /** Platform-independent save validation and normalization, performed in place. */
 import { CATALOG, COMMODITY_TYPES } from './catalog.js';
+import { isWeaponDefinition } from './weapon-profiles.js';
 import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
 import { SHIP_COLORS } from './ship-identity.js';
 import { getCargoItems, getCargoSize, packCargoPartial, validCargoLayout } from './cargo.js';
@@ -127,7 +128,7 @@ function validSave(s) {
   const bound=new Set();
   for(const key of WEAPON_SHORTCUTS){
     const id=s.weaponBindings[key]??null;if(id!==null&&!safeId(id))return false;
-    if(id!==null&&(!s.items.some(item=>item.id===id&&CATALOG[item.type].category==='weapon')||bound.has(id)))s.weaponBindings[key]=null;
+    if(id!==null&&(!s.items.some(item=>item.id===id&&isWeaponDefinition(CATALOG[item.type]))||bound.has(id)))s.weaponBindings[key]=null;
     else {s.weaponBindings[key]=id;if(id!==null)bound.add(id);}
   }
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;

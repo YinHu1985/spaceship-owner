@@ -1,10 +1,9 @@
-/** Friendly missile rules. Drone and enemy guidance remain separate behaviors. */
+/** Friendly missile rules. Enemy guidance is handled by the simulation. */
 export const MISSILE_SPEED = 340;
 export const MISSILE_TURN_RATE = Math.PI * 1.15;
 
 export function isGuidedMissile(weapon) {
-  return weapon.attackType === 'missile' && weapon.family !== 'drone'
-    && weapon.type !== 'drone' && !(typeof weapon.type === 'string' && weapon.type.startsWith('drone_'));
+  return weapon.attackType === 'missile';
 }
 
 export function weaponProjectilesPerShot(weapon) {

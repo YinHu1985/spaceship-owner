@@ -2,6 +2,7 @@
 import { cargoShape as getShape } from './cargo.js';
 import { resolveItem } from './equipment.js';
 import { applyWeaponModifiers } from './weapon-modifiers.js';
+import { isWeaponDefinition } from './weapon-profiles.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 
@@ -17,11 +18,12 @@ export function computeStats(state) {
   for(const a of installed)for(const b of installed){
     if(a===b||a.def.mode==='off'||b.def.mode==='off'||!adjacent(a.item,b.item))continue;
     const af=a.def.family,bf=b.def.family;
-    if(a.def.category==='weapon'&&b.def.weaponModifier)a.modifiers.push(b);
+    if(isWeaponDefinition(a.def)&&b.def.weaponModifier)a.modifiers.push(b);
     if(af==='beam'&&['battery','capacitor'].includes(bf))apply(a,b,'beam',a.def.stats.beam*.2,'直连供能','本门光束炮伤害 +20%');
     if(af==='beam'&&bf==='prism')apply(a,b,'beam',a.def.stats.beam*.25,'聚焦光路','本门光束炮伤害 +25%');
     if(['cannon','railgun'].includes(af)&&bf==='armor')apply(a,b,'kinetic',a.def.stats.kinetic*.15,'稳定炮架','本门实弹伤害 +15%');
-    if(['missile','drone'].includes(af)&&bf==='scanner')apply(a,b,'missile',a.def.stats.missile*.2,'制导链路','本门制导伤害 +20%');
+    if(af==='missile'&&bf==='scanner')apply(a,b,'missile',a.def.stats.missile*.2,'制导链路','本门制导伤害 +20%');
+    if(af==='drone'&&bf==='scanner')apply(a,b,'beam',a.def.stats.beam*.2,'僚机校准','本架僚机光束伤害 +20%');
     if(af==='reactor'&&['battery','capacitor'].includes(bf))apply(a,b,'regen',a.def.stats.regen*.25,'闭环供电','反应堆恢复 +25%');
     if(af==='shield'&&bf==='reactor')apply(a,b,'shield',a.def.stats.shield*.2,'护盾增幅','本件护盾容量 +20%，参与减伤权重');
     if(['thruster','booster'].includes(af)&&bf==='reactor')apply(a,b,'speed',.5,'引擎超频','动力 +0.5');
@@ -37,7 +39,7 @@ export function computeStats(state) {
       }
       for(const key of Object.keys(weighted))weighted[key]+=(entry.stats[key]||0)*(entry.stats[key+'Reduction']||0);
     }
-    if(entry.def.category==='weapon'){
+    if(isWeaponDefinition(entry.def)){
       // resolveItem supplies the single authoritative profile, including refits.
       const profile=entry.def.weapon;
       if(!profile)throw new Error(`Missing weapon profile: ${entry.def.type}`);
@@ -49,6 +51,7 @@ export function computeStats(state) {
       if(entry.def.mode==='manual')stats.manualWeaponCount++;
     }
   }
+  stats.droneCount=stats.weapons.filter(weapon=>weapon.family==='drone'&&weapon.mode!=='off').length;
   for(const weapon of stats.weapons)weapon.damage=Math.round(weapon.damage*(1+stats.aiDamageBonus)*10000)/10000;
   for(const key of ['beam','kinetic','missile'])stats[key]=stats.weapons.filter(weapon=>weapon.mode!=='off'&&weapon.attackType===key).reduce((sum,weapon)=>sum+weapon.damage*(weapon.projectileCount||1),0);
   for(const key of Object.keys(weighted))stats[key+'Reduction']=stats[key]>0?weighted[key]/stats[key]:0;

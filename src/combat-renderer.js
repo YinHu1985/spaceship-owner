@@ -1,6 +1,6 @@
 import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
-import { drawPlayerShip } from './player-art.js';
+import { drawPlayerShip, drawWingDrone } from './player-art.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
@@ -14,6 +14,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const appearance = normalizeShipIdentity(shipAppearance);
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
+  const hostilePalette = { ...palette, beam: '#eda1ff' };
   let quality = true;
   let viewport = { scale: 1, x: 0, y: 0 };
   let visualSeed = (((Number(seed) || 1597334677) >>> 0) ^ 0x9e3779b9) >>> 0;
@@ -180,6 +181,9 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.beginPath(); ctx.ellipse(player.x + 20, player.y + 28, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
+      for (const drone of frame.drones || []) {
+        ctx.beginPath(); ctx.ellipse(drone.x + 16, drone.y + 22, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
+      }
     }
     ctx.strokeStyle = '#73909d22'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(20, H); ctx.moveTo(W - 20, 0); ctx.lineTo(W - 20, H); ctx.stroke();
@@ -217,6 +221,10 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#7cf5ee88'; ctx.lineWidth = shape.thickness; ctx.stroke();
         ctx.strokeStyle = '#d0fff8'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (b.fromDrone) {
+        ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x, b.y + 12);
+        if (quality) { ctx.strokeStyle = '#74eafa50'; ctx.lineWidth = 6; ctx.stroke(); }
+        ctx.strokeStyle = '#adf4ff'; ctx.lineWidth = 2.5; ctx.stroke();
       } else if (b.type === 'beam') {
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .02, b.y - b.vy * .023); ctx.stroke();
@@ -266,10 +274,18 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#b2cace'; ctx.fillText(banner.subtitle, W / 2, 60);
       ctx.globalAlpha = 1;
     }
+    for (const drone of frame.drones || []) {
+      ctx.save(); ctx.translate(drone.x, drone.y);
+      drawWingDrone(ctx, appearance, {
+        detail:quality, bank:drone.bank, flash:drone.flash,
+        thrust:.92 + .08 * Math.sin(elapsed * 34 + drone.x * .05),
+      });
+      ctx.restore();
+    }
     drawPlayer(frame);
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
-    for (const b of bullets) if (!b.friendly) drawHostileProjectile(ctx, b, palette[b.type], quality);
+    for (const b of bullets) if (!b.friendly) drawHostileProjectile(ctx, b, hostilePalette[b.type], quality);
     const poweredAuto=weaponStates.filter(w=>w.mode==='auto'&&w.damage>0&&w.energyCost>0);
     if (poweredAuto.length&&player.energy+1e-9<Math.min(...poweredAuto.map(w=>w.energyCost))) {
       ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy<1?'未安装电池 · 武器缺少能源':poweredAuto.every(w=>w.energyCost>maxEnergy)?'电池容量不足 · 武器缺少能源':'能源不足 · 等待充能', W / 2, H - 45);

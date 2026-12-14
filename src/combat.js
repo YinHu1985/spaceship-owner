@@ -2,6 +2,9 @@ import { createCombatSimulation } from './combat-simulation.js';
 import { createCombatRenderer } from './combat-renderer.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
 
+// Game seconds per wall-clock second at 1×. The simulation still runs at 60 fixed steps per game second.
+export const DEFAULT_COMBAT_PACE = 1.12;
+
 /** Browser host for the portable fixed-step simulation. Public battle controls stay compatible. */
 export function startCombat(canvas, options) {
   const { onUpdate = () => {}, onSound = () => {} } = options;
@@ -73,7 +76,7 @@ export function startCombat(canvas, options) {
     previous = now;
     let status = simulation.status();
     if (!status.paused && !status.done) {
-      accumulator = Math.min(accumulator + realDt * status.speedMultiplier, STEP * MAX_STEPS_PER_FRAME);
+      accumulator = Math.min(accumulator + realDt * DEFAULT_COMBAT_PACE * status.speedMultiplier, STEP * MAX_STEPS_PER_FRAME);
       let steps = 0;
       while (accumulator + 1e-9 >= STEP && steps < MAX_STEPS_PER_FRAME && status.alive && !status.done && !status.paused) {
         accumulator = Math.max(0, accumulator - STEP);

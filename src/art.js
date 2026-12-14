@@ -1,6 +1,6 @@
 /** Lightweight, self-contained vector art. No external assets or fonts. */
 import { CATALOG } from './catalog.js';
-import { renderPlayerShip } from './player-art.js';
+import { renderDockedDrone, renderPlayerShip } from './player-art.js';
 
 let svgId = 0;
 
@@ -208,7 +208,15 @@ export function moduleArt(type) {
       art = body('M23 25h54v51l-9 11H32l-9-11Z')+line('M26 47h48M26 66h48','#152832',3)+[34,50,66].map((x)=>`<path d="m${x} 13 6 13v45h-12V26Z" fill="${steel}" stroke="${edge}"/><path d="m${x} 13 6 13h-12Z" fill="${gold}"/><path d="M${x-5} 57h10v8h-10Z" fill="#d28657"/><path d="m${x-6} 67-4 11h20l-4-11" fill="#4f6770" stroke="${edge}"/>`).join('');
       break;
     case 'drone':
-      art = body('M40 35h20l7 19-8 23H41l-8-23Z')+body('m34 35-19 8v18l19 5 6-13Zm32 0 19 8v18l-19 5-6-13Z')+line('M28 43v17m44-17v17',teal,3)+`<circle cx="50" cy="49" r="8" fill="#112832" stroke="${edge}"/><circle cx="50" cy="49" r="4" fill="${teal}"/>`+body('M47 18h6v15h-6Z')+line('M45 70h10',gold,3)+line('M16 48v8m68-8v8',teal,2);
+      viewBox = '0 0 180 120'; shadow = '';
+      art = body('M13 8h154l8 8v29l-9 9H115v48l-9 11H74l-9-11V54H14L5 45V16Z')
+        + `<path d="M47 13h86v36h-24v51H71V49H47Z" fill="#102430" stroke="${edge}"/>`
+        + [0,1].map(side=>`<g transform="translate(${side*180} 0) scale(${side?-1:1} 1)">`
+          + body('M12 16h27l9 8v15l-9 7H12Z')+ribs(22,22,4)
+          + line('M15 21v18',teal,3)+line('M42 26v9',gold,3)+bolt(38,13)+bolt(38,49)+'</g>').join('')
+        + line('M78 65v30m24-30v30','#8199a3',3)+line('M85 82h10m-10 6h10m-10 6h10',teal,2.5)
+        + line('M79 105h22',gold,3)+bolt(72,101)+bolt(108,101)
+        + `<g transform="translate(90 42) scale(3.4)">${renderDockedDrone()}</g>`;
       break;
     case 'battery': case 'capacitor':
       art = body('M31 22h38l6 9v50l-8 7H33l-8-7V31Z')+body('M42 13h16v9H42Z')+`<path d="M35 34h30v41H35Z" fill="#172d35" stroke="#607981"/>`+[0,1,2,3].map(i=>`<rect x="39" y="${38+i*9}" width="22" height="5" rx="1" fill="${type==='capacitor'?'#c4a2ef':teal}" opacity="${1-i*.13}"/>`).join('')+line('M28 40h3m-3 9h3m38-9h3m-3 9h3','#b5c7c9',2)+bolt(33,29)+bolt(67,29)+bolt(33,80)+bolt(67,80);

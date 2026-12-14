@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startCombat } from '../src/combat.js';
+import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
 import { createGame, computeStats, setItemMode } from '../src/game.js';
 
@@ -26,10 +26,12 @@ function withBattleEnvironment(run) {
     cancelAnimationFrame: { configurable: true, writable: true, value: () => { scheduled = null; } },
     ResizeObserver: { configurable: true, writable: true, value: undefined },
   });
-  const frame = (milliseconds = 1000 / 60) => { const next = scheduled; scheduled = null; clock += milliseconds; next?.(clock); };
+  const wallFrame = (milliseconds = 1000 / 60) => { const next = scheduled; scheduled = null; clock += milliseconds; next?.(clock); };
+  // Most rule checks address an exact simulation tick. Use wallFrame to test real-time pacing.
+  const frame = (milliseconds = 1000 / 60) => wallFrame(milliseconds / DEFAULT_COMBAT_PACE);
   const advance = seconds => { for (let i = 0; i < seconds * 60; i++) frame(); };
   const fire = (kind, event, data = {}) => listeners[kind].get(event)?.({ preventDefault: noop, target: canvas, ...data });
-  try { return run({ canvas, listeners, frame, advance, fire, bounds, scheduled: () => scheduled }); }
+  try { return run({ canvas, listeners, frame, wallFrame, advance, fire, bounds, scheduled: () => scheduled }); }
   finally {
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -640,14 +642,23 @@ test('baseline automation needs no AI module; manual keyboard or pointer input i
   battle.destroy();
 }));
 
-test('4× simulation keeps HUD notifications near ten per wall-clock second and bounds stalled frames', () => withBattleEnvironment(({ canvas, frame }) => {
+test('normal combat advances 12% faster in real time at every playback speed', () => {
+  for (const speed of [1, 2, 4]) withBattleEnvironment(({canvas, wallFrame}) => {
+    const battle = startCombat(canvas, { stats:starter, hull:120, autopilot:speed > 1, simulationSpeed:speed });
+    for (let i=0; i<100; i++) wallFrame();
+    assert.equal(battle.snapshot().simTick, 112 * speed);
+    battle.destroy();
+  });
+});
+
+test('4× simulation keeps HUD notifications near ten per wall-clock second and bounds stalled frames', () => withBattleEnvironment(({ canvas, wallFrame }) => {
   let updates = 0;
   const battle = startCombat(canvas, { stats: { ...starter, aiLevel: 2 }, hull: 120, autopilot: true, simulationSpeed: 4, onUpdate: () => { updates++; } });
-  for (let i = 0; i < 60; i++) frame();
-  assert.equal(battle.snapshot().simTick, 240);
+  for (let i = 0; i < 60; i++) wallFrame();
+  assert.equal(battle.snapshot().simTick, Math.floor(240 * DEFAULT_COMBAT_PACE));
   assert.ok(updates <= 12, `received ${updates} updates`);
   const before = battle.snapshot().simTick;
-  frame(5000);
+  wallFrame(5000);
   assert.ok(battle.snapshot().simTick - before <= 32);
   battle.destroy();
 }));

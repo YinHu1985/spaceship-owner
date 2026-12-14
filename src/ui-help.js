@@ -5,6 +5,7 @@ import { getBaseWeaponProfile } from './weapon-profiles.js';
 
 const modifierTiers=family=>Object.values(CATALOG).filter(def=>def.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
 const modifierValues=(family,key)=>modifierTiers(family).map(def=>def.weaponModifier[key]).join(' / ');
+const droneProfile=getBaseWeaponProfile(CATALOG.drone);
 const missileProfile=getBaseWeaponProfile(CATALOG.missile);
 const gearCount=Object.values(CATALOG).filter(def=>!def.cargoOnly).length;
 
@@ -120,7 +121,7 @@ const TOPIC_SECTIONS = {
     ['三类防御', [
       '护盾：按容量加权，护盾尚存时削减光束伤害。',
       '装甲：耐久贡献加入船体上限，固定减伤削减实弹伤害。',
-      '防空：处理量决定主动拦截频率，固定减伤削减未被拦截的导弹与无人机攻击。',
+      '防空：处理量决定主动拦截频率，固定减伤削减未被拦截的导弹伤害。',
     ]],
     ['混装计算', [
       '同类总规模 = 各件防护规模之和。固定减伤 = Σ（单件规模 × 单件减伤）÷ 总规模。邻接增加的规模也参与计算。',
@@ -153,6 +154,7 @@ const TOPIC_SECTIONS = {
     ['驾驶与暂停', [
       'WASD、方向键或按住战场拖动可控制舰船。P / Esc 暂停或继续；暂停菜单提供撤离与救援。',
       '战斗主格仓显示装备位置及运行状态。武器是否开火由各自模式决定，手动射击不会接管驾驶或取消倍速。',
+      '主舰与僚机的光束为青色系，敌方光束弹为紫色。僚机是唯一自动向前直射的火力时，自动驾驶会用僚机炮口对准目标。',
     ]],
     ['敌机编队', [
       '小型机群按编队执行不同航迹：直线穿越、俯冲打一轮后撤离、侧向掠袭、弧线串列、短暂停留压制与重机护航。部分敌机只高速穿越，不开火。',
@@ -163,8 +165,13 @@ const TOPIC_SECTIONS = {
       '每门武器按独立实例记录发射、命中、实际伤害、被固定减伤抵消的伤害、耗能和自动射击供能等待（电量不足或等待能源分配）。实际伤害仅计算扣除的护盾与船体，不含过量伤害。',
       '波纹穿透与持续光束可以多次命中，因此命中次数不是命中率。关闭、手动等待与正常冷却不算供能等待；受击按攻击类型分别列出，另列拦截与 EMP 清弹。',
     ]],
+    ['无人机编队', [
+      '每个开启的无人机舱放出一架僚机，跟随主舰移动，从自己的炮口向前射击。僚机不会受击，也不会替主舰挡弹。',
+      `白色无人机每发光束造成 ${CATALOG.drone.stats.beam} 点伤害，间隔 ${droneProfile.interval} 秒，耗能 ${droneProfile.energyCost}。各舱独立冷却，共用舰船电池，可切换自动或手动开火，也可绑定快捷键。`,
+      '无人机光束受护盾减伤。相邻扫描仪使僚机伤害提高 20%，导弹挂件、波纹挂件和聚焦棱镜对僚机无效。',
+    ]],
     ['导弹与可变弹道', [
-      `白色导弹基础单发 ${CATALOG.missile.stats.missile} 伤害，间隔 ${missileProfile.interval} 秒，每轮耗能 ${missileProfile.energyCost}。导弹采用二维制导和有限转向速度，优先分配目标，目标失效后重新索敌；无人机仍用原有弹道。`,
+      `白色导弹基础单发 ${CATALOG.missile.stats.missile} 伤害，间隔 ${missileProfile.interval} 秒，每轮耗能 ${missileProfile.energyCost}。导弹采用二维制导和有限转向速度，优先分配目标，目标失效后重新索敌。`,
       `波纹光束会沿前进方向扩宽，绿 / 蓝 / 紫每道最多命中 ${modifierValues('beam_ripple','rippleMaxTargets')} 个不同目标，同一目标每道只结算一次。散射与齐射分别产生 ${modifierValues('kinetic_spread','projectileCount')} 和 ${modifierValues('missile_salvo','projectileCount')} 枚弹体，每枚独立扣除固定减伤。`,
       `侧射使导弹从舰体侧面向外发射，再转向追踪；绿 / 蓝 / 紫额外增加 ${modifierValues('missile_side','additionalProjectiles')} 枚。可以和齐射组合：弹数相加，齐射整轮伤害加上侧射赠弹的原单发伤害，再均分到所有弹体；冷却倍率相乘，耗能按两件挂件的额外倍率相加。`,
       '挂件的耗能是整轮总额，不额外乘弹数。齐射弹头拆小后可能无法击穿高固定减伤；装配预览和武器详情显示实际每枚伤害、弹数、冷却及整轮耗能。',
@@ -259,7 +266,7 @@ const TOPIC_SECTIONS = {
       '在对话中选择「看看你的货物」即可交易。交易结束后可返回原来的星图或设施。遭遇结束后才能交易。黑市即冒险者私人交易。',
       '每位 NPC 都是持久角色，拥有独立库存与资金；冒险者在不同地点出现时仍是同一个人。对话显示双方头像与选项，关系暂时统一显示友好，闲聊没有资源或关系变化。',
       '供应商的舰装最高蓝色；冒险者可能携带紫色装备和极少量橙色装备。紫色、橙色贸易商品也可在供应商处出现。',
-      '普通商店常备一门符合店主等级的导弹发射器，以及波纹、散射、齐射、侧射四种绿色挂件。蓝色挂件参与随机补货；紫色挂件可从冒险者交易或对应战利品中取得。',
+      '普通商店常备符合店主等级的导弹发射器和无人机舱，以及波纹、散射、齐射、侧射四种绿色挂件。蓝色挂件参与随机补货；紫色挂件可从冒险者交易或对应战利品中取得。',
     ]],
     ['交换操作', [
       '交易时，我方货仓在左，对方在右。窄屏上方是对方货仓，下方是我方货仓。已安装装备需要先在舱室卸下。点击或拖动物品加入交换区，点击交换区里的物品可移除。',

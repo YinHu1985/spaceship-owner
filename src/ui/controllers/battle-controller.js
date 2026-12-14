@@ -50,7 +50,7 @@ export function createBattleController({
     clearToast();closeModal();
     combatStats=G.computeStats(state);
     state.encounter.phase='combat';ui.preparingEncounter=false;
-    ui.battleSelected=(state.items.find(i=>installed(i)&&G.resolveItem(i).mode==='manual')||state.items.find(i=>installed(i)&&G.CATALOG[i.type].category==='weapon')||state.items.find(installed))?.id||null;
+    ui.battleSelected=(combatStats.weapons.find(w=>w.mode==='manual')||combatStats.weapons[0]||state.items.find(installed))?.id||null;
     ui.page='battle';render();
     const token=++generation;
     let runtime;

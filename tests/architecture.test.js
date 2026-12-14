@@ -31,7 +31,7 @@ const coreModules = new Set([
   'events.js', 'event-catalog.js', 'visit-events.js', 'location-access.js',
   'voyage.js', 'investigation.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',
   'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'combat-ripple.js',
-  'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js',
+  'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js', 'combat-drones.js',
 ]);
 
 test('game rules depend only on platform-independent domain modules', () => {

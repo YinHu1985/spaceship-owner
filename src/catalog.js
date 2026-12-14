@@ -6,7 +6,7 @@ const BASE_CATALOG = {
   cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
   railgun: { name: '重型物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2],[0,3]], price: 510, description: '重型实弹武器，提供强力直线火力。', stats: { kinetic: 29 }, synergy: '相邻装甲：实弹伤害 +15%' },
   missile: { name: '高爆导弹发射器', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[0,1],[1,1]], price: 360, description: '每枚追踪导弹造成 60 点制导伤害，独立结算敌方防空减伤。消耗电能，可绕过装甲。', stats: { missile: 60 }, synergy: '相邻扫描仪：制导伤害 +20%；边相邻齐射火控器：多弹齐射' },
-  drone: { name: '遥控无人机舱', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '每个机舱独立发射一枚向前飞行、横向修正的制导弹体，尚无独立无人机实体；不受导弹弹道挂件影响。', stats: { missile: 15 }, synergy: '相邻扫描仪：制导伤害 +20%' },
+  drone: { name: '遥控无人机舱', category: 'drone', color: '#76cedc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '部署一架随舰飞行的光束僚机。', stats: { beam: 15 }, synergy: '相邻扫描仪使本架僚机的光束伤害提高 20%' },
   battery: { name: '化学蓄电池', category: 'energy', color: '#d9c476', shape: [[0,0],[1,0],[0,1],[1,1]], price: 180, description: '为所有武器提供 100 点驱动电能容量。每场战斗充满。', stats: { energy: 100 }, synergy: '相邻光束炮：光束伤害 +20%' },
   capacitor: { name: '电解电容器', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1]], price: 120, description: '紧凑储能模块，增加 55 点电能容量。', stats: { energy: 55 }, synergy: '相邻光束炮：光束伤害 +20%' },
   reactor: { name: '核裂变反应堆', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1],[1,1]], price: 420, description: '每秒恢复 3.2 点电能。L 形结构适合填补舱内空隙。', stats: { regen: 3.2 }, synergy: '相邻电池：电能恢复 +25%' },
@@ -15,9 +15,9 @@ const BASE_CATALOG = {
   thruster: { name: '化学推进器', category: 'engine', color: '#d99b71', shape: [[0,0],[1,0],[0,1],[1,1]], price: 240, description: '动力 +1.8，提高移动速度与遭遇逃离概率。', stats: { speed: 1.8 }, synergy: '相邻反应堆：额外动力 +0.5' },
   pointdefense: { name: '弹幕近防炮', category: 'defense', color: '#83aace', shape: [[0,0],[1,0],[1,1]], price: 350, description: '拦截处理量 +22；制导攻击固定减伤 3，多件按处理量加权。', stats: { antiAir: 22,antiAirReduction:3 }, synergy: '相邻扫描仪：拦截处理量 +8' },
   booster: { name: '化学助推器', category: 'engine', color: '#d99b71', shape: [[0,0],[0,1],[0,2]], price: 390, description: '动力 +2.6，擅长高速闪避和脱离战场。', stats: { speed: 2.6 }, synergy: '相邻反应堆：额外动力 +0.5' },
-  scanner: { name: '多谱段扫描仪', category: 'utility', color: '#a7a0df', shape: [[0,0],[1,0]], price: 210, description: '增强制导、近防模块，并略微提高逃离概率。', stats: { scanner: 1 }, synergy: '相邻制导武器 +20%；近防处理量 +8' },
+  scanner: { name: '多谱段扫描仪', category: 'utility', color: '#a7a0df', shape: [[0,0],[1,0]], price: 210, description: '增强导弹、无人机与近防模块，并略微提高逃离概率。', stats: { scanner: 1 }, synergy: '相邻导弹和僚机伤害 +20%，近防处理量 +8' },
   repairbot: { name: '舰体维修机器人', category: 'utility', color: '#a7a0df', shape: [[0,0],[0,1]], price: 280, description: '战斗胜利后自动恢复 15 点舰体，可叠加。', stats: { repair: 15 }, synergy: '战后自动维护，无需相邻模块' },
-  prism: { name: '聚焦棱镜', category: 'utility', color: '#a7a0df', shape: [[0,0]], price: 190, description: '紧凑的光学增强模块。紧邻光束武器时生效。', stats: {}, synergy: '相邻光束炮：光束伤害 +25%' },
+  prism: { name: '聚焦棱镜', category: 'utility', color: '#a7a0df', shape: [[0,0]], price: 190, description: '紧凑的光学增强模块。紧邻普通光束炮时生效。', stats: {}, synergy: '相邻光束炮：光束伤害 +25%' },
   ai_basic: { name: '反应式导航计算机', category: 'ai', color: '#6de0ce', shape: [[0,0]], price: 180, description: '改善自动驾驶的弹道预测与闪避，火控校正使武器伤害提高 8%。无需模块也可自动战斗。', stats: { aiLevel: 2, aiDamageBonus: .08 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
   ai_tactical: { name: '弹道预测计算机', category: 'ai', color: '#79bfdc', shape: [[0,0],[0,1]], price: 420, description: '改善自动驾驶的远程弹道预测、路径规划与安全拾取，火控校正使武器伤害提高 16%。', stats: { aiLevel: 3, aiDamageBonus: .16 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
   ai_advanced: { name: '航迹规划计算机', category: 'ai', color: '#8ea6e8', shape: [[0,0],[0,1],[1,1]], price: 760, description: '增强自动驾驶的路径规划与安全拾取，精密火控校正使武器伤害提高 25%。', stats: { aiLevel: 3, aiDamageBonus: .25 }, synergy: '驾驶能力与火控加成各取最高值，不叠加' },
@@ -58,7 +58,7 @@ export function describeModuleStats(family,stats) {
   if(family==='beam')return `每次光束攻击伤害 ${stats.beam}，独立冷却与耗能；双芯外观只结算一次攻击。`;
   if(['cannon','railgun'].includes(family))return `实弹火力 +${stats.kinetic}。消耗少量驱动电能，敌方装甲可削弱伤害。`;
   if(family==='missile')return `每枚追踪导弹造成 ${stats.missile} 点制导伤害，独立结算敌方防空减伤。边相邻齐射火控器可改为多弹齐射。`;
-  if(family==='drone')return `制导火力 +${stats.missile}。弹体向前飞行并横向修正，敌方防空可削弱伤害；不受导弹弹道挂件影响。`;
+  if(family==='drone')return `部署一架僚机，从机翼外侧向前发射光束，每发伤害 ${stats.beam}。每架独立冷却，消耗舰船电能，受敌方护盾减伤。关闭机舱可收回僚机。`;
   if(['battery','capacitor'].includes(family))return `能量容量 +${stats.energy}，为所有武器提供驱动能源，每场战斗充满。`;
   if(family==='reactor')return `每秒恢复 ${stats.regen} 点能量。需要电池或电容提供储能容量。`;
   if(family==='armor')return `装甲耐久 +${stats.armor}，加入最大舰体；实弹固定减伤 ${stats.armorReduction}，多件按耐久加权。`;

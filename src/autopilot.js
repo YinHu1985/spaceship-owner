@@ -1,4 +1,5 @@
 import { effectiveVolleyDamage } from './combat-damage.js';
+import { isDrone, droneLane } from './combat-drones.js';
 
 /**
  * Deterministic flight planner. It reads only the currently observed battlefield.
@@ -100,8 +101,25 @@ function riskFor(route, bullets, enemies, horizon, level) {
   }
   return risk;
 }
-function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot) {
-  const desired = { x: target?.x ?? width / 2, y: height * .84 };
+// Center on the hull guns when available. With only wing fire and guided
+// missiles, lining the hull up with a small target can miss on both sides.
+function attackLine(player, target, weapons, width) {
+  if (!target) return width / 2;
+  let bestX = target.x, cost = Infinity, bayIndex = 0;
+  for (const w of weapons) {
+    const wing = isDrone(w);
+    const offset = wing ? droneLane(bayIndex++) : 0;
+    if (w.mode === 'off' || w.mode === 'manual' || w.attackType === 'missile' || w.behavior === 'emp') continue;
+    if (!wing) return target.x;
+    const x = clamp(target.x - offset, 35, width - 35);
+    const score = Math.abs(x - player.x) + 10 * Math.abs(x + offset - target.x);
+    if (score < cost) { bestX = x; cost = score; }
+  }
+  return bestX;
+}
+
+function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX) {
+  const desired = { x: aimX, y: height * .84 };
   let dx = clamp(desired.x - player.x, -100, 100), dy = clamp(desired.y - player.y, -50, 50);
   let evading = false;
   const awareness = testAutopilot ? 112 : 82;
@@ -147,11 +165,12 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
   }
 
-  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot);
+  const aimX = attackLine(player, target, stats.weapons || [], width);
+  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
   const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);
   const relevantEnemies = enemies.filter(e => !e.dead && !e.surface && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
-  let desired = within({ x: target?.x ?? width / 2, y: height * .82 }, width, height);
+  let desired = within({ x: aimX, y: height * .82 }, width, height);
   let seekingPickup = null;
   if (level === 3) {
     for (const pickup of pickups) {
@@ -181,7 +200,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   }
   if (level === 3 && testAutopilot) {
     add(approach(player, desired, firstDistance), desired);
-    if (target) add({ x: target.x, y: player.y }, { x: target.x, y: height * .82 });
+    if (target) add({ x: aimX, y: player.y }, { x: aimX, y: height * .82 });
   }
   let best = null, bestScore = Infinity;
   for (const candidate of candidates) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,computeStats,canPlace,CATALOG,resolveItem} from '../src/game.js';
 import {getBaseWeaponProfile} from '../src/weapon-profiles.js';
-import {startCombat} from '../src/combat.js';
+import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
 
 function withCombat(run){
   const keys=['window','document','requestAnimationFrame','cancelAnimationFrame','ResizeObserver','performance'];
@@ -16,7 +16,7 @@ function withCombat(run){
     performance:{configurable:true,value:{now:()=>clock}},ResizeObserver:{configurable:true,value:undefined},
     requestAnimationFrame:{configurable:true,value:fn=>{scheduled=fn;return 1;}},cancelAnimationFrame:{configurable:true,value:()=>{scheduled=null;}},
   });
-  const advance=seconds=>{for(let i=0;i<seconds*60;i++){clock+=1000/60;const next=scheduled;scheduled=null;next?.(clock);}};
+  const advance=seconds=>{for(let i=0;i<seconds*60;i++){clock+=1000/60/DEFAULT_COMBAT_PACE;const next=scheduled;scheduled=null;next?.(clock);}};
   try{return run({canvas,advance});}finally{for(const [key,desc]of previous){if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];}}
 }
 

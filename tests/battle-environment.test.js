@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBattleEnvironment,getSurfacePatch,getSurfacePatches,drawBattleEnvironment} from '../src/battle-environment.js';
+import {drawFlybyLayers} from '../src/battle-parallax.js';
 
 const stellarTypes=['red-dwarf','orange-dwarf','yellow-star','blue-giant','red-giant','white-dwarf','binary','neutron-star','pulsar','black-hole','supernova'];
 const scene=(seed,stellarType='yellow-star',extra={})=>createBattleEnvironment({seed,sceneContext:{stellarType,nodeType:'wild'},...extra});
@@ -72,4 +73,105 @@ test('background renders without mutating simulation or stars and keeps a bounde
     assert.ok(commands.some(([command])=>command==='fillRect'));
     assert.ok(commands.length<1500,'small fixed geometry budget, without per-pixel effects');
   }
+});
+
+function renderAt(environment,t,stars=[],quality=true){
+  const {ctx,commands}=recordingContext();
+  drawBattleEnvironment(ctx,environment,t,{stars,quality});
+  return commands;
+}
+
+test('stars at three depths advance at distinct rates without overtaking a station deck',()=>{
+  const stars=[{x:121.25,y:100,z:.35},{x:311.25,y:100,z:.7},{x:512.25,y:100,z:.93}];
+  for(const env of [createBattleEnvironment({seed:7}),findSurface('station')]){
+    const start=renderAt(env,0,stars),later=renderAt(env,1,stars);
+    const position=(frame,x)=>frame.find(([name,xx])=>name==='fillRect' && xx===x)[2];
+    const [far,middle,near]=stars.map(({x})=>position(later,x)-position(start,x));
+    assert.ok(far>0 && middle>far && near>middle);
+    if(env.surface)assert.ok(near<env.scrollSpeed);
+    assert.deepEqual(renderAt(env,0,stars),start,'rewinding or pausing requires no scroll history');
+  }
+});
+
+test('planetary scenes use water parallax instead of stars and retain the same ground anchors on low quality',()=>{
+  for(const env of [findSurface('ocean'),findSurface('land')]){
+    const stars=[{x:42,y:91,z:.6}],t=10;
+    const detailed=renderAt(env,t,stars);
+    assert.deepEqual(detailed,renderAt(env,t,[]));
+    const simple=renderAt(env,t,stars,false);
+    assert.ok(simple.length<detailed.length);
+    for(const patch of getSurfacePatches(env,t)){
+      for(const frame of [simple,detailed]){
+        assert.ok(frame.some(([name,x,y])=>name==='translate' && x===patch.x && y===patch.y));
+      }
+    }
+    // Sample a cloud's centre before a wrap. Its velocity differs from the hardstand's.
+    const c=env.clouds[0];
+    const current=frame=>frame.find(([name,x])=>name==='translate' && x===c.x)[2];
+    const speed=current(renderAt(env,.1))-current(renderAt(env,0));
+    assert.ok(speed>0 && speed<env.scrollSpeed*.1);
+  }
+});
+
+test('the magnetic field has no abrupt jump when the simulation crosses 36 seconds',()=>{
+  const env={...scene(9,'pulsar'),surface:null};
+  const field=t=>renderAt(env,t).find(([name])=>name==='ellipse')[2];
+  assert.ok(Math.abs(field(36)-field(36-1/60))<1);
+});
+
+test('decorative banks overtake the ground continuously, including on low quality and across a row boundary',()=>{
+  for(const surface of [null,'station','land','ocean']){
+    const env=findSurface(surface);
+    const banks=(t,quality)=>{
+      const {ctx,commands}=recordingContext();
+      drawFlybyLayers(ctx,env,t,quality,[]);
+      return commands.filter(([op])=>op==='translate');
+    };
+    const crossing=(352-env.seed%352)/432;
+    for(const quality of [true,false]){
+      const before=banks(crossing-.05,quality);
+      const after=banks(crossing+.05,quality);
+      const visible=before.filter(([,x,y])=>y>0 && y<850);
+      const speeds=visible.map(([,x,y])=>{
+        const next=after.find(([,xx,yy])=>x===xx && yy>y && yy-y<50);
+        assert.ok(next,'a bank keeps its position when the wrapped row changes');
+        return Math.round((next[2]-y)*10);
+      });
+      assert.ok(speeds.includes(9*env.scrollSpeed));
+      if(quality)assert.ok(speeds.includes(3.5*env.scrollSpeed));
+      assert.deepEqual(before,banks(crossing-.05,quality));
+    }
+  }
+});
+
+test('fast star trails pass above orbital scenery and never appear over the ocean',()=>{
+  const stars=[{x:40,y:180,z:.94}];
+  function streak(env,t){
+    const {ctx,commands}=recordingContext();
+    drawFlybyLayers(ctx,env,t,false,stars);
+    return commands.find(([op,x,y,w,h])=>op==='fillRect' && h>20);
+  }
+  for(const surface of [null,'station']){
+    const env=findSurface(surface);
+    assert.ok(Math.abs(streak(env,.25)[2]-streak(env,0)[2]-160)<1e-8);
+  }
+  assert.equal(streak(findSurface('ocean'),0),undefined);
+});
+
+test('cloud texture is baked once and reused across camera movement and quality switches',()=>{
+  const env=findSurface('land'), {ctx,commands}=recordingContext();
+  let bakes=0;
+  const paint={
+    createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
+    putImageData({data}){
+      bakes++;
+      assert.ok(data.some((value,i)=>i%4===3 && value>120));
+    },
+  };
+  ctx.canvas={ownerDocument:{createElement:()=>({getContext:()=>paint})}};
+  for(const t of [0,.4,.4,1,25]) drawBattleEnvironment(ctx,env,t,{quality:t!==1});
+  const sheets=commands.filter(([op])=>op==='drawImage').map(([,sheet])=>sheet);
+  assert.ok(sheets.length>=5);
+  assert.equal(new Set(sheets).size,1);
+  if(typeof OffscreenCanvas!=='function')assert.equal(bakes,1);
 });

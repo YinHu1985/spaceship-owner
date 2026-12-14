@@ -1,4 +1,5 @@
 import { createBattleEnvironment, getSurfacePatches } from './battle-environment-data.js';
+import { drawFlybyLayers } from './battle-parallax.js';
 import { COMBAT_WIDTH as VIEW_WIDTH, COMBAT_HEIGHT as VIEW_HEIGHT } from './combat-world.js';
 export { createBattleEnvironment, getSurfacePatch, getSurfacePatches } from './battle-environment-data.js';
 
@@ -81,40 +82,124 @@ function drawCoast(ctx,patch,quality){
   ctx.restore();ctx.restore();
 }
 
-export function drawBattleEnvironment(ctx,environment,elapsed=0,{width=VIEW_WIDTH,height=VIEW_HEIGHT,quality=true,stars=[]}={}){
-  const env=environment??createBattleEnvironment(),t=time(elapsed),ocean=env.surface==='ocean',coast=env.surface==='land';
-  ctx.save();ctx.scale(width/VIEW_WIDTH,height/VIEW_HEIGHT);
-  ctx.fillStyle=ocean?'#091c25':coast?'#122222':env.palette.base;ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);
-  if(!ocean&&!coast){
-    const gradient=ctx.createRadialGradient(VIEW_WIDTH*env.hazeX,VIEW_HEIGHT*env.hazeY,10,VIEW_WIDTH*env.hazeX,VIEW_HEIGHT*env.hazeY,VIEW_WIDTH*.95);
-    // Canvas mocks and reduced contexts can omit gradients; the solid palette still distinguishes scenes.
-    if(gradient?.addColorStop){gradient.addColorStop(0,env.palette.haze);gradient.addColorStop(1,env.palette.base);ctx.fillStyle=gradient;ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);}
-    for(const star of stars){
-      const yy=(star.y+t*(18+star.z*42))%(VIEW_HEIGHT+10);
-      ctx.fillStyle=`rgba(171,191,205,${star.z*.46})`;ctx.fillRect(star.x,yy,star.z>.75?1.5:1,star.z>.75?2.7:1);
+// Sample each layer at simulation time. The extra margin keeps both ends of
+// each wrap outside the camera, including at 4× and after a long pause.
+const scrollY=(phase,distance,margin)=>(phase+distance)%(VIEW_HEIGHT+2*margin)-margin;
+
+function mist(ctx,x,y,angle,rx,ry,color){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);
+  const gradient=ctx.createRadialGradient(0,0,0,0,0,1);
+  if(gradient?.addColorStop){
+    gradient.addColorStop(0,color+'17');gradient.addColorStop(.48,color+'0b');gradient.addColorStop(1,color+'00');
+    ctx.fillStyle=gradient;ctx.fillRect(-1,-1,2,2);
+  }
+  ctx.restore();
+}
+
+function drawOrbit(ctx,env,t,stars,quality){
+  const {palette,hazeX,hazeY,clouds}=env;
+  const x=VIEW_WIDTH*hazeX,y=VIEW_HEIGHT*hazeY;
+  const light=ctx.createRadialGradient(x,y,10,x,y,VIEW_WIDTH*.95);
+  if(light?.addColorStop){
+    light.addColorStop(0,palette.haze);light.addColorStop(1,palette.base);
+    ctx.fillStyle=light;ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);
+  }
+  if(quality){
+    for(let i=0;i<Math.min(4,clouds.length);i++){
+      const c=clouds[i];
+      mist(ctx,c.x,scrollY(c.y,t*8,200),c.tilt,c.rx*1.45,c.ry,i===2?'#02070e':palette.dust);
     }
-    if(quality){
-      // Only four local, transparent gradients: no hard-edged cloud silhouettes or full-screen blur.
-      for(let index=0;index<Math.min(4,env.clouds.length);index++){
-        const cloud=env.clouds[index],yy=((cloud.y+t*9)%1400)-240;
-        ctx.save();ctx.translate(cloud.x,yy);ctx.rotate(cloud.tilt);ctx.scale(cloud.rx,cloud.ry);
-        const mist=ctx.createRadialGradient(0,0,0,0,0,1);
-        if(mist?.addColorStop){mist.addColorStop(0,`${env.palette.dust}09`);mist.addColorStop(.4,`${env.palette.dust}04`);mist.addColorStop(1,`${env.palette.dust}00`);ctx.fillStyle=mist;ctx.fillRect(-1,-1,2,2);}
-        ctx.restore();
+    if(['ion-wake','neutron-reach','gravity-well'].includes(palette.id)){
+      // Continuous movement, without jumping the field lines back at a seam.
+      const fieldY=10+Math.sin(t*.068)*90;
+      ctx.strokeStyle=palette.dust+'12';ctx.lineWidth=1;
+      for(let i=0;i<3;i++){
+        ctx.beginPath();ctx.ellipse(360+i*110,fieldY,400+i*85,220+i*70,-.28,0,Math.PI*2);ctx.stroke();
       }
     }
-    // Distant particles follow the local magnetic field; they never resemble enemy fire.
-    if(['ion-wake','neutron-reach','gravity-well'].includes(env.palette.id)){
-      ctx.strokeStyle=`${env.palette.dust}0d`;ctx.lineWidth=1;
-      for(let i=0;i<3;i++){ctx.beginPath();ctx.ellipse(360+i*110,-80+(t*5)%180,400+i*85,220+i*70,-.28,0,Math.PI*2);ctx.stroke();}
+  }
+  // Keep stars behind a station slower than its deck. The open sky has room
+  // for faster stellar parallax. Close dust passes above both in drawFlybyLayers.
+  const station=env.surface==='station';
+  for(let i=0;i<stars.length;i++){
+    const star=stars[i];
+    if(!quality && i%2 && star.z<.8)continue;
+    const near=star.z>.86,far=star.z<.58;
+    const speed=station?(near?39:far?7:17):(near?204:far?22:96);
+    const yy=scrollY(star.y,t*speed,10);
+    ctx.fillStyle=near?'#adc4d96b':far?'#bbd3ea59':'#bfd3e37a';
+    ctx.fillRect(star.x,yy,far?1.2:1.5,near?(station?4:7):far?1.2:2.2);
+  }
+}
+
+// Small broken clusters pass along the margins, leaving the firing lanes quiet.
+const ROCK=[[-13,-2],[-6,-10],[5,-9],[12,-3],[9,7],[-5,10],[-11,5]];
+const RIDGE=[[-13,-2],[-6,-10],[5,-9],[0,-4]];
+const FACET=[[0,-4],[5,-9],[12,-3],[9,7]];
+function drawDebris(ctx,env,t){
+  for(let i=0;i<Math.min(5,env.clouds.length);i++){
+    const c=env.clouds[i],inset=14+c.x*.13;
+    const y=scrollY(env.seed%1000+i*210+c.ry,t*82,60);
+    ctx.save();ctx.translate(i%2?VIEW_WIDTH-inset:inset,y);
+    ctx.rotate(c.tilt*6);ctx.scale(c.rx/165,c.ry/78);
+    polygon(ctx,ROCK);ctx.fillStyle='#060a10a8';ctx.fill();
+    polygon(ctx,RIDGE);ctx.fillStyle=env.palette.dust+'42';ctx.fill();
+    polygon(ctx,FACET);ctx.fillStyle=env.palette.dust+'1c';ctx.fill();
+    ctx.translate(18,-20);ctx.scale(.33,.4);polygon(ctx,ROCK);ctx.fillStyle='#080e158f';ctx.fill();
+    ctx.restore();
+  }
+}
+
+// The lower station trusses slide under the solid deck and its ground units.
+function drawTrusses(ctx,env,t){
+  for(let i=0;i<2;i++){
+    const y=scrollY(env.seed%1300+i*650,t*env.scrollSpeed*.52,200);
+    ctx.save();ctx.translate(i?VIEW_WIDTH-78:78,y);ctx.rotate(i?.21:-.21);
+    ctx.fillStyle='#09131cb5';ctx.fillRect(-32,-163,64,326);
+    ctx.lineWidth=6;ctx.strokeStyle='#2d404996';ctx.beginPath();
+    ctx.moveTo(-27,-163);ctx.lineTo(-27,163);ctx.moveTo(27,-163);ctx.lineTo(27,163);
+    ctx.moveTo(-27,-160);
+    for(let j=1;j<=8;j++)ctx.lineTo(j%2?27:-27,j*40-160);
+    ctx.stroke();
+    ctx.fillStyle='#25353ebb';
+    for(let j=-1;j<=1;j++)ctx.fillRect(-41,j*152-12,82,24);
+    ctx.restore();
+  }
+}
+
+function drawWater(ctx,env,t,quality){
+  const ocean=env.surface==='ocean',distance=t*env.scrollSpeed;
+  // Deep currents, small wave crests, then the coast at its simulation speed.
+  for(let i=0;i<(quality?4:2);i++){
+    const c=env.clouds[i];
+    mist(ctx,c.x,scrollY(c.y,distance*.35,200),c.tilt,c.rx*1.6,c.ry*1.25,ocean?'#477f92':'#4c8275');
+  }
+  ctx.strokeStyle=ocean?'#92bdc522':'#99c1b21a';ctx.lineWidth=1.5;ctx.beginPath();
+  for(let row=0;row<16;row+=quality?1:2){
+    const c=env.clouds[row%env.clouds.length],y=scrollY(row*60,distance*.78,30);
+    for(let col=0;col<3;col++){
+      const x=col*240+c.x%180;
+      ctx.moveTo(x,y);ctx.lineTo(x+18,y-2);ctx.lineTo(x+c.ry,y+1);
     }
-  }else if(quality){
-    ctx.strokeStyle=ocean?'#79959010':'#8096850b';ctx.lineWidth=1;
-    for(let row=0;row<19;row++){
-      const yy=(row*61+t*env.scrollSpeed*.72)%1100-80;
-      for(let col=0;col<4;col++){const xx=col*190+(row%3)*33;ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx+22,yy-2);ctx.lineTo(xx+52,yy+1);ctx.stroke();}
+  }
+  ctx.stroke();
+}
+
+export function drawBattleEnvironment(ctx,environment,elapsed=0,{width=VIEW_WIDTH,height=VIEW_HEIGHT,quality=true,stars=[]}={}){
+  const env=environment??createBattleEnvironment(),t=time(elapsed);
+  const water=env.surface==='ocean'||env.surface==='land';
+  ctx.save();ctx.scale(width/VIEW_WIDTH,height/VIEW_HEIGHT);
+  ctx.fillStyle=water?(env.surface==='ocean'?'#091c25':'#122222'):env.palette.base;
+  ctx.fillRect(0,0,VIEW_WIDTH,VIEW_HEIGHT);
+  if(water)drawWater(ctx,env,t,quality);
+  else{
+    drawOrbit(ctx,env,t,stars,quality);
+    if(quality){
+      if(env.surface==='station')drawTrusses(ctx,env,t);
+      else drawDebris(ctx,env,t);
     }
   }
   for(const patch of getSurfacePatches(env,t))patch.kind==='station'?drawStation(ctx,patch,quality):drawCoast(ctx,patch,quality);
+  drawFlybyLayers(ctx,env,t,quality,stars);
   ctx.restore();
 }

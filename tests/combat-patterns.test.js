@@ -119,8 +119,8 @@ test('guidance retains its lock, reacquires after death, favors side targets and
   assert.ok(Math.abs(Math.hypot(projectile.vx, projectile.vy) - MISSILE_SPEED) < 1e-8);
 });
 
-test('side launch is independent of salvo size, bends forward without a side target, and leaves drone guidance intact', () => {
-  const { simulation } = battle([{ ...missile, launchMode: 'side' }, { ...missile, id: 'drone', family: 'drone' }]);
+test('side launch is independent of salvo size, bends forward without a side target, and leaves wing beams straight', () => {
+  const { simulation } = battle([{ ...missile, launchMode: 'side' }, { id: 'drone', family: 'drone', mode: 'manual', attackType: 'beam', damage: 15, interval: .3, energyCost: .9 }]);
   simulation.manualFire('missile'); simulation.manualFire('drone');
   const initial = friendly(simulation), side = initial.find(projectile => projectile.weaponId === 'missile');
   assert.equal(side.vy, 0);
@@ -130,7 +130,8 @@ test('side launch is independent of salvo size, bends forward without a side tar
   const turned = friendly(simulation).find(projectile => projectile.weaponId === 'missile');
   assert.ok(turned.vy < -250 && Math.abs(turned.vx) < MISSILE_SPEED);
   const drone = friendly(simulation).find(projectile => projectile.weaponId === 'drone');
-  assert.equal(drone.vy, -340);
+  assert.equal(drone.vy, -740);
+  assert.equal(drone.vx, 0);
 });
 
 test('live pattern changes preserve cooldowns and every in-flight projectile keeps its emitted properties', () => {

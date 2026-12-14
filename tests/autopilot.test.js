@@ -18,6 +18,20 @@ test('an explicit level zero requests manual control from the planner', () => {
   assert.deepEqual(plan, { x: pilot.x, y: pilot.y, decision: '手动驾驶', target: null, path: [] });
 });
 
+test('all pilots align an active wing gun when it is the only automatic forward fire', () => {
+  const drone = { family:'drone', attackType:'beam', mode:'auto', damage:15 };
+  const missile = { family:'missile', attackType:'missile', mode:'auto', damage:60 };
+  const target = { x:360, y:150, hp:25, r:19 };
+  for (const level of [1,2,3]) {
+    const plan = weapons => planAutopilot({level,player:pilot,enemies:[target],stats:{weapons}});
+    const left = plan([drone,missile]);
+    assert.equal(left.x,418);
+    assert.deepEqual(left.target,{x:360,y:150});
+    assert.equal(plan([{...drone,mode:'off'},drone]).x,302);
+    assert.equal(plan([drone,...shipStats.weapons]).x,360);
+  }
+});
+
 test('all AI tiers are deterministic and do not mutate observed state', () => {
   const input = deepFreeze(structuredClone(scene));
   for (const level of [1, 2, 3]) for(const testAutopilot of [false,true]) {

@@ -18,16 +18,18 @@ const variants = [
 ];
 const modifierFamilies = ['missile_salvo', 'beam_ripple', 'kinetic_spread', 'missile_side'];
 
-test('missile technology improves its single projectile without changing drones or energy costs', () => {
+test('missile and wing drone profiles use separate damage types and energy costs at every tier', () => {
   const missileDamage = [60, 77, 99, 129, 168, 219], droneDamage = [15, 19, 25, 32, 42, 55];
   for (const [index, rarity] of Object.keys(RARITIES).entries()) {
     const missile = resolveItem(familyVariant('missile', rarity)), drone = resolveItem(familyVariant('drone', rarity));
     assert.equal(missile.stats.missile, missileDamage[index]);
     assert.equal(missile.weapon.interval, 1.2);
     assert.equal(missile.weapon.energyCost, [4, 5.12, 6.6, 8.6, 11.2, 14.6][index]);
-    assert.equal(drone.stats.missile, droneDamage[index]);
-    assert.equal(drone.weapon.interval, 1.15);
-    assert.equal(drone.weapon.energyCost, [2.8, 3.584, 4.62, 6.02, 7.84, 10.22][index]);
+    assert.equal(drone.category, 'drone');
+    assert.equal(drone.weapon.attackType, 'beam');
+    assert.equal(drone.stats.beam, droneDamage[index]);
+    assert.equal(drone.weapon.interval, .3);
+    assert.equal(drone.weapon.energyCost, [.9, 1.152, 1.485, 1.935, 2.52, 3.285][index]);
   }
 });
 

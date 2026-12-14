@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startCombat } from '../src/combat.js';
+import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
 import { createBattleEnvironment, getSurfacePatch } from '../src/battle-environment.js';
 import { planAutopilot } from '../src/autopilot.js';
 
@@ -25,7 +25,7 @@ function withBattleEnvironment(run) {
     cancelAnimationFrame: { configurable: true, writable: true, value: () => { scheduled = null; } },
     ResizeObserver: { configurable: true, writable: true, value: undefined },
   });
-  const frame = (milliseconds = 1000 / 60) => { const next = scheduled; scheduled = null; clock += milliseconds; next?.(clock); };
+  const frame = (milliseconds = 1000 / 60) => { const next = scheduled; scheduled = null; clock += milliseconds / DEFAULT_COMBAT_PACE; next?.(clock); };
   const advance = seconds => { for (let i = 0; i < seconds * 60; i++) frame(); };
   const fire = (kind, event, data = {}) => listeners[kind].get(event)?.({ preventDefault: noop, target: canvas, ...data });
   try { return run({ canvas, listeners, frame, advance, fire, bounds, scheduled: () => scheduled }); }

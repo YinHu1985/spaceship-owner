@@ -12,6 +12,7 @@ import { rng } from './random.js';
 import { planCombatFormation } from './combat-formations.js';
 import { sampleCombatManeuver } from './combat-maneuvers.js';
 import { createCombatTelemetry } from './combat-telemetry.js';
+import { createDroneWing, DRONE_MUZZLE_Y, isDrone } from './combat-drones.js';
 
 /**
  * Deterministic battle rules. One step is exactly 1/60 s; callers own clocks and input devices.
@@ -81,6 +82,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   // Keep runtime history by permanent instance ID, including weapons that are
   // switched off or temporarily absent from a loadout update.
   const weaponMemory = new Map();
+  const wing = createDroneWing();
   let weaponStates = prepareWeapons(stats.weapons);
   const telemetry = createCombatTelemetry(weaponStates);
   const projectileCounts = { friendly: 0, hostile: 0 };
@@ -98,10 +100,14 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     return { ...source, weapons: (source.weapons || []).map(w => ({ ...w })) };
   }
   function prepareWeapons(weapons) {
-    return (weapons || []).filter(w => attackTypes.has(w.attackType)).map((weapon, index) => {
+    const mounted = (weapons || []).filter(w => attackTypes.has(w.attackType));
+    const hullCount = mounted.filter(w => !isDrone(w)).length;
+    let hullIndex = 0;
+    const prepared = mounted.map((weapon,index) => {
       const remembered = weaponMemory.get(weapon.id);
       const mode=weapon.mode||'auto',intervalTicks=Math.max(1,(Number(weapon.interval)||.25)/STEP);
-      const current = { ...weapon, index, mode, nextTick: remembered?.nextTick ?? simTick, shots: remembered?.shots ?? 0,
+      const offset = !isDrone(weapon) && hullCount>1 ? (hullIndex++/(hullCount-1)-.5)*32 : 0;
+      const current = { ...weapon, index, offset, mode, nextTick: remembered?.nextTick ?? simTick, shots: remembered?.shots ?? 0,
         cadenceContinuous:!!remembered?.cadenceContinuous&&remembered.mode===mode&&mode!=='off'&&remembered.intervalTicks===intervalTicks,
         activeUntil: remembered?.activeUntil ?? 0, beamTick: remembered?.beamTick ?? 0,
         durationTicks: Math.max(1, Math.round((weapon.duration || 3) / STEP)), beamTickInterval: Math.max(1, Math.round((weapon.tickInterval || .15) / STEP)), width: Math.max(10, weapon.width || 65),
@@ -110,6 +116,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       weaponMemory.set(weapon.id, current);
       return current;
     });
+    wing.sync(prepared,player,elapsed);
+    return prepared;
   }
 
   function snapshot() {
@@ -117,7 +125,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
     return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
       sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,departed:patrolDeparted,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({id:e.id,formation:e.formation??null,formationId:e.formationId??null,maneuver:e.flight?.maneuver??null,flightPhase:e.flightPhase??null,heading:e.heading||0,volleys:e.volleyCount||0,modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
-      maxHull, maxShield, maxEnergy, loadoutVersion, report:telemetry.snapshot(elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
+      drones:wing.snapshot(), maxHull, maxShield, maxEnergy, loadoutVersion, report:telemetry.snapshot(elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
   }
@@ -135,6 +143,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (!nextStats || typeof nextStats !== 'object' || !Array.isArray(nextStats.weapons)
       || ['maxHull', 'shield', 'energy', 'speed', 'regen', 'aiLevel', 'armorReduction', 'shieldReduction', 'antiAirReduction', 'antiAir'].some(key => nextStats[key] !== undefined && (!Number.isFinite(nextStats[key]) || nextStats[key] < 0))
       || nextStats.weapons.some(w => !w || typeof w.id !== 'string' || !attackTypes.has(w.attackType) || !Number.isFinite(w.damage) || w.damage < 0
+        || (isDrone(w) && (w.attackType!=='beam' || w.projectilePattern || (w.behavior && w.behavior!=='projectile')))
         || (w.behavior!==undefined&&!['projectile','emp','sustained'].includes(w.behavior))
         || ['duration','tickInterval','width'].some(key=>w[key]!==undefined&&(!Number.isFinite(w[key])||w[key]<=0))
         || (w.projectilePattern!==undefined&&!['ripple','spread'].includes(w.projectilePattern))
@@ -271,8 +280,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       && (weapon.energyCost > maxEnergy || player.energy + 1e-9 < weapon.energyCost || waitingForAllocation.has(weapon.id))) telemetry.recordStarved(weapon, STEP);
   }
   function emitWeapon(weapon) {
-    const type = weapon.attackType;
-    const offset = weaponStates.length > 1 ? (weapon.index / (weaponStates.length - 1) - .5) * 32 : 0;
+    const {attackType:type,offset} = weapon;
     if (weapon.behavior === 'emp') {
       for (const b of bullets) if (!b.friendly && !b.dead) { b.dead=true; telemetry.recordClear(); }
       for (const e of enemies) {
@@ -316,9 +324,14 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
         weaponId: weapon.id, damage: weapon.damage, r: 4, life: 3, projectilePattern: 'ripple',
         rippleDistance: 0, rippleMaxWidth: weapon.rippleMaxWidth, rippleGrowthDistance: weapon.rippleGrowthDistance,
         rippleMaxTargets: weapon.rippleMaxTargets, rippleHitIds: [] })) return false;
-    } else if (!bullet({ x: player.x + offset, y: player.y + (type === 'missile' ? 4 : -29), vx: type === 'missile' ? offset * 2 : 0,
-        vy: type === 'beam' ? -740 : type === 'kinetic' ? -640 : -340, type, friendly: true, weaponId: weapon.id,
-        damage: weapon.damage, r: type === 'missile' ? 6 : 4, life: type === 'missile' ? 6 : 3 })) return false;
+    } else {
+      const drone = wing.get(weapon.id);
+      const x = drone ? drone.x : player.x + offset;
+      const y = drone ? drone.y + DRONE_MUZZLE_Y : player.y - 29;
+      if (!bullet({ x,y, vx:0, vy:type==='beam'?-740:-640, type, friendly:true, weaponId:weapon.id,
+        damage:weapon.damage, r:4, life:3, ...(drone?{fromDrone:true}:{}) })) return false;
+      if (drone) drone.flash = 1;
+    }
     player.energy = Math.max(0, player.energy - weapon.energyCost);
     // Retain only sub-tick rounding from an uninterrupted cadence. A delayed
     // shot (energy, projectile limit or a late click) starts a fresh interval;
@@ -601,6 +614,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     }
     player.x = clamp(player.x, 32, W - 32);
     player.y = clamp(player.y, 55, H - 45);
+    wing.update(player,elapsed);
     player.energy = Math.min(maxEnergy, player.energy + Math.max(0, stats.regen || 0) * dt);
     if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt);
     fire();
@@ -646,14 +660,11 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       const rippleFrom = b.projectilePattern === 'ripple' ? { x: b.x, y: b.y, distance: b.rippleDistance } : null;
       b.life -= dt;
       if (b.type === 'missile') {
-        if (b.friendly && b.guided) {
+        if (b.friendly) {
           updateMissileGuidance(b, enemies, bullets, W, H, simTick, dt);
         } else {
-          const aim = b.friendly ? enemies.find(e => !e.dead && e.y < b.y + 30) : player;
-          if (aim) {
-            const desiredVx = clamp((aim.x + (b.laneOffset || 0) - b.x) * 3, -220, 220);
-            b.vx += (desiredVx - b.vx) * dt * (b.friendly ? 4 : .8);
-          }
+          const desiredVx = clamp((player.x + (b.laneOffset || 0) - b.x) * 3, -220, 220);
+          b.vx += (desiredVx - b.vx) * dt * .8;
         }
       }
       b.x += b.vx * dt;
@@ -728,7 +739,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   function frame() {
     return {
       alive, done, paused, elapsed, simTick, autopilot: autoEnabled, aiLevel,
-      player: { ...player }, maxShield, maxEnergy,
+      player: { ...player }, drones:wing.snapshot(), maxShield, maxEnergy,
       environment: { ...environment, palette: { ...environment.palette }, clouds: environment.clouds.map(cloud => ({ ...cloud })) },
       enemies: enemies.map(enemy => ({ ...enemy,...(enemy.flight?{flight:{...enemy.flight}}:{}),...(enemy.retreat?{retreat:{...enemy.retreat}}:{}) })), bullets: bullets.map(projectile => ({ ...projectile,
         ...(projectile.rippleHitIds ? { rippleHitIds: [...projectile.rippleHitIds] } : {}) })),

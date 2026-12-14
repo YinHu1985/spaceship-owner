@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SHIP_COLORS, SHIP_NAME_POOL, randomShipName, renderPlayerShip, drawPlayerShip } from '../src/player-art.js';
+import { SHIP_COLORS, SHIP_NAME_POOL, randomShipName, renderPlayerShip, drawPlayerShip, drawWingDrone, renderDockedDrone } from '../src/player-art.js';
+import { moduleArt } from '../src/art.js';
 import { renderNewGame } from '../src/main-menu.js';
 
 test('ship previews escape names and distinguish paint and functional hull silhouettes',()=>{
@@ -26,6 +27,46 @@ test('Canvas hull drawing uses finite bounded cached geometry and low detail rem
     assert.ok(full.some(([key,value])=>key==='fillStyle'&&value===SHIP_COLORS[color].paint));
     for(const [key,x,y]of full)if(['moveTo','lineTo'].includes(key))assert.ok(Math.abs(x)<=37&&y>=-44&&y<=58);
     assert.deepEqual(paint(configuration,color,true),full);
+  }
+});
+
+test('wing drones use the player paint, stay compact, and bank around the beam origin',()=>{
+  function paint(color,options){
+    const calls=[];
+    const ctx=new Proxy({},{
+      get:(_,key)=>(...args)=>{assert.ok(args.every(Number.isFinite));calls.push([key,...args]);},
+      set:(_,key,value)=>{calls.push([key,value]);return true;},
+    });
+    drawWingDrone(ctx,{color},options);
+    return calls;
+  }
+  for(const [color,palette] of Object.entries(SHIP_COLORS)){
+    const options={detail:true,bank:-1,flash:.8};
+    const full=paint(color,options),low=paint(color,{...options,detail:false});
+    assert.deepEqual(full,paint(color,options));
+    assert.ok(low.length<full.length);
+    for(const calls of [full,low]){
+      assert.equal(calls[0][0],'save');
+      assert.equal(calls.at(-1)[0],'restore');
+      assert.ok(calls.some(([key,value])=>key==='fillStyle'&&value===palette.paint));
+      assert.deepEqual(calls.filter(([key])=>key==='translate'),[['translate',0,-11],['translate',0,11]]);
+      assert.ok(calls.some(([key,x,y])=>key==='arc'&&x===0&&y===-11));
+      for(const [key,x,y] of calls)if(['moveTo','lineTo'].includes(key))assert.ok(Math.abs(x)<=11&&y>=-11&&y<=14);
+    }
+  }
+  const idle=paint('teal',{flash:0,thrust:0});
+  assert.ok(!idle.some(([key,x,y])=>key==='arc'&&x===0&&y===-11));
+  assert.ok(!idle.some(([key,,y])=>key==='lineTo'&&y>8));
+});
+
+test('every drone launcher tile shows its parked airframe in a T-shaped rack',()=>{
+  const airframe=renderDockedDrone();
+  assert.match(airframe,/<polygon/);
+  for(const rarity of ['','_green','_blue','_purple','_orange','_red']){
+    const tile=moduleArt('drone'+rarity);
+    assert.match(tile,/viewBox="0 0 180 120"/);
+    assert.ok(tile.includes(airframe));
+    assert.doesNotMatch(tile,/undefined|NaN/);
   }
 });
 
