@@ -50,13 +50,14 @@ export function renderBattleModuleControls(state,id,stats=computeStats(state)) {
   const values=weaponStats?[[weaponStats.behavior==='sustained'?'每段伤害':weaponStats.behavior==='emp'?'首领伤害':count>1?'每枚伤害':'单发伤害',weaponStats.damage],...(count>1?[['每轮弹数',count],['整轮伤害',weaponStats.damage*count]]:[]),[count>1?'电能 / 轮':'电能 / 发',weaponStats.energyCost],[weaponStats.behavior?'充能时间':'射击间隔',`${number(weaponStats.interval)}s`],...(weaponStats.behavior==='sustained'?[['照射 / 结算',`${weaponStats.duration}s / ${weaponStats.tickInterval}s`]]:[])]:Object.entries(def.stats).filter(([key,value])=>statLabels[key]&&value).slice(0,2).map(([key,value])=>[statLabels[key],key==='aiDamageBonus'?`${Math.round(value*100)}%`:value]);
   return `<section class="bay-module-controls mode-${mode}" id="battle-module-controls" data-selected-module="${escape(item.id)}" style="${rarityStyle(item)}">
     <div class="bay-control-heading"><span class="bay-control-art">${moduleArt(item.type)}</span><div><small>${categories[def.category]||'模块控制'} · ${quality.label}</small><h3>${escape(itemDisplayName(def))}</h3></div></div>
-    <div class="bay-control-status"><i></i><span ${weapon?`data-weapon-status="${escape(item.id)}"`:`data-module-status="${escape(item.id)}"`}>${initialStatus(mode,weapon)}</span><b data-module-mode="${escape(item.id)}">${labels[mode]}</b></div>
     <div class="bay-mode-controls" role="group" aria-label="${escape(def.name)}运行模式">${modes.map(value=>`<button type="button" data-action="module-mode" data-module-id="${escape(item.id)}" data-mode="${value}" aria-pressed="${value===mode}" class="mode-${value}">${value==='off'?icon('pause',13):value==='manual'?icon('target',14):icon('bolt',14)}${labels[value]}</button>`).join('')}</div>
     ${weapon?`<div class="bay-ready-track" role="progressbar" aria-label="武器冷却" aria-valuemin="0" aria-valuemax="100"><i data-weapon-cooldown="${escape(item.id)}" style="width:0%"></i></div>${fireButton(item,{mode})}`:''}
+    ${renderWeaponBindings(state,item)}
+    <div class="bay-control-status"><i></i><span ${weapon?`data-weapon-status="${escape(item.id)}"`:`data-module-status="${escape(item.id)}"`}>${initialStatus(mode,weapon)}</span><b data-module-mode="${escape(item.id)}">${labels[mode]}</b></div>
     ${values.length?`<div class="bay-selected-stats">${values.map(([label,value])=>`<span>${label}<b>${typeof value==='number'?number(value):escape(value)}</b></span>`).join('')}</div>`:''}
     ${weaponStats&&weaponPatternText(weaponStats)?`<span class="bay-control-serial">${escape(weaponPatternText(weaponStats))}</span>`:''}
     ${renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}
-    ${renderWeaponBindings(state,item)}${def.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}
+    ${def.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}
     <span class="bay-control-serial">${escape(item.id)} · ${getShape(item.type).length} 格</span>
   </section>`;
 }

@@ -1,3 +1,6 @@
+import { bindChartOverlay } from './chart-overlay.js';
+import { renderNodeIntel } from '../views/map-menu.js';
+import { renderVoyageLog } from '../views/voyage-log.js';
 import { moveTo } from '../../voyage.js';
 import { createRouteNavigator } from '../../navigation.js';
 import { animateMapHop, centerStarMapNode } from '../../star-map.js';
@@ -14,7 +17,7 @@ export function createMapController({
 }) {
   const $ = selector => document.querySelector(selector);
   const viewEvents = createEventScope();
-  let camera = null, destroyed = false;
+  let camera = null, overlay = null, destroyed = false;
   let travel = { active:false, routeIds:[], hopping:false };
   const navigator = createRouteNavigator({
     getState,
@@ -36,41 +39,77 @@ export function createMapController({
     },
     onChange: snapshot => {
       const sameHop=travel.hopping&&snapshot.hopping&&travel.fromId===snapshot.fromId&&travel.toId===snapshot.toId;
+      const stopped = travel.active && !snapshot.active;
       travel=snapshot;
       if(destroyed)return;
       if(sameHop){updateTravelStatus();return;}
-      render();if(travel.active)center(travel.toId||getState().map.currentId);
+      if(stopped) Object.assign(getUI(),{node:getState().map.currentId,mapMenu:'arrival'});
+      render();
+      if(travel.active || stopped)center(travel.toId||getState().map.currentId);
     },
     onStop: ({reason,result}) => {
       if(destroyed)return;
       if(reason==='cancelled')notify('自动航行已取消。');
-      else if(reason==='occupation-warning'){getUI().node=result.nodeId;render();notify(result.message,true);}
+      else if(reason==='occupation-warning'){Object.assign(getUI(),{node:result.nodeId,mapMenu:'expanded'});render();center(result.nodeId);notify(result.message,true);}
       else if(['error','interrupted','state-changed'].includes(reason))notify('航行已中断，请重新选择目的地。',true);
       else if(result?.ok&&!getUI().modal)notify(result.message);
     },
   });
 
-  function disposeView(){viewEvents.clear();camera?.destroy();camera=null;}
-  function selectNode(node){
+  function disposeView(){
+    viewEvents.clear();
+    overlay?.destroy();overlay=null;
+    camera?.destroy();camera=null;
+  }
+  function dismissMenu({restoreFocus=false}={}){
     const ui=getUI();
-    if(node.dataset.node){if(travel.active)return;ui.node=node.dataset.node;}
+    if(ui.modal || travel.active || ui.mapMenu==='hidden')return;
+    const previous=$('[data-map-viewport] .selected')?.dataset;
+    ui.mapMenu='hidden';
+    if(ui.mapView==='sectors')ui.sector=getState().sector;
+    else ui.node=getState().map.currentId;
+    render();
+    if(restoreFocus && previous){
+      const nodes=document.querySelectorAll('[data-map-viewport] [data-node],[data-map-viewport] [data-sector-select]');
+      [...nodes].find(node=>(node.dataset.node??node.dataset.sectorSelect)===(previous.node??previous.sectorSelect))?.focus({preventScroll:true});
+    }
+  }
+  function selectNode(node,event){
+    const ui=getUI();
+    if(travel.active)return;
+    if(node.dataset.node)ui.node=node.dataset.node;
     else if(node.dataset.sectorSelect)ui.sector=Number(node.dataset.sectorSelect);
     else return;
+    const neighbor=node.classList?.contains('chart-neighbor');
+    ui.mapMenu='expanded';
     render();
+    if(neighbor)center(ui.sector);
+    if(event?.detail===0){
+      const action=$('[data-chart-menu] .primary:not(:disabled)')||$('[data-chart-menu] [data-action="map-info"]');
+      action?.focus({preventScroll:true});
+    }
   }
   function bind(){
     if(destroyed)return;
     disposeView();
     const kind=getUI().mapView==='sectors'?'sectors':'local',view=$(`[data-map-viewport="${kind}"]`),prefs=preferences.get(kind);
     applyDisplay(kind,prefs);
-    camera=createViewport(view,{zoom:prefs.zoom,autoFit:prefs.autoFit,onSelectNode:selectNode,onZoom:(zoom,{autoFit}={})=>{
+    camera=createViewport(view,{zoom:prefs.zoom,autoFit:prefs.autoFit,onSelectNode:selectNode,onSelectSpace:dismissMenu,onZoom:(zoom,{autoFit}={})=>{
+      overlay?.requestUpdate();
       const next=preferences.update(kind,{zoom,autoFit:!!autoFit});updateMapControls(document,kind,next);
     }});
     updateMapControls(document,kind,{...prefs,zoom:camera.getZoom()});
-    document.querySelectorAll('[data-node]').forEach(node=>{
-      node.disabled=travel.active;viewEvents.listen(node,'click',()=>selectNode(node));
+    overlay=bindChartOverlay(view,window);
+    viewEvents.listen(document,'keydown',event=>{
+      if(event.key!=='Escape'||getUI().modal||event.defaultPrevented)return;
+      const display=$('.map-display-menu[open]');
+      if(display){display.open=false;return;}
+      if(overlay){event.preventDefault();dismissMenu({restoreFocus:true});}
     });
-    document.querySelectorAll('[data-sector-select]').forEach(node=>viewEvents.listen(node,'click',()=>selectNode(node)));
+    document.querySelectorAll('[data-node]').forEach(node=>{
+      node.disabled=travel.active;viewEvents.listen(node,'click',event=>selectNode(node,event));
+    });
+    document.querySelectorAll('[data-sector-select]').forEach(node=>viewEvents.listen(node,'click',event=>selectNode(node,event)));
     document.querySelectorAll('[data-map-action]').forEach(button=>viewEvents.listen(button,'click',()=>{
       const action=button.dataset.mapAction;
       if(action==='zoom-in'||action==='zoom-out')camera.setZoom(camera.getZoom()+(action==='zoom-in'?1:-1)*MAP_ZOOM_LIMITS.step);
@@ -91,8 +130,9 @@ export function createMapController({
     for(const key of ['names','markers','difficulty','routes','regions'])stage.setAttribute(`data-map-${key}`,String(prefs[key]));
     const legend=view.closest('.galaxy-panel')?.querySelector('.starmap-legend,.sector-map-legend');
     if(legend)legend.hidden=!prefs.markers&&!prefs.routes;
-    camera?.refreshAnnotations();
+    refreshAnnotations();
   }
+  function refreshAnnotations(){camera?.refreshAnnotations();overlay?.update();}
   function updateTravelStatus(){
     const status=$('[data-travel-status]');if(status)status.innerHTML=renderTravelStatus({state:getState(),travel});
     document.querySelectorAll('[data-action="cancel-travel"]').forEach(node=>{
@@ -101,9 +141,11 @@ export function createMapController({
   }
   function stop(reason='navigation'){if(navigator.isActive())navigator.cancel(reason,{abortCurrent:true});}
   function center(id=getState().map.currentId){
-    const view=$('.starmap-viewport');
-    const node=[...(view?.querySelectorAll('[data-node]')||[])].find(node=>node.dataset.node===id);
-    centerStarMapNode(view,node);camera?.refreshAnnotations();
+    const sectors=getUI().mapView==='sectors';
+    const view=$(sectors?'.sector-map-viewport':'.starmap-viewport');
+    const node=[...(view?.querySelectorAll(sectors?'[data-sector-select]':'[data-node]')||[])]
+      .find(node=>(node.dataset.node??node.dataset.sectorSelect)===String(id));
+    centerStarMapNode(view,node);refreshAnnotations();
   }
   function begin(){
     if(destroyed||getUI().modal||isBattleActive()||document.hidden)return;
@@ -117,7 +159,9 @@ export function createMapController({
     cancel:()=>navigator.cancel('cancelled'),
     getTravel:()=>({...travel,routeIds:[...travel.routeIds]}),
     isActive:()=>navigator.isActive(),
-    refreshAnnotations:()=>camera?.refreshAnnotations(),
+    refreshAnnotations,dismissMenu,
+    showNodeIntel:()=>showModal(renderNodeIntel({state:getState(),ui:getUI()}),'chart-intel-modal'),
+    showLog:()=>showModal(renderVoyageLog(getState()),'voyage-log-modal'),
     showRouteDetails:()=>showModal(renderRouteDetails({state:getState(),ui:getUI()}),'route-detail-modal'),
     destroy(){destroyed=true;navigator.destroy();disposeView();},
   };

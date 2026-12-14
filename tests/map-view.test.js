@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createMapPreferences, MAP_VIEW_STORAGE_KEY, DEFAULT_MAP_PREFERENCES, MAP_DISPLAY_PRESETS, normalizeMapPreferences, renderMapControls, setupMapViewport, nearestMapNode } from '../src/map-view.js';
 
 function storage(value){const values=new Map(value===undefined?[]:[[MAP_VIEW_STORAGE_KEY,value]]);return {values,getItem:key=>values.get(key),setItem:(key,next)=>values.set(key,next)};}
-function cameraHarness({width=600,height=400,chartWidth=1000,chartHeight=700,zoom=1,autoFit=false,nodes=[],onSelectNode,measureAnnotations=false}={}){
+function cameraHarness({width=600,height=400,chartWidth=1000,chartHeight=700,zoom=1,autoFit=false,nodes=[],onSelectNode,onSelectSpace,kind,measureAnnotations=false}={}){
   const listeners=new Map(),changes=[],classes=new Set(),captures=[],annotationReads=[];let left=0,top=0;
   const stage={dataset:{mapWidth:String(chartWidth),mapHeight:String(chartHeight)},style:{},querySelectorAll:()=>nodes};
   const surface={style:{},querySelector:()=>stage,getBoundingClientRect:()=>({left:21+Math.max(0,(view.clientWidth-parseFloat(surface.style.width))/2)-view.scrollLeft,top:101+Math.max(0,(view.clientHeight-parseFloat(surface.style.height))/2)-view.scrollTop})};
-  const view={clientWidth:width,clientHeight:height,clientLeft:1,clientTop:1,style:{setProperty(){}},classList:{add:className=>classes.add(className),remove:className=>classes.delete(className)},querySelector:()=>surface,getBoundingClientRect:()=>({left:20,top:100}),setPointerCapture(id){captures.push(id);},
+  const view={dataset:{mapViewport:kind},clientWidth:width,clientHeight:height,clientLeft:1,clientTop:1,style:{setProperty(){}},classList:{add:className=>classes.add(className),remove:className=>classes.delete(className)},querySelector:()=>surface,getBoundingClientRect:()=>({left:20,top:100}),setPointerCapture(id){captures.push(id);},
     addEventListener(type,handler){listeners.set(type,handler);},removeEventListener(type){listeners.delete(type);},
     get scrollLeft(){return left;},set scrollLeft(value){left=Math.max(0,Math.min(Math.max(0,parseFloat(surface.style.width)-view.clientWidth),value));},
     get scrollTop(){return top;},set scrollTop(value){top=Math.max(0,Math.min(Math.max(0,parseFloat(surface.style.height)-view.clientHeight),value));},
@@ -16,7 +16,7 @@ function cameraHarness({width=600,height=400,chartWidth=1000,chartHeight=700,zoo
     stage.addEventListener=()=>{};stage.removeEventListener=()=>{};stage.closest=()=>view;
     stage.getBoundingClientRect=()=>{annotationReads.push({left:view.scrollLeft,top:view.scrollTop,transform:stage.style.transform});return {...surface.getBoundingClientRect(),width:parseFloat(surface.style.width),height:parseFloat(surface.style.height)};};
   }
-  const controller=setupMapViewport(view,{zoom,autoFit,onZoom:(scale,options)=>changes.push({scale,...options}),onSelectNode});
+  const controller=setupMapViewport(view,{zoom,autoFit,onZoom:(scale,options)=>changes.push({scale,...options}),onSelectNode,onSelectSpace});
   const fire=(type,properties={})=>{const event={type,detail:1,button:0,pointerId:1,pointerType:'mouse',clientX:0,clientY:0,target:{closest:()=>null},preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;},...properties};listeners.get(type)?.(event);return event;};
   return {view,surface,stage,controller,changes,listeners,classes,captures,annotationReads,fire};
 }
@@ -279,4 +279,25 @@ test('fit includes the largest 120-system chart on a narrow phone viewport',()=>
     assert.ok(parseFloat(h.surface.style.height)<=440);
     assert.equal(h.controller.getAutoFit(),true);h.controller.destroy();
   }
+});
+
+test('local fit covers the available aspect without stretching the spiral overview',()=>{
+  const options={width:1100,height:520,autoFit:true};
+  const local=cameraHarness({...options,kind:'local'}),galaxy=cameraHarness({...options,kind:'sectors'});
+  const aspect=h=>parseFloat(h.stage.style.width)/parseFloat(h.stage.style.height);
+  assert.ok(Math.abs(aspect(local)-options.width/options.height)<0.01);
+  assert.equal(aspect(galaxy),1000/700);
+  assert.ok(parseFloat(local.surface.style.width)>1000);
+  local.controller.destroy();galaxy.controller.destroy();
+});
+
+test('an intentional click on empty space closes the menu, while panning and keyboard clicks leave it open',()=>{
+  let dismissed=0;
+  const h=cameraHarness({onSelectNode(){},onSelectSpace(){dismissed++;}});
+  h.fire('pointerdown',{clientX:300,clientY:240});
+  h.fire('pointermove',{clientX:210,clientY:204});h.fire('pointerup');
+  h.fire('click');h.fire('click',{detail:0});assert.equal(dismissed,0);
+  h.fire('click',{target:{closest:()=>({tagName:'BUTTON'})}});assert.equal(dismissed,0);
+  h.fire('click');assert.equal(dismissed,1);
+  h.controller.destroy();
 });

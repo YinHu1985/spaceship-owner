@@ -5,7 +5,12 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
     deselect() { const ui=getUI(); ui.selected=null;ui.lootSelected=null;inventory.refreshInventory(); },
     rotate(button) { const ui=getUI();if(button.dataset.moduleId&&ui.selected!==button.dataset.moduleId)return;inventory.rotateSelection(); },
     'rotate-drag': () => inventory.rotateActiveDrag(),
-    store() { const ui=getUI();if(act(G.toCargo(getState(),ui.selected)))ui.selected=null;inventory.refreshInventory(); },
+    store(button) {
+      const {selected} = getUI();
+      if (button?.dataset?.moduleId && button.dataset.moduleId !== selected) return;
+      // The cargo placement may have rotated the item. Select its new footprint.
+      if (act(G.toCargo(getState(),selected))) inventory.selectModule(inventory.inventoryItem(selected));
+    },
     'cargo-arrange'() { act(G.autoArrangeCargo(getState()));getUI().selected=null;inventory.refreshInventory(); },
     discard: button => dialogs.confirmDiscard(button.dataset.moduleId || getUI().selected),
     'discard-confirm'() {

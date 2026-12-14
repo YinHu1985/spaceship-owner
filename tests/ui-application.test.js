@@ -4,6 +4,9 @@ import {createGame,moveTo} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
+import {createOwnedItem} from '../src/item-instances.js';
+import {getRefitInfo} from '../src/refit.js';
+import {autoArrangeCargo} from '../src/inventory.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
 function browserFixture(){
@@ -202,6 +205,19 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   app.mount();browser.click('continue-game');
   const briefing=browser.roots['modal-root'].innerHTML;
   assert.match(briefing,/战前情报/);assert.match(briefing,/data-action="encounter-loadout"/);
+  const briefingPanel={scrollTop:165}, originalQuery=browser.document.querySelector;
+  browser.document.activeElement={dataset:{action:'flight-speed'}};
+  let focus;
+  browser.document.querySelector=selector=>{
+    if(selector==='#modal-root .modal')return briefingPanel;
+    if(selector==='#modal-root [data-action="flight-speed"][aria-pressed="true"]')return {focus:opt=>{focus=opt;}};
+    return originalQuery(selector);
+  };
+  browser.roots['modal-root'].querySelector=()=>({focus(){briefingPanel.scrollTop=0;}});
+  browser.click('flight-speed',{speed:'4'});
+  assert.equal(briefingPanel.scrollTop,165);
+  assert.deepEqual(focus,{preventScroll:true});
+  assert.match(browser.roots['modal-root'].innerHTML,/data-speed="4" aria-pressed="true"/);
   browser.click('encounter-loadout');
   assert.equal(browser.roots['modal-root'].innerHTML,'');
   assert.equal(browser.roots.app.inert,false);
@@ -224,6 +240,79 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   browser.click('close-modal');
   assert.equal(browser.roots['modal-root'].innerHTML,'','the X button also returns to loadout');
   assert.match(browser.roots.app.innerHTML,/返回战斗准备/);
+  app.destroy();
+});
+
+test('full cargo from a contract board has an immediate return to that board only for this visit',()=>{
+  const browser=browserFixture(),state=createGame(51);
+  state.items=state.items.filter(i=>i.x!==null);
+  for(let y=0;y<state.cargo.height;y++) for(let x=0;x<state.cargo.width;x++)
+    state.items.push({...createOwnedItem(state,'refit_actuator'),cargoX:x,cargoY:y});
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'commercial'});
+  browser.click('contracts');
+  assert.match(browser.roots['modal-root'].innerHTML,/data-action="dispatch-bay"/);
+  browser.click('dispatch-bay');
+  assert.match(browser.roots.app.innerHTML,/返回委托/);
+  browser.click('contracts');
+  assert.match(browser.roots['modal-root'].innerHTML,/港口委托/);
+  browser.click('close-modal');browser.click('nav',{page:'map'});browser.click('nav',{page:'hangar'});
+  assert.doesNotMatch(browser.roots.app.innerHTML,/返回委托/);
+  app.destroy();
+});
+
+test('chart opens with a local shortcut, supports disclosure and returns to the ship from either level',()=>{
+  const browser=browserFixture(),state=createGame(17);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();browser.click('continue-game');
+  const html=()=>browser.roots.app.innerHTML;
+  assert.match(html(),/chart-shortcut[^]*进入星港/);
+  assert.doesNotMatch(html(),/map-detail|data-action="travel"/);
+  browser.click('map-center');
+  assert.match(html(),/chart-menu node-menu[^]*半价特产[^]*高价收购[^]*进入星港/);
+  browser.click('map-info');
+  assert.match(browser.roots['modal-root'].innerHTML,/地点情报[^]*特产供应/);
+  browser.click('close-modal');browser.click('map-dismiss');
+  assert.doesNotMatch(html(),/data-chart-menu/);
+  browser.click('map-view',{view:'sectors'});
+  assert.match(html(),/sector-overview-layout/);
+  const gate=state.map.nodes.find(n=>n.type==='gate');
+  browser.click('locate-gate',{nodeId:gate.id});
+  assert.match(html(),/data-chart-menu[^]*深入内圈[^]*data-action="travel"/);
+  const departure=html().match(/自动航行 · \d+ 跳|启程前往/)[0];
+  for(const action of ['map-info','route-detail']){
+    browser.click(action);
+    const preview=browser.roots['modal-root'].innerHTML;
+    assert.match(preview,/chart-dialog-actions[^]*data-action="travel"/);
+    assert.ok(preview.includes(departure));
+    browser.click('close-modal');
+  }
+  browser.click('map-center');
+  assert.match(html(),/data-chart-menu[^]*进入星港/);
+  browser.click('voyage-log');
+  assert.match(browser.roots['modal-root'].innerHTML,/voyage-log-modal/);
+  app.destroy();
+});
+
+test('enhancing preserves the workbench scroll only for the selected item',()=>{
+  const browser=browserFixture(),state=createGame(42),content={scrollTop:0,scrollLeft:0};
+  const first=createOwnedItem(state,'cannon'),second=state.items.find(i=>i.x==null);
+  state.items.push(first);
+  const {costs}=getRefitInfo(state,first.id).tracks.find(option=>option.id==='power');
+  for(const cost of costs)for(let i=0;i<cost.count;i++)state.items.push(createOwnedItem(state,cost.type));
+  assert.ok(autoArrangeCargo(state).ok);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  let html='';
+  browser.document.querySelectorAll=selector=>selector==='.page-refit .content' && html.includes('page-refit')?[content]:[];
+  Object.defineProperty(browser.roots.app,'innerHTML',{get(){return html;},set(value){html=value;content.scrollTop=0;}});
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'refit'});
+  browser.click('refit-select',{moduleId:first.id});
+  content.scrollTop=215;
+  browser.click('refit-enhance',{moduleId:first.id,track:'power'});
+  assert.equal(first.enhancements.power,1);
+  assert.equal(content.scrollTop,215);
+  browser.click('refit-select',{moduleId:second.id});
+  assert.equal(content.scrollTop,0);
   app.destroy();
 });
 

@@ -4,6 +4,7 @@ import { createGame, computeStats } from '../src/domain.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { renderShell } from '../src/ui/views/shell.js';
 import { renderHangar, renderItemDetail, renderInitialPreview } from '../src/ui/views/hangar.js';
+import { renderVoyageLog } from '../src/ui/views/voyage-log.js';
 import { renderMapPage, renderSectorPage } from '../src/ui/views/map.js';
 import { renderCommercialPage, renderTradePage, renderRefitPage, renderUpgradePage } from '../src/ui/views/commerce.js';
 import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js';
@@ -122,7 +123,10 @@ test('historical log messages omit dormant travel notices without modifying the 
     {message:'解析远古信号，获得 9 合金与 3 格燃料。'},
     {message:'舰体修复至 55%，燃料已补满。'},
   ];
-  const html=renderMapPage(freeze(input));
+  const map=renderMapPage(freeze(input));
+  assert.ok(map.includes('data-action="voyage-log"'));
+  assert.ok(!map.includes('抵达旧港'));
+  const html=renderVoyageLog(input.state);
   assert.ok(!/燃料|帆航/.test(html));
   assert.ok(html.includes('抵达旧港。港口开放，可以交易和整备。'));
   assert.ok(html.includes('获得 9 合金。'));

@@ -51,11 +51,21 @@ export function nearestMapNode(nodes,{x,y}={}) {
 }
 
 /** A scrollable scaled surface keeps both nodes and travel animation in one coordinate system. */
-export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSelectNode}={}) {
+export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSelectNode,onSelectSpace}={}) {
   const surface=view?.querySelector('[data-map-surface]'),stage=surface?.querySelector('[data-map-stage]');
   if(!view||!surface||!stage)return {setZoom:()=>{},fit:()=>{},destroy:()=>{},getZoom:()=>1,getAutoFit:()=>false,refreshAnnotations:()=>{}};
   const annotations=createMapAnnotations(stage,{kind:view.dataset?.mapViewport||'local'});
-  const width=Number(stage.dataset.mapWidth)||1000,height=Number(stage.dataset.mapHeight)||700;
+  const chartWidth=Number(stage.dataset.mapWidth)||1000,chartHeight=Number(stage.dataset.mapHeight)||700;
+  let width=chartWidth,height=chartHeight;
+  // Distribute local coordinates across the available aspect ratio. Only the
+  // spacing changes. Stellar art, hit areas and the galaxy texture keep their shape.
+  function projectChart() {
+    if(view.dataset?.mapViewport!=='local'||!view.clientHeight)return;
+    const aspect=Math.max(.86,Math.min(2.35,view.clientWidth/view.clientHeight));
+    width=Math.round(Math.sqrt(chartWidth*chartHeight*aspect));
+    height=Math.round(width/aspect);
+  }
+  projectChart();
   let scale=clampMapZoom(zoom),fitting=autoFit===true,destroyed=false,drag=null,pinch=null,suppressClick=false,annotationsDirty=false;
   let previousWidth=view.clientWidth,previousHeight=view.clientHeight,lastLeft=view.scrollLeft,lastTop=view.scrollTop;
   let annotationTimer=null,lastAnnotationView=null;
@@ -157,6 +167,7 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
     if(interactive&&!isMapNode(interactive))return;
     const node=nearestMapNode(stage.querySelectorAll(MAP_NODE_SELECTOR),{x:event.clientX,y:event.clientY});
     if(node||isMapNode(interactive)){event.preventDefault();event.stopImmediatePropagation();if(node)onSelectNode(node,event);}
+    else onSelectSpace?.();
   },true);
   if(fitting)scale=clampMapZoom(fitScale());
   layout();
@@ -166,10 +177,14 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
     if(destroyed)return;
     const nextWidth=view.clientWidth,nextHeight=view.clientHeight;
     if(nextWidth===previousWidth&&nextHeight===previousHeight){rememberScroll();return;}
+    // Preserve the same world location even across a change in aspect ratio.
+    const cx=(lastLeft+Math.min(previousWidth,width*scale)/2)/width;
+    const cy=(lastTop+Math.min(previousHeight,height*scale)/2)/height;
+    projectChart();
+    layout();
     if(fitting){fit();previousWidth=nextWidth;previousHeight=nextHeight;return;}
-    // Auto margins collapse into scroll space when a formerly fitted chart becomes oversized.
-    view.scrollLeft=lastLeft+(Math.min(previousWidth,width*scale)-Math.min(nextWidth,width*scale))/2;
-    view.scrollTop=lastTop+(Math.min(previousHeight,height*scale)-Math.min(nextHeight,height*scale))/2;
+    view.scrollLeft=cx*width-nextWidth/2;
+    view.scrollTop=cy*height-nextHeight/2;
     previousWidth=nextWidth;previousHeight=nextHeight;
     rememberScroll();
     refreshAnnotations();

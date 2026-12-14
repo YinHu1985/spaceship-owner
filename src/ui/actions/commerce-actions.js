@@ -21,7 +21,11 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       const state=getState(),ui=getUI(),npc=localContact(state,ui,button.dataset.npc);
       if(state.encounter)return notify('请先处理当前遭遇，再与此处人员交易。',true);
       if(!npc)return notify('当前无法联系对方。',true);
-      ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();scrollTop();
+      const comparing=ui.page==='trade';
+      if(comparing&&npc.id===ui.npcId)return host.close();
+      if(comparing&&(ui.buy.length||ui.sell.length))return notify('请先确认交易或清空交换区。',true);
+      ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
+      if(!comparing)scrollTop();
     },
     'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
     'confirm-trade'() {

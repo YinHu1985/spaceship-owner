@@ -247,9 +247,9 @@
 
 @media(max-width:650px) {
   .game-shell .trade-layout { grid-template-columns:minmax(0,1fr); }
-  .game-shell .trade-layout>.trader-panel { grid-column:1;grid-row:1; }
+  .game-shell .trade-layout>.trader-panel { grid-column:1;grid-row:3; }
   .game-shell .trade-layout>.offer-panel { grid-column:1;grid-row:2;display:flex; }
-  .game-shell .trade-layout>.merchant-panel { grid-column:1;grid-row:3; }
+  .game-shell .trade-layout>.merchant-panel { grid-column:1;grid-row:1; }
 }
 
 #drag-ghost.grid-drag-ghost {

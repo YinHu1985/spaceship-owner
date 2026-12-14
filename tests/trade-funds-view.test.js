@@ -11,6 +11,34 @@ function balances(html) {
   return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
 }
 
+test('market comparison opens the next local dialogue and never bypasses a pending trade', () => {
+  const state = createGame(42), [owner, ...people] = getCommercialNpcs(state);
+  const page = (npc, sell = [], facility = 'market') => renderTradePage({ state,
+    ui: { page: 'trade', facility, npcId: npc.id, buy: [], sell } });
+  const next = html => html.match(/<button[^>]*class="[^"]*trade-next[^"]*"[^>]*>/)?.[0];
+  assert.equal(next(page(owner, [], 'shop')), undefined);
+  for (const [index, person] of people.entries()) {
+    const link = next(page(person));
+    assert.match(link, /data-action="npc-talk"/);
+    assert.ok(link.includes(`data-npc="${people[(index + 1) % people.length].id}"`));
+    assert.doesNotMatch(link, /disabled/);
+  }
+  const { own } = getTradeView(state, { npcId: people[0].id });
+  assert.match(next(page(people[0], [own[0].id])), /disabled/);
+});
+
+test('trade controls and feedback keep their slots before and after staging', () => {
+  const state = createGame(42), npc = getCommercialNpcs(state)[0];
+  const { own } = getTradeView(state, { npcId: npc.id });
+  for (const sell of [[], [own[0].id]]) {
+    const html = renderTradePage({state, ui:{page:'trade', facility:'shop', npcId:npc.id, buy:[], sell}});
+    assert.equal((html.match(/data-action="confirm-trade"/g) || []).length, 1);
+    const clear = html.match(/<button[^>]*data-action="clear-trade"[^>]*>/)[0];
+    assert.equal(clear.includes('disabled'), !sell.length);
+    assert.match(html, /class="trade-feedback" role="status"/);
+  }
+});
+
 test('staged trade lines retain their actual prices and a rejected quote has no post-trade balance', () => {
   const state = createGame(42);
   const npc = getCommercialNpcs(state).find(person => person.kind === 'traveler');

@@ -33,13 +33,25 @@ function trackCard(track,itemId){
     return `<div class="refit-change"><span>${esc(change.label)}</span><span class="refit-change-values"><i>${number(change.before)}${esc(change.unit)}</i><span aria-hidden="true">→</span><b class="${delta===0?'':better?'is-better':'is-costlier'}">${number(change.after)}${esc(change.unit)}</b></span></div>`;
   }).join('');
   const costs=(track.costs||[]).map(cost=>`<li class="${cost.owned<cost.count?'is-short':''}"><span>${esc(cost.name||CATALOG[cost.type]?.name||cost.type)}</span><b>${number(cost.owned)} <i>/ ${number(cost.count)}</i></b></li>`).join('');
-  return `<section class="refit-track${maxed?' is-maxed':''}"><header><h3>${esc(track.label)}</h3><span>${track.level} <i>/ ${track.maxLevel}</i></span></header><div class="refit-track-levels" aria-label="${esc(track.label)} ${track.level} 级，最高 ${track.maxLevel} 级">${Array.from({length:track.maxLevel},(_,i)=>`<i class="${i<track.level?'filled':''}"></i>`).join('')}</div>${track.description?`<p class="refit-track-description">${esc(track.description)}</p>`:''}<div class="refit-changes">${maxed?'<p class="refit-track-complete">已完成此项改造</p>':changes}</div>${!maxed?`<div class="refit-costs"><span>材料 · 持有 / 所需</span><ul>${costs}</ul></div>`:''}${!track.ok&&!maxed&&track.reason?`<p class="refit-blocked" role="status">${esc(track.reason)}</p>`:''}<button type="button" class="btn primary wide" data-action="refit-enhance" data-module-id="${esc(itemId)}" data-track="${esc(track.id)}" ${track.ok&&!maxed?'':'disabled'}>${icon('upgrade',16)}${maxed?'已达上限':`强化至 ${track.level+1} 级`}</button></section>`;
+  return `<section class="refit-track${maxed?' is-maxed':''}">
+    <header><h3>${esc(track.label)}</h3><span>${track.level} <i>/ ${track.maxLevel}</i></span></header>
+    <div class="refit-track-levels" aria-label="${esc(track.label)} ${track.level} 级，最高 ${track.maxLevel} 级">${Array.from({length:track.maxLevel},(_,i)=>`<i class="${i<track.level?'filled':''}"></i>`).join('')}</div>
+    <button type="button" class="btn primary wide" data-action="refit-enhance" data-module-id="${esc(itemId)}" data-track="${esc(track.id)}" ${track.ok&&!maxed?'':'disabled'}>${icon('upgrade',16)}${maxed?'已达上限':`强化至 ${track.level+1} 级`}</button>
+    ${track.description?`<p class="refit-track-description">${esc(track.description)}</p>`:''}
+    <div class="refit-changes">${maxed?'<p class="refit-track-complete">已完成此项改造</p>':changes}</div>
+    ${!maxed?`<div class="refit-costs"><span>材料 · 持有 / 所需</span><ul>${costs}</ul></div>`:''}
+    ${!track.ok&&!maxed&&track.reason?`<p class="refit-blocked" role="status">${esc(track.reason)}</p>`:''}
+  </section>`;
 }
 
 function dismantlePanel(info){
   const dismantle=info.dismantle||{};
   const yields=(dismantle.yields||[]).map(yieldInfo=>`<div class="refit-yield"><span class="refit-material-symbol">${moduleArt(yieldInfo.type)}</span><span>${esc(yieldInfo.name||CATALOG[yieldInfo.type]?.name||yieldInfo.type)}</span><b>${yieldInfo.min===yieldInfo.max?number(yieldInfo.min):`${number(yieldInfo.min)}–${number(yieldInfo.max)}`} 件</b><small>${number(yieldInfo.chance*100)}%</small></div>`).join('');
-  return `<section class="refit-dismantle"><header><div><h3>拆解回收</h3><span>消耗这件装备，概率取得材料</span></div><button type="button" class="btn subtle" data-action="refit-dismantle" data-module-id="${esc(info.instance.id)}" ${dismantle.ok?'':'disabled'}>${icon('scrap',17)}拆解装备</button></header>${yields?`<div class="refit-yields" aria-label="可能回收的材料">${yields}</div>`:''}${!dismantle.ok&&dismantle.reason?`<p class="refit-blocked">${esc(dismantle.reason)}</p>`:''}</section>`;
+  return `<section class="refit-dismantle">
+    <header><div><h3>拆解回收</h3><span>${esc(itemDisplayName(info.item))}</span></div><button type="button" class="btn subtle" data-action="refit-dismantle" data-module-id="${esc(info.instance.id)}" ${dismantle.ok?'':'disabled'}>${icon('scrap',17)}拆解装备</button></header>
+    ${yields?`<div class="refit-yields" aria-label="可能回收的材料">${yields}</div>`:''}
+    ${!dismantle.ok&&dismantle.reason?`<p class="refit-blocked">${esc(dismantle.reason)}</p>`:''}
+  </section>`;
 }
 
 function selectionDetail(info,counts){
@@ -51,12 +63,23 @@ function selectionDetail(info,counts){
     const material=item.category==='material';
     return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${material?`<div class="refit-material-quantity"><span>货仓持有</span><strong>${number(counts[item.type])} 件</strong><span>每件占用 1 格</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
   }
-  return `<section class="panel refit-selected">${heading}${itemMetrics(item)}<div class="refit-upgrade-area"><div class="refit-section-heading"><h3>改造项目</h3><span>预览数值不含邻接加成</span></div>${info.tracks?.length?`<div class="refit-tracks">${info.tracks.map(track=>trackCard(track,info.instance.id)).join('')}</div>`:`<div class="refit-unavailable">${icon('settings',20)}<span>${esc(info.reason||'这类特殊装备暂不支持强化')}</span></div>`}</div>${dismantlePanel(info)}</section>`;
+  return `<section class="panel refit-selected">${heading}${itemMetrics(item)}<div class="refit-upgrade-area"><div class="refit-section-heading"><h3>改造项目</h3><span>预览数值不含邻接加成</span></div>${info.tracks?.length?`<div class="refit-tracks">${info.tracks.map(track=>trackCard(track,info.instance.id)).join('')}</div>`:`<div class="refit-unavailable">${icon('settings',20)}<span>${esc(info.reason||'这类特殊装备暂不支持强化')}</span></div>`}</div></section>`;
 }
 
 export function renderRefit(state,{selectedId=null}={}){
   const items=getCargoItems(state),size=getCargoSize(state),counts=materialCounts(state);
   const selected=items.find(item=>item.id===selectedId),info=getRefitInfo(state,selected?.id||null);
   const used=items.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0);
-  return `<div class="refit-layout"><aside class="panel refit-cargo-panel"><header class="refit-cargo-heading"><h2>${icon('cargo',18)}货仓</h2><span>${used} / ${size.width*size.height} 格</span></header><div class="refit-cargo-grid">${renderCargoGrid({id:'refit-cargo-grid',items,...size,selectedId:selected?.id||null,interaction:'select',selectAction:'refit-select',label:'改造货仓',rotate:false})}</div>${materialLedger(counts)}<button type="button" class="btn text-button refit-cargo-link" data-action="nav" data-page="hangar">${icon('cargo',15)}前往舱室整理</button></aside>${selectionDetail(info,counts)}</div>`;
+  return `<div class="refit-layout">
+    <aside class="panel refit-cargo-panel">
+      <header class="refit-cargo-heading"><h2>${icon('cargo',18)}货仓</h2><span>${used} / ${size.width*size.height} 格</span></header>
+      <div class="refit-inventory">
+        <div class="refit-cargo-grid">${renderCargoGrid({id:'refit-cargo-grid',items,...size,selectedId:selected?.id||null,interaction:'select',selectAction:'refit-select',label:'改造货仓',rotate:false})}</div>
+        ${info.item && !info.item.cargoOnly ? dismantlePanel(info) : ''}
+      </div>
+      ${materialLedger(counts)}
+      <button type="button" class="btn text-button refit-cargo-link" data-action="nav" data-page="hangar">${icon('cargo',15)}前往舱室整理</button>
+    </aside>
+    ${selectionDetail(info,counts)}
+  </div>`;
 }

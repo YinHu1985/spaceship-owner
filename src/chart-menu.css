@@ -1,0 +1,144 @@
+/* One uninterrupted camera, with a screen-space instrument strip and a single anchored selection. */
+.game-shell .map-layout.chart-layout { display:flex;min-width:0;gap:0; }
+.chart-layout>.galaxy-panel { min-width:0;width:100%;flex:1;isolation:isolate; }
+.chart-tools {
+  display:flex;align-items:center;gap:16px;flex:none;min-height:46px;padding:7px 12px;
+  background:linear-gradient(100deg,#192935,#0d1821 60%,#16242d);border-bottom:1px solid #3b505a;
+}
+.chart-tools .map-toolbar { background:none;padding:0;border:0;gap:8px; }
+.chart-tools .map-display-popover { right:auto;left:0; }
+.chart-tools .map-toolbar:has(.map-display-menu[open]) { z-index:20; }
+.chart-tools .campaign-front-status { flex:none;padding:0 0 0 12px;border:0;background:none;font-size:12px;gap:8px; }
+.chart-tools .campaign-front-status>span { margin-left:4px; }
+.chart-tools .context-help { padding:0;min-width:26px;border:0;background:none; }
+.chart-tools .context-help span { display:none; }
+.chart-progress { flex:1;min-width:0;color:#a7bbc2;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.chart-progress>span { border-inline:1px solid #43515b;padding:0 14px;margin-right:14px;color:#96a9b4; }
+.game-shell .chart-log { min-height:30px;flex:none;gap:7px;padding:4px 10px; }
+.chart-layout .map-route-status {
+  position:absolute;z-index:8;left:50%;bottom:58px;transform:translateX(-50%);width:min(400px,calc(100% - 24px));
+  background:linear-gradient(110deg,#142b32fa,#0b1c26f7);border:1px solid #668787;
+  box-shadow:0 4px 18px #02071099,inset 0 0 0 3px #09161e;min-height:50px;
+}
+/* The camera and the menu have separate transforms and hit areas. */
+.chart-menu {
+  --chart-line:#809c9b;
+  visibility:hidden;position:absolute;z-index:9;top:0;left:0;width:276px;display:flex;flex-direction:column;
+  border:1px solid var(--chart-line);color:#e6edeb;isolation:isolate;
+  background:linear-gradient(110deg,#1a303cf7,#0d1924fc 76%);
+  box-shadow:0 0 0 3px #071119b0,0 10px 30px #020710a3,inset 0 0 0 3px #0a141b96;
+}
+.chart-menu[data-side] { visibility:visible; }
+.chart-menu::before {
+  content:"";position:absolute;z-index:-1;width:11px;height:11px;pointer-events:none;
+  background:#182c36;border:solid var(--chart-line);border-width:0 0 1px 1px;
+}
+.chart-menu[data-side=right]::before { left:-1px;top:var(--chart-arrow);transform:translate(-50%,-50%) rotate(45deg); }
+.chart-menu[data-side=left]::before { right:-1px;top:var(--chart-arrow);transform:translate(50%,-50%) rotate(225deg); }
+.chart-menu[data-side=bottom]::before { top:-1px;left:var(--chart-arrow);transform:translate(-50%,-50%) rotate(135deg); }
+.chart-menu[data-side=top]::before { bottom:-1px;left:var(--chart-arrow);transform:translate(-50%,50%) rotate(-45deg); }
+.chart-menu::after { content:"";position:absolute;pointer-events:none;left:9px;top:-1px;width:43px;border-top:2px solid #bbdbcf; }
+.chart-menu>header { display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;flex:none; }
+.chart-emblem {
+  flex:none;display:grid;place-items:center;width:42px;height:42px;overflow:hidden;
+  background:radial-gradient(circle,#263f4e,#0a161ee6 70%);border:1px solid #4a5c65;
+}
+.chart-emblem .celestial-body { width:44px;height:44px;max-width:none; }
+.chart-emblem .sector-region-art { width:44px;height:36px; }
+.chart-heading { flex:1;min-width:0; }
+.chart-heading h2 { margin:0;font-size:15px;font-weight:600;letter-spacing:.045em;line-height:1.45;overflow-wrap:anywhere; }
+.chart-heading span { color:#acc4c8;font-size:11px;line-height:1.5; }
+.chart-menu-close {
+  display:grid;place-items:center;align-self:flex-start;width:30px;height:30px;padding:0;flex:none;
+  background:transparent;color:#9db2bd;border:1px solid transparent;
+}
+.chart-menu-close:hover,.chart-menu-close:focus-visible { color:#ebdfbe;border-color:#776b51;background:#473d283b; }
+.chart-intel {
+  margin:0 10px;padding:6px 2px 8px;min-height:0;border-top:1px solid #40525c;
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#527078 #101921;
+}
+.chart-fact,.chart-intel .destination-stat {
+  display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  padding:2px 0;color:#9db2ba;font-size:12px;line-height:1.55;border:0;
+}
+.chart-fact span { white-space:nowrap; }
+.chart-fact b,.chart-intel .destination-stat b { color:#cfdfd9;text-align:right;font-weight:500; }
+.chart-intel .chart-fact:first-child b { color:#e0c592; }
+.chart-intel .destination-occupation,.chart-intel .route-risk-summary {
+  margin:3px 0 0;padding:3px 6px;border-width:0 0 0 2px;font-size:11px;line-height:1.5;
+}
+.chart-intel .destination-occupation small { margin-top:2px;font-size:11px; }
+.game-shell .chart-menu .destination-actions {
+  display:flex;position:static;flex-direction:row;gap:6px;padding:8px;background:#09151d7d;align-items:stretch;
+  flex:none;border-top:1px solid #344953;
+}
+.game-shell .chart-menu .destination-actions>.btn,.chart-neighbor {
+  width:auto;min-height:35px;flex:0 1 auto;font-size:12px;line-height:1.4;gap:5px;padding:5px 10px;
+}
+.game-shell .chart-menu .destination-actions>.btn:last-child { flex:1; }
+.game-shell .chart-menu .destination-actions:has(> :nth-child(3))>.btn {
+  padding-inline:6px;letter-spacing:0;
+}
+.game-shell .chart-menu .destination-actions:has(> :nth-child(3))>.subtle svg { display:none; }
+.game-shell .chart-menu .primary { font-size:13px;letter-spacing:.035em; }
+.chart-neighbor {
+  background:#182833;color:#b5cccd;border:1px solid #465f6c;min-width:40px;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.chart-neighbor:hover { border-color:#a89a70;color:#f1d395; }
+.chart-layout:has(.chart-menu[data-side]:not(.chart-shortcut)) .selected :is(.starmap-label,.sector-map-node-label) { visibility:hidden; }
+.chart-menu.chart-shortcut { width:max-content;padding:3px;--chart-line:#bb9b65;background:#161e21; }
+.chart-shortcut::before { background:#161e21; }
+.chart-shortcut::after { display:none; }
+.game-shell .chart-menu.chart-shortcut>.btn { min-height:34px;padding:5px 13px;gap:8px; }
+.game-shell .chart-menu.chart-shortcut>.btn:disabled { color:#c1cfce;opacity:1; }
+.chart-shortcut:has(:disabled) { --chart-line:#57717a; }
+.chart-intel-modal .chart-profile { display:flex;align-items:center;gap:18px;margin:12px 0; }
+.chart-profile .celestial-body { width:85px;height:85px;flex:none;background:radial-gradient(ellipse,#172d39,#0a121b);border:1px solid #40525d; }
+.chart-profile h2 { font-size:21px;margin:0 0 6px; }
+.chart-profile span,.chart-profile small { display:block;color:#bccfcc;font-size:13px;line-height:1.8; }
+.chart-profile small { color:#8ea4ae; }
+.chart-intel-modal .chart-readings { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 24px; }
+.chart-intel-modal .chart-fact { font-size:13px; }
+.chart-intel-modal .destination-market { margin-bottom:0; }
+.chart-intel-modal .market-quote,.chart-intel-modal .market-quote b { font-size:13px; }
+.chart-dialog-actions .btn { min-width:0; }
+.chart-dialog-actions .btn+.primary { flex:1.45;white-space:nowrap; }
+@media(max-width:1050px) {
+  .chart-tools { gap:10px; }
+  .chart-progress>span { display:none; }
+}
+@media(max-width:980px) {
+  .game-shell .chart-layout>.galaxy-panel { min-height:0; }
+  .game-shell .chart-layout :is(.starmap-frame,.sector-map-viewport) { height:clamp(420px,calc(100dvh - 310px),720px); }
+}
+@media(max-width:790px) {
+  .chart-tools { flex-wrap:wrap;gap:5px 9px;padding:6px 9px; }
+  .chart-tools .campaign-front-status { width:100%;order:3;padding:4px 0 0;border-top:1px solid #374956; }
+  .chart-tools .campaign-front-status>span { margin-left:auto; }
+  .chart-tools .map-display-popover { left:auto;right:0; }
+}
+@media(max-width:540px) {
+  .chart-menu { width:252px; }
+  .chart-menu:has([data-action="sector"]) { width:276px; }
+  .chart-tools .chart-progress { display:none; }
+  .chart-tools .chart-log { margin-left:auto;font-size:11px;padding:4px 7px; }
+  .chart-intel-modal .chart-readings { grid-template-columns:1fr;gap:2px; }
+  .chart-menu>header { padding:6px 7px;gap:7px; }
+  .chart-emblem { width:36px;height:36px; }
+  .chart-emblem .celestial-body { width:37px;height:37px; }
+  .chart-heading h2 { font-size:14px; }
+  .game-shell .chart-menu .destination-actions>.btn,.chart-neighbor { padding-inline:7px; }
+  .game-shell .chart-menu .destination-actions:has(> :nth-child(3)) svg { display:none; }
+  .chart-layout .map-route-status { bottom:82px; }
+}
+@media(max-width:390px) {
+  .game-shell .chart-tools .chart-log { font-size:0;min-width:33px;gap:0; }
+  .modal .chart-dialog-actions .btn { padding-inline:5px;gap:4px;letter-spacing:0; }
+  .chart-dialog-actions .btn svg { display:none; }
+}
+@media(pointer:coarse) {
+  .game-shell .chart-menu .destination-actions>.btn,.chart-neighbor,
+  .game-shell .chart-menu.chart-shortcut>.btn,.chart-menu-close { min-height:40px; }
+  .chart-menu-close { min-width:36px; }
+}

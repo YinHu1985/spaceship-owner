@@ -4,7 +4,8 @@
 .game-shell .refit-cargo-heading { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 17px;border-bottom:1px solid #435a62;background:#1a2a30; }
 .game-shell .refit-cargo-heading h2 { display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#d3ded8; }
 .game-shell .refit-cargo-heading>span { color:#9cafb2;font:11px var(--mono,monospace);white-space:nowrap; }
-.game-shell .refit-cargo-grid { padding:16px 11px; }
+.game-shell .refit-inventory { min-width:0; }
+.game-shell .refit-cargo-grid { padding:12px 10px; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item>.item-tile { cursor:pointer;touch-action:manipulation; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item { touch-action:manipulation; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-selection-solid { pointer-events:auto; }
@@ -26,7 +27,7 @@
 .game-shell .refit-empty p { font-size:13px;color:#b3c5c5;margin:0; }
 .game-shell .refit-empty>span:not(.refit-empty-icon) { color:#7f969e;font-size:11px; }
 .game-shell .refit-empty>.context-help { margin-top:8px; }
-.game-shell .refit-selected-header { display:flex;align-items:center;gap:17px;padding:18px 20px;border-bottom:1px solid #4f6062;background:linear-gradient(110deg,color-mix(in srgb,var(--rarity-bg) 58%,#1c3039),#14232c); }
+.game-shell .refit-selected-header { display:flex;align-items:center;gap:15px;padding:12px 16px;border-bottom:1px solid #4f6062;background:linear-gradient(110deg,color-mix(in srgb,var(--rarity-bg) 58%,#1c3039),#14232c); }
 .game-shell .refit-selected-art { display:grid;place-items:center;width:67px;height:75px;flex:none;border:1px solid color-mix(in srgb,var(--rarity-color) 55%,#233b45);background:#10232b; }
 .game-shell .refit-selected-art>svg { width:58px;height:65px; }
 .game-shell .refit-selected-header>div { min-width:0;flex:1; }
@@ -34,15 +35,15 @@
 .game-shell .refit-selected-header h2 { margin:8px 0;font-size:21px;font-weight:500;letter-spacing:1px;color:#e0e6dc;overflow-wrap:anywhere; }
 .game-shell .refit-item-upgrades { font-size:10px;color:#91a7ae; }
 .game-shell .refit-selected-header>.context-help { align-self:flex-start;flex:none; }
-.game-shell .refit-current-stats { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#334952;margin:0;border-bottom:1px solid #3a5059; }
-.game-shell .refit-current-stats>div { min-width:0;padding:13px 16px;background:#14232c; }
+.game-shell .refit-current-stats { display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:1px;background:#334952;margin:0;border-bottom:1px solid #3a5059; }
+.game-shell .refit-current-stats>div { min-width:0;padding:10px 13px;background:#14232c; }
 .game-shell .refit-current-stats dt { font-size:10px;line-height:1.5;color:#8fa7b0;margin-bottom:7px; }
 .game-shell .refit-current-stats dd { font:15px var(--mono,monospace);color:#c8d7cd;margin:0;overflow-wrap:anywhere; }
-.game-shell .refit-upgrade-area { padding:19px 18px; }
+.game-shell .refit-upgrade-area { padding:14px; }
 .game-shell .refit-section-heading { display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px; }
 .game-shell .refit-section-heading h3 { font-size:13px;font-weight:500;color:#cbd9d4;margin:0; }
 .game-shell .refit-section-heading>span { font-size:10px;color:#7d959e; }
-.game-shell .refit-tracks { display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:11px;align-items:stretch; }
+.game-shell .refit-tracks { display:grid;grid-template-columns:repeat(auto-fit,minmax(172px,1fr));gap:10px;align-items:stretch; }
 .game-shell .refit-track { display:flex;flex-direction:column;min-width:0;padding:14px 12px;border:1px solid #4b635f;background:linear-gradient(140deg,#1f302e,#14242b); }
 .game-shell .refit-track>header { display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:11px; }
 .game-shell .refit-track h3 { font-size:14px;font-weight:500;color:#d8dfcf;margin:0; }
@@ -63,15 +64,15 @@
 .game-shell .refit-costs li>span { min-width:0; }.game-shell .refit-costs li>b { font:11px var(--mono,monospace);white-space:nowrap;color:#bfd0bf; }
 .game-shell .refit-costs li i { font-style:normal;color:#7f989f; }.game-shell .refit-costs li.is-short>b { color:#dbab8e; }
 .game-shell .refit-blocked { color:#bd9d7b;font-size:10px;line-height:1.7;margin:0 0 11px;overflow-wrap:anywhere; }
-.game-shell .refit-track>.btn { min-height:36px;font-size:11px;margin-top:2px; }
-.game-shell .refit-track-complete { margin:12px 0;color:#a3bfaa;font-size:11px;line-height:1.7; }.game-shell .refit-track.is-maxed>.btn { margin-top:auto; }
+.game-shell .refit-track>.btn { min-height:36px;font-size:12px;margin:0 0 12px;padding:0 8px; }
+.game-shell .refit-track-complete { margin:12px 0;color:#a3bfaa;font-size:11px;line-height:1.7; }
 .game-shell .refit-unavailable { display:flex;align-items:center;gap:10px;padding:18px 14px;border:1px dashed #4b6268;background:#14252c;color:#a1b6b9;font-size:12px;line-height:1.8; }
-.game-shell .refit-dismantle { border-top:1px solid #4b5956;padding:17px 18px;background:linear-gradient(90deg,#2b2b25aa,#19242a); }
+.game-shell .refit-dismantle { border-top:1px solid #4b5956;padding:12px 15px;background:linear-gradient(90deg,#2b2b25aa,#19242a); }
 .game-shell .refit-dismantle>header { display:flex;justify-content:space-between;align-items:center;gap:12px; }
 .game-shell .refit-dismantle h3 { font-size:13px;font-weight:500;color:#d0c4a7;margin:0 0 6px; }
-.game-shell .refit-dismantle>header span { font-size:10px;color:#9e9b8c; }
+.game-shell .refit-dismantle>header span { display:block;font-size:12px;color:#b6b4a5;overflow-wrap:anywhere; }
 .game-shell .refit-dismantle>header>.btn { flex:none;font-size:11px;min-height:36px;border-color:#7a6852;color:#dcc097; }
-.game-shell .refit-yields { display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:8px 16px;margin-top:15px; }
+.game-shell .refit-yields { display:grid;gap:6px;margin-top:10px; }
 .game-shell .refit-yield { display:flex;align-items:center;gap:8px;min-width:0;font-size:10px;color:#a8b7b3; }
 .game-shell .refit-yield>.refit-material-symbol { width:22px;height:22px; }
 .game-shell .refit-yield>span:nth-child(2) { min-width:0;flex:1; }.game-shell .refit-yield>b { font:11px var(--mono,monospace);color:#ccc2a7;white-space:nowrap; }
@@ -84,8 +85,6 @@
 .game-shell .refit-material-quantity strong { font:19px var(--mono,monospace);color:#ddce9c; }.game-shell .refit-material-quantity>span:last-child { margin-left:auto;font-size:10px; }
 @media(max-width:1200px) and (min-width:981px) {
   .game-shell .refit-layout { grid-template-columns:350px minmax(0,1fr);gap:14px; }
-  .game-shell .refit-tracks { grid-template-columns:minmax(0,1fr); }
-  .game-shell .refit-current-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:980px) {
   .game-shell .refit-layout { grid-template-columns:minmax(0,1fr); }
@@ -97,7 +96,11 @@
 }
 @media(max-width:650px) {
   .game-shell .refit-layout { gap:13px; }
-  .game-shell .refit-cargo-panel { display:block; }
+  /* On phones, the selected equipment follows the grid before the material ledger. */
+  .game-shell .refit-cargo-panel { display:contents; }
+  .game-shell .refit-cargo-panel::before,.game-shell .refit-cargo-panel::after { display:none; }
+  .game-shell .refit-inventory { margin-top:-13px;background:#101b24; }
+  .game-shell .refit-material-ledger,.game-shell .refit-cargo-link { order:1; }
   .game-shell .refit-cargo-heading { padding:13px 12px; }
   .game-shell .refit-cargo-grid { padding:13px 8px; }
   .game-shell .refit-material-ledger { padding:13px 12px;border-left:0;border-top:1px solid #384e57; }
@@ -115,6 +118,5 @@
   .game-shell .refit-tracks { grid-template-columns:minmax(0,1fr); }
   .game-shell .refit-track { padding:14px; }
   .game-shell .refit-dismantle { padding:15px 12px; }.game-shell .refit-dismantle>header { align-items:flex-start; }.game-shell .refit-dismantle>header span { line-height:1.7;display:block; }
-  .game-shell .refit-yields { grid-template-columns:minmax(0,1fr); }
   .game-shell .refit-cargo-info { padding:18px 14px; }
 }

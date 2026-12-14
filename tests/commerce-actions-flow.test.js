@@ -9,12 +9,12 @@ import { createSession } from '../src/ui/session.js';
 import { createUIState } from '../src/ui/model.js';
 
 function fixture(state = G.createGame(42)) {
-  const ui = createUIState(state), saves = [], accepted = [], notifications = [];
+  const ui = createUIState(state), saves = [], accepted = [], notifications = [], scrolls = [];
   const session = createSession({ state, repository: { save: value => { saves.push(structuredClone(value)); return true; } } });
   const actions = createCommerceActions({
     getState: session.getState, getUI: () => ui, dialogs: {},
     host: { close: () => { ui.modal = null; } }, persist: session.persist,
-    render() {}, notify: (...args) => notifications.push(args), navigate: page => { ui.page = page; }, scrollTop() {},
+    render() {}, notify: (...args) => notifications.push(args), navigate: page => { ui.page = page; }, scrollTop: () => scrolls.push(ui.page),
     act(result, { showIncome = true } = {}) {
       const outcome = session.accept(result);
       accepted.push({ result, ...outcome });
@@ -22,9 +22,41 @@ function fixture(state = G.createGame(42)) {
       return result.ok;
     },
   });
-  return { state, ui, session, actions, saves, accepted, notifications };
+  return { state, ui, session, actions, saves, accepted, notifications, scrolls };
 }
 const button = dataset => ({ dataset });
+
+test('returning from a conversation keeps the open exchange and comparing requires an empty offer', () => {
+  const f = fixture();
+  const [owner, first, second] = getCommercialNpcs(f.state);
+  const enter = person => {
+    f.ui.modal = 'npc-dialogue';
+    f.actions['npc-trade'](button({ npc: person.id }));
+  };
+  f.ui.page = 'commercial'; f.ui.facility = 'market';
+  enter(first);
+  const buy = G.getShop(f.state, first.id)[0].id, sell = G.getCargoItems(f.state)[0].id;
+  f.ui.buy = [buy]; f.ui.sell = [sell];
+  const writes = f.saves.length;
+  enter(first);
+  assert.equal(f.ui.modal, null);
+  assert.equal(f.saves.length, writes);
+  assert.deepEqual(f.scrolls, ['trade']);
+  assert.deepEqual(f.ui.buy, [buy]); assert.deepEqual(f.ui.sell, [sell]);
+
+  enter(second);
+  assert.match(f.notifications.at(-1)[0], /清空交换区/);
+  assert.equal(f.ui.npcId, first.id);
+  assert.deepEqual(f.ui.buy, [buy]); assert.deepEqual(f.ui.sell, [sell]);
+  f.actions['clear-trade']();
+  enter(owner);
+  assert.match(f.notifications.at(-1)[0], /无法联系/);
+  assert.equal(f.ui.npcId, first.id);
+  enter(second);
+  assert.equal(f.ui.npcId, second.id);
+  assert.equal(f.ui.modal, null);
+  assert.deepEqual(f.scrolls, ['trade'], 'only the initial entry scrolls to the page heading');
+});
 
 test('trade actions retain the chosen NPC and commit customized purchases once without an income dialog', () => {
   const state = G.createGame(42), npc = getCommercialNpcs(state)[1];

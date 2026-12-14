@@ -5,6 +5,7 @@ import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
 import { AI_NAMES, itemDisplayName } from '../../item-presentation.js';
 import { fmt, pct, precise, installed } from '../view-helpers.js';
+import { renderPauseLabel } from '../views/battle.js';
 import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
 import { renderBattleReport } from '../views/battle-report.js';
 
@@ -76,6 +77,14 @@ export function createBattleController({
   function updateHud(data){
    const state=getState(),ui=getUI();
     audio.setPaused(ui.screen==='game'&&!!data.paused);
+    // The keyboard, focus changes and dialogs can also pause the simulation.
+    if (battleHud?.paused !== data.paused) {
+      const control = $('#battle-pause-control');
+      if (control) {
+        control.dataset.action = data.paused ? 'resume' : 'pause';
+        control.innerHTML = renderPauseLabel(data.paused);
+      }
+    }
     battleHud=data;if(!$('#hud-hull'))return;
     const st=data.liveStats||combatStats||G.computeStats(state);
     for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
@@ -145,13 +154,17 @@ export function createBattleController({
   function refreshBattleBay(){
    const state=getState(),ui=getUI();
    const scroll=$('#battle-bay .slot-grid-scroll')?.scrollLeft||0,scrollTop=$('#battle-bay')?.scrollTop||0;
-   const focus=document.activeElement,action=focus?.dataset.action,id=focus?.dataset.moduleId,mode=focus?.dataset.mode;
+   const {action,moduleId:id,mode,slot}=document.activeElement?.dataset||{};
    $('#battle-bay').outerHTML=renderBattleBay(state,ui.battleSelected);
    $('#battle-bay').scrollTop=scrollTop;
    const viewport=$('#battle-bay .slot-grid-scroll');if(viewport)viewport.scrollLeft=scroll;
    const hotbar=$('#weapon-hotbar');if(hotbar)hotbar.outerHTML=renderWeaponHotbar(state);
    if(battleHud)updateBattleBayStatus(battleHud);
-   if(action&&id){const replacement=[...document.querySelectorAll('#battle-bay [data-action]')].find(el=>el.dataset.action===action&&el.dataset.moduleId===id&&el.dataset.mode===mode);replacement?.focus({preventScroll:true});}
+   if(action&&id){
+    const replacement=[...document.querySelectorAll('#battle-bay [data-action]')].find(el=>
+      el.dataset.action===action&&el.dataset.moduleId===id&&el.dataset.mode===mode&&el.dataset.slot===slot);
+    replacement?.focus({preventScroll:true});
+   }
   }
   function changeModuleMode(id,mode){
    const state=getState(),ui=getUI();

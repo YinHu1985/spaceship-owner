@@ -1,0 +1,82 @@
+.modal.voyage-log-modal {
+  display:flex;
+  flex-direction:column;
+  width:min(100%,660px);
+  max-height:min(86dvh,780px);
+  padding:24px;
+  overflow:hidden;
+  text-align:left;
+}
+.voyage-log-heading {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:baseline;
+  gap:5px 10px;
+  padding:0 36px 15px 0;
+  border-bottom:1px solid #596361;
+}
+.voyage-log-heading .eyebrow { grid-column:1/-1; }
+.voyage-log-heading h2 { margin:0; }
+.voyage-log-heading span {
+  color:#a2b5bb;
+  font-size:12px;
+  font-variant-numeric:tabular-nums;
+}
+.voyage-log-scroll {
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-color:#60777e #11202a;
+  scrollbar-width:thin;
+  background:#0c161e91;
+}
+.voyage-log-scroll:focus-visible { outline:1px solid #d6bb80;outline-offset:2px; }
+.voyage-log-day {
+  display:grid;
+  grid-template-columns:94px minmax(0,1fr);
+  gap:10px;
+  padding:14px;
+  font-size:14px;
+  line-height:1.65;
+  overflow-wrap:anywhere;
+}
+.voyage-log-day + .voyage-log-day { border-top:1px solid #344651; }
+.voyage-log-day h3 {
+  position:sticky;
+  top:10px;
+  align-self:start;
+  margin:0;
+  color:#e2c58e;
+  font-size:13px;
+  font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+.voyage-log-day ol {
+  margin:0;
+  padding:0 0 0 14px;
+  border-left:1px solid #425661;
+  list-style:none;
+  color:#d1dcde;
+}
+.voyage-log-day li { position:relative; }
+.voyage-log-day li + li { margin-top:9px; }
+.voyage-log-day li::before {
+  content:"";
+  position:absolute;
+  top:.8em;
+  left:-15px;
+  width:5px;
+  height:5px;
+  background:#6d8b91;
+  transform:translate(-50%,-50%) rotate(45deg);
+}
+.voyage-log-day:first-child li:first-child::before { background:#9bdfd0;box-shadow:0 0 7px #88ecd883; }
+@media(max-width:520px), (max-height:480px) {
+  .modal.voyage-log-modal { padding:16px; }
+  .voyage-log-heading { padding-bottom:10px; }
+  .voyage-log-day { padding:11px 13px;font-size:13px; }
+}
+@media(max-width:520px) {
+  .voyage-log-day { grid-template-columns:minmax(0,1fr);gap:6px; }
+  .voyage-log-day h3 { position:static; }
+  .voyage-log-day ol { margin-left:3px; }
+}

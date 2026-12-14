@@ -6,6 +6,10 @@ import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
 import { button, contextHelp, currentNode, esc, fmt, pct, precise } from '../view-helpers.js';
 
+export function renderPauseLabel(paused) {
+  return paused ? icon('play',17) + '继续战斗' : icon('pause',17) + '暂停战斗';
+}
+
 export function renderBattlePage({state,ui,stats:st}) {
   return `<div class="battle-layout">
     <aside class="panel battle-side">
@@ -16,7 +20,7 @@ export function renderBattlePage({state,ui,stats:st}) {
         ${[['hull','船体',state.hull,''],['shield','护盾',st.shield,'blue'],['energy','能量',st.energy,'amber']].map(([key,label,value,color])=>`<div><span>${label}</span><b id="hud-${key}">${fmt(value)}</b></div><div class="progress-track ${color}"><i id="bar-${key}"></i></div>`).join('')}
       </div>
       <div class="battle-defense"><span>护盾减伤<b id="hud-shield-reduction">${precise(st.shieldReduction)}</b></span><span>装甲减伤<b id="hud-armor-reduction">${precise(st.armorReduction)}</b></span><span>防空减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>击毁目标</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
-      ${button('pause','暂停战斗','pause','subtle wide')}
+      ${button('pause',renderPauseLabel(false),'','subtle wide','id="battle-pause-control"')}
       <div class="autopilot-panel">
         <div class="ai-panel-heading">${icon('cpu',18)}<h3>驾驶控制</h3><span class="ai-level-badge" id="hud-ai-level">${st.aiLevel?AI_NAMES[st.aiLevel]:'OFF'}</span></div>
         <button class="btn ai-toggle ${ui.autoPreferred?'primary':'subtle'} wide" id="auto-toggle" data-action="toggle-auto" aria-pressed="${!!ui.autoPreferred}" >${icon('cpu',17)}<span>${ui.autoPreferred?'自动驾驶中 · 手动接管':'开启自动驾驶'}</span></button>
@@ -44,6 +48,19 @@ export function renderBattlePage({state,ui,stats:st}) {
 }
 
 export function renderFlightOptions({ui,stats:st,testAutopilot=false}){
- const auto=ui.autoPreferred;
- return `<div class="flight-options"><div class="flight-options-heading">${icon('cpu',18)}<span>驾驶模式</span><b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]}</b>${auto&&testAutopilot?'<span class="test-pilot-badge">测试驾驶</span>':''}</div><div class="mode-controls"><button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}" >${icon('cpu',16)}自动驾驶</button><button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button></div><div class="flight-speed-row"><span>观战速度</span><div class="speed-controls">${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}</div></div><div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div></div>`;
+  const auto=ui.autoPreferred;
+  return `<div class="flight-options">
+    <div class="flight-options-heading">
+      ${icon('cpu',18)}<span>驾驶模式</span>
+      <div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div>
+      <b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]}</b>${auto&&testAutopilot?'<span class="test-pilot-badge">测试驾驶</span>':''}
+    </div>
+    <div class="mode-controls">
+      <button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}">${icon('cpu',16)}自动驾驶</button>
+      <button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button>
+    </div>
+    <div class="flight-speed-row"><span>观战速度</span><div class="speed-controls" role="group" aria-label="观战速度">
+      ${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}
+    </div></div>
+  </div>`;
 }

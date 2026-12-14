@@ -4,6 +4,8 @@ import { createGame, moveTo, escapeEncounter, computeStats } from '../src/domain
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { createBattleController } from '../src/ui/controllers/battle-controller.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
+import { createBattleActions } from '../src/ui/actions/battle-actions.js';
+import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js';
 
 // Exercise the UI/runtime/domain boundary with real battle rules. Only the
 // browser surface and wall clock are replaced; equipment and settlement are real.
@@ -20,9 +22,10 @@ function fixture({ escaped = null, launch = true, startError = false } = {}) {
   const ui = { screen: 'game', page: 'map', quality: 'high', autoPreferred: true, battleSpeed: 1, modal: null };
   const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [] };
   const bay = { scrollTop: 0, outerHTML: '' }, canvas = { focus() {} }, retreat = { disabled: false, textContent: '' };
+  const pauseControl = { dataset: { action: 'pause' }, innerHTML: '' };
   const app = { hidden: false, inert: false }, title = { hidden: true };
   const document = {
-    querySelector: selector => ({ '#combat-canvas': canvas, '#battle-bay': bay, '[data-action="retreat"]': retreat, '#app': app, '#title-root': title }[selector] || null),
+    querySelector: selector => ({ '#combat-canvas': canvas, '#battle-bay': bay, '#battle-pause-control': pauseControl, '[data-action="retreat"]': retreat, '#app': app, '#title-root': title }[selector] || null),
     querySelectorAll: () => [],
   };
   const audio = { setPaused() {}, setScene() {}, combatEvent() {}, play() {} };
@@ -53,8 +56,47 @@ function fixture({ escaped = null, launch = true, startError = false } = {}) {
     map: { stop() {} }, host: { close: closeModal }, persist, render, notify() {},
   });
   if(launch)controller.launch();
-  return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title };
+  return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title, pauseControl, bay, document };
 }
+
+test('the same battle side button resumes, including after keyboard pauses, but never through a modal', () => {
+  const { state, ui, controller, runtime, pauseControl, calls } = fixture();
+  const page = renderBattlePage({ state, ui, stats: computeStats(state) });
+  assert.match(page, /data-action="pause" id="battle-pause-control"/);
+  assert.match(page, /id="battle-pause"[\s\S]*data-action="resume"/);
+  const actions = createBattleActions({ battle: controller });
+  const press = () => actions[pauseControl.dataset.action]();
+  const renders = calls.renders;
+  press();
+  assert.equal(runtime.step(1), 0);
+  assert.equal(pauseControl.dataset.action, 'resume');
+  assert.match(pauseControl.innerHTML, /继续战斗/);
+  press();
+  assert.equal(runtime.step(1), 1);
+  assert.match(pauseControl.innerHTML, /暂停战斗/);
+  runtime.pause();
+  assert.equal(pauseControl.dataset.action, 'resume');
+  controller.openReport();
+  press();
+  assert.equal(runtime.step(1), 0);
+  controller.closeReport();
+  press();
+  assert.equal(runtime.step(1), 1);
+  assert.equal(pauseControl.dataset.action, 'pause');
+  assert.equal(calls.renders, renders);
+  controller.destroy();
+});
+
+test('briefing help precedes flight choices and manual flight still disables all speeds', () => {
+  const { state, ui } = fixture({ launch:false });
+  const options = () => renderFlightOptions({ ui, stats:computeStats(state) });
+  const actions = createBattleActions({ getUI:() => ui, dialogs:{ openEncounter() {} } });
+  actions['flight-speed']({ dataset:{ speed:'4' } });
+  assert.match(options(), /驾驶说明[\s\S]*data-action="flight-mode"[\s\S]*data-speed="4" aria-pressed="true"/);
+  actions['flight-mode']({ dataset:{ mode:'manual' } });
+  assert.equal(ui.battleSpeed, 1);
+  assert.equal(options().match(/data-action="flight-speed"[^>]*disabled/g).length, 3);
+});
 
 test('pause, main menu and continue retain one frozen battlefield until explicit resume', () => {
   const { state, ui, calls, controller, runtime, menu, app, title } = fixture();
@@ -211,6 +253,22 @@ test('rescue settles once, preserves equipment and prevents the abandoned runtim
   controller.confirmRescue();
   assert.deepEqual(state, settled);
   assert.equal(calls.saves.length, saved);
+});
+
+test('weapon bindings stay next to mode controls and retain focus on the chosen key', () => {
+  const { state, controller, document, bay } = fixture();
+  const id = state.items.find(item => item.type === 'beam').id;
+  controller.selectModule(id);
+  assert.match(bay.outerHTML, /class="bay-mode-controls"[\s\S]*class="weapon-binding-controls"[\s\S]*class="bay-selected-stats"/);
+  const buttons = ['q','e','r','t'].map(slot => ({
+    dataset: { action:'bind-weapon', moduleId:id, slot },
+    focus() { document.activeElement = this; },
+  }));
+  document.activeElement = { dataset:{ ...buttons[2].dataset } };
+  document.querySelectorAll = selector => selector === '#battle-bay [data-action]' ? buttons : [];
+  controller.changeWeaponBinding('r',id);
+  assert.equal(document.activeElement, buttons[2]);
+  controller.destroy();
 });
 
 test('battle module and shortcut changes retain simulation, cooldowns and physical item positions', () => {

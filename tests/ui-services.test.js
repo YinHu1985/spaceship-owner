@@ -182,12 +182,12 @@ test('loot dialog snapshots the restored drag selection and rebinds the replacem
   state.items = state.items.filter(value => value !== item);
   state.pendingLoot = [{ ...item, x: null, y: null, cargoX: null, cargoY: null }];
   const ui = { modal: 'loot-modal', selected: null, lootSelected: item.id, rotation: 2 };
-  const modal = { scrollTop: 120 }, grid = { parentElement: { scrollLeft: 39 } }, calls = [];
+  const layout = { scrollTop: 120 }, choices = { scrollTop: 40 }, grid = { parentElement: { scrollLeft: 39 } }, calls = [];
   let html;
   const controller = createDialogController({
     getState: () => state, getUI: () => ui,
-    document: { querySelector: selector => selector === '#modal-root .modal' ? modal : grid },
-    host: { show(body) { calls.push('show'); html = body; modal.scrollTop = 0; grid.parentElement.scrollLeft = 0; } },
+    document: { querySelector: selector => ({'.loot-layout':layout,'.loot-choices':choices,'#loot-cargo-grid':grid})[selector] },
+    host: { show(body) { calls.push('show'); html = body; layout.scrollTop = choices.scrollTop = 0; grid.parentElement.scrollLeft = 0; } },
     inventory: {
       beforeRender() { calls.push('cleanup'); ui.rotation = 1; },
       selectedItem: () => state.pendingLoot[0],
@@ -198,7 +198,9 @@ test('loot dialog snapshots the restored drag selection and rebinds the replacem
   assert.deepEqual(calls, ['cleanup', 'show', 'bind']);
   assert.match(html, / · 90°/);
   assert.doesNotMatch(html, / · 180°/);
-  assert.equal(modal.scrollTop, 120);
+  assert.match(html,/class="loot-footer">[^]*?data-action="loot-collect-all"[^]*?data-action="loot-finish"/);
+  assert.equal(layout.scrollTop, 120);
+  assert.equal(choices.scrollTop, 40);
   assert.equal(grid.parentElement.scrollLeft, 39);
 });
 

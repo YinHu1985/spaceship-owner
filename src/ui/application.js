@@ -31,6 +31,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
   let mounted=false,destroyed=false,saveNotice=true;
+  let lastDetail=null;
   const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog'),beforeReplace:()=>inventory.beforeRender()});
   const inventory=createInventoryController({getState,getUI,document,window,isCombatActive:()=>battle.isActive(),act,render,notify,openLootDialog:()=>dialogs.openLootDialog()});
   const map=createMapController({getState,getUI,document,window,preferences:mapPreferences,audio,act,render,notify,showModal:host.show,isBattleActive:()=>battle.isActive()});
@@ -44,7 +45,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop:()=>window.scrollTo(0,0)}),
-    createMapActions({getState,getUI,map,act,render}),createBattleActions({getUI,battle,dialogs}),
+    createMapActions({getState,getUI,map,host,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
       nav(button,event){event.preventDefault();navigate(button.dataset.page);},
       'catalog-return':closeCatalog,
@@ -75,7 +76,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     ui.catalogOrigin=null;
     render();
   }
-  function navigate(page, destinationId) {
+  function navigate(page, destinationId, { fromContracts=false } = {}) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
     if(!isPage(page)||['battle','trade'].includes(page))return;
     if(getState().encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
@@ -88,12 +89,13 @@ export function createGameApplication({document,window,state,hasSave,repository,
       ui.catalogOrigin=ui.page;ui.page=page;render();return;
     }
     ui.catalogOrigin=null;
+    ui.contractPort=fromContracts && canVisit(getState(),'shop') ? getState().map.currentId : null;
     const entering=page==='commercial' && ui.page!=='trade' &&
       (ui.page!=='commercial'||ui.facility!==(destinationId||null));
     if(page==='commercial')ui.facility=destinationId||null;
     else if(page==='map'||ui.facility!=='yard')ui.facility=null;
     ui.page=page;ui.npcId=null;
-    if(page==='map' && destinationId) { ui.mapView='local'; ui.node=destinationId; }
+    if(page==='map' && destinationId) { ui.mapView='local'; ui.node=destinationId; ui.mapMenu='expanded'; }
     ui.selected=null;ui.buy=[];ui.sell=[];render();
     if(entering)events.visit('location-enter');
     if(page==='map'&&destinationId)map.center(destinationId);
@@ -110,20 +112,32 @@ export function createGameApplication({document,window,state,hasSave,repository,
       audio.setScene('ambient');audio.setPaused(false);return;
     }
     $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=!!ui.modal;
-    const scrollPositions=['.equipment-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'].map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
     map.disposeView();inventory.beforeRender();catalog.destroy();
     if(ui.page==='trade'&&!localContact(state,ui,ui.npcId)){
       ui.page=ui.facility?'commercial':'map';ui.npcId=null;ui.buy=[];ui.sell=[];
     }
     if(ui.page==='commercial'&&!canVisit(state,ui.facility)){ui.page='map';ui.facility=null;}
     if(ui.page==='refit'&&!getCargoItems(state).some(item=>item.id===ui.refitSelected))ui.refitSelected=null;
+    const scrollAreas=['.equipment-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'];
+    if(ui.page==='trade')scrollAreas.push('.page-trade .content','.page-trade .offer-panel');
+    // Preserve repeated actions on one module, but start a new detail view at its heading.
+    const detailId=ui.page==='hangar'?ui.selected:ui.page==='refit'?ui.refitSelected:null;
+    if(detailId && lastDetail?.page===ui.page && lastDetail.id===detailId){
+      scrollAreas.push(ui.page==='hangar'?'.hangar-layout>.right-stack':'.page-refit .content');
+    }
+    lastDetail=detailId?{page:ui.page,id:detailId}:null;
+    const scrollPositions=scrollAreas.map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
     const stats=computeStats(state),inBattle=ui.page==='battle';
     audio.setScene(inBattle?'battle':'ambient');if(!inBattle)audio.setPaused(false);
     const content=renderPage({state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
     $('#app').innerHTML=renderShell({state,ui,content});
     if(ui.page==='map')map.bind();
     for(const {selector,positions} of scrollPositions)document.querySelectorAll(selector).forEach((node,index)=>{node.scrollTop=positions[index]?.top||0;node.scrollLeft=positions[index]?.left||0;});
-    if(ui.page==='map'&&ui.mapView==='local'&&!scrollPositions.find(s=>s.selector==='.starmap-viewport').positions.length)map.center(ui.node);
+    if(ui.page==='map') {
+      const local=ui.mapView==='local';
+      const viewport=local?'.starmap-viewport':'.sector-map-viewport';
+      if(!scrollPositions.find(s=>s.selector===viewport).positions.length)map.center(local?ui.node:ui.sector);
+    }
     map.refreshAnnotations();
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){

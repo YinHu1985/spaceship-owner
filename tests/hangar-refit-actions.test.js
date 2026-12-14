@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createGame, computeStats, toCargo } from '../src/domain.js';
+import { getRefitInfo } from '../src/refit.js';
+import { renderRefit } from '../src/refit-ui.js';
+import { createInventoryController } from '../src/ui/controllers/inventory-controller.js';
+import { createInventoryActions } from '../src/ui/actions/inventory-actions.js';
+import { createCommerceActions } from '../src/ui/actions/commerce-actions.js';
+import { renderHangar } from '../src/ui/views/hangar.js';
+
+function fixture() {
+  const state = createGame(23);
+  const item = state.items.find(i => i.type === 'beam');
+  const ui = { page:'hangar', selected:item.id, rotation:0, grab:{x:.5,y:2.5} };
+  const confirmations = [];
+  const services = {
+    getState:() => state, getUI:() => ui, act:result => result.ok, render() {},
+    dialogs:{confirmDiscard:id => confirmations.push(id), confirmDismantle:id => confirmations.push(id)},
+    navigate:page => { ui.page = page; ui.selected = null; },
+  };
+  const inventory = createInventoryController({...services, document:{querySelector:() => null}});
+  const actions = {...createInventoryActions({...services, inventory}), ...createCommerceActions(services)};
+  const hangar = () => renderHangar({state, ui, stats:computeStats(state)});
+  return {state, item, ui, actions, hangar, confirmations};
+}
+
+function buttons(html, action) {
+  return html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>', 'g')) || [];
+}
+
+test('storing a module preserves the same selection, refreshes the rotated grab and hands it to the workbench', () => {
+  const {state, item, ui, actions, hangar} = fixture();
+  state.items = state.items.filter(i => i.x !== null);
+  state.cargo = {width:3, height:1}; // The vertical beam fits only when rotated.
+  const button = {dataset:{moduleId:item.id}};
+  const before = hangar();
+  assert.equal(buttons(before,'store').length,1);
+  assert.equal(buttons(before,'refit-open').length,0);
+  assert.ok(before.indexOf('data-action="store"') < before.indexOf('id="cargo-grid"'));
+  actions.store(button);
+  assert.equal(item.x,null);
+  assert.equal(ui.selected,item.id);
+  assert.equal(ui.rotation,item.rotation);
+  assert.equal(ui.rotation,1);
+  assert.deepEqual(ui.grab,{x:.5,y:.5});
+  const after = hangar();
+  assert.equal(buttons(after,'store').length,0);
+  assert.equal(buttons(after,'refit-open').length,1);
+  assert.ok(buttons(after,'refit-open')[0].includes(item.id));
+  assert.ok(after.indexOf('data-action="refit-open"') < after.indexOf('id="cargo-grid"'));
+  actions['refit-open'](button);
+  assert.equal(ui.page,'refit');
+  assert.equal(ui.refitSelected,item.id);
+});
+
+test('stale, blocked and protected selections never silently transfer or discard another item', () => {
+  const {state, item, ui, actions, hangar, confirmations} = fixture();
+  const original = structuredClone(ui);
+  actions.store({dataset:{moduleId:'stale'}});
+  assert.notEqual(item.x,null);
+  state.items = state.items.filter(i => i.x !== null);
+  state.cargo = {width:1,height:1};
+  actions.store({dataset:{moduleId:item.id}});
+  assert.notEqual(item.x,null);
+  assert.deepEqual(ui,original);
+  actions.discard({dataset:{moduleId:item.id}});
+  assert.deepEqual(confirmations,[item.id]);
+  assert.ok(state.items.includes(item));
+  const unique = state.items.find(i => i.type === 'siegebeam');
+  ui.selected = unique.id;
+  assert.equal(buttons(hangar(),'discard').length,0);
+});
+
+test('return to a port contract is local to the cargo controls and never bypasses encounter preparation', () => {
+  const {state, item, ui, hangar} = fixture();
+  assert.ok(toCargo(state,item.id).ok);
+  assert.equal(buttons(hangar(),'contracts').length,0);
+  ui.contractPort = state.map.currentId;
+  assert.match(hangar(), /class="cargo-deck-controls"[^]*?data-action="contracts"[^]*?返回委托/);
+  state.encounter = {phase:'preparation'};
+  const briefing = hangar();
+  assert.equal(buttons(briefing,'contracts').length,0);
+  assert.equal(buttons(briefing,'refit-open').length,0);
+  assert.equal(buttons(briefing,'encounter-open').length,1);
+});
+
+test('the workshop keeps one confirmed salvage action by cargo, with a preview and controls for every track', () => {
+  const {state, item, actions, confirmations} = fixture();
+  assert.ok(toCargo(state,item.id).ok);
+  const info = getRefitInfo(state,item.id);
+  const html = renderRefit(state,{selectedId:item.id});
+  const cargo = html.slice(0, html.indexOf('</aside>'));
+  assert.equal(buttons(cargo,'refit-dismantle').length,1);
+  assert.equal(buttons(html,'refit-dismantle').length,1);
+  assert.equal(buttons(html,'refit-dismantle-confirm').length,0);
+  assert.match(cargo,/可能回收的材料/);
+  assert.equal(buttons(html,'refit-enhance').length,info.tracks.length);
+  for (const track of info.tracks) {
+    assert.ok(html.includes('data-track="' + track.id + '"'));
+    assert.ok(track.costs.every(cost => html.includes(cost.name)));
+    assert.ok(track.changes.every(change => html.includes(change.label)));
+  }
+  actions['refit-dismantle']({dataset:{moduleId:item.id}});
+  assert.deepEqual(confirmations,[item.id]);
+  assert.ok(state.items.includes(item));
+  const protectedItem = state.items.find(i => i.type === 'siegebeam');
+  assert.ok(toCargo(state,protectedItem.id).ok);
+  const locked = renderRefit(state,{selectedId:protectedItem.id});
+  assert.match(buttons(locked,'refit-dismantle')[0],/disabled/);
+});

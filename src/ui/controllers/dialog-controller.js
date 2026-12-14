@@ -21,8 +21,10 @@ export function createDialogController({ events, getState, getUI, document, host
     // Restore any uncommitted drag before taking the view's selection snapshot.
     inventory.beforeRender();
     const state = getState(), ui = getUI();
-    const scroll = ui.modal === 'loot-modal' ? $('#modal-root .modal')?.scrollTop || 0 : 0;
-    const gridScroll = ui.modal === 'loot-modal' ? $('#loot-cargo-grid')?.parentElement.scrollLeft || 0 : 0;
+    const refresh = ui.modal === 'loot-modal';
+    const scroll = refresh ? $('.loot-layout')?.scrollTop || 0 : 0;
+    const listScroll = refresh ? $('.loot-choices')?.scrollTop || 0 : 0;
+    const gridScroll = refresh ? $('#loot-cargo-grid')?.parentElement.scrollLeft || 0 : 0;
     const loot = state.pendingLoot || [];
     if (!G.getCargoItems(state).some(item => item.id === ui.selected)) ui.selected = null;
     if (!loot.some(item => item.id === ui.lootSelected)) ui.lootSelected = null;
@@ -33,7 +35,8 @@ export function createDialogController({ events, getState, getUI, document, host
     }
     host.show(renderLoot({state,ui,selected:inventory.selectedItem()}), 'loot-modal');
     inventory.bindGrid();
-    $('#modal-root .modal').scrollTop = scroll;
+    $('.loot-layout').scrollTop = scroll;
+    $('.loot-choices').scrollTop = listScroll;
     $('#loot-cargo-grid').parentElement.scrollLeft = gridScroll;
   }
   function finishLootCollection() {
@@ -67,8 +70,17 @@ export function createDialogController({ events, getState, getUI, document, host
   function openEncounter() {
     const state = getState(), ui = getUI();
     if (!state.encounter || battle.isActive?.()) return false;
+    // A flight setting re-renders the briefing in place. Keep the controls in
+    // reach even when the briefing is taller than the player's screen.
+    const refresh = ui.modal === 'encounter-modal';
+    const scroll = refresh ? $('#modal-root .modal')?.scrollTop : null;
+    const action = refresh && document.activeElement?.dataset?.action;
     ui.preparingEncounter = false;
     host.show(renderEncounter({state,ui,testAutopilot:flightSettings.getSettings().testAutopilot}), 'encounter-modal');
+    if (scroll != null) $('#modal-root .modal').scrollTop = scroll;
+    if (action === 'flight-mode' || action === 'flight-speed') {
+      $('#modal-root [data-action="'+action+'"][aria-pressed="true"]')?.focus({preventScroll:true});
+    }
     return true;
   }
   function prepareLoadout() {

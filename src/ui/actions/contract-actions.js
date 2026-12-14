@@ -37,6 +37,6 @@ export function createContractActions({ getState, getUI, host, act, render, navi
     },
     'confirm-cancel-contract': button => run(cancelContract, button.dataset.contract),
     'dispatch-market'() { host.close(); navigate('commercial','shop'); },
-    'dispatch-bay'() { host.close(); navigate('hangar'); },
+    'dispatch-bay'() { host.close(); navigate('hangar', undefined, { fromContracts:true }); },
   };
 }
