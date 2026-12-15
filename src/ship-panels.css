@@ -169,3 +169,111 @@
     min-height:36px;padding:0 10px;
   }
 }
+
+/* Current loadout stays visible when the opposite panel switches to item detail. */
+.ship-condition { color:#97d5c0;font-size:11px; }
+.ship-condition.damaged { color:#efb582; }
+.ship-overview {
+  display:grid;min-width:0;gap:10px;margin:13px 0 11px;
+  color:#a4bac0;font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums;
+}
+.ship-overview :is(h3,dl,dd) { margin:0; }
+.ship-overview :is(dt,h3),.ship-power-warning b { display:flex;align-items:center;gap:4px; }
+.ship-overview :is(dd,b) { font-weight:500;color:#e1efec; }
+.output-total,.output-auto,.ship-flow>div { display:flex;align-items:center;justify-content:space-between;gap:3px; }
+.output-total h3 { color:#d7e0de;font-size:12px;font-weight:500; }
+.output-total .context-help { min-width:21px;min-height:24px;padding:2px;background:none;border-color:transparent; }
+.output-total .context-help span { display:none; }
+.output-total strong { font-size:21px;font-weight:600;color:#f0ce91; }
+.output-meter { height:4px;display:flex;gap:2px;background:#0b161c;margin:6px 0 8px; }
+.ship-overview .beamDps { --channel:#8fd9d7; }
+.ship-overview .kineticDps { --channel:#e0bb7f; }
+.ship-overview .missileDps { --channel:#e9978e; }
+.output-meter i { background:var(--channel);flex-basis:0; }
+.output-channels { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px; }
+.output-channels dt { font-size:11px;color:var(--channel); }
+.output-channels dd { margin-top:2px;font-size:14px; }
+.output-channels>div:nth-child(2) { justify-self:center; }
+.output-channels>div:last-child { justify-self:end;text-align:right; }
+.output-auto { margin-top:6px;color:#9baeb4;font-size:11px; }
+.ship-flow { display:grid;gap:4px;padding-top:8px;border-top:1px solid #324450; }
+.ship-flow dd { font-size:13px; }
+.ship-flow small { display:inline-block;min-width:21px;color:#93aab2;font-size:10px; }
+.ship-flow .flow-loss dd { color:#ffb48d; }
+.ship-flow .flow-gain dd { color:#8dddc2; }
+.ship-power-warning { padding:6px 8px;margin-top:7px;border-left:2px solid #d59b5f;background:#d5964912;color:#d8bfa0;font-size:11px;line-height:1.55; }
+.ship-power-warning b { color:#f0c28e;margin-bottom:1px; }
+.ship-reserves { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 11px;padding:8px 0;border-block:1px solid #31434a; }
+.ship-reserves>div { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 3px; }
+.ship-reserves dt { font-size:11px; }
+.ship-reserves dt svg { display:none; }
+.ship-reserves dd { font-size:13px; }
+.game-shell .ship-panel>h2 { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+@media(min-width:981px){
+  .game-shell .hangar-layout>.ship-panel { padding-block:12px; }
+  .game-shell .ship-panel .ship-identity { margin-bottom:5px; }
+  .game-shell .ship-panel .ship-visual { height:clamp(120px,calc(100dvh - 790px),229px);margin-block:6px; }
+  .game-shell .ship-panel .hull-label { margin:8px 0 5px; }
+  .game-shell .ship-panel .ship-info { margin:8px 0; }
+}
+@media(min-width:981px) and (max-width:1200px){
+  .output-total strong { font-size:17px; }
+  .output-channels dd { font-size:12px; }
+  .ship-reserves { column-gap:7px; }
+}
+@media(min-width:981px) and (max-height:909px) {
+  .game-shell .hangar-layout>.ship-panel {
+    display:grid;grid-template-columns:38% minmax(0,1fr);column-gap:8px;
+    align-content:start;align-items:center;
+  }
+  .game-shell .ship-panel>.ship-visual { grid-column:1;grid-row:1/5;height:clamp(84px,calc(100dvh - 670px),144px);margin:0;border:0; }
+  .game-shell .ship-panel>.ship-visual>.ship-art { width:100%; }
+  .game-shell .ship-panel>.ship-visual .orbit { display:none; }
+  .game-shell .ship-panel>.ship-identity,.game-shell .ship-panel>h2,
+  .game-shell .ship-panel>.hull-label,.game-shell .ship-panel>.progress-track { grid-column:2; }
+  .game-shell .ship-panel>h2 { font-size:17px;letter-spacing:1px; }
+  .game-shell .ship-panel>.hull-label { font-size:10px;gap:2px; }
+  .ship-condition { font-size:10px; }
+  .ship-panel>.ship-identity .tag { font-size:9px;padding:3px 4px; }
+  .ship-overview,.game-shell .ship-panel>.btn,.game-shell .ship-panel>.ship-info { grid-column:1/-1; }
+  .ship-overview { gap:7px;margin:9px 0 5px; }
+  .game-shell .ship-panel>.ship-info { margin:3px 0; }
+  .game-shell .ship-panel>.btn { margin-top:6px;min-height:32px; }
+}
+@media(min-width:981px) and (max-height:760px) {
+  .game-shell .hangar-layout>.ship-panel { padding-block:8px; }
+  .ship-overview { gap:5px;margin:6px 0 2px; }
+  .ship-flow { gap:2px;padding-top:5px; }
+  .ship-power-warning { margin-top:4px;padding-block:4px; }
+  .ship-reserves { padding:5px 0;row-gap:3px; }
+  .output-auto { margin-top:3px; }
+}
+@media(max-width:980px) {
+  .ship-overview { grid-column:1/-1;grid-row:6;grid-template-columns:1.1fr 1fr .85fr;align-items:start;gap:16px;
+    margin:8px 0 0;padding-top:9px;border-top:1px solid #324450; }
+  .ship-reserves { padding:0;grid-template-columns:1fr;border:none; }
+  .ship-reserves dt svg { display:block; }
+  .ship-flow { padding:0;border:0; }
+}
+@media(max-width:650px) {
+  .ship-overview { grid-template-columns:1.15fr 1fr;gap:8px 14px;font-size:11px; }
+  .output-total strong { font-size:17px; }
+  .output-channels dd { font-size:12px; }
+  .ship-power-warning { padding:4px 6px;font-size:10px; }
+  .ship-reserves { grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:6px;border-top:1px solid #324450; }
+  .ship-reserves dt svg { display:none; }
+  .ship-reserves>div { display:grid;justify-content:center;text-align:center; }
+  .ship-condition { display:none; }
+}
+@media(max-width:720px) {
+  .game-shell .ship-panel>.ship-info { display:flex;align-items:center;gap:2px; }
+  .game-shell .ship-panel>.btn { display:flex; }
+  .game-shell .ship-panel>.ship-visual { position:relative;inset:auto; }
+}
+@media(max-width:390px) {
+  .output-channels dt svg { display:none; }
+  .ship-overview { column-gap:9px; }
+  .ship-flow small { min-width:auto; }
+  .output-total h3,.ship-reserves dt { font-size:10px; }
+  .output-total strong { font-size:15px; }
+}

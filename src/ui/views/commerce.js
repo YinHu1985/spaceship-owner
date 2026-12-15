@@ -46,8 +46,8 @@ function renderMerchantActions(state, ui, npc) {
 
   const next = people[(index + 1) % people.length];
   const pending = ui.buy.length || ui.sell.length;
-  const hint = pending ? '请先确认交易或清空交换区' : `与${next.name}交谈`;
-  return button('npc-talk', '下一位', 'chevron', 'subtle trade-next',
+  const hint = pending ? '请先确认交易或清空交换区' : `与${next.name}交易`;
+  return button('npc-trade', '下一位', 'chevron', 'subtle trade-next',
     `data-npc="${esc(next.id)}" title="${esc(hint)}" aria-label="下一位，${esc(hint)}" ${pending ? 'disabled' : ''}`);
 }
 

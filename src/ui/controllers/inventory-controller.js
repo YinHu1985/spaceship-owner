@@ -18,6 +18,8 @@ export function createInventoryController({
   const events = createEventScope(), gridEvents = createEventScope();
   let mounted = false;
   let pointerDrag = null, ignoreClickUntil = 0, previewKey = '', suppressedPointer = null, rotationPressPointer = null;
+  let suppressDragMenu = false;
+  const draggingWithMouse = () => pointerDrag?.started && pointerDrag.inventory && pointerDrag.pointerType==='mouse';
   const $ = selector => document.querySelector(selector);
   const installed = item => Number.isInteger(item.x) && Number.isInteger(item.y);
   const rarityStyle = item => itemRarityStyle(item, { includeItemColor: true });
@@ -192,6 +194,7 @@ export function createInventoryController({
    ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.initialRotation;ui.grab=d.initialGrab;
   }
   function cancelDrag(){
+   suppressDragMenu=false;
    const d=pointerDrag;if(!d)return;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();
    if(d.started){restoreDragSelection(d);refreshInventory();}
   }
@@ -224,6 +227,18 @@ export function createInventoryController({
     events.listen(document,'focusin',e=>{const item=e.target.closest('[data-item],.exchange-item');if(item)inspectModule(item);});
     events.listen(document,'focusout',()=>document.getElementById('item-tooltip')?.remove());
     events.listen(document,'scroll',()=>document.getElementById('item-tooltip')?.remove(),true);
+    // A second mouse button emits mousedown but not another pointerdown.
+    events.listen(document,'mousedown',e=>{
+     suppressDragMenu=e.button===2 && (e.buttons&1)!==0 && draggingWithMouse();
+     if(!suppressDragMenu)return;
+     e.preventDefault();
+     rotateActiveDrag();
+    });
+    events.listen(document,'contextmenu',e=>{
+     // Some browsers open the menu on release, after the left-button drop.
+     if(suppressDragMenu || draggingWithMouse())e.preventDefault();
+     suppressDragMenu=false;
+    });
     events.listen(document,'pointerdown',e=>{
      const state=getState(),ui=getUI();
      ignoreClickUntil=0;suppressedPointer=null;rotationPressPointer=null;
@@ -244,6 +259,8 @@ export function createInventoryController({
     events.listen(document,'pointermove',e=>{
      const ui=getUI();
      const d=pointerDrag;if(!d||e.pointerId!==d.pointerId)return;
+     // Releasing left first is a button change, not the final pointerup.
+     if(draggingWithMouse() && e.button===0 && (e.buttons&2) && !(e.buttons&1))return finishDrag(e);
      d.clientX=e.clientX;d.clientY=e.clientY;
      if(!d.started&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<(d.pointerType==='touch'?9:6))return;
      e.preventDefault();
@@ -258,9 +275,10 @@ export function createInventoryController({
      }
      updateDragVisual(d);
     },{passive:false});
-    events.listen(document,'pointerup',e=>{
+    function finishDrag(e){
      const ui=getUI();
      const d=pointerDrag;if(!d||e.pointerId!==d.pointerId)return;
+     if(draggingWithMouse() && (e.buttons&1))return;
      pointerDrag=null;releaseDragCapture(d);
      if(!d.started)return;
      e.preventDefault();ignoreClickUntil=now()+300;suppressedPointer=e.pointerId;clearDragVisuals();
@@ -272,7 +290,8 @@ export function createInventoryController({
       const drop=$('#offer-drop');if(drop&&insideRect(e.clientX,e.clientY,drop.getBoundingClientRect())&&d.side&&!ui[d.side].includes(d.id))ui[d.side].push(d.id);
       render();
      }
-    });
+    }
+    events.listen(document,'pointerup',finishDrag);
     events.listen(document,'pointercancel',e=>{if(e.pointerId===pointerDrag?.pointerId)cancelDrag();});
     events.listen(document,'lostpointercapture',e=>{const d=pointerDrag;if(d?.started&&e.pointerId===d.pointerId&&!d.target.hasPointerCapture?.(d.pointerId))cancelDrag();});
     events.listen(window,'blur',cancelDrag);
@@ -285,6 +304,7 @@ export function createInventoryController({
     ignoreClickUntil = 0;
     suppressedPointer = null;
     rotationPressPointer = null;
+    suppressDragMenu = false;
   }
   return {
     mount, destroy, beforeRender, bindGrid, refreshInventory, rotateSelection, rotateActiveDrag,

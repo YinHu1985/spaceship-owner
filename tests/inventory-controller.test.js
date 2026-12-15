@@ -145,6 +145,53 @@ test('inventory mounting, grid replacement and disposal own every listener exact
   f.controller.destroy();
 });
 
+test('right clicks rotate once per press around the mouse grab without dropping or opening a menu', () => {
+  const f=fixture();
+  Object.assign(f.item,{type:'reactor',x:1,y:1});
+  f.state().items=[f.item];
+  f.controller.mount();
+  const mouse=(type,button,buttons,clientX=115.5)=>f.pointer(type,{pointerType:'mouse',button,buttons,clientX,clientY:76.5});
+  mouse('pointerdown',0,1,76.5);
+  mouse('mousedown',0,1,76.5);
+  mouse('pointermove',-1,1);
+  const grab={...f.ui.grab};
+  for(let i=1;i<=5;i++){
+    mouse('pointermove',2,3);
+    assert.equal(mouse('mousedown',2,3).prevented,true);
+    assert.equal(mouse('contextmenu',2,3).prevented,true);
+    mouse('pointermove',2,1);
+    mouse('mouseup',2,1);
+    assert.equal(f.ui.rotation,i%4);
+    assert.equal(f.item.rotation,0);
+    assert.equal(f.captured(),7);
+    if(i===4)assert.deepEqual(f.ui.grab,grab);
+  }
+  mouse('pointerup',0,0);
+  assert.deepEqual([f.item.x,f.item.y,f.item.rotation],[2,1,1]);
+  assert.equal(f.paints(),1);
+  assert.equal(mouse('mousedown',2,2).prevented,false);
+  assert.equal(mouse('contextmenu',2,2).prevented,false);
+  f.controller.destroy();
+});
+
+test('loot drops at left release even when the right button and its menu arrive later',()=>{
+  const f=fixture({pending:true});
+  f.controller.mount();
+  const mouse=(type,button,buttons,clientX=160)=>f.pointer(type,{pointerType:'mouse',button,buttons,clientX,clientY:57});
+  mouse('pointerdown',0,1,55);
+  mouse('pointermove',-1,1);
+  mouse('mousedown',2,3);
+  assert.equal(f.ui.rotation,1);
+  mouse('pointermove',0,2);
+  assert.equal(f.controller.hasDrag(),false);
+  assert.equal(f.state().pendingLoot.length,0);
+  assert.equal(f.item.rotation,1);
+  mouse('pointerup',2,0,900);
+  assert.equal(mouse('contextmenu',2,0).prevented,true);
+  assert.equal(f.receipts(),1);
+  f.controller.destroy();
+});
+
 test('touch drag keeps the grab point, supports second-finger rotation and restores on blur', () => {
   const f = fixture(), original = structuredClone(f.item);
   f.controller.mount();
@@ -156,6 +203,8 @@ test('touch drag keeps the grab point, supports second-finger rotation and resto
   assert.equal(f.controller.hasStartedDrag(), true);
   assert.equal(f.captured(), 7);
   const grab = { ...f.ui.grab };
+  assert.equal(f.document.fire('mousedown',{button:2,buttons:3}).prevented,false);
+  assert.equal(f.ui.rotation,0);
   assert.ok(Math.abs(grab.x - 11 / 39) < 1e-12, 'drag anchors to the original contact, not the cursor cell');
   const rotate = { dataset: { action: 'rotate-drag' } };
   f.pointer('pointerdown', { pointerId: 8, target: { closest: () => rotate } });

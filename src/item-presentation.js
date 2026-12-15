@@ -4,7 +4,9 @@ import { resolveItem } from './equipment.js';
 
 export const ITEM_CATEGORY_LABELS=Object.freeze({weapon:'武装系统',drone:'无人机',energy:'能源系统',defense:'防御系统',engine:'动力系统',utility:'辅助系统',ai:'驾驶智能',commodity:'贸易货物',material:'改造材料'});
 const COMPACT_CATEGORIES=Object.freeze({weapon:'武装',energy:'能源',defense:'防御',engine:'动力',utility:'辅助'});
-export const ITEM_STAT_LABELS=Object.freeze({beam:'光束火力',kinetic:'实弹火力',missile:'导弹火力',energy:'电池容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'防空处理量',shieldReduction:'护盾固定减伤',armorReduction:'装甲固定减伤',antiAirReduction:'防空固定减伤',maxHull:'船体上限',weaponCount:'独立武器数',droneCount:'出动僚机数',fireEnergyPerSecond:'自动火力耗能 / 秒',escapeChance:'逃离概率',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶规划等级',aiDamageBonus:'火控伤害加成'});
+export const ITEM_STAT_LABELS=Object.freeze({
+  totalDps:'总预期 DPS',beamDps:'光束 DPS',kineticDps:'实弹 DPS',missileDps:'导弹 DPS',totalEnergyPerSecond:'总耗能 / 秒',
+  beam:'光束火力',kinetic:'实弹火力',missile:'导弹火力',energy:'电池容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'防空处理量',shieldReduction:'护盾固定减伤',armorReduction:'装甲固定减伤',antiAirReduction:'防空固定减伤',maxHull:'船体上限',weaponCount:'独立武器数',droneCount:'出动僚机数',fireEnergyPerSecond:'自动火力耗能 / 秒',escapeChance:'逃离概率',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶规划等级',aiDamageBonus:'火控伤害加成'});
 export const AI_NAMES=Object.freeze(['基础驾驶','基础驾驶','战术规避','预测规划']);
 const definition=item=>item?.name&&item?.stats?item:resolveItem(item);
 const precise=value=>Number((Number(value)||0).toFixed(2)).toLocaleString('zh-CN');

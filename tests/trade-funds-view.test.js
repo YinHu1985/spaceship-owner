@@ -11,7 +11,7 @@ function balances(html) {
   return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
 }
 
-test('market comparison opens the next local dialogue and never bypasses a pending trade', () => {
+test('market comparison switches directly to the next trade and never bypasses a pending offer', () => {
   const state = createGame(42), [owner, ...people] = getCommercialNpcs(state);
   const page = (npc, sell = [], facility = 'market') => renderTradePage({ state,
     ui: { page: 'trade', facility, npcId: npc.id, buy: [], sell } });
@@ -19,8 +19,10 @@ test('market comparison opens the next local dialogue and never bypasses a pendi
   assert.equal(next(page(owner, [], 'shop')), undefined);
   for (const [index, person] of people.entries()) {
     const link = next(page(person));
-    assert.match(link, /data-action="npc-talk"/);
-    assert.ok(link.includes(`data-npc="${people[(index + 1) % people.length].id}"`));
+    const partner = people[(index + 1) % people.length];
+    assert.match(link, /data-action="npc-trade"/);
+    assert.ok(link.includes(`data-npc="${partner.id}"`));
+    assert.ok(link.includes(`title="与${partner.name}交易"`));
     assert.doesNotMatch(link, /disabled/);
   }
   const { own } = getTradeView(state, { npcId: people[0].id });

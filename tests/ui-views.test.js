@@ -42,6 +42,32 @@ test('all game pages render from frozen data without any browser services',()=>w
   assert.ok(shell.includes('data-action="nav"'));
 }));
 
+test('hangar keeps full and automatic DPS, resource totals and supply warnings beside a selection',()=>{
+  const input=fixture(),beam=input.state.items.find(i=>i.type==='beam');
+  const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="panel equipment-panel"')[0];
+  const start=overview();
+  assert.match(start,/总预期 DPS.*<strong>151\.59<\/strong>/);
+  assert.match(start,/仅自动 DPS<\/span><b>137\.19/);
+  for(const [label,value] of [['光束','107.71'],['实弹','43.88'],['导弹','0'],['总储能','100'],['总护盾','84'],['总预期耗能','6.7'],['总供能','4']]){
+    assert.ok(start.includes(label+'</dt><dd>'+value));
+  }
+  assert.match(start,/满电约 37 秒.*供能不足.*DPS/);
+  input.ui.selected=beam.id;
+  assert.equal(overview(),start);
+  const preview=renderInitialPreview({...input,item:beam});
+  assert.match(preview,/总预期 DPS<\/span><i>151\.59<\/i><b class="decrease">58\.28/);
+  assert.match(preview,/总耗能 \/ 秒<\/span><i>6\.7<\/i><b class="increase">2\.5/);
+  beam.mode='manual';
+  assert.match(overview(),/仅自动 DPS<\/span><b>43\.88/);
+  assert.match(overview(),/总预期耗能<\/dt><dd>6\.7/);
+  beam.mode='off';
+  assert.doesNotMatch(overview(),/供能不足/);
+  assert.match(overview(),/供能结余<\/dt><dd>\+1\.5/);
+  input.state.items.find(i=>i.type==='battery').mode='off';
+  assert.match(overview(),/储能容量不足.*无法开火/);
+  assert.doesNotMatch(overview(),/满电约|持续供电/);
+});
+
 test('selected equipment views keep placement and live customized values read-only',()=>{
   const input=fixture(),item=input.state.items.find(item=>item.type==='beam');
   item.enhancements={power:2};input.ui.selected=item.id;
