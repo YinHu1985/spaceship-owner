@@ -11,6 +11,18 @@ export function renderRescueRequest(state){
 }
 
 /** Stateless boss status markup, shared by HUD refreshes. */
-export function renderBossIntel(data){
- return data.boss?`<div class="boss-card" data-attack-phase="${esc(data.boss.attackPhase || '')}"><span>首领信号</span><strong>${esc(data.boss.name)}</strong>${data.boss.attackPhase?`<small class="boss-phase">${esc(({approach:'主炮准备',charging:'主炮蓄力',locked:'射线锁定',firing:'主炮照射',cooling:'散热破绽 · 伤害提高'})[data.boss.attackPhase]||data.boss.attackPhase)}</small>`:''}${data.boss.maxShield?`<small class="boss-shield-value">护盾 ${fmt(data.boss.shield)} / ${fmt(data.boss.maxShield)}</small><div class="progress-track blue"><i style="width:${data.boss.shield/data.boss.maxShield*100}%"></i></div>`:''}<small class="boss-hull-value">船体 ${fmt(data.boss.hull)} / ${fmt(data.boss.maxHull)}</small><div class="progress-track red"><i style="width:${data.boss.hull/data.boss.maxHull*100}%"></i></div></div>`:'';
+const actionNames={
+  approach:'主炮准备',charging:'主炮蓄力',locked:'射线锁定',firing:'主炮照射',cooling:'散热破绽 · 伤害提高',
+  warning:'突进预警',rush:'高速突进',stagger:'核心暴露',return:'脱离航线',
+};
+
+export function renderBossIntel({boss}){
+  if(!boss)return '';
+  const phase=boss.dashPhase||boss.attackPhase;
+  const live=boss.parts?.filter(p=>!p.dead).length;
+  const status=boss.survivalPhase
+    ? boss.survivalPhase+' · '+boss.remainingSeconds+' 秒'
+    : actionNames[phase]||(boss.parts?.length?(live?'部件 '+live+' / '+boss.parts.length:'核心暴露'):'');
+  const meter=(label,hp,total,kind,color)=>`<small class="boss-${kind}-value">${label} ${fmt(hp)} / ${fmt(total)}</small><div class="progress-track ${color}"><i style="width:${hp/total*100}%"></i></div>`;
+  return `<div class="boss-card" data-attack-phase="${esc(phase||'')}"><span>首领信号</span><strong>${esc(boss.name)}</strong>${status?`<small class="boss-phase">${esc(status)}</small>`:''}${boss.maxShield?meter('护盾',boss.shield,boss.maxShield,'shield','blue'):''}${meter('船体',boss.hull,boss.maxHull,'hull','red')}</div>`;
 }

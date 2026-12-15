@@ -155,8 +155,9 @@ test('victory draws in all visible supplies and waits for the last pickup effect
   battle.step(9 * 60);
   assert.equal(battle.manualFire('clear').ok, true);
   const start = battle.snapshot();
+  // This seed also has an intact, marked cooler on the guardian.
   const crate = start.pickups.find(p => p.type === 'equipment');
-  assert.deepEqual(start.pickups.map(p => p.type).sort(), ['energy','equipment','hull']);
+  assert.deepEqual(start.pickups.map(p => p.type).sort(), ['energy','equipment','equipment','hull']);
   const distance = p => Math.hypot(start.player.x - p.x, start.player.y - p.y);
   assert.ok(start.pickups.every(p => distance(p) > 230));
   battle.step(10);
@@ -173,15 +174,15 @@ test('victory draws in all visible supplies and waits for the last pickup effect
   assert.deepEqual(collected.pickups, []);
   assert.equal(collected.hull, start.hull + 12);
   assert.equal(collected.energy, start.energy + 8);
-  assert.deepEqual(collected.recoveredDrops, [crate.itemType]);
-  assert.equal(events.filter(event => event.type === 'pickup').length, 3);
+  assert.deepEqual([...collected.recoveredDrops].sort(), [crate.itemType,'reactor'].sort());
+  assert.equal(events.filter(event => event.type === 'pickup').length, 4);
   battle.step(Math.ceil(PICKUP_EFFECT_SECONDS / COMBAT_STEP) - 1);
   assert.equal(results.length, 0);
   assert.equal(battle.step(120), 1);
   assert.equal(results.length, 1);
   assert.equal(results[0].victory, true);
   assert.equal(results[0].hull, Math.round(collected.hull));
-  assert.deepEqual(results[0].recoveredDrops, [crate.itemType]);
+  assert.deepEqual(results[0].recoveredDrops, collected.recoveredDrops);
   assert.deepEqual(results[0].report, moving.report, 'recovery time is excluded from combat statistics');
 });
 
@@ -212,6 +213,6 @@ test('the last frame includes partially visible crates but excludes those alread
     assert.ok(crate.y > COMBAT_HEIGHT);
     assert.equal(crate.y - 17 <= COMBAT_HEIGHT, visible);
     battle.step(120);
-    assert.deepEqual(results[0].recoveredDrops, visible ? [crate.itemType] : []);
+    assert.deepEqual(results[0].recoveredDrops, visible ? [crate.itemType,'reactor'] : ['reactor']);
   }
 });

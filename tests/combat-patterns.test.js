@@ -158,18 +158,30 @@ test('one missile salvo meets interception and fixed reduction separately for ev
   const emp = { id:'emp', attackType:'beam', behavior:'emp', damage:1, interval:60, energyCost:0, mode:'manual' };
   const weapon = { ...missile, damage:50, projectileCount:7 };
   const { simulation, events } = battle([weapon,emp], { stats:{speed:10000}, encounter:{seed:3} });
-  simulation.step(1080);
+  simulation.step(975);
   let boss = simulation.frame().enemies.find(enemy => enemy.boss);
   assert.equal(boss.modelId, 'hive');
   simulation.setControls({ target:{x:boss.x,y:boss.y+220} }); simulation.step(5); simulation.setControls({});
   simulation.manualFire('emp');
   boss = simulation.frame().enemies.find(enemy => enemy.boss);
+  // The pulse also suppresses the ship's point defense for two seconds.
+  simulation.step(121);
+  boss = simulation.frame().enemies.find(enemy => enemy.boss);
+  simulation.setControls({target:{x:boss.x,y:boss.y+220}});simulation.step(5);simulation.setControls({});
   const hp = boss.hp, eventCount = events.length;
   simulation.manualFire(weapon.id); simulation.step(100);
   const interceptions = events.slice(eventCount).filter(event => event.type === 'intercept').length;
   const after = simulation.frame().enemies.find(enemy => enemy.id === boss.id);
   assert.equal(interceptions, 1);
-  assert.equal(hp - after.hp, (weapon.projectileCount - interceptions) * (weapon.damage - boss.antiAirReduction));
+  const impacts=events.slice(eventCount).filter(e=>e.type==='enemy-hit');
+  assert.equal(impacts.length,weapon.projectileCount-interceptions);
+  const core=impacts.filter(e=>e.enemyId===boss.id);
+  assert.ok(core.length&&core.length<impacts.length,'guidance distributes the salvo across hull and hangars');
+  for(const hit of core){
+    assert.ok(hit.blocked>0&&hit.blocked<=boss.antiAirReduction);
+    assert.equal(hit.hullDamage,weapon.damage-hit.blocked);
+  }
+  assert.equal(hp-after.hp,core.reduce((total,e)=>total+e.hullDamage,0));
   assert.equal(friendly(simulation).length, 0);
   assert.equal(simulation.snapshot().shotsFired.find(entry => entry.id === weapon.id).shots, 1);
 });
@@ -186,8 +198,10 @@ test('a kinetic fan resolves each pellet against armor instead of merging its vo
   boss = simulation.frame().enemies.find(enemy => enemy.boss);
   const hp = boss.hp;
   simulation.manualFire(weapon.id); simulation.step(30);
-  assert.equal(hp - simulation.frame().enemies.find(enemy => enemy.id === boss.id).hp,
-    weapon.projectileCount * (weapon.damage - boss.armorReduction));
+  const after=simulation.frame().enemies.find(enemy=>enemy.id===boss.id);
+  assert.equal(after.hp,hp,'intact plates stand in front of the core');
+  const lost=boss.parts.reduce((total,p,i)=>total+p.hp-after.parts[i].hp,0);
+  assert.ok(Math.abs(lost-weapon.projectileCount*(weapon.damage-boss.armorReduction))<1e-8);
   assert.equal(friendly(simulation).length, 0);
 });
 

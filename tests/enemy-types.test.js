@@ -5,10 +5,10 @@ import {renderEnemyGuide} from '../src/enemy-guide.js';
 
 test('six patrol and six command hulls retain roles alongside supply, ground defense and major bosses',()=>{
   const models=Object.values(ENEMY_MODELS);
-  assert.equal(models.filter(m=>!m.boss&&!m.supply&&!m.surface).length,6);assert.equal(models.filter(m=>m.boss&&!m.major).length,6);
-  assert.equal(models.filter(m=>m.supply).length,1);assert.equal(models.filter(m=>m.major).length,2);
+  assert.equal(models.filter(m=>!m.boss&&!m.supply&&!m.surface&&!m.object&&!m.support).length,6);assert.equal(models.filter(m=>m.boss&&!m.major).length,6);
+  assert.equal(models.filter(m=>m.supply).length,1);assert.equal(models.filter(m=>m.major).length,3);
   assert.deepEqual(models.filter(m=>m.surface).map(m=>m.id),['turret','crawler']);
-  assert.equal(new Set(models.map(m=>m.name)).size,17);
+  assert.equal(new Set(models.map(m=>m.name)).size,23);
   for(const model of models){
     assert.equal(getEnemyModel(model.id),model);
     assert.ok(model.role&&model.description);
@@ -16,12 +16,12 @@ test('six patrol and six command hulls retain roles alongside supply, ground def
     if(model.boss)assert.ok(['beam','kinetic','missile'].includes(model.defenseType));
     else assert.equal(model.defenseType,null,'ordinary hulls have no innate specialized reduction');
   }
-  assert.equal(new Set(models.filter(m=>m.boss).map(m=>m.pattern)).size,8);
+  assert.equal(new Set(models.filter(m=>m.boss).map(m=>m.pattern)).size,9);
 });
 
 test('embedded encyclopedia separates ground defense and includes collapsible tactical information',()=>{
   const guide=renderEnemyGuide(2,{embedded:true});
-  assert.equal((guide.match(/<article /g)||[]).length,17);
+  assert.equal((guide.match(/<article /g)||[]).length,23);
   assert.match(guide,/data-enemy-model="courier"/);assert.match(guide,/data-enemy-model="siege"/);assert.match(guide,/data-enemy-model="warden"/);assert.match(guide,/最终 Boss/);
   assert.match(guide,/<summary>掉落规则<\/summary>/);assert.match(guide,/战斗胜利/);
   assert.match(guide,/<summary>攻击阶段<\/summary>/);assert.match(guide,/锁定航道/);assert.match(guide,/冷却/);

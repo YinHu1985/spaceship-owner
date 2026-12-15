@@ -371,6 +371,14 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 .encounter-intel>p { color:#aebcbd;font-size:12px;line-height:1.6;margin:7px 0 0; }
 .encounter-boss-list { list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px; }
 .encounter-boss-list>li { display:flex;align-items:center;gap:9px;font-size:12px;min-width:0; }
+.encounter-boss-list .enemy-hull-art { width:56px;height:56px;flex:none; }
+.encounter-boss-name small { display:block;color:#9db4ba;font-size:11px;margin-top:3px; }
+.encounter-boss-name .salvage-tag { color:#edc36b; }
+@media(max-width:520px) {
+  .encounter-boss-list .enemy-hull-art { width:44px;height:44px; }
+  .encounter-intel:not(.encounter-intel-compact) .encounter-boss-order { display:none; }
+  .encounter-boss-list>li .encounter-defense { white-space:normal;max-width:7em; }
+}
 .encounter-boss-order { color:#7d9099;font:10px var(--mono); }
 .encounter-boss-name { color:#c9d1cd;min-width:0; }
 .encounter-defense { display:inline-flex;align-items:center;gap:5px;margin-left:auto;padding:3px 6px;border:1px solid currentColor;font-size:11px;font-weight:500;white-space:nowrap; }

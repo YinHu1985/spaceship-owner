@@ -14,69 +14,82 @@ function hullParts() {
   const mirror=(points,side)=>points.map(([x,y])=>[x*side,y]);
   return {shapes,poly,line,dot,mirror};
 }
+const ink='#081522', rim='#30495b', silver='#93aebe', pearl='#e7f2f2';
+const exhaust='#82fff2', gold='#ffb255';
 function geometry(configuration,color) {
   const key=`${configuration}:${color}`;
   if(geometryCache.has(key))return geometryCache.get(key);
-  const palette=SHIP_COLORS[color],{shapes,poly,line,dot,mirror}=hullParts();
-  // Structural spars remain visible between the fuselage and replaceable side pods.
-  poly([[-23,-12],[23,-12],[27,19],[-27,19]],'#233b48','#58717a');
+  const {paint,light,dark}=SHIP_COLORS[color],{shapes,poly,line,dot,mirror}=hullParts();
+  // Paint on the upper faces; the underside and joints remain a common blue steel.
+  poly([[-22,-6],[22,-6],[29,13],[20,24],[-20,24],[-29,13]],rim,ink,2.4);
   for(const side of [-1,1]){
-    const p=(points,...style)=>poly(mirror(points,side),...style);
-    const l=(points,...style)=>line(mirror(points,side),...style);
+    const p=(points,fill,stroke='none',width=1.3,detail=false)=>poly(mirror(points,side),fill,stroke,width,detail);
+    const l=(points,stroke,width=1)=>line(mirror(points,side),stroke,width);
     if(configuration==='freight'){
-      p([[17,-21],[29,-20],[36,-11],[36,24],[29,31],[18,24]],'#3f5661','#adbdba',.65);
-      p([[20,-16],[28,-16],[32,-10],[32,21],[27,25],[20,21]],palette.paint,palette.light);
-      p([[20,-15],[24,-15],[24,22],[20,20]],palette.light,'none');
-      for(const y of [-5,7,18])l([[20,y],[32,y]],palette.dark,1.3);
-      p([[25,-24],[29,-24],[31,-20],[23,-20]],'#8c9e9e','#c2c7b9');
-      dot(side*33,17,.9,'#ecc478');
-    }else{
-      const combat=configuration==='combat';
-      p([[12,-21],[20,-13],[combat?37:32,17],[combat?34:29,27],[19,19],[12,24]],'#4c6873','#a2b8b9',.6);
-      p([[18,-9],[combat?32:28,16],[combat?29:26,19],[19,13],[16,3]],palette.paint,palette.light);
-      p([[19,-6],[combat?29:26,14],[24,12]],palette.light,'none');
-      l([[20,17],[29,22]],'#172d38',1.2);
-      if(combat){
-        p([[26,-19],[30,-19],[30,15],[26,13]],'#344954','#8da9b1');
-        p([[27,-27],[29,-27],[29,-13],[27,-13]],'#b8ccc9','#607d87');
-        l([[27.8,-26],[27.8,-17]],'#d2f2e9',.6);
-      }else{
-        p([[23,-8],[26,-7],[27,10],[23,8]],'#223e4b','#7e9ba1');
+      // Squared cargo sponsons, wide reflective bands and locking ribs.
+      p([[15,-11],[23,-24],[30,-24],[36,-15],[36,24],[29,31],[15,25]],dark,ink,2.8);
+      p([[19,-12],[24,-22],[29,-22],[34,-14],[34,19],[28,25],[18,21]],paint);
+      p([[19,-12],[24,-22],[29,-22],[34,-14],[25,-11],[25,20],[19,21]],light);
+      p([[19,-12],[24,-22],[29,-22],[31,-19],[25,-18]],pearl);
+      p([[30,-10],[34,-14],[34,19],[29,24]],dark);
+      for(const y of [-8,6,19]){
+        p([[19,y],[31,y],[34,y-2],[34,y+1],[30,y+3],[19,y+3]],rim);
+        l([[21,y],[29,y]],silver,.9);
       }
-      dot(side*(combat?34:29),19,1,'#f3c980');
+      p([[24,25],[30,24],[29,28],[24,28]],gold,ink,1);
+    }else if(configuration==='combat'){
+      // A split, forward swept trident silhouette with a pair of lance-shaped fins.
+      p([[9,-18],[20,-6],[25,-9],[29,-27],[34,-18],[37,15],[33,26],[18,21]],dark,ink,2.8);
+      p([[20,-3],[28,-8],[30,-21],[34,-12],[35,13],[32,20],[20,16]],paint);
+      p([[22,2],[28,-8],[30,-21],[31,-17],[30,3],[21,15]],light);
+      p([[31,-16],[34,-12],[35,13],[31,9]],rim);
+      p([[28,-7],[30,-20],[31,-15],[30,-6]],pearl);
+      p([[21,8],[31,2],[31,7],[20,13]],ink);
+      l([[22,9],[28,6]],gold,1.6);
+      p([[25,16],[33,12],[32,17],[27,20]],silver);
+      l([[32,-11],[33,-4]],gold,1.7);
+    }else{
+      // Broad clipped delta fins, a deep notch behind each tip.
+      p([[9,-22],[16,-16],[24,0],[31,-4],[35,20],[31,26],[19,20],[12,26]],dark,ink,2.8);
+      p([[14,-15],[29,2],[31,0],[33,17],[28,19],[17,13]],paint);
+      p([[13,-18],[19,-9],[26,5],[32,10],[32,15],[26,12],[19,3]],light);
+      p([[23,0],[29,2],[31,0],[32,10],[28,5]],silver);
+      p([[13,-16],[17,-11],[21,-1],[18,-2]],pearl);
+      p([[22,14],[33,18],[31,22],[21,18]],rim);
+      l([[26,10],[30,13]],pearl,1.2);
+      l([[29,17],[31,18]],gold,1.8);
     }
-    // Twin armored engines, recessed grilles and small attachment bolts.
-    p([[9,7],[18,3],[22,12],[21,30],[17,35],[10,32]],'#3a525f','#91aeb3',.65);
-    p([[11,11],[16,8],[18,14],[18,26],[11,26]],'#142c39','#617f8b');
-    for(let i=0;i<5;i++)l([[12,13+i*2.3],[17,13+i*2.3]],'#7295a0',.65);
-    p([[11,27],[19,27],[18,32],[12,32]],'#112635','#91aeb3');
-    p([[12,29],[18,29],[17.5,31],[12.5,31]],'#9cf4e3','none');
-    l([[10,3],[10,16]],palette.light,.85);
-    dot(side*20,22,.65,'#e0d9b9');
-    dot(side*10,6,.65,'#c7dcda');
+    // Two separate engines. Intake and exhaust remain legible at low quality.
+    p([[8,-1],[13,-13],[18,-8],[23,9],[21,30],[17,35],[10,33],[8,17]],rim,ink,2.1);
+    p([[10,-1],[13,-11],[17,-7],[21,10],[18,14],[11,10]],paint);
+    p([[10,0],[13,-11],[17,-7],[14,-7],[13,6],[11,10]],pearl);
+    p([[14,-6],[17,-7],[20,4],[19,8],[15,2]],light);
+    p([[12,11],[18,13],[19,23],[11,22]],ink);
+    for(const y of [13,16,19])l([[12,y],[17,y+1]],silver,1.1);
+    p([[11,24],[19,24],[20,30],[17,33],[12,32]],silver,ink,1);
+    p([[11,27],[19,27],[18,31],[12,31]],ink);
+    p([[12,29],[18,29],[17.5,31],[12.5,31]],exhaust);
+    dot(side*18,9,1,gold);
   }
-  // Broad dorsal armor plates surround a narrow raised cockpit and central spine.
-  poly([[0,-44],[7,-31],[10,-15],[15,-4],[13,18],[7,31],[0,35],[-7,31],[-13,18],[-15,-4],[-10,-15],[-7,-31]],'#667f88','#c6d6d1',.7);
-  poly([[0,-40],[5,-29],[8,-12],[11,-3],[9,18],[4,28],[0,31]],palette.paint,palette.light,.4);
-  poly([[0,-40],[-5,-29],[-8,-12],[-11,-3],[-9,18],[-4,28],[0,31]],palette.dark,palette.light,.4);
-  poly([[0,-39],[2,-31],[1,-10],[-1,-10],[-2,-31]],'#d7e3da','none');
-  poly([[0,-29],[4,-22],[4,-10],[0,-5],[-4,-10],[-4,-22]],'#143c50','#aaceda',.55);
-  poly([[0,-27],[2.7,-22],[2.7,-13],[0,-9]],'#65bdc8','none');
-  line([[-3,-20],[3,-20]],'#8ecbd1',.4);
-  poly([[-5,-3],[5,-3],[7,11],[4,18],[-4,18],[-7,11]],'#213e4e','#96b5bc',.55);
-  poly([[-2,-1],[2,-1],[2,12],[-2,12]],'#70999f','none');
-  poly([[-.7,0],[.7,0],[.7,10],[-.7,10]],'#c5fff0','none');
-  for(const y of [19,22,25])line([[-4,y],[4,y]],'#102a38',1.1);
+  // A light ceramic spine and a faceted canopy distinguish the player from red enemy optics.
+  poly([[0,-44],[6,-33],[10,-14],[14,-3],[11,19],[5,31],[0,35],[-5,31],[-11,19],[-14,-3],[-10,-14],[-6,-33]],dark,ink,2.4);
+  poly([[0,-42],[5,-32],[9,-13],[12,-4],[7,17],[0,30],[-7,17],[-12,-4],[-9,-13],[-5,-32]],paint,'none');
+  poly([[0,-42],[0,26],[-7,15],[-11,-4],[-5,-29]],light,'none');
+  poly([[0,-41],[3,-34],[0,-25],[-2,-22],[-4,-30]],pearl,'none');
+  poly([[0,-30],[5,-21],[5,-10],[0,-2],[-5,-10],[-5,-21]],'#114f71',ink,1.8);
+  poly([[0,-27],[3,-20],[1,-11],[-4,-13],[-3,-20]],'#28d3e5','none');
+  poly([[-3,-19],[0,-26],[3,-20],[-2,-16]],'#cdfff7','none');
+  line([[-3,-9],[0,-6],[3,-10]],'#68e6fa',1.1);
+  poly([[-6,2],[0,6],[6,2],[4,16],[0,26],[-4,16]],rim,ink,1.3);
+  poly([[-4,5],[0,8],[4,5],[0,16]],gold,'none');
+  line([[-2,16],[0,19],[2,16]],silver,1);
   for(const side of [-1,1]){
-    line([[side*7,-10],[side*9,-3],[side*8,5]],palette.light,.5);
-    poly([[side*8,10],[side*10,10],[side*9.2,17],[side*7.2,17]],'#d8b465','none');
-    dot(side*6,2,.55,'#d0deda');
-    dot(side*6,15,.55,'#d0deda');
+    line([[side*7,-12],[side*10,-4],[side*8,5]],pearl,1.4);
+    line([[side*7,12],[side*6,17]],pearl,1.2);
   }
   geometryCache.set(key,shapes);
   return shapes;
 }
-
 // Forward-swept vanes and a single optic distinguish wing drones at combat scale.
 function wingGeometry(color) {
   const key='wing:'+color;
@@ -86,17 +99,17 @@ function wingGeometry(color) {
   line([[0,-10.7],[0,-6]],'#bbfff2',1);
   for(const side of [-1,1]){
     const wing=points=>mirror(points,side);
-    poly(wing([[2,-3],[6,-4],[8,-8],[11,-6],[10,1],[7,4],[3,2]]),palette.paint,'#c3dcd8',.85);
+    poly(wing([[2,-3],[6,-4],[8,-8],[11,-6],[10,1],[7,4],[3,2]]),palette.paint,ink,1.55);
     poly(wing([[4,-2],[8,-3],[10,-5],[9,0],[7,2.8],[4,1]]),palette.dark,'none',0,true);
     poly(wing([[6,-4],[8,-8],[10,-6],[9,-3],[7,-1]]),palette.light,'none',0,true);
     line(wing([[7.6,-1],[7,1]]),'#91fdf2',1.15);
   }
   poly([[-2.5,4],[2.5,4],[2,8],[-2,8]],'#193643','#97b4bd',.7);
   line([[-1.5,7.4],[1.5,7.4]],'#a8fff0',1);
-  poly([[0,-8],[4,-4],[4,1],[2,5],[-2,5],[-4,1],[-4,-4]],'#49626f','#d4e3db',.8);
+  poly([[0,-8],[4,-4],[4,1],[2,5],[-2,5],[-4,1],[-4,-4]],silver,ink,1.3);
   poly([[0,-7],[3,-4],[3,1],[1.5,4],[0,4]],palette.light,'none',0,true);
   dot(0,-1.5,3.2,'#0c2431',false);
-  dot(0,-1.5,1.9,'#7df9ec',false);
+  dot(0,-1.5,2.2,'#42e4f4',false);
   dot(-.4,-2,.85,'#f0fff7');
   line([[-1.4,3],[1.4,3]],'#1c3344',.85);
   geometryCache.set(key,shapes);

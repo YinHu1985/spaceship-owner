@@ -53,7 +53,7 @@ export function drawDefensePulse(ctx, impact, ship, quality) {
 /** A brief hot core and an expanding shock front. Draw below live projectiles. */
 export function drawExplosion(ctx, effect, quality) {
   const age = 1 - effect.life / effect.duration;
-  const size = effect.boss ? 94 : 30;
+  const size = effect.radius ?? (effect.boss ? 94 : 30);
   const radius = size * (.23 + .77 * Math.sqrt(age));
   ctx.save();
   ctx.translate(effect.x, effect.y);

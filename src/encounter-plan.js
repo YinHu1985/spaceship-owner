@@ -30,9 +30,12 @@ export function getEncounterPlan(encounter = {}) {
   const specialization = battleType === 'fortified'
     ? majorBoss ? 'beam' : DEFENSE_TYPES[Math.floor(random() * DEFENSE_TYPES.length)] : null;
   const available = BOSS_MODELS.filter(modelId => !specialization || ENEMY_MODELS[modelId].defenseType === specialization);
+  // Survival replaces the last escort leader, never the advertised specialist or story boss.
+  const survival = !specialization && !majorBoss && (encounter.survivalBoss ??
+    (encounter.majorBoss === undefined && danger >= 2 && rng(`${seed}:survival`)() < .22));
   const bosses = [];
   for (let index = 0; index < bossCount; index++) {
-    const modelId = majorBoss && index === 0 ? 'siege' : available.splice(Math.floor(random() * available.length), 1)[0];
+    const modelId = survival && index === bossCount-1 ? 'orrery' : majorBoss && index === 0 ? 'siege' : available.splice(Math.floor(random() * available.length), 1)[0];
     bosses.push({ modelId, defenseType: ENEMY_MODELS[modelId].defenseType });
   }
   return { battleType, ...BATTLE_TYPES[battleType], bosses };

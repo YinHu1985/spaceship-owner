@@ -762,12 +762,13 @@ function observeEnemyRoster(seed,sector=1) {
 }
 
 test('all six patrol hulls and all six command hulls can appear in real seeded battles',()=>{
-  const patrol=new Set(),command=new Set();
+  const patrol=new Set(),command=new Set(),auxiliaries=new Set();
   for(let seed=1;seed<=20;seed++){
     const {roster,maxHostile}=observeEnemyRoster(seed);
     assert.ok(maxHostile<=160);
     for(const enemy of roster){
-      (enemy.boss?command:patrol).add(enemy.modelId);
+      const model=ENEMY_MODELS[enemy.modelId];
+      (enemy.boss?command:model.object||model.support?auxiliaries:patrol).add(enemy.modelId);
       assert.equal(enemy.rank,0,'every role in the same weak encounter uses the same paint');
       if(!enemy.boss&&!enemy.special){
         assert.equal(enemy.defenseType,null);
@@ -779,7 +780,7 @@ test('all six patrol hulls and all six command hulls can appear in real seeded b
       }
     }
   }
-  assert.equal(patrol.size,6);assert.equal(command.size,6);
+  assert.equal(patrol.size,6);assert.equal(command.size,6);assert.ok(auxiliaries.size>=3);
 });
 
 test('stronger formations retain hull-defined weapon roles while paint and durability reflect difficulty',()=>{

@@ -30,9 +30,17 @@ function approach(from, to, distance) {
 }
 function selectTarget(level, player, enemies, stats, width, height) {
   let target = null, best = Infinity;
-  for (const enemy of enemies) {
+  const candidates=level>=2?enemies.flatMap(e=>e.parts?[...e.parts,e]:[e]):enemies;
+  for (const enemy of candidates) {
     if (enemy.dead || enemy.hp <= 0 || enemy.y < 0 || enemy.y > Math.min(height, player.y + 35) || enemy.x < 0 || enemy.x > width) continue;
     let score = Math.abs(enemy.x - player.x) * .75 + Math.abs(enemy.y - player.y) * .055 - (enemy.boss ? 28 : 0);
+    if(enemy.modelId==='rock')score+=180;
+    if(enemy.kind){
+      const urgent=['relay','rack','hangar','engine'].includes(enemy.kind);
+      score-=level===3&&urgent?68:22;
+      if(level===3&&enemy.tagged)score+=42;
+    }
+    if(level>=2&&enemy.modelId==='warhead')score-=80;
     if (level >= 3) {
       const effectiveFire = Math.max(1, effectiveVolleyDamage((stats.weapons || []).filter(w => w.mode !== 'off'), enemy));
       // Prefer targets the loadout can efficiently damage. A boss remains a
@@ -94,7 +102,7 @@ function threatAlongRoute(route, threat, radius, horizon, isEnemy = false) {
 }
 function riskFor(route, bullets, enemies, horizon, level) {
   let risk = 0;
-  for (const b of bullets) risk += threatAlongRoute(route, b, 12 + (b.r || 4) + (level >= 3 ? 9 : 5), horizon);
+  for (const b of bullets) risk += threatAlongRoute(route, b, (b.barrage?5:12) + (b.r || 4) + (level >= 3 ? 9 : 5), horizon);
   for (const e of enemies) {
     if (e.dead || e.surface || e.y < -50) continue;
     risk += threatAlongRoute(route, { x: e.x, y: e.y, vx: 0, vy: e.boss ? 0 : e.speed || 0 }, (e.r || 18) + 18, horizon, true);

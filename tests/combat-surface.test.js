@@ -40,7 +40,7 @@ function withBattleEnvironment(run) {
 
 test('surface defenders stay attached to driveable ground while vehicles travel sideways; aircraft remain the main force', () => withBattleEnvironment(({canvas,frame}) => {
   for (const seed of [0,1,9]) {
-    const en={...encounter,seed,difficulty:8},env=createBattleEnvironment(en);
+    const en={...encounter,seed,difficulty:8,survivalBoss:false},env=createBattleEnvironment(en);
     assert.ok(env.surface);
     const battle=startCombat(canvas,{stats:durable,hull:durable.maxHull,encounter:en});
     const previous=new Map(),seen=new Set();let crawlerTravel=0,chargedShots=0;

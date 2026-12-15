@@ -1,3 +1,5 @@
+import { drawFlightSignals, drawBarrage, drawHitPoint } from './ui/views/combat-signals.js';
+import { PART_NAMES } from './boss-parts.js';
 import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import { drawPlayerShip, drawWingDrone } from './player-art.js';
@@ -62,6 +64,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       case 'start': set(event.sceneName, event.autopilot ? `AI ${event.aiLevel} / 自动驾驶` : '手动驾驶', 3.5); break;
       case 'boss-arrival': {
         const model = ENEMY_MODELS[event.modelId];
+        if(model.survival){set('星轨阵列舰 · 生存战','阵列自损 25 秒 · 机心亮点判定',1.5);break;}
         set(event.final ? '归零者 · 航道防卫中枢' : `侦测到${event.major ? '重型旗舰' : '精英舰船'} · ${event.spawned}/${event.count}`,
           `${model.name} · ${model.role} · ${event.attackType === 'beam' ? '护盾强化' : event.attackType === 'kinetic' ? '装甲强化' : '防空强化'}`, 3.4);
         break;
@@ -70,6 +73,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         shake = 3.5;
         set(event.final ? '归零者已停止运转' : event.major ? '重型旗舰已击毁' : '精英舰船已击毁', event.final ? '航道封锁解除' : '继续突破封锁', 2.5);
         break;
+      case 'part-destroyed':
+        set(PART_NAMES[event.kind]+'已破坏',event.tagged?'标记部件已损毁 · 可回收原料':event.kind==='relay'?'蓄力中断':'敌舰防护削弱',1.1);break;
       case 'boss-overdrive': set('归零者 · 核心过载', '散热阶段追加侧翼弹幕', 2.8); break;
       case 'courier-arrival': set('发现补给运输机', '击毁后回收装备或货物', 2.5); break;
       case 'cargo-dropped': set('补给舱已脱落', CATALOG[event.itemType]?.name || '待回收物品', 2); break;
@@ -113,6 +118,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
           burst(event.x, event.y, '#ff857b', 7, .6);
         }
         break;
+      case 'tank-burst':
+        explosions.push({x:event.x,y:event.y,radius:155,duration:.45,life:.45});break;
       case 'intercept':
         if (interceptEffects.length < 24) interceptEffects.push({ x: event.x, y: event.y, toX: event.toX, toY: event.toY, life: .18 });
         burst(event.toX, event.toY, '#c8a8ff', 7, .5);
@@ -148,7 +155,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if(!e.boss&&!e.surface&&Number.isFinite(e.heading))ctx.rotate(e.heading);
     drawEnemyHull(ctx,e,{elapsed,quality});
     if(e.boss) {
-      const color=ENEMY_RANKS[e.rank].color,barY=-82;
+      const color=ENEMY_RANKS[e.rank].color,barY=e.final?-116:e.major?-105:e.modelId==='prism'?-94:-82;
       ctx.fillStyle='#0b1522';ctx.fillRect(-66,barY,132,4);
       ctx.fillStyle=color;ctx.fillRect(-66,barY,132*Math.max(0,e.hp/e.maxHp),4);
       if(e.shield>0){ctx.fillStyle='#7cf5ee';ctx.fillRect(-66,barY-6,132*e.shield/e.maxShield,2);}
@@ -191,11 +198,12 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.fillStyle = '#7895a544'; ctx.fillRect(20, y, 7, 1); ctx.fillRect(W - 27, y, 7, 1);
     }
     for (const p of pickups) {
-      if(p.type==='equipment'){const def=CATALOG[p.itemType],cargo=def?.cargoOnly;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(cargo?'货':'装',0,5);ctx.font='12px system-ui';ctx.fillText(def?.name||'补给',0,-25);ctx.restore();continue;}
+      if(p.type==='equipment'){const def=CATALOG[p.itemType],cargo=def?.cargoOnly;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(def?.category==='material'?'材':cargo?'货':'装',0,5);ctx.font='12px system-ui';ctx.fillText(def?.name||'补给',0,-25);ctx.restore();continue;}
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(elapsed * .8);
       ctx.fillStyle = p.type === 'hull' ? '#a5e5ab' : '#b6a4ec'; ctx.strokeStyle = ctx.fillStyle;
       ctx.lineWidth = 1; ctx.strokeRect(-8, -8, 16, 16); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
     }
+    drawFlightSignals(ctx,enemies);
     for(const hazard of hazards){
       const firing=hazard.phase==='firing',locked=hazard.phase==='locked';
       ctx.fillStyle=firing?'#ff947c80':locked?'#ef846726':'#e9c97812';ctx.fillRect(hazard.x-hazard.width/2,hazard.y,hazard.width,H-hazard.y);
@@ -285,7 +293,11 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     drawPlayer(frame);
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
-    for (const b of bullets) if (!b.friendly) drawHostileProjectile(ctx, b, hostilePalette[b.type], quality);
+    for(const b of bullets)if(!b.friendly&&!b.dead){
+      if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type]);
+      else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality);
+    }
+    if(enemies.some(e=>e.survival&&!e.dead))drawHitPoint(ctx,player,simTick);
     const poweredAuto=weaponStates.filter(w=>w.mode==='auto'&&w.damage>0&&w.energyCost>0);
     if (poweredAuto.length&&player.energy+1e-9<Math.min(...poweredAuto.map(w=>w.energyCost))) {
       ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy<1?'未安装电池 · 武器缺少能源':poweredAuto.every(w=>w.energyCost>maxEnergy)?'电池容量不足 · 武器缺少能源':'能源不足 · 等待充能', W / 2, H - 45);
