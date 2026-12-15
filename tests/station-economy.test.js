@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, COMMODITY_TYPES } from '../src/catalog.js';
 import { createGame, moveTo, newSector, completeBattle } from '../src/voyage.js';
+import { validateState } from '../src/save-state.js';
 import { generateWorld } from '../src/world.js';
 import { getStationSpecialties, getStationDemandGoods, getTradePrice, transact } from '../src/commerce.js';
 import { getCommercialNpcs, getNpcRecord, npcBaseCredits, advanceNpcTravel, NPC_REFRESH_STEPS } from '../src/npcs.js';
-import { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, commodityCategory, getCommodityMarketRelation, getStationProfile, getLootProfile } from '../src/location-profiles.js';
+import { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getCommodityPrice, commodityCategory, getCommodityMarketRelation, getStationProfile, getLootProfile } from '../src/location-profiles.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { autoArrangeCargo, discardPendingLoot } from '../src/inventory.js';
 
@@ -73,13 +74,15 @@ test('all local NPCs share the same supply-demand spread and reads leave prices 
     node.stationType=stationType;
     const before=JSON.stringify(state),roster=getCommercialNpcs(state);
     assert.deepEqual(getStationSpecialties(state),[...STATION_TYPES[stationType].specialties]);
-    assert.deepEqual(getStationDemandGoods(state),STATION_TYPES[stationType].demandCategories.flatMap(category=>COMMODITY_CATEGORIES[category].types));
+    const preferred=STATION_TYPES[stationType].demandCategories.flatMap(category=>COMMODITY_CATEGORIES[category].types);
+    assert.ok(preferred.every(type=>getStationDemandGoods(state).includes(type)));
+    assert.deepEqual(getStationDemandGoods(state),STATION_TYPES[stationType].demandGoods);
     for(const type of COMMODITY_TYPES){
-      const relation=getCommodityMarketRelation(node,type),rate={supply:.5,ordinary:1,demand:1.5}[relation];
+      const expectedBuy=getCommodityPrice(node,type),expectedSell=getCommodityPrice(node,type,'sell');
       for(const npc of roster){
         const buy=getTradePrice(state,type,'buy',npc.id),sell=getTradePrice(state,type,'sell',npc.id);
-        assert.equal(buy,Math.round(CATALOG[type].price*rate));
-        assert.equal(sell,Math.floor(CATALOG[type].price*rate*.6));
+        assert.equal(buy,expectedBuy);
+        assert.equal(sell,expectedSell);
         assert.ok(sell<buy,'same-port flipping never produces profit');
       }
     }
@@ -94,10 +97,10 @@ test('a low-level station owner pays for a full freight hold of high-demand oran
   state.items=state.items.filter(item=>item.x!==null);
   const cargo=Array.from({length:32},()=>createOwnedItem(state,'quantum_processor'));
   state.items.push(...cargo);assert.equal(autoArrangeCargo(state).ok,true);
-  const owner=getCommercialNpcs(state)[0],record=getNpcRecord(state,owner.id),before=state.credits;
+  const owner=getCommercialNpcs(state).find(n=>n.stockRule==='commodity'),record=getNpcRecord(state,owner.id),before=state.credits;
   assert.equal(record.level,1);assert.equal(record.credits,2000000);
   const result=transact(state,{npcId:owner.id,sellIds:cargo.map(item=>item.id)});
-  assert.equal(result.ok,true);assert.equal(result.sellTotal,32*36000);
+  assert.equal(result.ok,true);assert.equal(result.sellTotal,32*getCommodityPrice(node,'quantum_processor','sell'));
   assert.equal(state.credits-before,result.sellTotal);
   assert.equal(record.credits,2000000-result.sellTotal);
   for(let i=0;i<NPC_REFRESH_STEPS;i++){state.day++;advanceNpcTravel(state);}
@@ -129,14 +132,60 @@ test('occupied ports deny every NPC and retain inventories and funds until this 
   const blocked=transact(state,{npcId:owner.id,sellIds:[item.id]});
   assert.equal(blocked.ok,false);assert.match(blocked.message,/AI 封锁/);assert.equal(JSON.stringify(state),before);
   state.campaign.occupationClearance={sector:1,nodeId:state.map.currentId,step:state.npcs.steps};
-  assert.equal(getCommercialNpcs(state).length,5);
+  assert.equal(getCommercialNpcs(state).length,6);
   assert.equal(transact(state,{npcId:owner.id,sellIds:[item.id]}).ok,true);
   assert.equal(record.credits,funds-CATALOG.missile.price*.6);
   state.npcs.steps++;state.day++;
   assert.deepEqual(getCommercialNpcs(state),[],'clearance only lasts for the secured visit');
   state.campaign.finalBossDefeated=true;
-  assert.equal(getCommercialNpcs(state).length,5);
+  assert.equal(getCommercialNpcs(state).length,6);
   assert.equal(record.credits,funds-CATALOG.missile.price*.6,'liberation does not reset the money pool');
   state.campaign.emergencyShelter=true;
   assert.deepEqual(getCommercialNpcs(state),[],'emergency rescue does not bypass port control');
+});
+
+test('benchmark routes trade return on capital against profit per cell, even for two orange energy goods', () => {
+  const port = stationType => ({type:'station',stationType});
+  const route = (type, destination) => {
+    const buy = getCommodityPrice(port('energy'), type);
+    const sell = getCommodityPrice(port(destination), type, 'sell');
+    const margin = sell - buy;
+    return [buy, sell, Math.round(margin * 100 / buy), margin / CATALOG[type].shape.length];
+  };
+  assert.deepEqual(route('helium3', 'research'), [9600,19200,100,2400]);
+  assert.deepEqual(route('helium3', 'industrial'), [9600,21120,120,2880]);
+  assert.deepEqual(route('antimatter_catalyst', 'research'), [18000,27000,50,4500]);
+  assert.deepEqual(route('antimatter_catalyst', 'industrial'), [18000,21000,17,1500]);
+  assert.equal(getCommodityMarketRelation(port('industrial'),'helium3'),'demand');
+  assert.equal(getCommodityMarketRelation(port('industrial'),'antimatter_catalyst'),'ordinary');
+  assert.equal(getCommodityPrice(port('mining'),'antimatter_catalyst','sell'),15000,'a poor route can lose money');
+});
+
+test('per-good station prices survive travel, restock and import and leave a safe intra-port spread', () => {
+  const state = createGame(371,{mode:'single',sectorSize:120,pressure:{preset:'off'}});
+  const ports = state.map.nodes.filter(node=>node.type==='station');
+  const list = map => map.nodes.filter(n=>n.type==='station').map(n=>COMMODITY_TYPES.flatMap(t=>
+    [getCommodityPrice(n,t),getCommodityPrice(n,t,'sell')]));
+  const initial = list(state.map);
+  for (const [i,port] of ports.entries()) {
+    const base = {type:'station',stationType:port.stationType};
+    for (const [j,type] of COMMODITY_TYPES.entries()) {
+      const buy=initial[i][2*j],sell=initial[i][2*j+1];
+      const limit = CATALOG[type].price * .03;
+      assert.ok(buy > sell && sell > 0);
+      assert.ok(Math.abs(buy - getCommodityPrice(base,type)) <= limit);
+      assert.ok(Math.abs(sell - getCommodityPrice(base,type,'sell')) <= limit);
+    }
+  }
+  for (const stationType of Object.keys(STATION_TYPES)) {
+    const matching = initial.filter((_,i)=>ports[i].stationType===stationType);
+    assert.ok(new Set(matching.map(row=>row.join(','))).size > 1);
+  }
+  for(let i=0;i<NPC_REFRESH_STEPS;i++){state.day++;advanceNpcTravel(state);}
+  assert.deepEqual(list(state.map),initial);
+  const saved = JSON.parse(JSON.stringify(state));
+  saved.map.nodes[0].marketSeed = -100;
+  assert.equal(validateState(saved),true);
+  assert.deepEqual(list(saved.map),initial);
+  assert.deepEqual(list(generateWorld(state.seed,1,state)),initial);
 });

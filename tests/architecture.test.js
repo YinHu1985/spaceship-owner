@@ -23,7 +23,7 @@ const label = path => relative(sourceRoot, path).replaceAll('\\', '/');
 // failing check, including when it arrives indirectly through a helper module.
 const coreModules = new Set([
   'contracts.js', 'routes.js',
-  'domain.js', 'catalog.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
+  'domain.js', 'catalog.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
   'random.js', 'state-events.js', 'inventory.js', 'shipyard.js', 'refit.js',

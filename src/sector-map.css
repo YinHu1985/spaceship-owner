@@ -23,6 +23,9 @@
 .sector-region-outline { fill:none;stroke:color-mix(in srgb,var(--sector-color) 48%,#172532);stroke-width:1;stroke-linejoin:round; }
 .sector-region-ridge { fill:none;stroke:var(--sector-color);stroke-opacity:.13;stroke-width:.7; }
 .sector-region-stars { fill:#e0e9e5; }
+.sector-occupation { fill:#d74939;fill-opacity:.54;pointer-events:none; }
+.sector-occupation.partial { clip-path:polygon(0 0,78% 0,26% 100%,0 100%); }
+.sector-map-stage[data-map-markers=false] .sector-occupation { display:none; }
 .sector-map-node.visited .sector-region-surface { fill:color-mix(in srgb,var(--sector-color) 18%,#0c1a25); }
 .sector-map-node.visited .sector-region-outline { stroke:color-mix(in srgb,var(--sector-color) 70%,#172532); }
 .sector-map-node.selected .sector-region-outline,.sector-map-node:hover .sector-region-outline,.sector-map-node:focus-visible .sector-region-outline { stroke:#ecd5a4;stroke-width:2; }
@@ -55,6 +58,7 @@
 .sector-map-legend>span { display:flex;align-items:center;gap:7px;font-size:10px;color:#a7b9c2;white-space:nowrap; }
 .sector-map-legend i { width:8px;height:8px;border:1px solid #8c9da7;transform:rotate(15deg); }
 .sector-map-legend i.visited { background:#648e83; }
+.sector-map-legend i.occupied { background:#8e4038;border-color:#e38e79; }
 .sector-map-legend i.current { background:#b4dbc1;border-color:#b4dbc1;transform:rotate(45deg); }
 .sector-map-legend b { font-size:14px;line-height:8px;font-weight:400;color:#b8c3be; }
 .sector-region-art.detail { width:100%;max-width:230px;height:160px;margin:auto; }

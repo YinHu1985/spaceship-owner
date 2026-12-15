@@ -28,7 +28,9 @@ const button = dataset => ({ dataset });
 
 test('returning from a conversation keeps the open exchange and comparing requires an empty offer', () => {
   const f = fixture();
-  const [owner, first, second] = getCommercialNpcs(f.state);
+  const people = getCommercialNpcs(f.state);
+  const owner = people.find(npc => npc.kind === 'standard');
+  const [first, second] = people.filter(npc => npc.kind === 'traveler');
   const enter = person => {
     f.ui.modal = 'npc-dialogue';
     f.actions['npc-trade'](button({ npc: person.id }));
@@ -59,7 +61,7 @@ test('returning from a conversation keeps the open exchange and comparing requir
 });
 
 test('trade actions retain the chosen NPC and commit customized purchases once without an income dialog', () => {
-  const state = G.createGame(42), npc = getCommercialNpcs(state)[1];
+  const state = G.createGame(42), npc = getCommercialNpcs(state).find(npc => npc.kind === 'traveler');
   state.credits = 100000;
   const offer = G.getShop(state, npc.id).find(item => G.CATALOG[item.type].family === 'beam') || G.getShop(state, npc.id)[0];
   offer.upgradeLevel = 2;

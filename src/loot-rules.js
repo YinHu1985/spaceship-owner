@@ -49,7 +49,7 @@ export function rollLoot(random, { source = 'battle', difficulty = 1, danger = 1
     : source === 'courier' ? [['equipment', .65], ['material', .05], ['commodity', .30]]
     : [['equipment', .75], ['material', .18], ['commodity', .07]]);
   const t = (level(difficulty) - 1) / 9;
-  const rates = kind === 'commodity' ? { purple: 1 - t * .25, orange: t * .25 }
+  const rates = kind === 'commodity' ? { blue: .50 - t * .40, purple: .50 + t * .15, orange: t * .25 }
     : kind === 'material' ? { white: .65 - t * .35, green: .30, blue: .05 + t * .35 }
     : lootRarityRates({ source, difficulty, danger });
   const rarity = chooseWeighted(random, Object.entries(rates));

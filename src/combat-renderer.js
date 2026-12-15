@@ -4,7 +4,7 @@ import { drawPlayerShip, drawWingDrone } from './player-art.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
-import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { getRippleShape } from './combat-ripple.js';
 import { drawDefensePulse, drawExplosion, drawHostileProjectile } from './combat-effects.js';
 
@@ -34,12 +34,12 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const scale = Math.min(canvas.width / W, canvas.height / H);
     viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2 };
   }
-  function burst(x, y, color, count = 12, force = 1) {
+  function burst(x, y, color, count = 12, force = 1, maxLife = .65) {
     const limit = quality ? 150 : 45;
     for (let i = 0; i < count && particles.length < limit; i++) {
       const angle = visualRandom() * Math.PI * 2;
       const speed = (35 + visualRandom() * 155) * force;
-      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + visualRandom() * .4, color, size: 1.5 + visualRandom() * 2.3 });
+      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: .25 + visualRandom() * (maxLife - .25), color, size: 1.5 + visualRandom() * 2.3 });
     }
   }
   function advanceToTick(tick) {
@@ -117,7 +117,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         if (interceptEffects.length < 24) interceptEffects.push({ x: event.x, y: event.y, toX: event.toX, toY: event.toY, life: .18 });
         burst(event.toX, event.toY, '#c8a8ff', 7, .5);
         break;
-      case 'pickup': burst(event.x, event.y, event.pickupType === 'hull' ? '#a5e5ab' : '#a899ed', 8, .5); break;
+      case 'pickup': burst(event.x, event.y, event.pickupType === 'hull' ? '#a5e5ab' : '#a899ed', 8, .5, PICKUP_EFFECT_SECONDS); break;
     }
   }
   function polygon(points, fill, stroke) {

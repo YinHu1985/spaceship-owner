@@ -83,6 +83,8 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
   const layout=()=>{
     stage.style.width=`${width}px`;stage.style.height=`${height}px`;stage.style.transform=`scale(${scale})`;
     surface.style.width=`${width*scale}px`;surface.style.height=`${height*scale}px`;
+    view.style.setProperty('--chart-width',surface.style.width);
+    view.style.setProperty('--chart-height',surface.style.height);
     view.style.setProperty('--map-zoom',String(scale));
     view.style.setProperty('--map-inverse-zoom',String(1/scale));
   };

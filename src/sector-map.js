@@ -1,3 +1,4 @@
+import { getSectorOccupationForecast } from './campaign-pressure.js';
 import { icon } from './art.js';
 import { getSectorCount, getSectorInfo } from './campaign.js';
 import { GALAXY_CORE, galaxyArmPoint, galaxyArmPath } from './galaxy-layout.js';
@@ -35,9 +36,9 @@ function sectorShape(state,id) {
 }
 
 /** Shared geography for the selectable region and its dossier preview; no save mutation. */
-export function renderSectorRegion(state,id,{detail=false,instance=''}={}) {
+export function renderSectorRegion(state,id,{detail=false,instance='',occupation=getSectorOccupationForecast(state,id).status}={}) {
   const sector=getSectorInfo(id,state),{shape,starField}=sectorShape(state,sector.id);
-  return `<svg class="sector-region-art${detail?' detail':''}" viewBox="0 0 120 90" style="--sector-color:${COLORS[sector.difficulty-1]}" data-sector-region="${sector.id}"${instance?` data-region-instance="${escape(instance)}"`:''} aria-hidden="true"><polygon class="sector-region-shadow" points="${shape}" transform="translate(0 4)"/><polygon class="sector-region-surface" points="${shape}"/><path class="sector-region-ridge" d="M27 52 47 30 70 43 91 29M47 30 54 59 77 63"/><g class="sector-region-stars">${starField}</g><polygon class="sector-region-outline" points="${shape}"/></svg>`;
+  return `<svg class="sector-region-art${detail?' detail':''}" viewBox="0 0 120 90" style="--sector-color:${COLORS[sector.difficulty-1]}" data-sector-region="${sector.id}"${instance?` data-region-instance="${escape(instance)}"`:''} aria-hidden="true"><polygon class="sector-region-shadow" points="${shape}" transform="translate(0 4)"/><polygon class="sector-region-surface" points="${shape}"/>${occupation!=='safe'?`<polygon class="sector-occupation ${occupation}" points="${shape}"/>`:''}<path class="sector-region-ridge" d="M27 52 47 30 70 43 91 29M47 30 54 59 77 63"/><g class="sector-region-stars">${starField}</g><polygon class="sector-region-outline" points="${shape}"/></svg>`;
 }
 function mapOptions(options={}) {
   return{names:['none','focus','all'].includes(options.names)?options.names:'focus',markers:options.markers!==false,difficulty:options.difficulty===true,routes:options.routes!==false,regions:options.regions===true};
@@ -50,11 +51,14 @@ export function renderSectorMap(state,selectedSector=state.sector,options={}) {
   const selected=sectors.some(sector=>sector.id===Number(selectedSector))?Number(selectedSector):state.sector;
   const visited=sector=>sector===state.sector||Boolean(state.sectorMaps?.[sector]);
   const current=getSectorInfo(state.sector,state);
+  const occupations = sectors.map(sector => getSectorOccupationForecast(state, sector.id).status);
   const nodes=sectors.map((sector,index)=>{
     const position=galaxyArmPoint(index/steps),isCurrent=sector.id===state.sector,isSelected=sector.id===selected;
-    const status=isCurrent?'当前位置':visited(sector.id)?'已探索':'未探索';
+    const occupation = occupations[index];
+    const invasion = occupation === 'occupied' ? ' · 全区沦陷' : occupation === 'partial' ? ' · 部分沦陷' : '';
+    const status = (isCurrent?'当前位置':visited(sector.id)?'已探索':'未探索') + invasion;
     return `<button type="button" class="sector-map-node${isCurrent?' current':''}${isSelected?' selected':''}${visited(sector.id)?' visited':''}" style="left:${position.x.toFixed(3)}%;top:${position.y.toFixed(3)}%;--sector-color:${COLORS[sector.difficulty-1]}" data-sector-select="${sector.id}" data-label="${labelSide(position)}" aria-pressed="${isSelected}"${isCurrent?' aria-current="location"':''} aria-label="第 ${sector.id} 星区，${escape(sector.name)}，${status}，敌方强度 ${Number(sector.enemyScale).toFixed(2)} 倍">
-      ${renderSectorRegion(state,sector.id,{instance:`map-${sector.id}`})}
+      ${renderSectorRegion(state,sector.id,{instance:`map-${sector.id}`,occupation})}
       <span class="map-node-hud"><span class="sector-map-node-code">${String(sector.id).padStart(2,'0')}</span>
       <span class="sector-map-node-label"><strong>${escape(sector.name)}</strong><small class="sector-map-node-status">${status}</small></span>
       <span class="sector-map-difficulty">${sector.difficulty}</span>
@@ -77,5 +81,5 @@ export function renderSectorMap(state,selectedSector=state.sector,options={}) {
       <div class="sector-map-gradient" aria-label="敌方强度由边境向核心递增"><span>边境</span><i></i><span>核心</span></div>
       <span class="sector-map-coordinate">当前星区 ${String(current.id).padStart(2,'0')} / ${String(sectors.length).padStart(2,'0')}</span>
     </div>
-  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span><span class="sector-route-key"><b>↔</b>双向星门</span></div>`;
+  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span>${occupations.some(status=>status!=='safe')?'<span><i class="occupied"></i>沦陷区域</span>':''}<span class="sector-route-key"><b>↔</b>双向星门</span></div>`;
 }

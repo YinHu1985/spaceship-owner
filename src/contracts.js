@@ -4,7 +4,7 @@ import { CATALOG } from './catalog.js';
 import { hash } from './random.js';
 import { getLocationInfo } from './campaign.js';
 import { isLocationServiceAvailable } from './campaign-pressure.js';
-import { commodityPriceMultiplier, getStationProfile, stationDemandGoods } from './location-profiles.js';
+import { getCommodityPrice, getStationProfile, stationDemandGoods } from './location-profiles.js';
 import { NPC_REFRESH_STEPS } from './npcs.js';
 import { canAllocateItems, createOwnedItem } from './item-instances.js';
 import { getCargoItems, getCargoSize, findCargoPlacement } from './cargo.js';
@@ -63,9 +63,16 @@ function makeOffers(state, sector, originId, cycle) {
   const preferred = goods.filter(item => demand.includes(item.type));
   if (goods.length) {
     const order = choose(preferred.length ? preferred : goods, 'purchase');
-    add('purchase', { ...order, destination: origin, hops: 2 * distances.get(order.source.id),
-      sourcePrice: Math.round(CATALOG[order.type].price * commodityPriceMultiplier(order.source, order.type)),
-      credits: Math.floor(CATALOG[order.type].price * .96) });
+    const sourcePrice = getCommodityPrice(order.source, order.type);
+    const bid = getCommodityPrice(origin, order.type, 'sell');
+    const ask = getCommodityPrice(origin, order.type);
+    // On small maps the main supplier can be across a gate. Even a substitute
+    // import should cover the proposed trip's purchase and beat the local bid.
+    const credits = Math.min(ask - 1, Math.round(Math.max(sourcePrice, bid) * 1.1));
+    if (credits > Math.max(sourcePrice, bid)) {
+      add('purchase', { ...order, destination: origin, hops: 2 * distances.get(order.source.id),
+        sourcePrice, credits });
+    }
   }
   return offers;
 }

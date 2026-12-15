@@ -57,7 +57,7 @@ function validSectorMap(map,sector,seed,day,source) {
     if(node.visited!==undefined&&typeof node.visited!=='boolean'||node.cleared!==undefined&&typeof node.cleared!=='boolean')return false;
     if(node.finalBoss!==undefined&&typeof node.finalBoss!=='boolean')return false;
     if(node.difficulty!==undefined&&(!Number.isInteger(node.difficulty)||node.difficulty<1||node.difficulty>10))return false;
-    if(node.type==='station'&&(!Array.isArray(node.specialties)||node.specialties.length<1||node.specialties.length>2||node.specialties.some(type=>!COMMODITY_TYPES.includes(type))))return false;
+    if(node.type==='station'&&(!Array.isArray(node.specialties)||node.specialties.length!==STATION_TYPES[node.stationType].specialties.length||node.specialties.some(type=>!COMMODITY_TYPES.includes(type))))return false;
   }
   return true;
 }

@@ -1,6 +1,8 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
 import { resolveItem } from '../../equipment.js';
+import { CATALOG } from '../../catalog.js';
+import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { getCargoItems, getCargoSize } from '../../cargo.js';
 import { getUpgradeInfo } from '../../shipyard.js';
 import { getTradePrice, getTradeView } from '../../commerce.js';
@@ -10,6 +12,7 @@ import { itemDisplayName as itemName, equipmentEffect } from '../../item-present
 import { backToYard } from '../../docking-ui.js';
 import { contactsAt, tradeReturn } from '../locations.js';
 import { renderCommercialPage } from './port.js';
+import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
 import { renderShipConfigurations } from '../../ship-config-ui.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
@@ -30,25 +33,30 @@ function renderOfferItem(item, side, price) {
   const purchase = side === 'buy';
   const direction = purchase ? '购入' : '出售';
   const name = itemName(item);
+  const definition = CATALOG[item.type];
+  const note = definition.category === 'commodity'
+    ? COMMODITY_CATEGORIES[definition.commodityCategory].name + ' · ' + definition.shape.length + ' 格'
+    : equipmentEffect(resolveItem(item));
   return `<button type="button" class="offer-item rarity-surface" style="${rarityStyle(item.type)}"
     data-trade-id="${esc(item.id)}" data-side="${side}" aria-label="移除${direction}项，${esc(name)}，${fmt(price)} 信用点">
     <span class="offer-art">${moduleArt(item.type)}</span>
     <span class="offer-line-copy"><strong>${esc(name)}</strong>
       <span class="offer-line-value"><span>${direction}</span><b>${purchase ? '−' : '+'}${fmt(price)}</b></span>
-      <em>${esc(equipmentEffect(resolveItem(item)))}</em>
+      <em>${esc(note)}</em>
     </span>${icon('close',14)}</button>`;
 }
 
 function renderMerchantActions(state, ui, npc) {
-  const people = ui.facility === 'market' ? contactsAt(state, ui.facility) : [];
+  const people = ['market','shop'].includes(ui.facility) ? contactsAt(state, ui.facility) : [];
   const index = people.findIndex(person => person.id === npc.id);
   if (index < 0 || people.length < 2) return `<span class="merchant-avatar">${npcPortrait(npc)}</span>`;
 
   const next = people[(index + 1) % people.length];
   const pending = ui.buy.length || ui.sell.length;
   const hint = pending ? '请先确认交易或清空交换区' : `与${next.name}交易`;
-  return button('npc-trade', '下一位', 'chevron', 'subtle trade-next',
-    `data-npc="${esc(next.id)}" title="${esc(hint)}" aria-label="下一位，${esc(hint)}" ${pending ? 'disabled' : ''}`);
+  const label = ui.facility === 'shop' ? next.role : '下一位';
+  return button('npc-trade', esc(label), 'chevron', 'subtle trade-next',
+    `data-npc="${esc(next.id)}" title="${esc(hint)}" aria-label="${esc(label)}，${esc(hint)}" ${pending ? 'disabled' : ''}`);
 }
 
 function renderExchange(state, ui, quote, staged, sellPrices) {
@@ -86,11 +94,12 @@ export function renderTradePage({state,ui}){
  if(!npc)return renderCommercialPage({state,ui});
  const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradePrice(state, item, 'sell', npc.id)]));
  const staged=[...own.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
- return `${pageHead(ui,'PERSONAL EXCHANGE',`与${npc.name}交易`,'',button('leave-trade',tradeReturn(ui.facility),ui.facility?'home':'map','subtle'))}
+ const market=shop.concat(own).some(item=>CATALOG[item.type].category==='commodity'&&!item.shipment)?marketButton():'';
+ return `${pageHead(ui,'PERSONAL EXCHANGE',`与${npc.name}交易`,'',market+button('leave-trade',tradeReturn(ui.facility),ui.facility?'home':'map','subtle'))}
  <div class="trade-partner panel" style="--npc-accent:${npc.accent}"><span class="trade-partner-portrait">${npcPortrait(npc)}</span><div><strong>${esc(npc.name)} <small>${esc(npc.role)} · 友好</small></strong><p>${esc(currentNode(state).name)} · ${shop.length} 件库存</p></div>${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}"`)}</div>
  <div class="trade-layout"><section class="panel trader-panel">${panelHead('我的货仓',`${own.length} 件物品 · ${cargoSize.width} × ${cargoSize.height}`,`<span class="trader-avatar">${icon('ship',24)}</span>`)}<div class="exchange-grid-wrap">${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}</div>${renderTradeFooter({side:'player',credits:state.credits,note:'出售待选'})}</section>
  ${renderExchange(state,ui,quote,staged,sellPrices)}
- <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockRule==='standard'?'舰装最高蓝色 · 含贸易货物':'冒险者货舱 · 稀有藏品',renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
+ <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.kind==='standard'?npc.stockLabel:'冒险者货舱 · 稀有藏品',renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
 }
 
 const upgradeCards = [

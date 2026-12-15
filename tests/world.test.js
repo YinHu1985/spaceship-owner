@@ -52,7 +52,7 @@ test('compact ports offer distinct industries and adjacent sectors complete the 
     assert.equal(new Set(ports.map(n=>n.specialties.join(','))).size,3);
     const nextPorts=generateWorld(seed,2).nodes.filter(n=>n.type==='station');
     assert.deepEqual([...new Set([...ports,...nextPorts].flatMap(n=>n.specialties))].sort(),[...SPECIALTY_GOODS].sort());
-    for(const port of ports)assert.ok(port.specialties.length>=1&&port.specialties.length<=2);
+    for(const port of ports)assert.ok(port.specialties.length===4);
   }
 });
 

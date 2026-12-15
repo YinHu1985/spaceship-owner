@@ -4,6 +4,7 @@ import {createGame,moveTo} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
+import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {getRefitInfo} from '../src/refit.js';
 import {autoArrangeCargo} from '../src/inventory.js';
@@ -111,6 +112,50 @@ test('application composition is inert before mount, mounts once, and routes men
   app.destroy();
 });
 
+function stageTrade(browser,id,side) {
+  const item={dataset:{tradeId:id,side},getAttribute:()=>null};
+  browser.document.emit('click',{target:{...item,closest:selector=>selector==='[data-trade-id]'?item:null}});
+}
+
+test('shop street allows a batch order and switches back to the equipment counter without a dialog',()=>{
+  const browser=browserFixture(),state=createGame(42);
+  state.credits=500000;
+  const [equipment,goods]=getCommercialNpcs(state).filter(n=>n.kind==='standard');
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();browser.click('continue-game');
+  browser.click('nav',{page:'commercial'});
+  browser.click('visit-facility',{facility:'shop'});
+  assert.ok(html().includes('商店街')&&html().includes('装备商')&&html().includes('货物商'));
+  assert.equal((html().match(/data-action="npc-talk"/g)||[]).length,2);
+  browser.click('npc-talk',{npc:equipment.id});
+  browser.click('npc-trade',{npc:equipment.id});
+  const switchTo=merchant=>{
+    const next=html().match(/<button[^>]*trade-next[^>]*>/)[0];
+    assert.ok(next.includes(`data-npc="${merchant.id}"`));
+    browser.click(next.match(/data-action="([^"]+)"/)[1],{npc:merchant.id});
+    assert.equal(browser.roots['modal-root'].innerHTML,'');
+    assert.ok(html().includes(merchant.stockLabel));
+  };
+  switchTo(goods);
+  const initialCount=getShop(state,goods.id).length;
+  const batch=getShop(state,goods.id).slice(0,4);
+  for(const item of batch)stageTrade(browser,item.id,'buy');
+  assert.match(html(),/购入 4/);
+  browser.click('task-journal');
+  assert.doesNotMatch(browser.roots['modal-root'].innerHTML,/查看港口委托/);
+  browser.click('close-modal');
+  assert.match(html(),/购入 4/);
+  browser.click('confirm-trade');
+  assert.equal(state.credits,500000-batch.reduce((total,item)=>total+item.price,0));
+  assert.equal(getShop(state,goods.id).length,initialCount-batch.length);
+  switchTo(equipment);
+  assert.equal(getNpcRecord(state,equipment.id).credits,equipment.credits);
+  browser.click('leave-trade');
+  assert.ok(html().includes('常驻店主'));
+  app.destroy();
+});
+
 test('completed purchases and sales update balances without interrupting the trade screen',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id).find(item=>item.type==='beam');
@@ -125,13 +170,8 @@ test('completed purchases and sales update balances without interrupting the tra
   assert.ok(browser.roots['modal-root'].innerHTML.includes('npc-trade'));
   browser.click('npc-trade',{npc:npc.id});
   const total=state.credits+getNpcRecord(state,npc.id).credits;
-  const stage=(id,side)=>browser.document.emit('click',{
-    target:{dataset:{tradeId:id,side},getAttribute:()=>null,closest:selector=>selector==='[data-trade-id]'?{
-      dataset:{tradeId:id,side},getAttribute:()=>null,
-    }:null},
-  });
   const buyPrice=getTradePrice(state,offer,'buy',npc.id),credits=state.credits,ids=new Set(state.items.map(item=>item.id));
-  stage(offer.id,'buy');
+  stageTrade(browser,offer.id,'buy');
   browser.click('nav',{page:'catalog'});
   assert.ok(browser.roots.app.innerHTML.includes('catalog-return'));
   browser.click('catalog-return');
@@ -146,7 +186,7 @@ test('completed purchases and sales update balances without interrupting the tra
   assert.match(browser.roots.app.innerHTML,/与.*交易/);
 
   const salePrice=getTradePrice(state,bought,'sell',npc.id);
-  stage(bought.id,'sell');browser.click('confirm-trade');
+  stageTrade(browser,bought.id,'sell');browser.click('confirm-trade');
   assert.ok(!state.items.some(item=>item.id===bought.id));
   assert.equal(state.credits,credits-buyPrice+salePrice);
   assert.equal(state.credits+getNpcRecord(state,npc.id).credits,total);
@@ -243,6 +283,55 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   app.destroy();
 });
 
+test('escort journal follows the survey and delivery stops with or without a normal investigation',()=>{
+  for(const seed of [2,15]){
+    const state=createGame(seed),browser=browserFixture();
+    const job=getContractBoard(state).offers.find(j=>j.kind==='escort');
+    const ref={contract:job.id}, {click}=browser;
+    const modal=()=>browser.roots['modal-root'].innerHTML,html=()=>browser.roots.app.innerHTML;
+    const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+    app.mount();click('continue-game');
+    assert.match(html(),/aria-label="任务追踪"/);
+    click('task-journal');
+    assert.match(modal(),/暂无进行中的委托/);
+    click('contracts');click('accept-contract',ref);
+    assert.ok(modal().includes(job.site.name)&&modal().includes(job.destination.name));
+    click('task-journal',{section:'story'});assert.match(modal(),/暂无主线任务/);
+    click('task-journal',{section:'rumors'});assert.match(modal(),/暂无传闻/);
+    click('task-journal',{section:'contracts'});assert.match(modal(),/还有 1 跳/);
+    click('track-contract');
+    assert.match(html(),/委托目标[\s\S]*现场勘测/);
+    assert.doesNotMatch(html(),/data-action="survey-site"/,'previewing a target does not enable its command');
+    assert.ok(moveTo(state,job.site.id).ok);
+    click('map-view',{view:'local'});
+    assert.match(html(),/chart-shortcut[^]*data-action="survey-site"/);
+    assert.equal(html().includes('data-action="investigate"'),seed===2);
+    click('map-center');
+    assert.match(html(),/destination-actions[^]*data-action="survey-site"/);
+    click('survey-site',ref);
+    assert.equal(getActiveContract(state).target.id,job.destination.id);
+    assert.ok(modal().includes('勘测完成')&&modal().includes(job.destination.name));
+    click('track-contract');
+    assert.ok(moveTo(state,job.destination.id).ok);
+    click('map-view',{view:'local'});
+    assert.match(html(),/chart-shortcut[^]*data-action="deliver-contract"/);
+    if(seed===15){
+      click('nav',{page:'commercial'});
+      assert.match(html(),/data-action="deliver-contract"/);
+    }
+    const credits=state.credits;
+    click('deliver-contract',ref);
+    assert.match(modal(),/委托结算/);
+    assert.equal(state.credits,credits+job.credits);
+    assert.equal(getActiveContract(state),null);
+    click('close-modal');
+    assert.doesNotMatch(html(),/data-action="deliver-contract"/);
+    click('deliver-contract',ref);
+    assert.equal(state.credits,credits+job.credits);
+    app.destroy();
+  }
+});
+
 test('full cargo from a contract board has an immediate return to that board only for this visit',()=>{
   const browser=browserFixture(),state=createGame(51);
   state.items=state.items.filter(i=>i.x!==null);
@@ -269,7 +358,7 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   assert.match(html(),/chart-shortcut[^]*进入星港/);
   assert.doesNotMatch(html(),/map-detail|data-action="travel"/);
   browser.click('map-center');
-  assert.match(html(),/chart-menu node-menu[^]*半价特产[^]*高价收购[^]*进入星港/);
+  assert.match(html(),/chart-menu node-menu[^]*特产供应[^]*高价收购[^]*进入星港/);
   browser.click('map-info');
   assert.match(browser.roots['modal-root'].innerHTML,/地点情报[^]*特产供应/);
   browser.click('close-modal');browser.click('map-dismiss');

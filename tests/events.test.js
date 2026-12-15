@@ -130,7 +130,7 @@ test('taking the bait opens a resumable preparation and pays only for victory', 
 
 test('dialogue and entry events validate local contacts, persist once per visit and cannot replay after travel', () => {
   const state = createGame(42);
-  const [owner,traveler] = getCommercialNpcs(state);
+  const roster = getCommercialNpcs(state), owner = roster[0], traveler = roster.find(n=>n.kind==='traveler');
   const talk = {trigger:'npc-dialogue',nodeId:'n0',facility:'shop',npcId:owner.id};
   const entry = {trigger:'location-enter',nodeId:'n0',facility:'shop'};
   const catalog = [

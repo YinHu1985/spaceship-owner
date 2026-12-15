@@ -9,11 +9,11 @@ import { esc, fmt, button } from './ui/view-helpers.js';
 function personCard(npc) {
   const shop = npc.kind === 'standard';
   return `<button type="button" class="contact-person${shop?' shopkeeper':''}" data-action="npc-talk" data-npc="${esc(npc.id)}"
-    aria-label="与${esc(npc.name)}交谈" title="${esc(npc.name)} · ${esc(npc.role)} · 友好">
+    aria-label="与${shop?esc(npc.role)+' ':''}${esc(npc.name)}交谈" title="${esc(npc.name)} · ${esc(npc.role)} · 友好">
     <span class="contact-face">${npcPortrait(npc)}</span>
     <span class="contact-copy">
-      <strong>${esc(npc.name)}</strong>
-      <span class="contact-role">${esc(npc.role)}</span>
+      <strong>${esc(shop?npc.role:npc.name)}</strong>
+      <span class="contact-role">${esc(shop?npc.name:npc.role)}</span>
       <span class="npc-wallet">${icon('credits',13)}${fmt(npc.credits)}</span>
     </span>
     <span class="contact-open">交谈 ${icon('chevron',12)}</span>

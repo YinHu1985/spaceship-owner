@@ -12,9 +12,9 @@ const original={
   scanner:[210,{scanner:1},[[0,0],[1,0]]],repairbot:[280,{repair:15},[[0,0],[0,1]]],prism:[190,{},[[0,0]]],ai_basic:[180,{aiLevel:2,aiDamageBonus:.08},[[0,0]]],ai_tactical:[420,{aiLevel:3,aiDamageBonus:.16},[[0,0],[0,1]]],ai_advanced:[760,{aiLevel:3,aiDamageBonus:.25},[[0,0],[0,1],[1,1]]],
 };
 test('all numeric module families have six distinct named increasing tiers',()=>{
-  assert.equal(Object.keys(CATALOG).length,114);assert.equal(NUMERIC_FAMILIES.length,13);
+  assert.equal(Object.keys(CATALOG).length,124);assert.equal(NUMERIC_FAMILIES.length,13);
   assert.deepEqual(Object.keys(RARITIES),['white','green','blue','purple','orange','red']);
-  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,114);
+  assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,Object.keys(CATALOG).length);
   for(const family of NUMERIC_FAMILIES){
     const variants=Object.values(CATALOG).filter(d=>d.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
     assert.equal(variants.length,6);
@@ -46,10 +46,10 @@ test('variant adjacency uses family relationships and proportional source stats'
   assert.ok(stats.synergies.some(s=>s.name==='闭环供电'));
   assert.equal(validateState(s),true);
 });
-test('standard traders cap stock at blue and guarantee basic AI, EMP, wing drones and weapon modifiers',()=>{
+test('equipment traders cap stock at blue and guarantee basic AI, EMP, wing drones and weapon modifiers',()=>{
   for(let seed=0;seed<80;seed++){
-    const s=createGame(seed),npc=getCommercialNpcs(s).find(n=>n.kind==='standard'),stock=getShop(s,npc.id);
-    assert.equal(stock.length,21);assert.ok(stock.filter(i=>!CATALOG[i.type].cargoOnly).every(i=>RARITIES[CATALOG[i.type].rarity].order<=2));
+    const s=createGame(seed),npc=getCommercialNpcs(s).find(n=>n.stockRule==='standard'),stock=getShop(s,npc.id);
+    assert.equal(stock.length,18);assert.ok(stock.every(i=>!CATALOG[i.type].cargoOnly && RARITIES[CATALOG[i.type].rarity].order<=2));
     for(const type of ['ai_basic','ai_tactical','emp','missile','drone','missile_salvo_green','beam_ripple_green','kinetic_spread_green','missile_side_green'])assert.ok(stock.some(i=>i.type===type));
     assert.strictEqual(getShop(s,'standard'),stock);
   }
@@ -69,7 +69,7 @@ test('all four adventurers share level-based stock rules, orange stays rare and 
   }
 });
 test('NPC stock is deterministic, separate, and cannot refresh through aliases or unavailable NPC IDs',()=>{
-  const s=createGame(6),copy=createGame(6),roster=getCommercialNpcs(s),supplier=roster[0],traveler=roster[1];
+  const s=createGame(6),copy=createGame(6),roster=getCommercialNpcs(s),supplier=roster[0],traveler=roster.find(n=>n.kind==='traveler');
   assert.deepEqual(getShop(s,supplier.id),getShop(copy,supplier.id));
   const stock=getShop(s,supplier.id),buy=stock[0];s.credits=10000;
   assert.equal(transact(s,{npcId:supplier.id,buyIds:[buy.id]}).ok,true);

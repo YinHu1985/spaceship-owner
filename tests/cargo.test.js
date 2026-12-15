@@ -53,7 +53,7 @@ test('a full shop keeps buying and permanently removes goods it cannot display',
 });
 
 test('a full adventurer rejects incoming goods, but simultaneous outgoing goods free capacity on both sides',()=>{
-  const s=G.createGame(7),npc=getCommercialNpcs(s)[1];s.credits=50000;fillOwned(s);const shop=fillShop(s,npc.id),before=snapshot(s);
+  const s=G.createGame(7),npc=getCommercialNpcs(s).find(n=>n.kind==='traveler');s.credits=50000;fillOwned(s);const shop=fillShop(s,npc.id),before=snapshot(s);
   const refusal=G.transact(s,{npcId:npc.id,sellIds:['single-0']});assert.equal(refusal.ok,false);assert.match(refusal.message,/对方货仓没有足够空间/);assert.match(refusal.message,/卖给商店/);assert.equal(snapshot(s),before);
   const swap=G.transact(s,{npcId:npc.id,buyIds:[shop[0].id],sellIds:['single-0']});assert.equal(swap.ok,true);
   assert.equal(G.getCargoItems(s).length,48);assert.equal(shop.length,48);assert.ok(shop.some(i=>i.id==='single-0'));assert.equal(G.validateState(s),true);

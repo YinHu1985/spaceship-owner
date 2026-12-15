@@ -1,10 +1,16 @@
 import * as G from '../../domain.js';
 import { localContact } from '../locations.js';
 import { enhanceItem, dismantleItem } from '../../refit.js';
+import { renderMarketReport } from '../views/market-report.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop}) {
   return {
+    'market-report'() {
+      const state = getState(), ui = getUI();
+      if (!['commercial','trade'].includes(ui.page) || !G.isLocationServiceAvailable(state)) return;
+      host.show(renderMarketReport(state,ui),'market-report');
+    },
     'visit-facility'(button) { navigate('commercial', button.dataset.facility); },
     'leave-trade'() {
       const { facility } = getUI();

@@ -96,6 +96,17 @@
   pointer-events:none;
   text-shadow:0 1px 1px #000;
 }
+/* Preserve the full 24px pictogram above a price in a 36px cell. Translate
+   the wrapper in screen space so rotating a chip never swings it into a label. */
+.cargo-trade-grid .slot-item-art:has(> svg[data-commodity]:is([data-cells="1"],[data-cells="2"])) {
+  translate:0 -5px;
+}
+.cargo-trade-grid .slot-item-art:has(> svg[data-commodity]) + .cargo-price {
+  padding:0 1px;
+  font-size:9px;
+  letter-spacing:0;
+  line-height:11px;
+}
 .cargo-grid>.component-rotate.cargo-rotate {
   position:relative;
   align-self:start;

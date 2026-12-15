@@ -56,7 +56,7 @@ export function renderMapPage({state,ui,mapPreferences,travelState}) {
       ${chartTools(state,'local',mapPreferences.local,progress)}
       ${job&&!state.encounter&&!moving?renderContractTracker(job,state):''}
       ${chart}
-      ${moving?travelOverlay(state,travelState):renderNodeMenu(state,ui,selected)}
+      ${moving?travelOverlay(state,travelState):renderNodeMenu(state,ui,selected,job)}
       ${renderMapLegend()}
     </section></div>`;
 }

@@ -74,7 +74,7 @@
   background:repeating-linear-gradient(-60deg,transparent 0 3px,#495a64 3px 5px);
 }
 
-/* The book and help control form a separate pair in the utility strip. */
+/* Reference and tracking tools stay accessible outside the main navigation. */
 .game-shell .top-location { min-width:0; }
 .game-shell .top-location b { overflow:hidden;text-overflow:ellipsis; }
 .game-shell .header-actions { flex:none; }
@@ -92,6 +92,11 @@
   white-space:nowrap;
 }
 .reference-tools .icon-button + .icon-button { margin-left:-1px; }
+.reference-tools .task-launcher.tracking { position:relative;color:#f1d392; }
+.task-launcher.tracking::after {
+  content:"";position:absolute;right:3px;top:3px;width:5px;height:5px;
+  background:#f2d18c;transform:rotate(45deg);box-shadow:0 0 5px #e6ac4b77;
+}
 .reference-tools .icon-button[aria-current] {
   position:relative;
   border-color:#ab925b;

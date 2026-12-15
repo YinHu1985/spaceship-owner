@@ -4,7 +4,7 @@ import { hash, rng } from './random.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
-export const SPECIALTY_GOODS = ['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
+export { COMMODITY_TYPES as SPECIALTY_GOODS } from './commodity-data.js';
 const REGION_NAMES = ['苍蓝帷幕','铁锈星带','回声星簇','静默边疆'];
 const BASE_POSITIONS = [[49,48],[30,49],[53,26],[62,65],[20,26],[35,12],[73,16],[88,34],[84,73],[61,87],[29,79],[12,64],[11,44],[44,67],[83,52]];
 const NAMES = ['星环中继站','旧日泊位','碎光巡逻域','低语回廊','烛光铸造港','尘封矿带','赤潮前哨','遗落锚地','裂隙航道','星尘回声','浮冰科研站','漂流者墓场','远岸暗礁','暮色航标','折光跃迁门'];
@@ -51,6 +51,7 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
     if(node.type==='station') {
       if(!Object.hasOwn(STATION_TYPES,node.stationType))node.stationType=stationTypes[(stationOrder.indexOf(node.id)+shift)%stationTypes.length];
       node.specialties=[...STATION_TYPES[node.stationType].specialties];
+      node.marketSeed=hash(`${seed}:${sector}:${node.id}:market`);
     }else if(!Array.isArray(node.specialties))node.specialties=[];
     if(['salvage','combat','anomaly'].includes(node.type)&&!Object.hasOwn(LOOT_PROFILES,node.lootProfile))node.lootProfile=lootProfiles[hash(`${seed}:${sector}:${node.id}:recovery-profile`)%lootProfiles.length];
     if(typeof node.lastActivityDay!=='number')node.lastActivityDay=0;

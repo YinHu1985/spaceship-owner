@@ -11,23 +11,26 @@ function balances(html) {
   return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
 }
 
-test('market comparison switches directly to the next trade and never bypasses a pending offer', () => {
-  const state = createGame(42), [owner, ...people] = getCommercialNpcs(state);
-  const page = (npc, sell = [], facility = 'market') => renderTradePage({ state,
-    ui: { page: 'trade', facility, npcId: npc.id, buy: [], sell } });
-  const next = html => html.match(/<button[^>]*class="[^"]*trade-next[^"]*"[^>]*>/)?.[0];
-  assert.equal(next(page(owner, [], 'shop')), undefined);
-  for (const [index, person] of people.entries()) {
-    const link = next(page(person));
-    const partner = people[(index + 1) % people.length];
-    assert.match(link, /data-action="npc-trade"/);
-    assert.ok(link.includes(`data-npc="${partner.id}"`));
-    assert.ok(link.includes(`title="与${partner.name}交易"`));
-    assert.doesNotMatch(link, /disabled/);
-  }
-  const { own } = getTradeView(state, { npcId: people[0].id });
-  assert.match(next(page(people[0], [own[0].id])), /disabled/);
-});
+for (const [facility, kind, count] of [['shop', 'standard', 2], ['market', 'traveler', 4]]) {
+  test(`${facility} switches directly between its own traders and never bypasses a pending offer`, () => {
+    const state = createGame(42), people = getCommercialNpcs(state).filter(npc => npc.kind === kind);
+    assert.equal(people.length, count);
+    const page = (npc, sell = [], buy = []) => renderTradePage({ state,
+      ui: { page: 'trade', facility, npcId: npc.id, buy, sell } });
+    const next = html => html.match(/<button[^>]*class="[^"]*trade-next[^"]*"[^>]*>/)?.[0];
+    for (const [index, person] of people.entries()) {
+      const link = next(page(person));
+      const partner = people[(index + 1) % people.length];
+      assert.match(link, /data-action="npc-trade"/);
+      assert.ok(link.includes(`data-npc="${partner.id}"`));
+      assert.ok(link.includes(`title="与${partner.name}交易"`));
+      assert.doesNotMatch(link, /disabled/);
+    }
+    const { own, shop } = getTradeView(state, { npcId: people[0].id });
+    assert.match(next(page(people[0], [own[0].id])), /disabled/);
+    assert.match(next(page(people[0], [], [shop[0].id])), /disabled/);
+  });
+}
 
 test('trade controls and feedback keep their slots before and after staging', () => {
   const state = createGame(42), npc = getCommercialNpcs(state)[0];

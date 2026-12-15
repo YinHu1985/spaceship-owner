@@ -3,7 +3,7 @@ import { resolveHit } from './combat-damage.js';
 import { getSectorInfo, getDifficultyInfo } from './campaign.js';
 import { ENEMY_MODELS, getEnemyRank } from './enemy-types.js';
 import { createBattleEnvironment, getSurfacePatches, getSurfacePatch } from './battle-environment-data.js';
-import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { MISSILE_SPEED, isGuidedMissile, weaponProjectilesPerShot, selectMissileTarget, updateMissileGuidance } from './combat-guidance.js';
 import { sweepRippleHits } from './combat-ripple.js';
 import { getEncounterPlan } from './encounter-plan.js';
@@ -93,6 +93,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   const enemies = [];
   let nextEnemyId = 1;
   const pickups = [];
+  let recoveryStartedAt = null, pickupEffectUntil = 0;
   let target = null;
   let controls = { moveX: 0, moveY: 0 };
 
@@ -123,9 +124,9 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   function snapshot() {
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,elapsed/8*.18)):Math.min(.99,elapsed/duration);
-    return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
+    return { hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: recoveryStartedAt !== null ? '回收战场' : finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.major?(boss.attackPhase||null):null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, shieldReduction: boss.shieldReduction, antiAirReduction: boss.antiAirReduction } : null,
       sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,departed:patrolDeparted,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({id:e.id,formation:e.formation??null,formationId:e.formationId??null,maneuver:e.flight?.maneuver??null,flightPhase:e.flightPhase??null,heading:e.heading||0,volleys:e.volleyCount||0,modelId:e.modelId,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.major?(e.attackPhase||null):null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { ...projectileCounts }, incomingHits, incomingDamage, intercepted,
-      drones:wing.snapshot(), maxHull, maxShield, maxEnergy, loadoutVersion, report:telemetry.snapshot(elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
+      drones:wing.snapshot(), maxHull, maxShield, maxEnergy, loadoutVersion, report:telemetry.snapshot(recoveryStartedAt ?? elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       weaponStatus: weaponStates.map(w => { const blockedReason = manualFireBlock(w); return { id: w.id, mode: w.mode, behavior:w.behavior||'projectile', activeRemaining:Math.max(0,w.activeUntil-simTick)*STEP, ready: w.nextTick <= simTick,
         cooldownRemaining: Math.max(0, w.nextTick - simTick) * STEP, energyCost: w.energyCost, shots: w.shots, canFire: !blockedReason, blockedReason }; }) };
   }
@@ -176,6 +177,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   }
   function manualFireBlock(weapon) {
     if (!alive || done || player.hull <= 0) return '战斗已结束';
+    if (recoveryStartedAt !== null) return '正在回收战场';
     if (paused) return '战斗暂停中';
     if (!weapon) return '未找到这门已安装武器';
     if (weapon.mode === 'off') return '武器已关闭';
@@ -231,7 +233,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (done || !alive) return;
     done = true;
     notify();
-    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops], report:telemetry.snapshot(elapsed) });
+    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops], report:telemetry.snapshot(recoveryStartedAt ?? elapsed) });
   }
   function bullet(data) {
     const side = data.friendly ? 'friendly' : 'hostile';
@@ -580,9 +582,53 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     if (player.hull <= 0) finish(false);
   }
 
+  function beginRecovery() {
+    // Lock the winning frame before another drift/expiry step. A partially
+    // visible crate or rotating supply is still on screen; missed ones stay lost.
+    recoveryStartedAt = elapsed;
+    for (const p of pickups) {
+      const radius = p.type === 'equipment' ? 17 : 12;
+      if (p.x < -radius || p.x > W + radius || p.y < -radius || p.y > H + radius) p.life = 0;
+    }
+    bullets.length = 0;
+    projectileCounts.friendly = projectileCounts.hostile = 0;
+    for (const w of weaponStates) w.activeUntil = 0;
+    aiPlan = null;
+  }
+
+  function updatePickups(dt) {
+    const recovering = recoveryStartedAt !== null;
+    for (const p of pickups) {
+      if (!recovering) p.life -= dt;
+      if (p.life <= 0) continue;
+      if (!recovering) p.y += (p.type === 'equipment' ? 100 : 65) * dt;
+      const distance = Math.hypot(player.x - p.x, player.y - p.y);
+      if (recovering || distance < (p.type === 'equipment' ? 230 : 120)) {
+        const fraction = recovering ? Math.min(1, dt * (2 + 700 / Math.max(distance, 1))) : dt * 3;
+        p.x += (player.x - p.x) * fraction;
+        p.y += (player.y - p.y) * fraction;
+      }
+      if (distance < 26) {
+        if(p.type==='equipment'){recoveredDrops.push(p.itemType);notice('cargo-recovered', { itemType: p.itemType });sound({type:'recovery',itemType:p.itemType});}
+        else if (p.type === 'hull') player.hull = Math.min(maxHull, player.hull + 12);
+        else player.energy = Math.min(maxEnergy, player.energy + 8);
+        emit({ type: 'pickup', x: p.x, y: p.y, pickupType: p.type });
+        pickupEffectUntil = simTick + Math.ceil(PICKUP_EFFECT_SECONDS / STEP);
+        p.life = 0;
+      }
+    }
+    for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].life <= 0 || pickups[i].y > H + 30) pickups.splice(i, 1);
+    if (recovering && !pickups.length && simTick >= pickupEffectUntil) finish(true);
+  }
+
   function tick(dt) {
     simTick++;
     elapsed = simTick * STEP;
+    if (recoveryStartedAt !== null) {
+      wing.update(player, elapsed);
+      updatePickups(dt);
+      return;
+    }
 
     if (autoEnabled) {
       if (!aiPlan || simTick % autopilotDecisionTicks(aiLevel,testAutopilot) === 1) {
@@ -699,25 +745,10 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
         if (distance < b.r + 12) { b.dead = true; damagePlayer(b); if (done || !alive) return; }
       }
     }
-    for (const p of pickups) {
-      p.life -= dt;
-      if(p.life<=0)continue;
-      p.y += (p.type==='equipment'?100:65) * dt;
-      const distance = Math.hypot(player.x - p.x, player.y - p.y);
-      if (distance < (p.type==='equipment'?230:120)) { p.x += (player.x - p.x) * dt * 3; p.y += (player.y - p.y) * dt * 3; }
-      if (distance < 26) {
-        if(p.type==='equipment'){recoveredDrops.push(p.itemType);notice('cargo-recovered', { itemType: p.itemType });sound({type:'recovery',itemType:p.itemType});}
-        else if (p.type === 'hull') player.hull = Math.min(maxHull, player.hull + 12);
-        else player.energy = Math.min(maxEnergy, player.energy + 8);
-        emit({ type: 'pickup', x: p.x, y: p.y, pickupType: p.type });
-        p.life = 0;
-      }
-    }
     for (let i = bullets.length - 1; i >= 0; i--) if (bullets[i].dead) { projectileCounts[bullets[i].friendly ? 'friendly' : 'hostile']--; bullets.splice(i, 1); }
     for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
-    for (let i = pickups.length - 1; i >= 0; i--) if (pickups[i].life <= 0 || pickups[i].y > H + 30) pickups.splice(i, 1);
-    if (!done && (finalEncounter?finalBossDefeated:elapsed >= duration && bosses >= bossCount) && enemies.length === 0 && !pickups.some(p=>p.type==='equipment'&&p.life>0)) finish(true);
-
+    if (!enemies.length && (finalEncounter ? finalBossDefeated : elapsed >= duration && bosses >= bossCount)) beginRecovery();
+    updatePickups(dt);
   }
 
   function clearControls() {

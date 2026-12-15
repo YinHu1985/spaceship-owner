@@ -6,15 +6,17 @@ import {getCommercialNpcs,getNpc,getNpcDialogue,getNpcActions,getNpcInteractionP
 const peacefulGame=seed=>G.createGame(seed,{pressure:{preset:'off'}});
 const stationState=()=>{const s={campaign:{config:{pressure:{preset:'off'}}},seed:42,sector:1,day:1,encounter:null,shops:{},map:{currentId:'n0',nodes:[{id:'n0',name:'泊湾空间站',type:'station'},{id:'n4',name:'白塔中继站',type:'station'},{id:'n2',name:'灰烬航道',type:'combat'}]}};ensureNpcState(s);return s;};
 
-test('commercial roster deterministically exposes five independently addressable NPCs',()=>{
+test('commercial roster deterministically exposes two specialized merchants and four travelers',()=>{
   const state=stationState(),before=JSON.stringify(state),roster=getCommercialNpcs(state);
   assert.deepEqual(roster,getCommercialNpcs(structuredClone(state)));
   assert.equal(JSON.stringify(state),before,'listing NPCs must not mutate the save');
-  assert.equal(roster.length,5);
-  assert.equal(new Set(roster.map(n=>n.id)).size,5);
-  assert.equal(new Set(roster.map(n=>n.name)).size,5);
-  assert.deepEqual(roster.map(n=>n.kind),['standard','traveler','traveler','traveler','traveler']);
-  assert.deepEqual(roster.map(n=>n.stockRule),['standard','adventurer','adventurer','adventurer','adventurer']);
+  assert.equal(roster.length,6);
+  assert.equal(new Set(roster.map(n=>n.id)).size,6);
+  assert.equal(new Set(roster.map(n=>n.name)).size,6);
+  assert.deepEqual(roster.map(n=>n.kind),['standard','standard','traveler','traveler','traveler','traveler']);
+  assert.deepEqual(roster.map(n=>n.stockRule),['standard','commodity','adventurer','adventurer','adventurer','adventurer']);
+  assert.deepEqual(roster.slice(0,2).map(n=>n.role),['装备商','货物商']);
+  assert.notEqual(roster[0].accent,roster[1].accent);
   for(const npc of roster){
     assert.match(npc.id,/^[A-Za-z0-9:._-]{1,100}$/);
     assert.deepEqual(getNpc(state,npc.id),npc);
@@ -30,10 +32,11 @@ test('station owners persist, visiting travellers rotate by travel steps and UI 
   const state=stationState(),first=getCommercialNpcs(state),visitorSets=new Set();
   for(let i=0;i<20;i++){
     const roster=getCommercialNpcs(state),snapshot=JSON.stringify(state);
-    assert.equal(roster[0].id,first[0].id);
-    assert.equal(getNpc(state,first[0].id).name,first[0].name);
+    for(const owner of first.filter(n=>n.kind==='standard')){
+      assert.equal(getNpc(state,owner.id).name,owner.name);
+    }
     assert.deepEqual(getCommercialNpcs(state),roster);assert.equal(JSON.stringify(state),snapshot);
-    visitorSets.add(roster.slice(1).map(n=>n.id).join(':'));
+    visitorSets.add(roster.filter(n=>n.kind==='traveler').map(n=>n.id).join(':'));
     state.day++;advanceNpcTravel(state);
   }
   assert.ok(visitorSets.size>8);
@@ -42,8 +45,9 @@ test('station owners persist, visiting travellers rotate by travel steps and UI 
 
 test('every peaceful location can meet persistent NPCs, while encounters block all access',()=>{
   const state=stationState(),first=getCommercialNpcs(state);
-  state.map.currentId='n4';assert.equal(getNpc(state,first[0].id),null);
-  assert.equal(getCommercialNpcs(state).length,5);assert.ok(getCommercialNpcs(state).every(n=>n.locationId==='n4'));
+  state.map.currentId='n4';
+  for(const owner of first.filter(n=>n.kind==='standard'))assert.equal(getNpc(state,owner.id),null);
+  assert.equal(getCommercialNpcs(state).length,6);assert.ok(getCommercialNpcs(state).every(n=>n.locationId==='n4'));
   state.map.currentId='n0';state.encounter={danger:1};assert.deepEqual(getCommercialNpcs(state),[]);
   state.encounter=null;state.map.currentId='n2';const counts=new Set();
   for(let i=0;i<80;i++){const roster=getCommercialNpcs(state);counts.add(roster.length);assert.ok(roster.every(n=>n.kind==='traveler'&&n.scene==='wild'));state.day++;advanceNpcTravel(state);}
@@ -117,7 +121,7 @@ test('cash-poor NPCs refuse unaffordable sales atomically but can use proceeds f
 });
 
 test('traveller owned money and stock survive appearances at different locations',()=>{
-  const s=peacefulGame(38),npc=getCommercialNpcs(s)[1],record=getNpcRecord(s,npc.id),stock=G.getShop(s,npc.id);stock.splice(0,stock.length);record.credits=123;
+  const s=peacefulGame(38),npc=getCommercialNpcs(s).find(n=>n.kind==='traveler'),record=getNpcRecord(s,npc.id),stock=G.getShop(s,npc.id);stock.splice(0,stock.length);record.credits=123;
   let found=false;
   for(let i=1;i<12;i++){
     step(s);const present=getCommercialNpcs(s).find(n=>n.id===npc.id);
@@ -130,8 +134,8 @@ test('NPC level biases appearances and equipment quality without hard-locking tr
   const low=peacefulGame(4),high=peacefulGame(4);high.sector=10;high.map=G.generateMap(high.seed,10,high);high.sectorMaps[10]=high.map;ensureNpcState(high);
   let lowTotal=0,highTotal=0,farAtLow=0;
   for(let i=0;i<400;i++){
-    for(const n of getCommercialNpcs(low).slice(1)){const level=getNpcRecord(low,n.id).level;lowTotal+=level;if(level>=8)farAtLow++;}
-    for(const n of getCommercialNpcs(high).slice(1))highTotal+=getNpcRecord(high,n.id).level;
+    for(const n of getCommercialNpcs(low).filter(n=>n.kind==='traveler')){const level=getNpcRecord(low,n.id).level;lowTotal+=level;if(level>=8)farAtLow++;}
+    for(const n of getCommercialNpcs(high).filter(n=>n.kind==='traveler'))highTotal+=getNpcRecord(high,n.id).level;
     low.day++;advanceNpcTravel(low);high.day++;advanceNpcTravel(high);
   }
   assert.ok(highTotal>lowTotal*2);assert.ok(farAtLow>0);

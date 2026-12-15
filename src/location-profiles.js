@@ -1,20 +1,31 @@
 /** Stable production, procurement and recovery identities. No inventory or UI state. */
+import { COMMODITIES, COMMODITY_TYPES } from './commodity-data.js';
+import { hash } from './random.js';
+
+const category = (id, name) => Object.freeze({
+  name, types:Object.freeze(COMMODITY_TYPES.filter(type => COMMODITIES[type].category === id)),
+});
 export const COMMODITY_CATEGORIES = Object.freeze({
-  mineral: Object.freeze({ name: '矿物', types: Object.freeze(['ore_titanium']) }),
-  industrial: Object.freeze({ name: '工业组件', types: Object.freeze(['superconducting_coil']) }),
-  energy: Object.freeze({ name: '能源材料', types: Object.freeze(['helium3', 'antimatter_catalyst']) }),
-  computing: Object.freeze({ name: '计算设备', types: Object.freeze(['nav_chip', 'quantum_processor']) }),
+  mineral: category('mineral','矿物'),
+  industrial: category('industrial','工业组件'),
+  energy: category('energy','能源材料'),
+  computing: category('computing','计算设备'),
 });
 
-const station = (name, specialties, demandCategories) => Object.freeze({
-  name, specialties: Object.freeze(specialties), demandCategories: Object.freeze(demandCategories),
-});
-/** Order follows a useful export chain, so neighbouring types trade with each other. */
+function station(id, name, production, mainDemand) {
+  // The primary buyer takes an entire category. Other buyers may compete on individual goods.
+  const primary = COMMODITY_CATEGORIES[mainDemand].types;
+  const extras = COMMODITY_TYPES.filter(type => !primary.includes(type) && COMMODITIES[type].quotes[id][1] >= 80);
+  return Object.freeze({
+    name, specialties:COMMODITY_CATEGORIES[production].types,
+    demandCategories:Object.freeze([mainDemand]), demandGoods:Object.freeze([...primary,...extras]),
+  });
+}
 export const STATION_TYPES = Object.freeze({
-  mining: station('采掘站', ['ore_titanium'], ['computing']),
-  industrial: station('机电制造站', ['superconducting_coil'], ['mineral']),
-  energy: station('能源工程站', ['helium3', 'antimatter_catalyst'], ['industrial']),
-  research: station('科研计算站', ['nav_chip', 'quantum_processor'], ['energy']),
+  mining: station('mining','采掘站','mineral','computing'),
+  industrial: station('industrial','机电制造站','industrial','mineral'),
+  energy: station('energy','能源工程站','energy','industrial'),
+  research: station('research','科研计算站','computing','energy'),
 });
 
 export const LOOT_PROFILES = Object.freeze({
@@ -25,7 +36,7 @@ export const LOOT_PROFILES = Object.freeze({
 });
 
 export function commodityCategory(type) {
-  return Object.keys(COMMODITY_CATEGORIES).find(category => COMMODITY_CATEGORIES[category].types.includes(type)) || null;
+  return Object.hasOwn(COMMODITIES, type) ? COMMODITIES[type].category : null;
 }
 
 export function getStationProfile(node) {
@@ -40,14 +51,24 @@ export function getCommodityMarketRelation(node, type) {
   const profile = getStationProfile(node);
   if (!profile || !commodityCategory(type)) return 'ordinary';
   if (profile.specialties.includes(type)) return 'supply';
-  return profile.demandCategories.includes(commodityCategory(type)) ? 'demand' : 'ordinary';
-}
-
-export function commodityPriceMultiplier(node, type) {
-  return { supply: .5, demand: 1.5, ordinary: 1 }[getCommodityMarketRelation(node, type)];
+  return profile.demandGoods.includes(type) ? 'demand' : 'ordinary';
 }
 
 export function stationDemandGoods(node) {
-  const profile = getStationProfile(node);
-  return profile ? profile.demandCategories.flatMap(category => COMMODITY_CATEGORIES[category].types) : [];
+  return getStationProfile(node)?.demandGoods || [];
+}
+
+/** Each product has a fixed local preference on each side of the market.
+ * A station without a market seed represents its unadjusted industry benchmark. */
+export function commodityPriceMultiplier(node, type, side = 'buy') {
+  const index = side === 'sell' ? 1 : 0;
+  if (!getStationProfile(node) || !Object.hasOwn(COMMODITIES, type)) return index ? .6 : 1;
+  const rates = COMMODITIES[type].quotes[node.stationType];
+  const offset = Number.isInteger(node.marketSeed) ? hash(`${node.marketSeed}:${type}:${side}`) % 7 - 3 : 0;
+  return (rates[index] + offset) / 100;
+}
+
+export function getCommodityPrice(node, type, side = 'buy') {
+  if (!Object.hasOwn(COMMODITIES, type) || !['buy','sell'].includes(side)) return 0;
+  return Math.round(COMMODITIES[type].price * commodityPriceMultiplier(node, type, side));
 }

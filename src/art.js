@@ -1,5 +1,6 @@
 /** Lightweight, self-contained vector art. No external assets or fonts. */
 import { CATALOG } from './catalog.js';
+import { commodityArt } from './ui/views/commodity-art.js';
 import { renderDockedDrone, renderPlayerShip } from './player-art.js';
 
 let svgId = 0;
@@ -8,6 +9,7 @@ export function icon(name, size = 20) {
   const paths = {
     cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><path d="M10 10h4v4h-4Z"/>',
     catalog: '<path d="M4 3h16v18H4Zm4 0v18M11 7h6m-6 5h6m-6 5h4"/>',
+    tasks: '<path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM7 12l2 2 3-4m2 2h3M8 18h9"/>',
     fast: '<path d="m3 5 8 7-8 7Zm9 0 8 7-8 7ZM22 5v14"/>',
     ship: '<path d="m12 2 4 8 4 7-5-1-3 6-3-6-5 1 4-7Z"/><path d="M12 7v8m-4 4-1 3m9-3 1 3"/>',
     map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/><circle cx="15" cy="11" r="2"/>',
@@ -51,6 +53,7 @@ export function icon(name, size = 20) {
 
 export function moduleArt(type) {
   const definition = CATALOG[type];
+  if (definition?.category === 'commodity') return commodityArt(type, definition);
   type = definition?.family || type;
   const id = `mod-${++svgId}`;
   const steel = `url(#${id}-steel)`;
@@ -87,34 +90,6 @@ export function moduleArt(type) {
     case 'siegebeam':
       viewBox='0 0 60 200';shadow='';
       art=body('M20 7h20v100l10 21v53l-10 12H20l-10-12v-53l10-21Z')+body('M12 55h10v76H12Zm26 0h10v76H38Z')+`<path d="M26 11h8v99h-8Z" fill="#eaa1b4"/><path d="M25 130h10v45H25Z" fill="#601b3d" stroke="${teal}" stroke-width="2"/><circle cx="30" cy="153" r="9" fill="#e99fbb"/>`+line('M20 12h20M17 139h26m-26 39h26',teal,3)+ribs(8,64,11)+ribs(40,64,11)+bolt(16,135)+bolt(44,135)+bolt(16,183)+bolt(44,183);
-      break;
-    case 'ore_titanium':
-      art = body('m24 29 28-13 25 12 10 29-14 25-38 4-22-23Z')
-        +`<path d="m24 29 27 11 1-24 25 12-8 23 18 6-29 9 15 16-38 4 7-26-29 3Z" fill="#526a76"/><path d="m27 36 11 5 5 16-12-4Zm30 13 10 3-6 12-11-6Zm2-24 9 5-6 10-8-6Z" fill="#9bb5bb"/>`
-        +line('m25 30 27 10 18-10M52 40l-8 20-10 25m10-25 15 7 14 15','#293f4a',2)+line('m27 36 10 6m20 8 9 3','#d8dcd0',2);
-      break;
-    case 'superconducting_coil':
-      art = body('M23 17h54l9 11v47l-9 9H23l-9-9V28Z')+`<ellipse cx="50" cy="49" rx="28" ry="24" fill="#17323d" stroke="#899fa7" stroke-width="7"/><ellipse cx="50" cy="49" rx="16" ry="13" fill="#10212e" stroke="#547b85" stroke-width="3"/>`
-        +[0,1,2,3,4,5,6,7,8,9,10,11].map(i=>{const a=i*Math.PI/6;return line(`M${50+Math.cos(a)*20} ${49+Math.sin(a)*17}L${50+Math.cos(a)*29} ${49+Math.sin(a)*25}`,teal,3);}).join('')
-        +body('M32 75h36v10H32Z')+line('M37 79h26','#203c48',3)+bolt(23,25)+bolt(77,25);
-      break;
-    case 'nav_chip':
-      art = body('M24 18h52l8 9v49l-8 8H24l-8-8V27Z')+`<path d="M31 29h38v42H31Z" fill="#1b2b42" stroke="${teal}"/><path d="m50 34 13 13-13 19-13-19Z" fill="#596e92" stroke="#abb9d4"/><path d="m50 34 0 24 13-11Z" fill="${teal}"/>`
-        +line('M20 36h8m-8 9h8m-8 9h8m-8 9h8m44-27h8m-8 9h8m-8 9h8m-8 9h8M36 22v5m9-5v5m10-5v5m9-5v5',teal,2)+bolt(24,76)+bolt(76,76);
-      break;
-    case 'antimatter_catalyst':
-      art = body('M31 17h38l9 12v47L67 87H33L22 76V29Z')+body('M34 11h32v14H34Zm0 64h32v10H34Z')
-        +`<path d="M31 30h38v40H31Z" fill="#152e3b" stroke="#748a9d"/><ellipse cx="50" cy="50" rx="14" ry="18" fill="#514878" stroke="#c0a7e0"/><ellipse cx="50" cy="50" rx="7" ry="11" fill="#dcc4f0"/><path d="M31 41h38m-38 18h38" stroke="#344c62" stroke-width="4"/>`
-        +line('M25 33v34m50-34v34',teal,2)+line('M39 17h22m-22 67h22','#a5b8bd',2);
-      break;
-    case 'helium3':
-      art = body('M32 22c0-11 36-11 36 0v54c0 13-36 13-36 0Z')+body('M41 10h18v12H41Z')
-        +`<path d="M38 29h24v40H38Z" fill="#2d5e70"/><path d="M38 29h8v40h-8Z" fill="#568da0"/><path d="M32 33h36v7H32Zm0 22h36v7H32Z" fill="#839ba4"/>`
-        +line('M46 10V6h10v4','#d2d5c4',3)+body('M25 70h50v12H25Z')+line('M36 77h28','#28414d',3)+`<circle cx="54" cy="47" r="4" fill="${teal}"/>`;
-      break;
-    case 'quantum_processor':
-      art = body('M24 19h52l8 10v44L74 84H26L16 73V29Z')+`<path d="M29 29h42v43H29Z" fill="#1b2a3d" stroke="${teal}"/><path d="m50 33 16 9v17l-16 9-16-9V42Z" fill="#645c4c" stroke="#c7b895"/><path d="m50 33 0 18 16-9m-32 0 16 9 16 8m-16-8v17" fill="none" stroke="${teal}" stroke-width="2"/><circle cx="50" cy="51" r="4" fill="#f3dbb0"/>`
-        +line('M18 35h8m-8 10h8m-8 10h8m-8 10h8m48-30h8m-8 10h8m-8 10h8m-8 10h8M35 21v5m10-5v5m10-5v5m10-5v5',teal,2)+bolt(24,75)+bolt(76,75);
       break;
     case 'ai_basic': case 'ai_tactical': case 'ai_advanced': {
       const level = type === 'ai_basic' ? 1 : type === 'ai_tactical' ? 2 : 3;

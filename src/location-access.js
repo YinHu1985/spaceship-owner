@@ -3,7 +3,7 @@ import { getCommercialNpcs } from './npcs.js';
 import { isLocationServiceAvailable } from './campaign-pressure.js';
 
 export const PORT_FACILITIES = Object.freeze({
-  shop:   { name:'补给商店', icon:'cargo', service:'舰装 · 特产' },
+  shop:   { name:'商店街', icon:'cargo', service:'装备 · 贸易货物' },
   market: { name:'自由集市', icon:'trade', service:'冒险者交易' },
   yard:   { name:'船坞', icon:'ship', service:'维修 · 改装' },
 });

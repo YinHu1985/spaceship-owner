@@ -17,12 +17,13 @@ test('all catalog prices declare the exact six-tier multiplier, including single
 test('legacy blackmarket API addresses the fourth normal adventurer without a separate surcharge',()=>{
   for(let seed=0;seed<100;seed++){
     const s=createGame(seed),roster=getCommercialNpcs(s);
-    assert.equal(roster.filter(n=>n.kind==='standard').length,1);
-    assert.equal(roster.filter(n=>n.kind==='traveler').length,4);
+    const travelers=roster.filter(n=>n.kind==='traveler');
+    assert.equal(roster.filter(n=>n.kind==='standard').length,2);
+    assert.equal(travelers.length,4);
     assert.ok(roster.every(n=>n.kind!=='blackmarket'));
-    assert.strictEqual(getShop(s,'blackmarket'),getShop(s,roster[4].id));
-    assert.strictEqual(getShop(s,'traveler'),getShop(s,roster[1].id));
-    for(const npc of roster.slice(1))for(const stock of getShop(s,npc.id).filter(item=>!CATALOG[item.type].cargoOnly)){
+    assert.strictEqual(getShop(s,'blackmarket'),getShop(s,travelers[3].id));
+    assert.strictEqual(getShop(s,'traveler'),getShop(s,travelers[0].id));
+    for(const npc of travelers)for(const stock of getShop(s,npc.id).filter(item=>!CATALOG[item.type].cargoOnly)){
       const base=CATALOG[stock.type].price;
       assert.ok(stock.price>=Math.round(base*.78)&&stock.price<=Math.round(base*1.06));
       assert.ok(stock.price>Math.floor(base*.6),'immediate resale never exceeds the purchase quote');

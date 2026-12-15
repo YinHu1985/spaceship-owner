@@ -2,20 +2,28 @@ import { icon } from '../../art.js';
 import { getGateAccess, getLocationInfo, getSectorCount, getSectorInfo } from '../../campaign.js';
 import { getOccupationInfo, isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { CATALOG } from '../../catalog.js';
+import { getActiveContract } from '../../contracts.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { getInvestigationInfo } from '../../investigation.js';
-import { getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
+import { COMMODITY_CATEGORIES, getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { findRoute } from '../../navigation.js';
 import { renderSectorRegion } from '../../sector-map.js';
 import { locationAtShip } from '../locations.js';
 import { routeActions, travelButton } from './navigation-status.js';
 import { button, contextHelp, currentNode, esc, precise, typeNames } from '../view-helpers.js';
 import { renderLocationEconomy, renderOccupationIntel, renderRouteRisk, renderSectorOccupationIntel } from './campaign-intel.js';
+import { renderContractShortcut } from './contracts.js';
 
 const number = id => String(id).padStart(2,'0');
 const close = `<button type="button" class="chart-menu-close" data-action="map-dismiss" aria-label="收起地点菜单">${icon('close',18)}</button>`;
 const row = (label,value) => `<div class="chart-fact"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
-const names = types => types.map(type => CATALOG[type].name).join('、');
+// Collapse complete product families while keeping individual exceptions visible.
+function marketSummary(types) {
+  return Object.values(COMMODITY_CATEGORIES).flatMap(category => {
+    const matches = category.types.filter(type => types.includes(type));
+    return matches.length === category.types.length ? [category.name] : matches.map(type => CATALOG[type].name);
+  }).join('、');
+}
 
 function menu({name,art,subtitle,body,actions,kind}) {
   return `<section class="chart-menu ${kind}" data-chart-menu aria-label="${esc(name)}操作" role="group">
@@ -52,14 +60,15 @@ function gateAction(state,{gate,occupation,destination}) {
   return button('sector',label,'map','primary',enabled?'':'disabled');
 }
 
-function localAction(state,node,info) {
+function localAction(state,node,info,secondary) {
   if (state.encounter) return button('encounter-open','返回战斗准备','target','primary');
   const place = locationAtShip(state);
-  if (place === 'port') return button('nav','进入星港','home','primary','data-page="commercial"');
+  const style = secondary ? 'subtle' : 'primary';
+  if (place === 'port') return button('nav','进入星港','home',style,'data-page="commercial"');
   if (place === 'gate') return button('visit-facility','进入跃迁站','home','subtle','data-facility="gate"');
   const {site} = info;
   if (!site.eligible || site.blocked) return '';
-  return site.ready ? button('investigate','调查','scan','primary',`data-site="${esc(node.id)}"`)
+  return site.ready ? button('investigate','调查','scan',style,`data-site="${esc(node.id)}"`)
     : button('investigate',`${site.remainingDays} 日后可调查`,'scan','subtle','disabled');
 }
 
@@ -71,7 +80,7 @@ function locationSummary(state,node,info) {
   if (occupation.occupied) {
     parts.push(row('基础区域难度',`${sector.difficulty} / 10`),row('当前守军',occupation.clearedVisit?'本次已突破':'10 级占领军'));
   } else if (station) {
-    parts.push(row('半价特产',names(station.specialties)),row('高价收购',names(stationDemandGoods(node))));
+    parts.push(row('特产供应',marketSummary(station.specialties)),row('高价收购',marketSummary(stationDemandGoods(node))));
   } else {
     if (salvage && (!site.ready || !info.local)) parts.push(row('调查',!site.eligible?'无调查目标':site.ready?'可调查':`${site.remainingDays} 日后可调查`));
     if (loot) parts.push(row('产出倾向',loot.summary));
@@ -83,17 +92,19 @@ function locationSummary(state,node,info) {
   return parts.join('');
 }
 
-export function renderNodeMenu(state,ui,node) {
+export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   if (ui.mapMenu === 'hidden') return '';
   const info = locationInfo(state,node);
   const {local,route,hops,sector,kind,gate,occupation} = info;
-  const entry = local || state.encounter ? localAction(state,node,info) : '';
+  const task = local && !state.encounter ? renderContractShortcut(state,job) : '';
+  const entry = local || state.encounter ? localAction(state,node,info,!!task) : '';
   // Leave only the arrival action in the field until a location is inspected.
   if (local && ui.mapMenu !== 'expanded' && !gate) {
-    return entry ? `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作">${entry}</section>` : '';
+    return entry || task ? `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作">${task}${entry}</section>` : '';
   }
   const actions = [button('map-info','详情','','subtle')];
   if (entry) actions.push(entry);
+  if (task) actions.push(task);
   if (!state.encounter) {
     if (local && gate) actions.push(gateAction(state,info));
     else if (!local) {
@@ -106,7 +117,8 @@ export function renderNodeMenu(state,ui,node) {
     name:node.name,kind:'node-menu',
     subtitle:[kind, !occupation.occupied && `难度 ${sector.difficulty}`,status].filter(Boolean).join(' · '),
     art:renderCelestialBody(state,node,{detail:true,instance:'selection'}),
-    body:locationSummary(state,node,info), actions:actions.join(''),
+    body:(job?.sector===state.sector && job.target.id===node.id ?
+      row('委托目标',job.surveying?'现场勘测':job.sourcing?'采购货物':'交付委托') : '') + locationSummary(state,node,info), actions:actions.join(''),
   });
 }
 

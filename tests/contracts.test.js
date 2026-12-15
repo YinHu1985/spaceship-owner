@@ -10,6 +10,7 @@ import { createOwnedItem } from '../src/item-instances.js';
 import { dismantleItem } from '../src/refit.js';
 import { NPC_REFRESH_STEPS } from '../src/npcs.js';
 import { renderContractBoard, renderDockDispatch } from '../src/ui/views/contracts.js';
+import { renderNodeMenu } from '../src/ui/views/map-menu.js';
 import { renderInitialPreview } from '../src/ui/views/hangar.js';
 import { grantVisitAccess } from '../src/campaign-operations.js';
 import { createSession } from '../src/ui/session.js';
@@ -59,8 +60,8 @@ test('freight keeps a protected physical parcel across saves and removes only th
   let state = createGame(101);
   const job = offer(state, 'freight');
   state.credits = 50000;
-  const own = getShop(state).find(item => item.type === job.type);
-  const purchase = transact(state, { buyIds:[own.id] });
+  const own = getShop(state,'commodity').find(item => item.type === job.type);
+  const purchase = transact(state, { npcId:'commodity', buyIds:[own.id] });
   ok(purchase);
   ok(acceptContract(state, job.id));
   const id = getActiveContract(state).cargoId;
@@ -108,6 +109,9 @@ test('escort requires a survey before drop-off and resumes at the right step aft
   ok(acceptContract(state, job.id));
   assert.equal(surveySite(state, job.id).ok, false);
   travel(state, job.destination);
+  const earlyArrival = renderNodeMenu(state, {}, job.destination);
+  assert.match(earlyArrival, /先去勘测/);
+  assert.doesNotMatch(earlyArrival, /data-action="deliver-contract"/);
   assert.equal(deliverContract(state, job.id).ok, false);
   travel(state, job.site);
   assert.match(renderDockDispatch(state), /开始勘测/);
@@ -120,18 +124,18 @@ test('escort requires a survey before drop-off and resumes at the right step aft
 });
 
 test('procurement follows the actual stock, retargets on sale and consumes one unit at the issuer', () => {
-  const state = createGame(201); // The mining station stocks two crates of its single export.
+  const state = createGame(201);
   state.credits = 100000;
   const job = offer(state, 'purchase');
   ok(acceptContract(state, job.id));
   assert.equal(deliverContract(state, job.id).ok, false);
   travel(state, job.source);
-  const buy = () => transact(state, { buyIds:[getShop(state).find(item => item.type === job.type).id] });
+  const buy = () => transact(state, { npcId:'commodity', buyIds:[getShop(state,'commodity').find(item => item.type === job.type).id] });
   const result = buy();
   ok(result);
   assert.equal(result.net, job.sourcePrice);
   assert.equal(getActiveContract(state).target.id, job.originId);
-  ok(transact(state, { sellIds:[result.bought[0].id] }));
+  ok(transact(state, { npcId:'commodity', sellIds:[result.bought[0].id] }));
   assert.equal(getActiveContract(state).target.id, job.source.id);
   ok(buy());
   ok(buy());
@@ -139,7 +143,9 @@ test('procurement follows the actual stock, retargets on sale and consumes one u
   const credits = state.credits;
   ok(deliverContract(state, job.id));
   assert.equal(state.items.filter(item => item.type === job.type).length, 1);
-  assert.equal(state.credits - credits, Math.floor(CATALOG[job.type].price * .96));
+  assert.equal(state.credits - credits, job.credits);
+  assert.ok(job.credits > getTradePrice(state, job.type, 'sell'));
+  assert.ok(job.credits < getTradePrice(state, job.type, 'buy'));
   assert.equal(offer(state, 'purchase'), undefined);
 });
 
@@ -227,11 +233,12 @@ test('cargo quotes match each port’s actual price, with no effect on NPC stock
   assert.match(view, /本区其他港口/);
   assert.equal(view.match(/data-action="locate-market"/g).length, 3);
   assert.deepEqual(state, before);
-  for (const [index, {node,price,hops}] of markets.entries()) {
+  for (const [index, {node,price,buyPrice,hops}] of markets.entries()) {
     const previous = markets[index - 1];
     assert.ok(!previous || previous.price > price || (previous.price === price && previous.hops <= hops));
     state.map.currentId = node.id;
     assert.equal(price, getTradePrice(state, item, 'sell'));
+    assert.equal(buyPrice, getTradePrice(state, item, 'buy'));
   }
 });
 

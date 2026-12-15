@@ -1,6 +1,7 @@
 /** Data-only module catalog; original keys preserve legacy module values. */
 import { MATERIAL_DEFINITIONS } from './refit-data.js';
-import { commodityCategory } from './location-profiles.js';
+import { COMMODITIES, COMMODITY_TYPES } from './commodity-data.js';
+export { COMMODITY_TYPES };
 const BASE_CATALOG = {
   beam: { name: '红激光炮', category: 'weapon', color: '#6de0ce', shape: [[0,0],[0,1],[0,2]], price: 290, description: '每门炮独立发射一次光束攻击，双芯外观只结算一次伤害。敌方护盾提供固定减伤。', stats: { beam: 18 }, synergy: '相邻电池：光束伤害 +20%' },
   cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
@@ -118,16 +119,13 @@ for(const [index,rarity]of Object.keys(RARITIES).entries()){
 }
 CATALOG.siegebeam={family:'siegebeam',name:'高能粒子光矛',rarity:'red',category:'weapon',color:RARITIES.red.color,shape:[[0,0],[0,1],[0,2],[1,1]],price:0,whiteBasePrice:0,priceMultiplier:1000,stats:{beam:30},defaultMode:'manual',untradeable:true,protected:true,weapon:{behavior:'sustained',attackType:'beam',interval:45,energyCost:0,duration:3,tickInterval:.15,width:64},description:'持续照射 3 秒，每 0.15 秒独立结算 30 点光束伤害。独立充能 45 秒，不消耗舰船电能。专属武器，不可出售或丢弃。',synergy:'专属武器：独立实例，可卸载；不参与商店刷新'};
 
-export const COMMODITY_TYPES=['ore_titanium','superconducting_coil','nav_chip','antimatter_catalyst','helium3','quantum_processor'];
-for(const [type,name,rarity,price,shape,description]of [
-  ['ore_titanium','钛晶矿','purple',4500,[[0,0],[1,0],[0,1]],'提炼舰体合金所需的高纯度矿物。'],
-  ['superconducting_coil','超导线圈','purple',6000,[[0,0],[1,0]],'精密能源设备所需的超导工业组件。'],
-  ['nav_chip','导航芯片','purple',7500,[[0,0]],'储存高精度星际导航数据的运算芯片。'],
-  ['antimatter_catalyst','反物质催化剂','orange',30000,[[0,0],[0,1]],'用于反物质反应的稀有稳定材料。'],
-  ['helium3','超流体氦三','orange',24000,[[0,0],[1,0],[0,1],[1,1]],'深空聚变工业所需的低温原料。'],
-  ['quantum_processor','量子处理器','orange',40000,[[0,0],[1,0]],'用于大型量子计算系统的核心组件。'],
-]){
-  CATALOG[type]={family:type,name,rarity,category:'commodity',commodityCategory:commodityCategory(type),cargoOnly:true,color:RARITIES[rarity].color,shape,price,whiteBasePrice:price/PRICE_SCALE[RARITIES[rarity].order],priceMultiplier:PRICE_SCALE[RARITIES[rarity].order],stats:{},description:`${description}仅存货仓，产地半价供应，需求该类货物的空间站高价收购。`,synergy:'贸易商品：不能安装，不提供舰船属性'};
+for (const type of COMMODITY_TYPES) {
+  const { name, rarity, category, price, shape, description } = COMMODITIES[type];
+  const priceMultiplier = PRICE_SCALE[RARITIES[rarity].order];
+  CATALOG[type] = { family:type, name, rarity, category:'commodity', commodityCategory:category,
+    cargoOnly:true, color:RARITIES[rarity].color, shape:shape.map(cell => [...cell]), price,
+    whiteBasePrice:price / priceMultiplier, priceMultiplier, stats:{}, description,
+    synergy:'贸易商品：仅存货仓，不提供舰船属性' };
 }
 
 for(const [type,material]of Object.entries(MATERIAL_DEFINITIONS)){

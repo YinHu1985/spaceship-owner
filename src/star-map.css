@@ -11,6 +11,16 @@
 .nebula-violet { inset:0;background:radial-gradient(ellipse at 35% 58%,#75696812,transparent 25%),radial-gradient(ellipse at 73% 33%,#79758b10,transparent 27%); }
 .starmap-dust { position:absolute;inset:0;background:radial-gradient(ellipse at 15% 18%,#02050a88,transparent 53%),radial-gradient(ellipse at 91% 87%,#02050a99,transparent 57%);pointer-events:none; }
 .starmap-stars,.starmap-routes { position:absolute;inset:0;width:100%;height:100%;pointer-events:none; }
+.occupation-field {
+  position:absolute;top:0;left:0;min-width:100%;min-height:100%;pointer-events:none;
+  display:grid;place-content:center;overflow:hidden;
+}
+.occupation-front {
+  display:block;width:var(--chart-width);height:var(--chart-height);overflow:visible;
+  fill:#de503f;fill-opacity:.17;stroke:#fa927c;stroke-opacity:.64;stroke-width:1.5;
+}
+.starmap-viewport:has([data-map-markers=false]) .occupation-field { display:none; }
+.starmap-legend .legend-occupation::before { content:"";width:14px;height:9px;background:#de503f40;border-right:2px solid #fa927caa; }
 .starmap-route { stroke:#6794964d;stroke-width:.7;vector-effect:non-scaling-stroke; }
 .starmap-route.travelled { stroke:#82adb073; }.starmap-route.reachable { stroke:#a9cbc79e;stroke-width:1; }
 .starmap-route.chosen { stroke:#dac994;stroke-width:1.5;stroke-dasharray:5 5; }

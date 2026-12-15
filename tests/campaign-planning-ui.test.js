@@ -12,7 +12,7 @@ import { renderCommercialPage } from '../src/ui/views/commerce.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
 import { createUIState } from '../src/ui/model.js';
 import { createMapPreferences } from '../src/map-view.js';
-import { CATALOG } from '../src/catalog.js';
+import { getTradePrice } from '../src/commerce.js';
 
 test('new voyage shows all pressure choices and the selected literal custom schedule',()=>{
   const state=createGame(42,{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'custom',graceSteps:17,intervalSteps:4}});
@@ -30,9 +30,11 @@ test('map supply and demand quotes match station types without reading or creati
   const state=createGame(18),before=JSON.stringify(state);
   for(const stationType of ['mining','industrial','energy','research']){
     const node={...state.map.nodes[0],stationType},profile=getStationProfile(node),html=renderLocationEconomy(state,node);
+    const atPort={...state,map:{...state.map,nodes:[node,...state.map.nodes.slice(1)],currentId:node.id}};
     assert.match(html,new RegExp(profile.name));
-    for(const type of profile.specialties)assert.ok(html.includes(`购入 ${Math.round(CATALOG[type].price*.5).toLocaleString('zh-CN')}`));
-    for(const type of stationDemandGoods(node))assert.ok(html.includes(`回收 ${Math.floor(CATALOG[type].price*.9).toLocaleString('zh-CN')}`));
+    assert.doesNotMatch(html,/半价/);
+    for(const type of profile.specialties)assert.ok(html.includes(`购入 ${getTradePrice(atPort,type,'buy').toLocaleString('zh-CN')}`));
+    for(const type of stationDemandGoods(node))assert.ok(html.includes(`回收 ${getTradePrice(atPort,type,'sell').toLocaleString('zh-CN')}`));
   }
   assert.equal(JSON.stringify(state),before);
 });

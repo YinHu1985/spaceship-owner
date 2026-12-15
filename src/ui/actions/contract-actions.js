@@ -1,7 +1,14 @@
 import { getActiveContract, acceptContract, deliverContract, surveySite, cancelContract } from '../../contracts.js';
-import { renderContractBoard, renderCancellation } from '../views/contracts.js';
+import { renderContractBoard, renderCancellation, renderTaskJournal } from '../views/contracts.js';
 
 export function createContractActions({ getState, getUI, host, act, render, navigate }) {
+  function showJournal(button) {
+    const ui = getUI();
+    if (ui.page === 'battle') return;
+    const pendingTrade = !!(ui.buy.length || ui.sell.length);
+    host.show(renderTaskJournal(getState(),button?.dataset.section,{pendingTrade}), 'contract-modal');
+  }
+
   function showBoard() {
     if (!getState().encounter) host.show(renderContractBoard(getState()), 'contract-modal');
   }
@@ -11,7 +18,7 @@ export function createContractActions({ getState, getUI, host, act, render, navi
     host.close();
     getUI().selected = null;
     render();
-    if (follow) showBoard();
+    if (follow) showJournal();
   }
 
   function showRoute() {
@@ -27,6 +34,7 @@ export function createContractActions({ getState, getUI, host, act, render, navi
 
   return {
     contracts:showBoard,
+    'task-journal':showJournal,
     'accept-contract': button => run(acceptContract, button.dataset.contract, true),
     'track-contract':showRoute,
     'survey-site': button => run(surveySite, button.dataset.contract, true),

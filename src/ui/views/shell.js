@@ -13,10 +13,11 @@ function resource(name, value, label) {
   return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;
 }
 
-function renderTools(page) {
+function renderTools(page, tracking) {
   return `<div class="header-actions" role="group" aria-label="辅助功能">
     <button class="icon-button" data-action="main-menu" aria-label="返回主菜单" title="返回主菜单">${icon('home',19)}</button>
     <div class="reference-tools">
+      <button class="icon-button task-launcher${tracking?' tracking':''}" data-action="task-journal" aria-label="任务追踪" title="任务追踪"${page==='battle'?' disabled':''}>${icon('tasks',18)}<span>任务</span></button>
       <button class="icon-button" data-action="nav" data-page="catalog" aria-label="图鉴" title="图鉴"${page==='catalog'?' aria-current="page"':''}${page==='battle'?' disabled':''}>${icon('catalog',18)}<span>图鉴</span></button>
       <button class="icon-button" data-action="help" aria-label="游戏说明" title="游戏说明">${icon('help',18)}<span>帮助</span></button>
     </div>
@@ -60,7 +61,7 @@ export function renderShell({state,ui,content}) {
         ${resource('scrap',fmt(state.scrap),'合金')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
-      ${renderTools(ui.page)}
+      ${renderTools(ui.page,!!state.contracts?.active)}
     </header>
     ${renderNavigation(ui, node, state.encounter?.phase === 'preparation')}
     <main class="content ${inBattle?'combat-content':''}">${content}</main>

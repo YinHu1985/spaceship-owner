@@ -5,6 +5,7 @@ import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { getStationProfile, getLootProfile } from '../../location-profiles.js';
 import { getOccupationInfo } from '../../campaign-pressure.js';
 import { getInvestigationInfo } from '../../investigation.js';
+import { renderOccupationFront } from './occupation-front.js';
 
 const LABELS={station:'贸易空间站',combat:'敌对巡逻',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -80,6 +81,8 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
   const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
   const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected,chartWidth,chartHeight);
   const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
+  const occupations = new Map(map.nodes.map(n => [n.id, getOccupationInfo(state, n)]));
+  const occupied = new Set(map.nodes.filter(n => occupations.get(n.id).occupied).map(n => n.id));
   const planned=new Set(routeIds.slice(1).map((id,index)=>[routeIds[index],id].sort().join('\0')));
   const routes=map.edges.map(([a,b])=>{
     const start=byId.get(a),end=byId.get(b);if(!start||!end)return '';
@@ -88,12 +91,14 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
   }).join('');
   return `<div class="starmap-frame"><div class="starmap-backdrop" aria-hidden="true"><div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>${interstellarBackground(`${state.seed}:${state.sector}`)}</div>
     ${options.contactsHtml||''}
-    <div class="starmap-viewport${expanded?' expanded-map':''}" data-map-viewport="local" aria-label="星系地图视窗"><div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'focus'}" data-map-markers="${!!markers}" data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="自由航行星图，所有航道均可双向往返">
+    <div class="starmap-viewport${expanded?' expanded-map':''}" data-map-viewport="local" aria-label="星系地图视窗">
+    ${renderOccupationFront(map.nodes, occupied)}
+    <div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'focus'}" data-map-markers="${!!markers}" data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="自由航行星图，所有航道均可双向往返">
     ${regionLabels.map(r=>`<span class="starmap-region" style="left:${r.x}%;top:${r.y}%">${escape(r.name)}</span>`).join('')}
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{
       const level=getLocationInfo(state,n).difficulty,body=getCelestialBody(state,n);
-      const station=getStationProfile(n),loot=getLootProfile(n),occupation=getOccupationInfo(state,n);
+      const station=getStationProfile(n),loot=getLootProfile(n),occupation=occupations.get(n.id);
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
       const objective = options.contractTarget === n.id;
       const site = investigationMarker(state,n);

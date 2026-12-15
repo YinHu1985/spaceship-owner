@@ -8,7 +8,7 @@ export { isCellAvailable, canPlace } from './ship-layout.js';
 export { computeStats } from './ship-stats.js';
 export { WEAPON_SHORTCUTS } from './weapon-bindings.js';
 export { getShape, placeItem, canPlaceCargo, placeCargoItem, toCargo, autoArrangeCargo, discardItem, collectLoot, discardPendingLoot, setItemMode, bindWeapon } from './inventory.js';
-export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationDemandGoods, getCommodityMarkets, getTradePrice, getTradeView, quoteTrade, transact } from './commerce.js';
+export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationDemandGoods, getCommodityPrice, getCommodityMarkets, getTradePrice, getTradeView, quoteTrade, transact } from './commerce.js';
 export { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getStationProfile, getLootProfile } from './location-profiles.js';
 export { getCampaignPressureInfo, getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
 export { repair, getConfigurationInfo, switchConfiguration, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';

@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../src/game.js';
+import { CATALOG, createGame, validateState } from '../src/game.js';
 import { getCommercialNpcs, getNpcRecord, npcStockKey } from '../src/npcs.js';
 import { getShop, readShop, quoteTrade, getTradeView, transact } from '../src/commerce.js';
 
 test('stock previews are pure even before the NPC inventory has been initialized', () => {
-  const state = createGame(41), npc = getCommercialNpcs(state)[1];
+  const state = createGame(41), npc = getCommercialNpcs(state).find(n => n.kind === 'traveler');
   delete state.shops[npcStockKey(npc)];
   const before = JSON.stringify(state), stock = readShop(state, npc.id);
   const view = getTradeView(state, { npcId: npc.id });
@@ -15,6 +15,16 @@ test('stock previews are pure even before the NPC inventory has been initialized
   assert.equal(view.quote.ok, true);
   assert.equal(JSON.stringify(state), before, 'opening stock and quote views cannot initialize saved inventory');
   assert.deepEqual(getShop(state, npc.id), stock, 'the explicit command commits exactly the previewed deterministic stock');
+});
+
+test('an extraneous stock rule in a save cannot turn a traveler into a bulk supplier', () => {
+  const state = createGame(41), npc = getCommercialNpcs(state).find(n => n.kind === 'traveler');
+  const original = structuredClone(getShop(state, npc.id));
+  assert.equal(original.filter(item => !CATALOG[item.type].cargoOnly).length, 8);
+  delete state.shops[npcStockKey(npc)];
+  getNpcRecord(state, npc.id).stockRule = 'commodity';
+  assert.ok(validateState(state));
+  assert.deepEqual(getShop(state, npc.id), original);
 });
 
 test('prices, normalization and cargo repair in a preview never mutate saved inventory or nested customization', () => {

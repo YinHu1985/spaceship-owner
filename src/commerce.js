@@ -1,16 +1,18 @@
 /** NPC inventories, local prices and atomic two-sided cargo exchanges. */
 import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
+import { COMMODITIES } from './commodity-data.js';
 import { getCargoItems, getCargoSize, SHOP_CARGO, NPC_CARGO, packCargo, packCargoPartial, validCargoLayout } from './cargo.js';
 import { getCommercialNpcs, getNpc, getNpcRecord, ensureNpcState, npcStockKey } from './npcs.js';
 import { resolveItem, normalizeItemInstance } from './equipment.js';
 import { makeItemInstance, createOwnedItem, canAllocateItems } from './item-instances.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
 import { rng } from './random.js';
-import { getStationProfile, commodityPriceMultiplier, stationDemandGoods } from './location-profiles.js';
+import { getStationProfile, getCommodityPrice, stationDemandGoods } from './location-profiles.js';
 import { isLocationServiceAvailable } from './campaign-pressure.js';
 import { chartDistances } from './routes.js';
 
-export const SHOP_CATALOG_VERSION = 5;
+export { getCommodityPrice };
+export const SHOP_CATALOG_VERSION = 7;
 const knownType = type => typeof type === 'string' && Object.hasOwn(CATALOG, type);
 const fail = message => ({ ok: false, message });
 const cargoSizeFor = npc => npc?.kind === 'standard' ? SHOP_CARGO : NPC_CARGO;
@@ -20,7 +22,8 @@ const rarityPools = Object.fromEntries(Object.keys(RARITIES).map(rarity => [rari
 
 function resolveTrader(state, reference = 'standard') {
   if (reference === 'blackmarket') return getCommercialNpcs(state).filter(npc => npc.kind === 'traveler')[3] || null;
-  if (['standard', 'traveler'].includes(reference)) return getCommercialNpcs(state).find(npc => npc.kind === reference) || null;
+  if (reference === 'traveler') return getCommercialNpcs(state).find(npc => npc.kind === 'traveler') || null;
+  if (['standard', 'commodity'].includes(reference)) return getCommercialNpcs(state).find(npc => npc.stockRule === reference) || null;
   return typeof reference === 'string' ? getNpc(state, reference) : null;
 }
 
@@ -29,8 +32,11 @@ export function getShopCargoSize(state, npcId = 'standard') {
 }
 
 function allowedStock(type, rule) {
-  return knownType(type) && !CATALOG[type].untradeable && (CATALOG[type].cargoOnly ||
-    (CATALOG[type].rarity !== 'red' && (rule !== 'standard' || RARITIES[CATALOG[type].rarity].order <= 2)));
+  if (!knownType(type) || CATALOG[type].untradeable) return false;
+  const item = CATALOG[type];
+  if (rule === 'commodity') return item.category === 'commodity';
+  if (rule === 'standard') return !item.cargoOnly && RARITIES[item.rarity].order <= 2;
+  return item.cargoOnly || item.rarity !== 'red';
 }
 
 function filterStock(stock, rule) {
@@ -50,8 +56,8 @@ export function getStationDemandGoods(state, nodeId = state.map.currentId) {
 }
 
 function cargoPrice(node, resolved, side) {
-  const local = resolved.price * commodityPriceMultiplier(node, resolved.type);
-  return side === 'sell' ? Math.floor(local * .6) : Math.round(local);
+  if (resolved.category === 'commodity') return getCommodityPrice(node, resolved.type, side);
+  return side === 'sell' ? Math.floor(resolved.price * .6) : resolved.price;
 }
 
 /** Published unit prices only. Browsing a remote port never creates an NPC or a stock record. */
@@ -60,7 +66,7 @@ export function getCommodityMarkets(state, item) {
   if (resolved?.category !== 'commodity' || resolved.untradeable) return [];
   const distances = chartDistances(state.map, state.map.currentId);
   return state.map.nodes.filter(node => getStationProfile(node) && distances.has(node.id))
-    .map(node => ({ node, hops:distances.get(node.id), price:cargoPrice(node, resolved, 'sell') }))
+    .map(node => ({ node, hops:distances.get(node.id), price:cargoPrice(node, resolved, 'sell'), buyPrice:cargoPrice(node, resolved, 'buy') }))
     .sort((a,b) => b.price - a.price || a.hops - b.hops);
 }
 
@@ -88,14 +94,21 @@ function refreshStockPrices(state, npc, items) {
   return items;
 }
 
-function commodityOffers(state, npc) {
-  const random = rng(`${state.seed}:${npc.id}:commodities-v5`), specialties = getStationSpecialties(state);
-  if (npc.kind === 'standard') {
-    const local = specialties.length ? specialties : [COMMODITY_TYPES[0]];
-    const ordinary = COMMODITY_TYPES.filter(type => !local.includes(type));
-    return [local[0], local[1] || local[0], ordinary[Math.floor(random() * ordinary.length)]];
-  }
-  return random() < .4 ? [COMMODITY_TYPES[Math.floor(random() * COMMODITY_TYPES.length)]] : [];
+function commodityOffers(state, level, random) {
+  const local = getStationSpecialties(state);
+  const lots = local.map(type => {
+    const [low, high] = COMMODITIES[type].supply;
+    // Seeded rounding varies the batch while retaining a crate of every local order item.
+    const count = Math.floor(low + (high - low) * (level - 1) / 9 + random());
+    return { type, count, area:CATALOG[type].shape.length };
+  });
+  const imports = COMMODITY_TYPES.filter(type => !local.includes(type));
+  const type = imports[Math.floor(random() * imports.length)];
+  const area = CATALOG[type].shape.length;
+  // One import line gets up to a row's worth of space. Place large crates first
+  // so the regular cargo packer can fit whole lots, even with L-shaped ores.
+  lots.push({ type, count:Math.min(4, Math.floor(SHOP_CARGO.width / area)), area });
+  return lots.sort((a, b) => b.area - a.area).flatMap(lot => Array(lot.count).fill(lot.type));
 }
 
 function fitShopCargo(stock, npc) {
@@ -115,8 +128,10 @@ export function normalizeNpcStocks(state) {
   for (const [key, items] of Object.entries(state.shops)) {
     const record = key.startsWith('npc:') ? getNpcRecord(state, key.slice(4)) : null;
     if (!record) { delete state.shops[key]; continue; }
-    const trader = { ...record, stockRule: record.kind === 'standard' ? 'standard' : 'adventurer' };
-    fitShopCargo(filterStock(items, trader.stockRule), trader);
+    const rule = record.kind === 'standard' ? record.stockRule : 'adventurer';
+    // Rebuild only pre-expansion counters so every newly advertised product is available.
+    if (rule === 'commodity' && state.shopCatalogVersion < 7) { delete state.shops[key]; continue; }
+    fitShopCargo(filterStock(items, rule), record);
   }
   state.shopCatalogVersion = SHOP_CATALOG_VERSION;
 }
@@ -132,16 +147,24 @@ function randomNpcModule(random, npc) {
   return pool[Math.floor(random() * pool.length)];
 }
 
+function stockTypes(state, record, random) {
+  if (record.kind === 'standard' && record.stockRule === 'commodity') return commodityOffers(state, record.level, random);
+  const tier = record.level >= 8 ? '_blue' : record.level >= 4 ? '_green' : '';
+  const types = record.kind === 'standard'
+    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile', 'drone'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', 'missile_salvo_green', 'beam_ripple_green', 'kinetic_spread_green', 'missile_side_green'] : [];
+  const count = record.kind === 'standard' ? types.length + 2 : 8;
+  while (types.length < count) types.push(randomNpcModule(random, record));
+  if (record.kind === 'traveler') {
+    const offer = rng(`${state.seed}:${record.id}:commodities-v5`);
+    if (offer() < .4) types.push(COMMODITY_TYPES[Math.floor(offer() * COMMODITY_TYPES.length)]);
+  }
+  return types;
+}
+
 function createStock(state, npc) {
   const key = npcStockKey(npc), record = getNpcRecord(state, npc.id);
   const random = rng(`${state.seed}:${key}:${record.lastRefreshStep}`);
-  const tier = record.level >= 8 ? '_blue' : record.level >= 4 ? '_green' : '';
-  const types = npc.kind === 'standard'
-    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile', 'drone'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', 'missile_salvo_green', 'beam_ripple_green', 'kinetic_spread_green', 'missile_side_green'] : [];
-  const count = npc.kind === 'standard' ? types.length + 2 : 8;
-  while (types.length < count) types.push(randomNpcModule(random, record));
-  types.push(...commodityOffers(state, npc));
-  return types.map((type, i) => {
+  return stockTypes(state, record, random).map((type, i) => {
     const item = makeItemInstance(type, { id: `stock-${npc.id}-${record.lastRefreshStep}-${i}` });
     item.price = stockPrice(state, npc, item);
     return item;

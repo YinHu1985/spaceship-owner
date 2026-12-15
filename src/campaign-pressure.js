@@ -1,5 +1,5 @@
 /** Deterministic occupation deadlines; no map mutation, clocks, or UI dependencies. */
-import {getCampaignConfig,getSectorInfo,PRESSURE_PRESETS} from './campaign.js';
+import {getCampaignConfig,getSectorInfo,getSectorCount,PRESSURE_PRESETS} from './campaign.js';
 import {hash} from './random.js';
 
 export const OCCUPATION_DIFFICULTY=10;
@@ -46,6 +46,20 @@ export function getOccupationInfo(state,node,sector=state?.sector||1,options={})
   const clearedVisit=occupied&&clearance?.sector===sector&&clearance?.nodeId===node?.id&&clearance?.step===info.steps&&state?.sector===sector&&state?.map?.currentId===node?.id;
   const emergency=state?.campaign?.emergencyShelter===true&&state?.sector===sector&&state?.map?.currentId===node?.id;
   return {status,occupied,warning,fallAtStep,remainingSteps:fallAtStep===null||info.completed?null:Math.max(0,fallAtStep-info.steps),difficulty:OCCUPATION_DIFFICULTY,baseDifficulty,clearedVisit,servicesAvailable:!!node&&!emergency&&(!occupied||clearedVisit)};
+}
+
+/** One representative per wave covers a whole multi-sector difficulty band,
+ * including charts not generated yet. The last sector retains its objective. */
+export function getSectorOccupationForecast(state, sector) {
+  const waves = Array.from({length: OCCUPATION_WAVES_PER_BAND}, (_, i) =>
+    getOccupationInfo(state, {id: `n${i}`}, sector));
+  const occupied = waves.filter(wave => wave.occupied).length;
+  const full = occupied === waves.length && sector !== getSectorCount(state);
+  const remaining = waves.filter(wave => !wave.occupied && wave.remainingSteps !== null);
+  return {
+    status: full ? 'occupied' : occupied ? 'partial' : 'safe',
+    remainingSteps: remaining.length ? Math.min(...remaining.map(wave => wave.remainingSteps)) : null,
+  };
 }
 
 /** A victory grants only this visit; escape/rescue must not unlock an enemy port. */

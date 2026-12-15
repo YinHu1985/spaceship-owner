@@ -9,6 +9,7 @@ import { computeStats } from '../../ship-stats.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
 import { renderDockDispatch } from './contracts.js';
+import { marketButton } from './market-report.js';
 import { esc, fmt, currentNode, pageHead, button, rarityStyle } from '../view-helpers.js';
 
 function yardPanel(state, stats) {
@@ -39,14 +40,15 @@ export function renderCommercialPage({state,ui,stats}) {
   const facility=available && (gate || Object.hasOwn(PORT_FACILITIES,place));
   const back=facility&&!gate ? button('nav','返回星港','home','subtle','data-page="commercial"') :
     button('nav','返回星图','map','subtle','data-page="map"');
-  const heading=pageHead(ui,gate?'JUMP RELAY':'LOCAL / DOCKING',node.name,'',back);
+  const market=available && getStationProfile(node) && place!=='yard' ? marketButton() : '';
+  const heading=pageHead(ui,gate?'JUMP RELAY':'LOCAL / DOCKING',node.name,'',market+back);
   if (facility) {
     const shop=place==='shop',yard=place==='yard';
     return heading+renderFacility({
       node,facility:place,npcs:contactsAt(state,place),
       body:gate?gatePanel(state,node):yard?'':renderSpecialtyPanel({state}),
       side:yard?yardPanel(state,stats||computeStats(state)):'',
-      caption:shop?'<span>舰装 ≤ 蓝色 · 贸易货物</span>':'',
+      caption:shop?'<span>常规舰装 · 特产批发</span>':'',
     });
   }
   const blockedReason=available?'':state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁';
@@ -60,13 +62,13 @@ export function renderSpecialtyPanel({state,compact=false}) {
   const node=currentNode(state),profile=getStationProfile(node);
   if(!profile)return '';
   const groups=[
-    {title:'特产供应 · 产地半价',types:profile.specialties,side:'buy',label:'购入'},
+    {title:'特产供应',types:profile.specialties,side:'buy',label:'购入'},
     {title:'高价收购',types:stationDemandGoods(node),side:'sell',label:'回收'},
   ];
   const quote=(type,group)=>`<div class="port-price" style="${rarityStyle(type)}">
     ${moduleArt(type)}<div><strong>${esc(CATALOG[type].name)}</strong>
     <span>${group.label} <b>${fmt(getTradePrice(state,type,group.side))}</b></span>
-    ${compact?'':`<small>普通回收 ${fmt(CATALOG[type].price*.6)}</small>`}</div>
+    ${compact?'':`<small>${CATALOG[type].shape.length} 格 · ${group.side==='buy'?'回收':'购入'} ${fmt(getTradePrice(state,type,group.side==='buy'?'sell':'buy'))}</small>`}</div>
   </div>`;
   return `<section class="port-prices${compact?' compact':''}" aria-label="当地行情">
     ${groups.map(g=>`<div class="price-group"><h3>${g.title}</h3>
