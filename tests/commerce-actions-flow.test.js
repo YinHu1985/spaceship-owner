@@ -7,6 +7,8 @@ import { getRefitInfo } from '../src/refit.js';
 import { createCommerceActions } from '../src/ui/actions/commerce-actions.js';
 import { createSession } from '../src/ui/session.js';
 import { createUIState } from '../src/ui/model.js';
+import { renderTradePage } from '../src/ui/views/commerce.js';
+import { tradeComparison } from '../src/ui/views/trade-loadout.js';
 
 function fixture(state = G.createGame(42)) {
   const ui = createUIState(state), saves = [], accepted = [], notifications = [], scrolls = [];
@@ -25,6 +27,66 @@ function fixture(state = G.createGame(42)) {
   return { state, ui, session, actions, saves, accepted, notifications, scrolls };
 }
 const button = dataset => ({ dataset });
+
+test('inspecting the ship keeps both sides of an offer and exposes no trade or placement controls on installed items', () => {
+  const { state, ui, actions, saves } = fixture();
+  const owner = getCommercialNpcs(state).find(npc => npc.stockRule === 'standard');
+  Object.assign(ui, { page: 'commercial', facility: 'shop' });
+  actions['npc-trade'](button({ npc: owner.id }));
+  const stock = G.getShop(state, owner.id), cargo = G.getCargoItems(state)[0];
+  const gun = state.items.find(item => item.type === 'beam');
+  const sale = stock.find(item => G.CATALOG[item.type].family === 'beam');
+  ui.buy = [stock.find(item => item.type === 'shield').id, sale.id];
+  ui.sell = [cargo.id];
+  const original = renderTradePage({ state, ui }), before = structuredClone(state);
+  const offer = { buy: [...ui.buy], sell: [...ui.sell] };
+  const total = html => html.match(/<div class="trade-total">[\s\S]*?<\/div>/)[0];
+  const writes = saves.length;
+  assert.match(original, /id="own-trade-grid"/);
+  actions['trade-hold'](button({ hold: 'installed' }));
+  const view = renderTradePage({ state, ui });
+  const panel = view.match(/<section class="panel trader-panel player-panel inspecting">[\s\S]*?<\/section>/)[0];
+  assert.match(panel, /id="trade-installed-grid"/);
+  assert.match(panel, /data-grid="inspection"/);
+  assert.match(panel, /同类舰装/);
+  assert.equal(panel.match(/data-action="trade-inspect"/g).length, state.items.length - G.getCargoItems(state).length);
+  assert.ok(panel.includes(`data-module-id="${gun.id}" aria-pressed="false" data-match="true"`));
+  assert.equal(panel.includes(`data-module-id="${cargo.id}"`), false);
+  assert.doesNotMatch(panel, /data-item=|data-trade-id=|data-inventory=|data-action="rotate"|exchange-item/);
+  assert.match(view, /id="shop-trade-grid"/);
+  for (const id of [...ui.buy, ...ui.sell]) assert.ok(view.includes(`data-trade-id="${id}"`));
+  actions['trade-inspect'](button({ moduleId: cargo.id }));
+  assert.equal(ui.tradeInspection.pinned, null);
+  actions['trade-inspect'](button({ moduleId: gun.id }));
+  assert.equal(ui.tradeInspection.pinned, gun.id);
+  actions['trade-inspect'](button({ moduleId: gun.id }));
+  assert.equal(ui.tradeInspection.pinned, null);
+  actions['trade-hold'](button({ hold: 'cargo' }));
+  assert.equal(total(view), total(original));
+  assert.match(renderTradePage({ state, ui }), /id="own-trade-grid"/);
+  assert.deepEqual({ buy: ui.buy, sell: ui.sell }, offer);
+  assert.deepEqual(state, before);
+  assert.equal(saves.length, writes);
+});
+
+test('trade comparison respects instance refits, cross-tier families, pins and missing matches', () => {
+  const { state } = fixture();
+  const gun = state.items.find(item => item.type === 'beam');
+  const shield = state.items.find(item => item.type === 'shield');
+  gun.enhancements = { power: 1 };
+  gun.mode = 'off';
+  const compare = (type, pinned = null) => tradeComparison(state, { pinned }, { type, id: 'stock' });
+  const result = compare('beam_green');
+  assert.equal(result.matchId, gun.id);
+  assert.match(result.html, /改造 1/);
+  assert.match(result.html, /光束火力 \+19\.44/);
+  assert.match(result.html, /关闭/);
+  assert.equal(compare('beam_green', shield.id).matchId, shield.id);
+  assert.match(compare('missile').html, /未装备同类物品/);
+  assert.match(compare('ai_tactical').html, /同类舰装/);
+  state.items = G.getCargoItems(state);
+  assert.match(compare('beam', gun.id).html, /主格仓为空/);
+});
 
 test('returning from a conversation keeps the open exchange and comparing requires an empty offer', () => {
   const f = fixture();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame } from '../src/domain.js';
+import { createGame, getShop } from '../src/domain.js';
+import { getCommercialNpcs } from '../src/npcs.js';
 import { createInventoryController } from '../src/ui/controllers/inventory-controller.js';
 
 function eventTarget() {
@@ -109,6 +110,43 @@ function fixture({ pending = false } = {}) {
     captured: () => captured, released: () => released, paints: () => paints, receipts: () => receipts,
   };
 }
+
+test('inspecting trade stock updates cards and highlighting without repainting or allowing ship drags', () => {
+  const f = fixture(), state = f.state();
+  const npcId = getCommercialNpcs(state).find(npc => npc.stockRule === 'standard').id;
+  const stock = getShop(state, npcId);
+  Object.assign(f.ui, { npcId, page: 'trade', buy: [], sell: [], tradeInspection: { pinned: null, stockId: null } });
+  f.window.innerWidth = 640;
+  const pane = {}, highlighted = new Set();
+  f.nodes.set('trade-comparison', pane);
+  const installed = state.items.filter(item => Number.isInteger(item.x)).map(item => ({
+    dataset: { moduleId: item.id, action: 'trade-inspect' },
+    closest(selector) { return selector.includes('[data-action]') ? this : null; },
+    toggleAttribute(name, active) {
+      assert.equal(name, 'data-match');
+      if (active) highlighted.add(item.id); else highlighted.delete(item.id);
+    },
+  }));
+  f.document.querySelectorAll = selector => selector === '.trade-installed-item' ? installed : [];
+  const product = type => ({
+    dataset: { side: 'buy', tradeId: stock.find(item => item.type === type).id },
+    closest: function(selector) { return selector.includes('.exchange-item') ? this : null; },
+    contains: () => false,
+  });
+  f.controller.mount();
+  f.pointer('pointerover', { target: product('beam') });
+  assert.match(pane.innerHTML, /同类舰装/);
+  assert.deepEqual([...highlighted], [f.item.id]);
+  f.document.fire('focusin', { target: product('shield') });
+  assert.deepEqual([...highlighted], [state.items.find(item => item.type === 'shield').id]);
+  f.pointer('pointerdown', { target: installed[0] });
+  f.pointer('pointermove', { target: installed[0], clientX: 180 });
+  assert.equal(f.controller.hasDrag(), false);
+  assert.equal(f.paints(), 0);
+  assert.deepEqual(f.ui.buy, []);
+  assert.deepEqual(f.ui.sell, []);
+  f.controller.destroy();
+});
 
 test('dragging an L from its central seam keeps the original grab through rotation and a one-cell move', () => {
   const f = fixture();

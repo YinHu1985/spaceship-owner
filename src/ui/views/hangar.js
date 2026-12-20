@@ -9,16 +9,16 @@ import { getTradePrice, getCommodityMarkets } from '../../commerce.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { icon, moduleArt } from '../../art.js';
 import { esc, fmt, pct, precise, currentNode, installed, pageHead, panelHead, button, contextHelp, rarityStyle, rarityBadge, MODE_NAMES, statIcons } from '../view-helpers.js';
-import { itemDisplayName as itemName, itemRarity as rarityOf, itemStorageLabel, ITEM_CATEGORY_LABELS as categoryNames, ITEM_STAT_LABELS as statNames, AI_NAMES, weaponVolleyText, weaponPatternText } from '../../item-presentation.js';
+import { itemDisplayName as itemName, itemStorageLabel, ITEM_CATEGORY_LABELS as categoryNames, ITEM_STAT_LABELS as statNames, AI_NAMES, weaponVolleyText, weaponPatternText } from '../../item-presentation.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
-import { renderSlotGrid, renderSlotItem } from '../../slot-grid.js';
+import { renderInstalledGrid } from './installed-grid.js';
 import { renderWeaponBindings } from '../../weapon-controls.js';
 import { isWeaponDefinition } from '../../weapon-profiles.js';
 import { previewLoadout, suggestedPlacement } from '../../loadout-preview.js';
 import { getActiveContract } from '../../contracts.js';
 import { renderContractTracker } from './contracts.js';
 import { renderEncounterIntel } from './encounter-intel.js';
-import { createSynergyView, synergyItemDecoration, renderSynergyConnections, renderSynergyDetails } from '../../synergy-view.js';
+import { createSynergyView, renderSynergyDetails } from '../../synergy-view.js';
 
 function deckHeading(title, glyph, used, total) {
  const fill = Math.min(100, used / total * 100);
@@ -73,18 +73,8 @@ export function renderHangar({state,ui,stats:st}){
  <aside class="right-stack">${selected?renderItemDetail({state,ui,item:selected,stats:st}):renderStatsPanel({state,stats:st})}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?renderInitialPreview({state,ui,item:selected}):''}</section></aside></div>`;
 }
 
-export function renderInventoryGrid({state,ui,stats=computeStats(state)}){
- const columns=state.ship.gridWidth,rows=state.ship.gridHeight,synergy=createSynergyView(state,stats,ui.selected);
- const items=state.items.filter(installed).map(item=>{
-  const def=resolveItem(item),decoration=synergyItemDecoration(synergy,item);
-  return renderSlotItem({item,x:item.x,y:item.y,className:`grid-item ${def.mode==='off'?'module-off':''}`,selected:ui.selected===item.id,
-   attributes:{'data-item':item.id,'data-inventory':'ship',...decoration.attributes},label:`${itemName(item)}，${rarityOf(item.type).label}，已安装，${MODE_NAMES[def.mode]}${decoration.label?'，'+decoration.label:''}`,
-   after:`${decoration.marker}<span class="item-indicator mode-${def.mode}"></span>${def.mode==='off'||def.mode==='manual'?`<span class="hangar-mode-badge">${def.mode==='off'?'关':'手动'}</span>`:''}`});
- }).join('');
- const selected=state.items.find(i=>i.id===ui.selected&&installed(i));
- const corner=selected?[...getShape(selected.type,selected.rotation)].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0]:null;
- const overlays=renderSynergyConnections(synergy,columns,rows)+(selected?`<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${esc(selected.id)}" style="grid-column:${selected.x+corner[0]+1};grid-row:${selected.y+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'');
- return renderSlotGrid({id:'ship-grid',columns,rows,label:'主格仓',className:'ship-grid',kind:'ship',cellClass:'grid-cell',cellTag:'button',cellLabel:'装配格',unavailable:(x,y)=>!isCellAvailable(state,x,y),items,overlays});
+export function renderInventoryGrid({state,ui,stats}){
+ return renderInstalledGrid({state,stats,selectedId:ui.selected});
 }
 
 function energyBalanceMarkup(st){

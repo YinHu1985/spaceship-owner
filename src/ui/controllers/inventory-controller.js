@@ -6,6 +6,7 @@ import { icon, moduleArt } from '../../art.js';
 import { itemDisplayName as itemName, itemRarity as rarityOf, itemRarityStyle, equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
 import { renderSlotItemContents } from '../../slot-grid.js';
 import { gridPoint, pointerToCell, grabOffset, dragPlacement, occupiedCell, rotateGrab } from '../../grid-pointer.js';
+import { tradeComparison } from '../views/trade-loadout.js';
 import { renderLoadoutPreview } from '../views/hangar.js';
 import { esc } from '../view-helpers.js';
 import { createEventScope } from '../lifecycle.js';
@@ -128,7 +129,20 @@ export function createInventoryController({
    const state=getState(),ui=getUI();
    const id=target.dataset.item||target.dataset.tradeId;
    const item=state.items.find(i=>i.id===id)||(ui.page==='trade'?readShop(state,ui.npcId).find(i=>i.id===id):null);
-   if(!item||ui.modal||isCombatActive()||pointerDrag?.started||ui.selected===id||now()<ignoreClickUntil||window.innerWidth<721)return;
+   if(!item||ui.modal||isCombatActive()||pointerDrag?.started||ui.selected===id||now()<ignoreClickUntil)return;
+   if(ui.page==='trade'&&ui.tradeInspection&&target.dataset.side==='buy'&&!G.CATALOG[item.type].cargoOnly){
+    // A hover must not replace either grid, steal focus, or cancel an active drag.
+    const pane=$('.trade-comparison');
+    if(pane&&ui.tradeInspection.stockId!==id){
+     ui.tradeInspection.stockId=id;
+     const {html,matchId}=tradeComparison(state,ui.tradeInspection,item);
+     pane.innerHTML=html;
+     for(const node of document.querySelectorAll('.trade-installed-item')){
+      node.toggleAttribute('data-match',node.dataset.moduleId===matchId);
+     }
+    }
+   }
+   if(window.innerWidth<721)return;
    const d=G.resolveItem(item);document.getElementById('item-tooltip')?.remove();
    const tip=document.createElement('div');tip.id='item-tooltip';tip.setAttribute('role','tooltip');
    tip.style.cssText=rarityStyle(item.type);

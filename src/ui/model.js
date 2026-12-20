@@ -8,7 +8,7 @@ export function createUIState(state, quality = 'high') {
     page: 'map', facility: null, contractPort: null, catalogOrigin: null, selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
-    refitSelected: null, buy: [], sell: [], modal: null, quality,
+    refitSelected: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
     autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all',
     catalogRarity: 'all', catalogQuery: '', enemyRank: 0,
   };
@@ -26,7 +26,7 @@ export function resetGameSelection(ui, state) {
 export function returnToShipPosition(ui, state) {
   Object.assign(ui, {
     page:'map', mapView:'local', mapMenu:'arrival', node:state.map.currentId, sector:state.sector,
-    facility:null, contractPort:null, catalogOrigin:null, npcId:null, buy:[], sell:[], selected:null, grab:null,
+    facility:null, contractPort:null, catalogOrigin:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, grab:null,
     preparingEncounter:false,
   });
 }

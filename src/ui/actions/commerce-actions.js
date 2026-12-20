@@ -1,4 +1,5 @@
 import * as G from '../../domain.js';
+import { installed } from '../view-helpers.js';
 import { localContact } from '../locations.js';
 import { enhanceItem, dismantleItem } from '../../refit.js';
 import { renderMarketReport } from '../views/market-report.js';
@@ -30,8 +31,24 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       const comparing=ui.page==='trade';
       if(comparing&&npc.id===ui.npcId)return host.close();
       if(comparing&&(ui.buy.length||ui.sell.length))return notify('请先确认交易或清空交换区。',true);
+      ui.tradeInspection=comparing&&ui.tradeInspection?{...ui.tradeInspection,stockId:null}:null;
       ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
       if(!comparing)scrollTop();
+    },
+    'trade-hold'(button) {
+      const ui=getUI(),hold=button.dataset.hold;
+      if(ui.page!=='trade'||!['installed','cargo'].includes(hold))return;
+      const inspecting=hold==='installed';
+      if(inspecting===!!ui.tradeInspection)return;
+      ui.tradeInspection=inspecting?{pinned:null,stockId:null}:null;
+      render();
+    },
+    'trade-inspect'(button) {
+      const ui=getUI(),id=button.dataset.moduleId;
+      if(ui.page!=='trade'||!ui.tradeInspection||!getState().items.some(item=>item.id===id&&installed(item)))return;
+      const inspection=ui.tradeInspection;
+      inspection.pinned=inspection.pinned===id?null:id;
+      render();
     },
     'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
     'confirm-trade'() {

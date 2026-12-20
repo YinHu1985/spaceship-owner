@@ -176,6 +176,11 @@ test('completed purchases and sales update balances without interrupting the tra
   assert.ok(browser.roots.app.innerHTML.includes('catalog-return'));
   browser.click('catalog-return');
   assert.ok(browser.roots.app.innerHTML.includes('移除购入项'));
+  browser.click('trade-hold',{hold:'installed'});
+  assert.match(browser.roots.app.innerHTML,/同类舰装/);
+  const original = state.items.find(item=>item.type==='beam');
+  browser.click('trade-inspect',{moduleId:original.id});
+  assert.match(browser.roots.app.innerHTML,/已锁定/);
   browser.click('confirm-trade');
   const bought=state.items.find(item=>!ids.has(item.id));
   assert.ok(bought);
@@ -184,6 +189,10 @@ test('completed purchases and sales update balances without interrupting the tra
   assert.equal(browser.roots['modal-root'].innerHTML,'');
   assert.match(browser.roots['toast-root'].innerHTML,/交易完成：买入 1 件/);
   assert.match(browser.roots.app.innerHTML,/与.*交易/);
+  assert.match(browser.roots.app.innerHTML,/待选装备/);
+  browser.click('trade-hold',{hold:'cargo'});
+  assert.ok(browser.roots.app.innerHTML.includes(`data-trade-id="${bought.id}"`));
+  assert.ok(!browser.roots.app.innerHTML.includes(`data-trade-id="${original.id}"`));
 
   const salePrice=getTradePrice(state,bought,'sell',npc.id);
   stageTrade(browser,bought.id,'sell');browser.click('confirm-trade');
