@@ -3,6 +3,8 @@ import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { HULL_BAYS, hullRows, hullDimensions } from '../../ship-config.js';
 import { cargoShape } from '../../cargo.js';
 import { esc } from '../view-helpers.js';
+import { officerBadge } from './officer.js';
+import { getOfficer } from '../../officers.js';
 
 /** A noninteractive schematic. Its footprint comes from the same rule as placement. */
 export function renderBayOutline(ship,items=[]) {
@@ -51,6 +53,7 @@ export function renderHullPreview(ship,installed=null) {
       <strong>${hull.name}</strong>
       <div class="hull-trait"><b>${hull.abilityName}</b><small>${hull.cooldown?'冷却 '+hull.cooldown+' 秒':'自由切换'}</small></div>
       <span>${hull.description}</span>
+      ${officerBadge(hull.key,true)}
     </div>
     <div class="hull-bay-diagram">${renderBayOutline(ship,layout)}
       <div><b>${esc(bay.name)}</b><span>${esc(caption)}</span></div>
@@ -61,6 +64,8 @@ export function renderHullChoices(ship) {
   const current=normalizeHullType(ship.hullType);
   return `<div class="hull-choices" role="group" aria-label="选择舰型">
     ${Object.values(HULL_TYPES).map(({key,name})=>`
-      <button type="button" data-action="new-ship-hull" data-hull-type="${key}" aria-pressed="${key===current}">${name}</button>`).join('')}
+      <button type="button" data-action="new-ship-hull" data-hull-type="${key}" aria-pressed="${key===current}">
+        <span class="officer-face" aria-hidden="true"><img src="${getOfficer(key).thumbnail}" alt="" draggable="false"></span>
+        ${name}</button>`).join('')}
   </div>`;
 }

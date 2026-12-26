@@ -1,0 +1,161 @@
+/* The station and its interiors fill the available stage. The clickable
+   destinations live above the painting and keep their own touch dimensions. */
+.page-commercial {
+  --port-line:#c8b38850;
+  --port-glass:#0a1322df;
+  --port-label:var(--paper,#f4ead7);
+  --port-light:var(--gold,#edc88a);
+}
+.page-commercial [data-station="mining"] { --port-glow:#bc5821; }
+.page-commercial [data-station="industrial"] { --port-glow:#6092ab; }
+.page-commercial [data-station="research"] { --port-glow:#8374d9; }
+.page-commercial [data-station="energy"] { --port-glow:#28937c; }
+
+.page-commercial :is(.port-chart,.facility-layout) {
+  position:relative;isolation:isolate;overflow:hidden;
+  background:radial-gradient(ellipse at 60% 30%,#294156,#0a1220 70%);
+}
+.page-commercial .facility-art {
+  display:block;position:absolute;inset:0;z-index:-2;
+  height:100%;width:100%;object-fit:cover;object-position:50% 50%;
+  pointer-events:none;user-select:none;
+}
+.page-commercial :is(.port-chart,.facility-layout)::before {
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(#060e1bd4,transparent 22%,transparent 72%,#050a17b0),
+    radial-gradient(ellipse at 0% 100%,color-mix(in srgb,var(--port-glow,#589abb) 24%,transparent),transparent 57%);
+}
+.port-hub .port-meta>strong { color:var(--port-label);text-shadow:0 1px 5px #000; }
+.port-hub .port-chart:only-child { grid-column:1/-1; }
+.port-meta>strong svg { color:var(--port-light); }
+.port-hub .port-meta .destination-occupation { background:var(--port-glass);border-width:0 0 1px; }
+.port-hub .port-chart-art { color:#ffe2a1;filter:drop-shadow(0 1px 2px #030817); }
+.facility-leader path { vector-effect:non-scaling-stroke;stroke-width:1; }
+.facility-leader :is(.leader-wide,.leader-narrow) { opacity:.8; }
+.port-chart:has(.port-lock) .facility-art { filter:grayscale(.6) brightness(.65); }
+.port-chart .port-lock { color:#ffd4a6;background:#23141cf5;border-width:1px 0; }
+
+/* Corner cuts follow the brass line on the map, including the task marker. */
+.port-hub .facility-marker {
+  --edge:#f1d39ebd;
+  --plate:linear-gradient(110deg,#1e2b37ee,#08111ff7 76%);
+  --bevel:8px;
+  --notch:polygon(var(--bevel) 0,100% 0,100% calc(100% - var(--bevel)),calc(100% - var(--bevel)) 100%,0 100%,0 var(--bevel));
+  filter:drop-shadow(0 3px 5px #0009);
+}
+.port-chart .marker-board {
+  --edge:#f3c87e;
+  --plate:linear-gradient(110deg,#554029f7,#1c1b20f5 83%);
+}
+.port-chart .marker-board:has(.ready) {
+  --edge:#a7efd0;
+  --plate:linear-gradient(110deg,#1d524cf7,#0a242af5);
+}
+.port-chart .facility-marker::before {
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:var(--edge);clip-path:var(--notch);
+}
+.port-hub .facility-marker>button {
+  position:relative;isolation:isolate;clip-path:var(--notch);
+  color:var(--port-label);background:transparent;border:0;box-shadow:none;
+}
+.port-hub .facility-marker>button::before {
+  content:"";position:absolute;inset:1px;pointer-events:none;
+  z-index:-1;clip-path:var(--notch);background:var(--plate);
+}
+.port-hub .facility-marker>button>svg { color:var(--port-light);flex:none; }
+.port-hub .facility-marker>button.ready { color:#c3ffe5;background:none; }
+.port-hub .facility-marker>button.ready svg { color:inherit; }
+.port-hub .facility-link strong { color:inherit;font-family:var(--display-font,serif); }
+.port-hub .facility-link small { color:#c4ced5;letter-spacing:.02em; }
+.port-hub .facility-marker:has(:focus-visible) {
+  --edge:white;filter:drop-shadow(0 0 5px #ffc565cc);
+}
+.port-hub .facility-marker>button:is(:hover,:focus-visible) {
+  --plate:linear-gradient(110deg,#644c2c,#282531);
+  color:#fff3d0;
+}
+.port-hub .facility-marker>button:active { --plate:#815b32; }
+@media (min-width:981px) and (min-height:621px) {
+  .page-commercial .port-hub {
+    display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr) clamp(194px,17vw,268px);min-height:336px;
+  }
+  .port-hub .port-prices.compact {
+    min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    grid-template-columns:minmax(0,1fr);align-content:start;
+    border-width:0 0 0 1px;
+  }
+  .port-hub .compact .price-group+.price-group { border-left:0;border-top:1px solid var(--port-line); }
+  .port-hub .compact .price-group>div { grid-template-columns:minmax(0,1fr); }
+  .port-hub .facility-link strong { font-size:17px; }
+}
+.page-commercial .port-prices {
+  color:var(--port-label);border-color:var(--port-line);
+  background:linear-gradient(108deg,#101c2af5,#0a0f1ae8);
+}
+.page-commercial .price-group+.price-group { border-color:var(--port-line);background:#6c4f2117; }
+.page-commercial .price-group>h3 {
+  display:flex;align-items:center;gap:10px;
+  font-family:var(--display-font,serif);font-weight:650;
+}
+.page-commercial .price-group>h3::after {
+  content:"";flex:1;height:1px;background:linear-gradient(90deg,currentColor,transparent);opacity:.4;
+}
+.page-commercial .port-price>svg { border:0;background:none;padding:0; }
+.page-commercial .port-price b { color:var(--port-label); }
+
+/* Interior controls float over a single backplate. The same characters, chat
+   and shop statuses remain accessible through the standard contact list. */
+.facility-layout .facility-scene { position:relative; }
+.facility-layout .facility-caption {
+  color:var(--port-label);text-shadow:0 1px 5px #000,0 0 15px #060b13;
+  background:linear-gradient(transparent,#060b18b8);
+}
+.facility-layout .facility-caption small { color:var(--port-light); }
+.facility-layout :is(.facility-caption h2,.yard-services h2,.gate-terminal h3) {
+  font-family:var(--display-font,serif);color:var(--port-label);font-weight:600;
+}
+.page-commercial .scene-market .facility-art { object-position:30% 44%; }
+.page-commercial .scene-shop .facility-art { object-position:75% 58%; }
+.page-commercial .scene-yard .facility-art { object-position:35% 50%; }
+.page-commercial .scene-gate .facility-art { object-position:70% 50%; }
+.page-commercial .facility-layout :is(.contact-rail,.yard-services,.gate-terminal) {
+  background:linear-gradient(115deg,#111c2be8,#080e19bf);
+  box-shadow:none;border:0;
+}
+.page-commercial .facility-layout :is(.yard-services,.gate-terminal)::before,
+.page-commercial .facility-layout :is(.yard-services,.gate-terminal)::after { content:none; }
+.facility-layout .contact-heading {
+  color:var(--port-label);background:#0a112299;border-color:var(--port-line);
+}
+.page-commercial .facility-main .port-prices,
+.page-commercial .facility-main .gate-terminal {
+  border:0;border-top:1px solid var(--port-line);
+}
+.page-commercial .facility-layout .yard-services { border-inline-end:1px solid var(--port-line); }
+.yard-services h2 { overflow-wrap:anywhere; }
+.yard-services>.btn { flex:none; }
+.page-commercial .yard-services .subtle:not(:disabled,:hover) {
+  background:linear-gradient(95deg,#1c3143b0,#15203077);border-color:#adc6d04f;
+}
+@media (max-width:740px) and (orientation:portrait) {
+  /* A long scrolling contact roster must not crop the scene to a tall sliver. */
+  .page-commercial .facility-layout .facility-art,
+  .page-commercial .facility-layout .facility-scene { height:clamp(180px,46vw,270px); }
+}
+
+/* The duel lobby keeps its live, recolourable player and opponent models. */
+.page-commercial .arena-lobby>.panel { border-color:#a18b6357;background:#0f1824; }
+.page-commercial .arena-lobby .arena-faceoff {
+  background:linear-gradient(0deg,#080e1bf5,transparent 46%,#070d1ba1),
+    linear-gradient(105deg,#0d252fd6,#1515248a 50%,#3a2b20cc),
+    url("./assets/scenes/yard.webp") center 46% / cover;
+}
+.page-commercial .arena-faceoff::before { opacity:.5; }
+.page-commercial .arena-contender strong { font-family:var(--display-font,serif);text-shadow:0 2px 5px #070e18; }
+.page-commercial .arena-faceoff em { color:var(--port-light);border-color:#c79a57ba;background:#101522ed; }
+.page-commercial .arena-stats { background:#0c1420;border-color:#8799a133; }
+.page-commercial .arena-terms,.page-commercial .arena-entry { background:#121f2e; }
+.page-commercial .arena-list button:not([aria-pressed=true],:hover,:focus-visible) {
+  border-color:transparent;border-bottom-color:#809eb42b;background:#20364d40;
+}

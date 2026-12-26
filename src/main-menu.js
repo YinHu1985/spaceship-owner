@@ -1,4 +1,5 @@
-import { icon, shipArt } from './art.js';
+import { icon } from './art.js';
+import { officerScene } from './ui/views/officer.js';
 import { HULL_TYPES, normalizeHullType } from './hull-types.js';
 import { renderHullChoices, renderHullPreview } from './ui/views/hull-selector.js';
 import { SHIP_COLORS, normalizeShipIdentity } from './player-art.js';
@@ -9,16 +10,29 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const sizeNames={15:'紧凑',30:'标准',50:'宽广',80:'辽阔',120:'巨型'};
 export function campaignSummary(source){const c=getCampaignConfig(source);return c.mode==='single'?`单星区远征 · ${c.sectorSize} 个地点`:`${c.sectorCount} 个星区 · 每区约 ${c.sectorSize} 个地点`;}
 
-function scenery(ship) {
-  return `<div class="title-scenery" aria-hidden="true"><div class="title-planet"></div><div class="title-ship">${shipArt(ship)}</div></div>`;
-}
-
-function frame(content, variant = '', ship = {}) {
+function frame(content, variant = '') {
   return `<main class="title-screen ${variant}">
-    ${variant === 'setup-screen' ? '' : scenery(ship)}
+    ${variant==='menu-screen'?'<div class="title-scenery" aria-hidden="true"><img fetchpriority="high" src="./src/assets/scenes/wake.webp" alt=""></div>':''}
     <header class="title-wordmark">${icon('ship',25)}<span>FRONTIER DRIFTER</span><button class="icon-button" data-action="settings" aria-label="设置">${icon('settings',19)}</button></header>
     ${content}
   </main>`;
+}
+
+export function renderLandscapeHint() {
+  return `<svg class="turn-phone" viewBox="0 0 120 120" fill="none" stroke="currentColor"
+      stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="60" cy="60" r="54" stroke-opacity=".16" stroke-dasharray="2 6"/>
+    <path d="M69 9a52 52 0 0 1 42 42l-9-7m9 7 6-10M51 111A52 52 0 0 1 9 69l9 7m-9-7-6 10"/>
+    <rect x="21" y="39" width="78" height="42" rx="7" stroke-opacity=".36" stroke-dasharray="4 5"/>
+    <g class="turn-phone-device">
+      <rect x="39" y="21" width="42" height="78" rx="7" fill="#0e1d32" stroke-width="2.5"/>
+      <path d="M55 27h10M53 93h14"/>
+      <path d="M60 46l11 24-11-5-11 5zM60 55v10" stroke="#ade0db"/>
+    </g>
+  </svg>
+  <h2>建议横屏游玩</h2>
+  <p>旋转手机后，此提示会自动关闭。</p>
+  <button type="button" class="btn subtle" data-action="close-modal">继续竖屏</button>`;
 }
 
 export function renderMainMenu(state = null, { battlePaused = false } = {}) {
@@ -39,7 +53,7 @@ export function renderMainMenu(state = null, { battlePaused = false } = {}) {
   });
   const status = battlePaused ? '战斗已暂停' : state?.encounter ? '遭遇待处理' : state?.pendingLoot?.length ? '有待收取物品' : '';
   const save = state ? `<div class="title-save"><div><b>${esc(state.ship.name)}号 · ${HULL_TYPES[normalizeHullType(state.ship.hullType)].name}</b><span>航行日 ${state.day}</span></div><p>${esc(campaignSummary(state))}</p><small>${esc(location?.name)}${status ? ' · '+status : ''}</small>${state.campaign?.finalBossDefeated ? '<strong class="title-completed">归零者已击败 · 自由探索</strong>' : ''}</div>` : '<p class="title-no-save">暂无可继续的航程</p>';
-  return frame(`<section class="title-command"><h1>边境<br><span>漫游者</span></h1><nav class="title-actions" aria-label="主菜单">${menuButtons.join('')}</nav><input id="menu-save-import" type="file" accept="application/json,.json" hidden>${save}</section>`, 'menu-screen', state?.ship);
+  return frame(`<section class="title-command"><h1>边境<br><span>漫游者</span></h1><nav class="title-actions" aria-label="主菜单">${menuButtons.join('')}</nav><input id="menu-save-import" type="file" accept="application/json,.json" hidden>${save}</section>`, 'menu-screen');
 }
 
 export function renderDifficultyPreview(config){
@@ -56,7 +70,11 @@ export function renderPressureSettings(config){
 
 export function renderCampaignIntro(state){
   const p=state.campaign.config.pressure;
-  return `<div class="eyebrow">PRIORITY / NAVIGATION NETWORK</div><h2>航路接管警报</h2><div class="campaign-intro-copy"><p>旧航路管理 AI 已失控。它正在重新接管沿途的自动防卫设施，边境网络将最先失守。</p><p>控制源位于${state.campaign.config.mode==='single'?'远端高威胁区域':'最后一个星区'}的静默中枢。摧毁守卫舰「归零者」，即可解除全域封锁。</p></div><div class="campaign-intro-status">${p.preset==='off'?'本次航程未启用侵攻推进。':`首次侵攻前可航行 ${p.graceSteps} 步 · 每 ${p.intervalSteps} 步推进一轮`}</div><div class="modal-actions"><button class="btn primary" data-action="close-modal">确认航路情报</button></div>`;
+  return officerScene({
+    hullType:state.ship.hullType,scene:'network',source:'主线通讯',title:'航路接管警报',cue:'start',
+    copy:`<div class="campaign-intro-copy"><p>旧航路管理 AI 已失控。它正在重新接管沿途的自动防卫设施，边境网络将最先失守。</p><p>控制源位于${state.campaign.config.mode==='single'?'远端高威胁区域':'最后一个星区'}的静默中枢。摧毁守卫舰「归零者」，即可解除全域封锁。</p></div><div class="campaign-intro-status">${p.preset==='off'?'本次航程未启用侵攻推进。':`首次侵攻前可航行 ${p.graceSteps} 步 · 每 ${p.intervalSteps} 步推进一轮`}</div>`,
+    actions:'<button class="btn primary" data-action="close-modal">确认航路情报</button>',
+  });
 }
 
 export function renderShipSetup(shipOptions={}){
@@ -81,7 +99,7 @@ export function renderShipSetup(shipOptions={}){
 
 export function renderNewGame(config=DEFAULT_CAMPAIGN_CONFIG,shipOptions={}){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG;
-  return frame(`<section class="voyage-setup"><div class="voyage-heading"><div><h1>新航程</h1></div><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',17)}规则说明</button></div><div class="voyage-setup-columns"><section class="voyage-world-setup"><div class="voyage-modes" role="group" aria-label="航程模式">${[['sectors','星区远航','map'],['single','单星区远征','scan']].map(([mode,name,art])=>`<button data-action="campaign-mode" data-mode="${mode}" aria-pressed="${c.mode===mode}">${icon(art,23)}<span>${name}</span></button>`).join('')}</div><div class="voyage-fields">${c.mode==='sectors'?`<label for="voyage-count"><span>星区总数</span><input id="voyage-count" type="number" min="2" max="30" step="1" value="${c.sectorCount}" inputmode="numeric" aria-describedby="voyage-count-range"/><small id="voyage-count-range">2–30 个星区</small></label>`:'<div class="voyage-single-stat"><span>星区总数</span><strong>01</strong><small>连续大地图</small></div>'}<label for="voyage-size"><span>${c.mode==='single'?'地图规模':'每个星区规模'}</span><select id="voyage-size">${MAP_SIZE_OPTIONS[c.mode].map(size=>`<option value="${size}" ${size===c.sectorSize?'selected':''}>${sizeNames[size]} · ${size} 个地点${size===15?'左右':''}</option>`).join('')}</select></label></div><div class="voyage-preview"><div><h2>难度分布</h2><b id="voyage-summary">${esc(campaignSummary(c))}</b></div><div id="voyage-difficulty-preview">${renderDifficultyPreview(c)}</div></div>${renderPressureSettings(c)}</section>${renderShipSetup(shipOptions)}</div><div class="voyage-buttons"><button class="btn subtle" data-action="main-menu">返回</button><button class="btn primary" data-action="start-new-game">${icon('play',18)}开始航程</button></div></section>`,'setup-screen',shipOptions);
+  return frame(`<section class="voyage-setup"><div class="voyage-heading"><div><h1>新航程</h1></div><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',17)}规则说明</button></div><div class="voyage-setup-columns"><section class="voyage-world-setup"><div class="voyage-modes" role="group" aria-label="航程模式">${[['sectors','星区远航','map'],['single','单星区远征','scan']].map(([mode,name,art])=>`<button data-action="campaign-mode" data-mode="${mode}" aria-pressed="${c.mode===mode}">${icon(art,23)}<span>${name}</span></button>`).join('')}</div><div class="voyage-fields">${c.mode==='sectors'?`<label for="voyage-count"><span>星区总数</span><input id="voyage-count" type="number" min="2" max="30" step="1" value="${c.sectorCount}" inputmode="numeric" aria-describedby="voyage-count-range"/><small id="voyage-count-range">2–30 个星区</small></label>`:'<div class="voyage-single-stat"><span>星区总数</span><strong>01</strong><small>连续大地图</small></div>'}<label for="voyage-size"><span>${c.mode==='single'?'地图规模':'每个星区规模'}</span><select id="voyage-size">${MAP_SIZE_OPTIONS[c.mode].map(size=>`<option value="${size}" ${size===c.sectorSize?'selected':''}>${sizeNames[size]} · ${size} 个地点${size===15?'左右':''}</option>`).join('')}</select></label></div><div class="voyage-preview"><div><h2>难度分布</h2><b id="voyage-summary">${esc(campaignSummary(c))}</b></div><div id="voyage-difficulty-preview">${renderDifficultyPreview(c)}</div></div>${renderPressureSettings(c)}</section>${renderShipSetup(shipOptions)}</div><div class="voyage-buttons"><button class="btn subtle" data-action="main-menu">返回</button><button class="btn primary" data-action="start-new-game">${icon('play',18)}开始航程</button></div></section>`,'setup-screen');
 }
 
 export const FINAL_STORY=Object.freeze({

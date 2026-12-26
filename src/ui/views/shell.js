@@ -1,5 +1,6 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
+import { officerBadge } from './officer.js';
 import { getSectorInfo } from '../../campaign.js';
 import { esc, fmt, currentNode, typeNames } from '../view-helpers.js';
 
@@ -61,6 +62,7 @@ export function renderShell({state,ui,content}) {
         ${resource('scrap',fmt(state.scrap),'合金')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
+      ${ui.page==='map'?officerBadge(state.ship.hullType):''}
       ${renderTools(ui.page,!!state.contracts?.active)}
     </header>
     ${renderNavigation(ui, node, state.encounter?.phase === 'preparation')}

@@ -123,7 +123,6 @@
   .menu-screen .title-save>div b { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
   .menu-screen .title-save>div span { flex:none; }
   .menu-screen .title-save p { margin:2px 0; }
-  .menu-screen .title-ship { width:36%;height:72%;top:13%;left:56%;opacity:1; }
   .title-screen.setup-screen { padding:5px 8px;height:100dvh;min-height:200px; }
   .setup-screen .title-wordmark { position:absolute;z-index:2;right:10px;top:5px; }
   .setup-screen .title-wordmark>:not(button) { display:none; }
@@ -203,7 +202,7 @@
   .encounter-modal>.modal-close { width:34px;height:34px;top:4px;right:7px; }
   .encounter-modal>.eyebrow { display:none; }
   .modal.encounter-modal>h2 { grid-area:title;font-size:17px;margin:0 36px 5px;line-height:30px; }
-  .modal.encounter-modal>p { grid-area:story;margin:0 0 7px;font-size:13px;line-height:1.45; }
+  .modal.encounter-modal>.encounter-story { grid-area:story;margin:0 0 7px;font-size:13px;line-height:1.45; }
   .encounter-modal>.encounter-intel { grid-area:intel;margin:0;padding:6px 8px; }
   .encounter-modal .encounter-intel>p { margin:3px 0 0;line-height:1.45; }
   .encounter-modal .encounter-intel-heading strong { font-size:14px; }

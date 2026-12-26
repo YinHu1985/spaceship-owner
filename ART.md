@@ -1,0 +1,20 @@
+# 旗舰 AI 副官
+
+点击新航程或编队中的副官头像，能看到她和对应舰型的全景插画。星图右上角的头像用于接通当前旗舰。八位副官都能参与主线警报、最终决战和 16 种调查事件，同一件事会从不同角度向舰长报告。
+
+| 副官 | 舰型 | 职务与性格 |
+| --- | --- | --- |
+| [![沈宁](src/assets/officers/thumbs/spinal.webp)](src/assets/officers/spinal.webp) | [主炮舰](src/assets/ships/spinal.webp) | **沈宁** · 火控官。沉着，习惯用黄铜瞄具亲眼确认目标。 |
+| [![罗茜](src/assets/officers/thumbs/assault.webp)](src/assets/officers/assault.webp) | [突击舰](src/assets/ships/assault.webp) | **罗茜** · 突击官。喜欢打赌，手里拎着上次冲锋赢来的头盔。 |
+| [![小满](src/assets/officers/thumbs/interceptor.webp)](src/assets/officers/interceptor.webp) | [截击舰](src/assets/ships/interceptor.webp) | **小满** · 领航员。闲不下来，折张纸飞机也要试试能穿过多窄的缝。 |
+| [![伊莎](src/assets/officers/thumbs/guardian.webp)](src/assets/officers/guardian.webp) | [护卫舰](src/assets/ships/guardian.webp) | **伊莎** · 防御官。最先留意救生舱信号，总能让怀里的猫安稳睡着。 |
+| [![陈岚](src/assets/officers/thumbs/carrier.webp)](src/assets/officers/carrier.webp) | [舰载机母舰](src/assets/ships/carrier.webp) | **陈岚** · 航空长。喝茶时也在调度机群，记得每一架飞机返航的时间。 |
+| [![顾瑾](src/assets/officers/thumbs/arsenal.webp)](src/assets/officers/arsenal.webp) | [武库舰](src/assets/ships/arsenal.webp) | **顾瑾** · 军械官。嘴上不饶人，账本里记着每发炮弹的去向。 |
+| [![弥生](src/assets/officers/thumbs/phase.webp)](src/assets/officers/phase.webp) | [相位舰](src/assets/ships/phase.webp) | **弥生** · 相位观测员。喜欢读书，书里飞出来的纸蝴蝶常跟在手边。 |
+| [![安可](src/assets/officers/thumbs/energy.webp)](src/assets/officers/energy.webp) | [能源舰](src/assets/ships/energy.webp) | **安可** · 轮机长。看到什么都想拆开研究，刚给怀表装上了反应堆。 |
+
+## 美术与数据
+
+- 副官按照旗舰的舰型读取，无需保存人物编号。同舰型共用一位副官，换涂装和编入僚舰不会改变人选。港口商人与旅客保留原有头像及对话。
+- 舰型档案使用固定涂装的概念插画。登记、编队和实战模型继续显示玩家的实时涂装。
+- [人物设定与对白](src/officers.js) · [剧情画面与事件配图](src/ui/views/officer.js) · [插画生成提示词](ART-PROMPTS.md)

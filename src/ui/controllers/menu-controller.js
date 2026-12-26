@@ -6,7 +6,7 @@ import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-i
 import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { renderHullPreview } from '../views/hull-selector.js';
-import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro } from '../../main-menu.js';
+import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro, renderLandscapeHint } from '../../main-menu.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
@@ -15,6 +15,15 @@ import { createEventScope } from '../lifecycle.js';
 export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify}) {
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
+  function suggestLandscape() {
+    // Only the initial menu can open this hint. Rotation during play never opens a modal.
+    const portrait = window.matchMedia?.('(orientation: portrait) and (max-width: 620px) and (pointer: coarse)');
+    if (!portrait?.matches || getUI().modal) return;
+    host.show(renderLandscapeHint(), 'landscape-hint');
+    events.listen(portrait, 'change', event => {
+      if (!event.matches && getUI().modal === 'landscape-hint') host.close();
+    }, { once:true });
+  }
   function refreshShipPreview() {
     const ui=getUI(),ship=normalizeShipIdentity(ui.newShip),dimensions=hullDimensions(ship.hullType);
     const preview=$('#voyage-ship-preview');if(!preview)return;
@@ -128,7 +137,13 @@ export function createMenuController({session,getUI,document,window,files,audio,
   };
   return {
     actions,settings,
-    mount(){if(mounted)return;mounted=true;disposed=false;events.listen(document,'input',input);events.listen(document,'change',change);},
+    mount(){
+      if(mounted)return;
+      mounted=true;disposed=false;
+      events.listen(document,'input',input);
+      events.listen(document,'change',change);
+      suggestLandscape();
+    },
     destroy(){disposed=true;mounted=false;importRevision++;events.clear();},
   };
 }

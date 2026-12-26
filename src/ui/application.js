@@ -25,6 +25,8 @@ import { createBattleActions } from './actions/battle-actions.js';
 import { renderShell } from './views/shell.js';
 import { renderPage, isPage } from './views/pages.js';
 import { renderCampaignNotice } from './views/dialogs.js';
+import { renderOfficerProfile } from './views/officer.js';
+import { currentNode } from './view-helpers.js';
 
 /** Composition root. Feature internals are private; only host services cross this boundary. */
 export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
@@ -52,6 +54,15 @@ export function createGameApplication({document,window,state,hasSave,repository,
     {
       nav(button,event){event.preventDefault();navigate(button.dataset.page);},
       'catalog-return':closeCatalog,
+      officer(button) {
+        if(ui.modal || (ui.screen==='game' && ui.page==='battle'))return;
+        const preview=button.dataset.officer;
+        const state=getState();
+        const profile=preview ? renderOfficerProfile(preview)
+          : renderOfficerProfile(state.ship.hullType,state.ship,currentNode(state));
+        notifications.clear();
+        host.show(profile,'officer-modal');
+      },
       help:()=>dialogs.help(),'context-help':button=>dialogs.help(button.dataset.topic),
       'item-info':button=>dialogs.itemHelp(button.dataset.moduleId),
       'close-modal':()=>battle.isActive()?host.close():dialogs.requestClose(),
@@ -164,7 +175,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){
       if(ui.income)dialogs.openIncome();
-      else if(ui.campaignNotice){const notice=ui.campaignNotice;ui.campaignNotice=null;host.show(renderCampaignNotice(notice),'campaign-notice-modal');}
+      else if(ui.campaignNotice){const notice=ui.campaignNotice;ui.campaignNotice=null;host.show(renderCampaignNotice(notice,state),'campaign-notice-modal');}
       else if(state.encounter&&ui.page!=='battle'&&!ui.preparingEncounter)dialogs.openEncounter();
       else if(state.pendingLoot?.length)dialogs.openLootDialog();
     }

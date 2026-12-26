@@ -1,20 +1,12 @@
 import { renderDockedDrone } from '../../player-art.js';
+import { ink, dark, steel, alloy, light, white, edge, amber, coral, mint, cyan, path, line, disk, group, collar, lamp } from './industrial-metal.js';
 
 // 60 units per cell, including the cutouts in L and T shapes. A cell can
 // shrink to 24 CSS pixels, so identify a part by silhouette and large facets.
 // Function accents are independent of the tier-colored enamel inlays.
-const ink = '#09151f', dark = '#22384b', steel = '#516f85', alloy = '#90adbe';
-const light = '#cee1e9', white = '#f5fffb', enamel = 'currentColor';
-const amber = '#ffb447', coral = '#ff684f', mint = '#52f3d3', cyan = '#64ddff';
-const path = (d, fill, stroke = '', width = 3) =>
-  `<path d="${d}" fill="${fill}"${stroke ? ` stroke="${stroke}" stroke-width="${width}"` : ''}/>`;
-const shell = (d, fill = steel) => path(d, fill, ink, 4);
-const line = (d, color, width = 3) => path(d, 'none', color, width);
-const disk = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
-const group = (transform, body) => `<g transform="${transform}">${body}</g>`;
+const enamel = 'currentColor';
+const shell = (d, fill = steel) => path(d, fill, ink, 3);
 const part = (cols, rows, body) => ({ cols, rows, body });
-const lamp = (x, y, r, color) => disk(x, y, r, ink)
-  + disk(x, y, r * .74, color) + disk(x - 1, y - 1, r * .39, white);
 
 // A common flight profile links the launcher, side rails and salvo controller.
 const missile = shell('M0 0 11 21V55L17 72 0 67 -17 72 -11 55V21Z', alloy)
@@ -22,7 +14,11 @@ const missile = shell('M0 0 11 21V55L17 72 0 67 -17 72 -11 55V21Z', alloy)
   + path('M4 21H10V58L4 62Z', steel)
   + path('M0 1 11 22H-11ZM-11 45H11V54H-11Z', coral)
   + path('M0 1 0 16 -10 21ZM-10 55H-5L-14 69Z', '#ffbb78')
-  + line('M-6 25V41', white, 4) + line('M-9 22H9M-9 57H9', ink);
+  + path('M0 2 10 21H4ZM2 45H11V54H2Z', '#ad3929')
+  + path('M6 58 11 55 15 70 7 67ZM-6 58 -11 55 -15 70 -7 67Z', steel)
+  + line('M-7 25V41M-7 47V52', white, 3) + line('M-9 22H9M-9 57H9', ink, 2)
+  + line('M-2 29H3M-2 33H3M-2 37H3', steel, 1.6)
+  + line('M-8 19 -2 7', edge, 1.5);
 
 // The first three emitters are named after their spectrum (red, blue, UV).
 // Keep the paired lenses visible even when the preview is just one cell wide.
@@ -40,7 +36,14 @@ const beamHead = hue => part(1, 3,
     + path('M14 84 30 94 46 84V139L30 149 14 139Z', dark, ink)
     + path('M30 89 42 114 30 141 18 114Z', hue)
     + path('M30 94 35 114 30 134 25 114Z', white)
-    + line('M16 153H44', enamel, 7) + line('M21 168H39', amber, 4));
+    + line('M16 153H44', enamel, 7) + line('M21 168H39', amber, 4)
+    + path('M6 76 19 65 15 84 7 93ZM41 66 54 76 53 92 45 84Z', steel)
+    + path('M7 77 19 66 12 79 7 80ZM43 69 53 77 48 78Z', edge)
+    + path('M47 89 54 94V145L48 146ZM17 115 30 141 19 137Z', '#162238')
+    + line('M10 6H17M40 6H47M8 20 13 18M39 20 44 18M16 150H30', edge, 2)
+    + line('M10 100V123M49 100V123M19 160H41', ink, 3)
+    + line('M9 92H14M46 92H51M9 103H14M46 103H51M9 127H14M46 127H51', steel, 2)
+    + line('M6 64 16 59M40 64 51 59M7 134 14 131M46 131 53 134', enamel, 3));
 const beams = Object.fromEntries(Object.entries(beamSpectra).map(([tier, hue]) => [tier, beamHead(hue)]));
 
 const weapons = {
@@ -56,7 +59,12 @@ const weapons = {
     + path('M7 94H14V143L7 136ZM44 94H53L44 132Z', light)
     + path('M23 102 30 92 37 102V146H23Z', '#c46e26')
     + path('M24 102 30 94V146H24Z', amber)
-    + line('M25 112H35M25 124H35M25 136H35', ink, 5) + line('M20 164H40', enamel, 6)),
+    + line('M25 112H35M25 124H35M25 136H35', ink, 5) + line('M20 164H40', enamel, 6)
+    + path('M11 74H50L52 79H10ZM7 94H14V133L7 140Z', light)
+    + line('M9 81H29M21 34V60M19 162H26', edge, 2)
+    + line('M14 20H46M20 66H40M10 107H17M43 107H50M10 135H17M43 135H50', steel, 3)
+    + line('M17 15H43M18 152H42M20 173H40', ink, 3)
+    + line('M43 95V129M17 97V121', white, 1.8)),
 
   railgun: part(1, 4,
     shell('M6 16 22 4V121H38V4L54 16V203L45 217V235H15V217L6 203Z', dark)
@@ -71,7 +79,11 @@ const weapons = {
     + path('M6 144H19V196L29 209H18L6 198ZM41 144H54V198L41 209Z', light)
     + path('M19 144H41V194L30 206 19 194Z', ink)
     + line('M30 151V191', amber, 9)
-    + line('M10 167H18M42 167H50M19 221H41', enamel, 8)),
+    + line('M10 167H18M42 167H50M19 221H41', enamel, 8)
+    + line('M20 12V118M38 12V118', dark, 1.8)
+    + line('M7 17 20 6M8 146H48M9 175V191M18 215H38', edge, 2)
+    + line('M9 154H17M9 161H17M43 154H51M43 161H51M20 229H40', dark, 3)
+    + line('M28 151V184M9 26H14', white, 2)),
 
   missile: part(2, 2,
     shell('M5 39 20 24H100L115 39V93L99 111H21L5 93Z', dark)
@@ -81,7 +93,10 @@ const weapons = {
     + group('translate(60 5) scale(1.18)', missile)
     + shell('M5 84H115V96L103 107H17L5 96Z')
     + path('M8 86H112L101 93H19Z', light)
-    + path('M36 93H84L76 105H44Z', dark) + line('M47 99H73', enamel, 6)),
+    + path('M36 93H84L76 105H44Z', dark) + line('M47 99H73', enamel, 6)
+    + line('M9 85H47M8 39 19 27M88 85H104', edge, 2)
+    + line('M17 100H31M89 100H103M42 95H78', ink, 3)
+    + line('M13 87H18M102 87H107', white, 2)),
 
   drone: part(3, 2,
     shell('M5 14 15 5H165L175 14V42L164 52H112V103L102 115H78L68 103V52H16L5 42Z', dark)
@@ -91,6 +106,8 @@ const weapons = {
     + path('M8 16H33L24 25H8ZM172 16H147L156 25H172Z', light)
     + line('M16 32H33M147 32H164M83 90H97', enamel, 7)
     + line('M83 81H97M84 104H96', amber, 4)
+    + line('M10 13 17 7H56M140 7H164M72 65V91', edge, 2)
+    + line('M16 40H31M149 40H164M46 12H61M119 12H134M87 96H93', dark, 3)
     + group('translate(90 43) scale(3.4)', renderDockedDrone())),
 
   siegebeam: part(2, 3,
@@ -105,7 +122,9 @@ const weapons = {
     + path('M30 74 49 112 30 154 11 112Z', '#7f244e', ink)
     + path('M30 79 44 112 30 146 16 112Z', '#ff547d')
     + path('M30 86 35 106 43 112 35 118 30 140 25 118 17 112 25 106Z', white)
-    + line('M22 163H38', amber, 5)),
+    + line('M22 163H38', amber, 5)
+    + line('M6 26 18 6M59 73H99M7 71 17 78M22 156H29', edge, 2)
+    + line('M7 87H13M7 98H13M7 109H13M7 120H13M47 87H53M47 98H53M47 109H53M47 120H53M78 77H97', steel, 3)),
 };
 
 // Banked plates read as one continuous piece when the armor is rotated.
@@ -114,18 +133,33 @@ const plate = shell('M0 12 10 2H46L54 12 47 46 39 52H10L2 45Z')
   + path('M2 12 11 4H44L34 11 15 12 5 38Z', light)
   + path('M35 14 50 13 43 45 27 41Z', dark)
   + path('M35 14H48L45 25H32Z', enamel)
-  + line('M10 44H36', steel, 4);
+  + path('M9 36 15 13 26 12Z', '#cacbc0')
+  + path('M12 38 26 22 34 19 27 39Z', '#728a9c')
+  + line('M3 12 11 4H31M9 41H23', edge, 2)
+  + line('M10 45H36M15 18H21', dark, 3);
+
+const chargeCell = shell('M0 5 4 0H15L20 5V56L15 62H4L0 56Z', '#175752')
+  + path('M2 6H17V56H2Z', '#24966a')
+  + path('M2 6H8V55H2Z', '#7bed94')
+  + path('M2 6H17V16L2 29Z', '#56d990')
+  + line('M4 10V21M4 37V48', '#d0ffb7', 2.2)
+  + line('M0 4H18M0 57H18', alloy, 4)
+  + line('M1 3H9M1 56H8', edge, 1.6);
 
 const systems = {
   battery: part(2, 2,
-    shell('M12 29 24 17H40V6H80V17H96L108 29V101L95 114H25L12 101Z', steel)
-    + path('M13 30 25 19H95L106 30H26V99L14 102ZM42 7H78V13H42Z', light)
-    + path('M94 31H106V100L94 112H27L19 106 94 97Z', dark)
-    + path('M30 31H90V95H30Z', ink)
-    + path('M35 36H85V51H35ZM35 56H85V71H35ZM35 76H85V90H35Z', '#36cb7b')
-    + path('M35 36H85V42H40V51H35ZM35 56H61L46 71H35ZM35 76H41V90H35Z', '#abff97')
-    + path('M64 34 42 67H56L51 94 79 56H63Z', '#fff3a3', ink, 4)
-    + line('M44 103H76', enamel, 6)),
+    shell('M7 26 20 13H36V5H84V13H99L112 26V99L96 114H23L7 99Z')
+    + path('M9 27 21 15H98L108 25H20V95L10 101ZM38 6H82V12H38Z', light)
+    + path('M104 27H110V99L96 112H23L17 105 96 98ZM65 7H83V14H65Z', dark)
+    + path('M23 27H98V99H23Z', ink)
+    + [26,50,74].map(x => group(`translate(${x} 32)`,chargeCell)).join('')
+    + path('M8 46H23V83H8ZM95 46H110V83H95Z', alloy, ink, 3)
+    + line('M14 53V69M101 53V69M30 20H49', steel, 4)
+    + path('M66 36 42 66H55L52 89 77 57H63Z', '#ffd065', ink, 4)
+    + path('M65 38 45 64H53ZM71 60 54 83 59 60Z', white)
+    + line('M45 105H75', enamel, 6)
+    + line('M11 27 21 16H61M12 48H21M38 7H55', edge, 2)
+    + line('M26 105H35M85 105H94M69 20H79M85 20H90', dark, 3)),
 
   capacitor: part(1, 2,
     shell('M17 5H43V14L54 24V99L43 113H17L6 99V24L17 14Z', dark)
@@ -135,7 +169,10 @@ const systems = {
     + path('M25 32H39V91H25Z', '#e5baff')
     + line('M8 46H52M8 60H52M8 74H52', ink, 7)
     + line('M11 44H49M11 58H49M11 72H49', light, 3)
-    + line('M18 25H42M20 103H40', enamel, 6)),
+    + line('M18 25H42M20 103H40', enamel, 6)
+    + path('M11 32H34L11 56ZM26 63H40L26 79Z', '#fffbec54')
+    + line('M8 25 18 16H32M20 8H29M8 96H25M11 44H24M11 58H23M11 72H21', edge, 2)
+    + line('M45 28V90M16 111H36', steel, 2)),
 
   reactor: part(2, 2,
     shell('M5 17 17 5H40L53 17V67H103L115 79V101L102 114H21L5 98Z', dark)
@@ -144,8 +181,13 @@ const systems = {
     + path('M11 31H47V61H11ZM65 73H91V108H65Z', '#a45319')
     + line('M14 35H44M14 46H44M14 57H44M69 76V104M78 76V104M87 76V104', amber, 5)
     + line('M17 23H41M101 83V100', enamel, 6)
-    + disk(34, 84, 31, ink) + disk(34, 84, 27, alloy) + disk(34, 84, 23, dark)
+    + line('M9 19 18 8H36M9 29V57M60 70H93M97 72H103', edge, 2)
+    + line('M16 36H28M16 47H26M16 58H31M71 77V91M79 77V88', white, 2)
+    + line('M100 77H105M99 105H104M43 34V55', steel, 2)
+    + collar(34,84,31)
+    + disk(34,84,22,dark)
     + path('M34 84 15 74Q21 63 33 63ZM34 84 53 74Q59 86 51 96ZM34 84 36 105Q22 106 17 97Z', amber)
+    + line('M22 69Q27 65 33 65M54 79V87M24 101 30 103', edge, 2)
     + lamp(34, 84, 13, '#ff8e2e')),
 
   armor: part(3, 1,
@@ -155,15 +197,20 @@ const systems = {
     + path('M138 16H144L134 38H128ZM149 16H155L145 38H139Z', amber)),
 
   shield: part(2, 2,
-    shell('M60 5 111 24 106 66 91 91 60 115 29 91 14 66 9 24Z')
-    + path('M60 7 109 25 95 34 60 21 25 34 21 65 15 65 11 25Z', light)
-    + path('M109 26 104 65 89 90 60 112 31 90 59 101 95 62 96 34Z', dark)
-    + path('M60 19 96 33 92 62 81 81 60 98 39 81 28 62 24 33Z', '#1b5ea1', ink, 4)
-    + path('M60 23 93 34 60 53 27 34Z', cyan)
-    + path('M27 36 60 54V95L41 79 30 61Z', '#309bdd')
-    + path('M27 35 60 23 42 43Z', '#c8faff')
-    + line('M29 35 60 53 91 35M60 53V92', '#a0fbff', 4)
-    + path('M19 65 36 85 48 98 29 86ZM101 65 84 85 72 98 91 86Z', enamel)),
+    shell('M60 4 110 22 106 65 91 90 60 116 29 90 14 65 10 22Z')
+    + path('M60 6 108 23 95 34 60 21 25 34 21 65 15 65 12 24Z', light)
+    + path('M108 24 104 65 89 90 60 113 31 90 59 101 95 62 96 34Z', dark)
+    + path('M60 17 98 32 94 62 82 83 60 100 38 83 26 62 22 32Z', '#103466', ink, 4)
+    + path('M60 21 94 34 60 54 26 34Z', '#218ad2')
+    + path('M26 36 60 54V96L41 79 30 61Z', '#1662a5')
+    + path('M26 35 60 21 42 45Z', cyan)
+    + line('M26 36 60 54 94 35M60 54V92M48 27 48 46 32 55M72 27V46L88 55M43 80 60 69 77 80', '#83d6ff', 1.8)
+    + line('M60 26 84 36 81 58 72 74 60 83 48 74 39 58 36 36Z', '#8ff7ff', 2)
+    + line('M13 26 60 8 86 17M15 29 17 48M37 93 58 111', edge, 2)
+    + path('M12 28 22 36 25 59 17 65ZM107 28 98 36 95 59 103 65Z', alloy)
+    + path('M17 65 26 61 46 87 42 94 29 87ZM103 65 94 61 74 87 78 94 91 87Z', enamel, ink, 2.5)
+    + line('M22 68 28 76M92 76 98 68M48 15 60 11 72 15M59 109 69 100', steel, 3)
+    + collar(60,53,17) + lamp(60,53,13,cyan)),
 
   pointdefense: part(2, 2,
     shell('M5 7H87L113 32V103L101 115H80L69 103V52H5V36H65V23H5Z')
@@ -175,8 +222,10 @@ const systems = {
     + shell('M61 9 76 4H100L115 20V50L101 63H74L61 50Z', alloy)
     + path('M63 11 77 6H98L81 13 63 29Z', light)
     + path('M114 27V49L100 61H76L97 52Z', steel)
-    + lamp(88, 33, 20, '#55e9b4')
-    + line('M88 9V18M88 48V57M64 33H73M103 33H112', ink, 5)),
+    + collar(88,33,22) + lamp(88, 33, 17, '#55e9b4')
+    + line('M88 9V18M88 48V57M64 33H73M103 33H112', ink, 4)
+    + line('M6 8H29M6 37H28M66 11 76 6H86M72 70V94', edge, 2)
+    + line('M16 20H23M16 48H23M86 102H99M85 110H97', steel, 2)),
 
   thruster: part(2, 2,
     path('M23 80H97L90 103 79 96 60 118 41 96 30 103Z', '#348efc', ink)
@@ -189,7 +238,12 @@ const systems = {
     + line('M46 24H74M46 34H74M46 44H74', cyan, 5)
     + path('M32 59H88L100 76H20Z', enamel)
     + path('M30 60H42L36 76H20ZM78 60H90L100 76H84Z', steel)
-    + line('M23 82H97', mint, 4)),
+    + line('M23 82H97', mint, 4)
+    + path('M83 18H97V41L84 54ZM62 61H77L82 76H66Z', steel)
+    + path('M24 20 33 11H66L48 16H37L32 28 29 47 25 40Z', white)
+    + line('M25 20 33 10H70M26 74 33 60H49M22 80H50', edge, 2)
+    + line('M34 31V42M89 31V42M36 56H83M41 62 37 75M52 62 50 75M68 62 70 75M79 62 83 75', dark, 3)
+    + line('M46 24H58M46 34H52M46 44H64M46 89 60 104 72 89', white, 2)),
 
   booster: part(1, 3,
     path('M3 126H57L48 164 40 155 30 177 20 155 12 164Z', '#ec5333', ink)
@@ -202,16 +256,22 @@ const systems = {
     + line('M17 52V80M42 52V80', amber, 7)
     + path('M12 110H48L54 129H6Z', dark)
     + line('M30 48V88M30 104V130', ink, 5)
-    + line('M9 126H23M37 126H51', amber, 5)),
+    + line('M9 126H23M37 126H51', amber, 5)
+    + line('M7 24 13 7H20M32 25 40 8H47M9 33H21M9 92H21M12 111H28', edge, 2)
+    + line('M13 116 10 121M46 116 49 121M17 39H22M37 39H42M16 96H21M37 96H42', steel, 3)),
 
   emp: part(2, 2,
-    disk(60, 60, 54, ink) + disk(60, 60, 50, steel) + disk(60, 60, 41, dark)
+    collar(60,60,54)
     + disk(60, 60, 33, '#30245e')
     + [0, 90, 180, 270].map(angle => group(`rotate(${angle} 60 60)`,
       shell('M40 9 50 4H70L80 9 72 25H48Z', enamel)
       + path('M42 10 51 6H70L77 10Z', light)
+      + path('M46 17H74L71 24H49Z', dark)
+      + line('M52 12H67', edge, 2)
       + line('M24 29 32 21', '#c888ff', 8)
+      + line('M22 28 28 23', white, 2)
       + line('M31 40 40 31', '#e6c1ff', 4))).join('')
+    + line('M49 35A27 27 0 0 0 39 76M78 40A27 27 0 0 1 67 86', '#805aad', 2)
     + path('M64 27 36 65H54L47 98 85 53H65L74 27Z', '#c778ff', ink)
     + path('M66 32 45 61H60L55 84 76 57H60L69 32Z', white)),
 };
@@ -222,9 +282,9 @@ const optic = shell('M5 15 15 5H45L55 15V45L45 55H15L5 45Z')
   + path('M7 16 16 7H44L36 13H18L7 25ZM8 39 14 47 30 53H16L8 45Z', light)
   + path('M54 21V44L44 54H31L44 45Z', dark)
   + line('M23 9H37M23 51H37', enamel, 6)
-  + disk(30, 30, 19, ink)
-  + path('M8 30Q30 5 52 30Q30 55 8 30Z', enamel)
-  + lamp(30, 30, 12, mint);
+  + line('M7 18 16 7H23M8 24V38M40 49 47 45', edge, 1.6)
+  + path('M8 30Q30 2 52 30Q30 58 8 30Z', enamel, ink, 2)
+  + collar(30,30,17) + lamp(30, 30, 13, mint);
 
 const support = {
   scanner: part(2, 1,
@@ -234,7 +294,9 @@ const support = {
     + path('M15 17 60 24 105 17 92 25 60 31 23 24Z', light)
     + path('M60 31 92 25 102 22 81 37H60Z', steel)
     + line('M60 14V30', ink, 7) + lamp(60, 13, 10, mint)
-    + line('M33 6 40 13M87 6 80 13M15 6 22 9M105 6 98 9', mint, 4)),
+    + line('M33 6 40 13M87 6 80 13M15 6 22 9M105 6 98 9', mint, 4)
+    + line('M12 15 42 20M46 45H58', edge, 2)
+    + line('M29 20 39 37M43 22 49 38M77 22 71 38M91 20 81 37M48 50H72', dark, 2)),
 
   repairbot: part(1, 2,
     shell('M9 53H51L57 72V93H49L43 79V110H17V79L11 93H3V72Z')
@@ -246,7 +308,10 @@ const support = {
     + line('M22 42V48M38 42V48', mint, 6)
     + path('M14 67H46V106H14Z', dark)
     + line('M30 76V95M21 85H39', mint, 8)
-    + line('M12 111H24M36 111H48', light, 7)),
+    + line('M12 111H24M36 111H48', light, 7)
+    + line('M6 34 16 23H35M6 71 14 56H26M11 109H20', edge, 2)
+    + line('M14 33H33M19 101H39M10 78V83M49 78V83', steel, 2)
+    + line('M23 43H24M38 43H39', white, 2)),
 
   prism: part(1, 1,
     line('M3 31H24', white, 6)
@@ -256,19 +321,25 @@ const support = {
     + path('M27 9 28 35 13 46Z', '#b0f2ff')
     + path('M28 35 27 9 42 46Z', '#e5c1ff')
     + path('M13 47 28 35 41 47Z', '#5c3da6')
-    + line('M17 31H29', white, 4) + line('M9 53H46', enamel, 5)),
+    + line('M17 31H29', white, 4)
+    + path('M27 10 29 34 36 30ZM17 45 27 34 22 44Z', '#fffce6')
+    + shell('M7 47H47L42 56H12Z', steel)
+    + line('M11 49H42', edge, 2) + line('M19 53H35', enamel, 3)),
 
   ai_basic: part(1, 1, optic),
   ai_tactical: part(1, 2,
     shell('M7 34H53V103L42 114H18L7 103Z', dark)
     + path('M10 51H18V103L10 98ZM42 51H50V98L42 103Z', alloy)
     + line('M17 77 30 65 43 77M17 96 30 84 43 96', enamel, 7)
-    + line('M24 107H36', amber, 5) + optic),
+    + line('M24 107H36', amber, 5)
+    + line('M11 62V86M17 73 27 65M17 92 27 84', edge, 2)
+    + line('M11 94H17M43 94H49M11 99H17M43 99H49', dark, 2) + optic),
   ai_advanced: part(2, 2,
     shell('M8 26H52V68H104L115 79V103L104 114H20L8 102Z', dark)
     + path('M10 51H20V100L10 96ZM52 70H103L111 78H52Z', alloy)
     + line('M23 51V83L40 99H91M37 50V78L45 86H89', enamel, 6)
-    + lamp(30, 91, 16, mint)
+    + line('M12 57V89M54 71H87M47 91H61',edge,2)
+    + collar(30,91,19) + lamp(30, 91, 14, mint)
     + group('translate(64 64) scale(.9)', optic) + optic),
 };
 
@@ -277,8 +348,13 @@ const support = {
 const controller = diagram => part(1, 2,
   shell('M5 17 16 5H44L55 17V98L42 113H18L5 98Z')
   + path('M7 17 17 7H43L52 17H14V94L7 98Z', light)
+  + path('M40 7 54 18V97L41 112H20L44 87H48V17Z', dark)
   + path('M12 19H48V85H12Z', ink)
+  + path('M13 21H47L13 49Z', '#122838')
   + path('M7 86H53V101H7Z', enamel, ink)
+  + line('M8 17 18 7H38M9 85H34M9 24V55', edge, 2)
+  + line('M26 12H39M9 67V76M14 94H19M22 94H27M30 94H35', dark, 3)
+  + line('M42 94H46', white, 4)
   + line('M18 106V112M30 106V112M42 106V112', amber, 6)
   + diagram);
 
@@ -326,7 +402,9 @@ const materials = {
     + path('M12 14 18 8H45L40 12ZM7 18 11 14V35L7 39Z', '#ffd380')
     + path('M50 27V42L41 51H30L44 46Z', '#482f25')
     + line('M45 20H20V30H40V42H14', '#ffcb51', 6)
-    + disk(45, 20, 5, '#fff3b5') + disk(14, 42, 5, '#fff3b5')),
+    + line('M21 18H39M21 28H38M19 40H39', white, 1.5)
+    + disk(45, 20, 5, '#fff3b5') + disk(14, 42, 5, '#fff3b5')
+    + disk(45,20,2.5,ink) + disk(14,42,2.5,ink)),
 
   refit_optics: part(1, 1,
     shell('M5 16 30 3 55 16V44L30 57 5 44Z', '#2699ca')
@@ -335,13 +413,15 @@ const materials = {
     + path('M30 30 53 18V43L30 54Z', '#276ebd')
     + path('M30 31 52 19V29L30 42Z', '#43b3ea')
     + line('M9 37 42 13M19 43 51 20', white, 4)
-    + line('M9 18 30 30 50 19M30 31V52', '#124e89', 2)),
+    + line('M9 18 30 30 50 19M30 31V52', '#124e89', 2)
+    + line('M7 14 30 5 49 15M8 19V40', white, 2)),
 
   refit_actuator: part(1, 1,
     shell('M22 4H38L40 12 49 10 56 23 49 30 56 37 49 50 40 48 38 56H22L20 48 11 50 4 37 11 30 4 23 11 10 20 12Z', '#c67539')
     + path('M23 6H37L40 13 48 12 52 19 30 28 9 44 6 37 13 30 6 23 12 12 21 15Z', '#ffc074')
     + path('M14 12 20 14 13 18 9 24 6 23ZM25 6H36L34 10H25Z', '#ffefbe')
-    + disk(30, 30, 17, ink) + disk(30, 30, 13, light)
+    + collar(30,30,18)
+    + disk(30, 30, 12, light)
     + path('M41 24A13 13 0 0 1 19 36Z', steel)
     + path('M22 25 30 20 38 25V35L30 40 22 35Z', dark)),
 
@@ -359,7 +439,9 @@ const materials = {
     + path('M30 29 47 23V36L30 55Z', '#198fbb')
     + path('M30 5 38 25 30 54 22 25Z', mint)
     + path('M30 6 30 36 22 25Z', white)
-    + line('M6 31 16 41M54 31 44 41', amber, 6)),
+    + line('M6 31 16 41M54 31 44 41', amber, 6)
+    + line('M7 30 17 40M46 40 54 30M14 23 29 6', edge, 2)
+    + line('M12 35 24 29 47 24M36 29 47 34', '#1e629b', 2)),
 };
 
 const fallback = part(1, 1,

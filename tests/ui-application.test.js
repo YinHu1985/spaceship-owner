@@ -12,7 +12,7 @@ import {autoArrangeCargo} from '../src/inventory.js';
 import {buyShip,toggleEscort} from '../src/fleet.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
-function browserFixture(){
+function browserFixture({phonePortrait=false}={}){
   function eventSurface(){
     const listeners=[];
     const capture=options=>options===true||options?.capture===true;
@@ -46,10 +46,20 @@ function browserFixture(){
   document.querySelectorAll=()=>[];
   document.getElementById=id=>roots[id]||null;
   const timers=new Map();let nextTimer=0;
+  const phone={
+    ...eventSurface(),media:'(orientation: portrait) and (max-width: 620px) and (pointer: coarse)',
+    matches:phonePortrait,queried:false,
+    rotate(matches){this.matches=matches;this.emit('change',{matches,media:this.media});},
+  };
   const window={
     ...eventSurface(),performance:{now:()=>0},CSS:{escape:value=>value},
     setTimeout(callback){const id=++nextTimer;timers.set(id,callback);return id;},
-    clearTimeout:id=>timers.delete(id),scrollTo(){},matchMedia:()=>({matches:false}),
+    clearTimeout:id=>timers.delete(id),scrollTo(){},
+    matchMedia(query){
+      if(query!==phone.media)return {matches:false};
+      phone.queried=true;
+      return phone;
+    },
   };
   function click(action,dataset={}){
     const button={
@@ -58,7 +68,7 @@ function browserFixture(){
     };
     document.emit('click',{target:button});
   }
-  return {document,window,roots,timers,click};
+  return {document,window,roots,timers,click,phone};
 }
 
 test('a second thumb fires each hotkey or ability once, with or without a compatibility click',()=>{
@@ -108,6 +118,64 @@ function serviceFixture(){
     mapPreferences:{get:()=>({zoom:1,autoFit:true})},
   };
 }
+
+function mountPhone(phonePortrait){
+  const browser=browserFixture({phonePortrait});
+  const app=createGameApplication({...browser,...serviceFixture(),state:createGame(42),hasSave:true});
+  app.mount();
+  assert.ok(browser.phone.queried,'startup checks the narrow portrait touch media query');
+  return {...browser,app,modal:()=>browser.roots['modal-root'].innerHTML};
+}
+
+test('a portrait phone gets one optional orientation prompt that closes on rotation',()=>{
+  const {phone,roots,app,modal}=mountPhone(true);
+  assert.match(modal(),/建议横屏游玩/);
+  assert.match(modal(),/继续竖屏/);
+  assert.equal(roots['title-root'].inert,true);
+  phone.rotate(false);
+  assert.equal(modal(),'');
+  assert.equal(roots['title-root'].inert,false);
+  phone.rotate(true);
+  assert.equal(modal(),'','returning to portrait does not repeat the startup prompt');
+  app.destroy();
+});
+
+test('continuing in portrait unlocks the menu and later rotations leave other dialogs open',()=>{
+  const {phone,roots,app,click,modal}=mountPhone(true);
+  assert.match(modal(),/建议横屏游玩/);
+  click('close-modal');
+  assert.equal(modal(),'');
+  assert.equal(roots['title-root'].inert,false);
+  click('new-game');
+  assert.match(roots['title-root'].innerHTML,/data-action="start-new-game"/);
+  assert.equal(modal(),'');
+  click('settings');
+  const settings=modal();
+  assert.match(settings,/settings-modal/);
+  phone.rotate(false);
+  assert.equal(modal(),settings);
+  click('close-modal');
+  phone.rotate(true);
+  assert.equal(modal(),'');
+  app.destroy();
+});
+
+test('if the startup media query did not match, rotating later never prompts',()=>{
+  const {phone,app,modal}=mountPhone(false);
+  assert.equal(modal(),'');
+  phone.rotate(true);
+  assert.equal(modal(),'');
+  app.destroy();
+  assert.equal(phone.listenerCount(),0);
+});
+
+test('destroy unsubscribes from orientation changes even while the prompt is open',()=>{
+  const {phone,app,modal}=mountPhone(true);
+  assert.match(modal(),/建议横屏游玩/);
+  assert.ok(phone.listenerCount()>0);
+  app.destroy();
+  assert.equal(phone.listenerCount(),0);
+});
 
 test('application composition is inert before mount, mounts once, and routes menu/modal actions',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(40);

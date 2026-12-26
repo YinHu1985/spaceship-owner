@@ -1,0 +1,61 @@
+/* Cosmetic finish only. slot-grid.css owns all track and input geometry. */
+:where(.game-shell:not(.page-battle),.loot-modal) .slot-grid:not(.slot-footprint) {
+  background:linear-gradient(125deg,#172535,#080f19 36%,#0d1722);
+  box-shadow:inset 0 0 0 1px #02070d,inset 0 2px 3px #030711ad,0 4px 10px #0207106b;
+}
+:where(.game-shell:not(.page-battle),.loot-modal)
+  .slot-grid:not(.slot-footprint)>.slot-cell:not(.unavailable,.preview-good,.preview-bad) {
+  border-color:#344756;
+  background:linear-gradient(148deg,#192635,#101a26);
+  box-shadow:inset 0 2px 3px #060d17a6,inset 0 -1px #bdcfea0e;
+}
+:where(.game-shell:not(.page-battle),.loot-modal)
+  .slot-grid:not(.slot-footprint)>.slot-cell:not(.unavailable)::after {
+  color:#516476;
+}
+@media (hover:hover) {
+  :where(.game-shell:not(.page-battle),.loot-modal)
+    .slot-grid>button.slot-cell:hover:not(.unavailable,.preview-good,.preview-bad) {
+    border-color:#739c9d;
+    background:#203649;
+  }
+}
+:where(.game-shell:not(.page-battle),.loot-modal)
+  .slot-grid>.slot-cell.unavailable:not(.preview-good,.preview-bad) {
+  border-color:#ac8350;
+  background:repeating-linear-gradient(135deg,#493723 0 4px,#181a20 4px 9px);
+  box-shadow:inset 0 0 0 2px #10151c,inset 0 0 10px 2px #0007;
+}
+
+/* The small strip of enamel on a plate catches more light than its bed.
+   Hover, selection and adjacency feedback keep their own outlines. */
+:where(.game-shell:not(.page-battle),.loot-modal)
+  :is(#ship-grid,.slot-grid) .slot-item:not(:hover,.selected,:focus-within,[data-match]) .slot-item-cell,
+#drag-ghost.grid-drag-ghost>.slot-item-cell {
+  --inlay:color-mix(in srgb,var(--rarity-color) 50%,var(--rarity-bg));
+  background:
+    linear-gradient(130deg,#ffebbb10,transparent 42%,#070b1c52),
+    linear-gradient(160deg,color-mix(in srgb,var(--rarity-color) 17%,var(--rarity-bg)),var(--rarity-bg) 65%);
+  border-color:var(--inlay);
+  box-shadow:inset 0 1px #ffffff17,inset 0 -2px #040a1757,inset -1px 0 #03061640;
+}
+:where(.game-shell:not(.page-battle),.loot-modal) .slot-item-cell[data-join]::before,
+:where(.game-shell:not(.page-battle),.loot-modal) .slot-item-cell[data-join]::after {
+  background:color-mix(in srgb,var(--rarity-color) 19%,var(--rarity-bg));
+}
+.slot-item-art>svg[data-commodity] { overflow:visible; }
+.slot-item-art .cargo-cradle { display:inline; }
+
+/* Face light for floating pictograms outside a physical slot. */
+:where(.game-shell:not(.page-battle),.loot-modal)
+  :is(.catalog-art,.detail-art,.offer-art,.loot-choice-art,.port-price)>.module-art {
+  filter:drop-shadow(1px 2px 1.5px #010611aa);
+}
+:where(.game-shell:not(.page-battle),.loot-modal)
+  :is(.catalog-art,.detail-art,.offer-art).rarity-surface {
+  background:
+    linear-gradient(132deg,#fff0c710,transparent 47%),
+    radial-gradient(ellipse at 42% 37%,color-mix(in srgb,var(--rarity-color) 19%,transparent),transparent 76%),
+    var(--rarity-bg);
+  box-shadow:inset 0 1px #f6e6c517,inset 0 -2px #07112177;
+}

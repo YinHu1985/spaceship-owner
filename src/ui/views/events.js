@@ -1,5 +1,6 @@
 import { CATALOG } from '../../catalog.js';
 import { icon } from '../../art.js';
+import { officerScene, investigationScene } from './officer.js';
 import { esc, fmt, precise, rarityStyle } from '../view-helpers.js';
 
 const sources = {
@@ -57,8 +58,16 @@ function renderChoice(choice) {
   </button>`;
 }
 
-export function renderEvent(event) {
+export function renderEvent(event, flagship) {
   const [glyph, source] = sources[event.trigger];
+  if (flagship && event.trigger === 'investigation') {
+    return officerScene({
+      hullType:flagship.hullType, scene:investigationScene(event.id),
+      source, title:event.title, cue:event.id,
+      copy:`<p>${esc(event.description)}</p>`,
+      actions:`<div class="event-choices">${event.choices.map(renderChoice).join('')}</div>`,
+    });
+  }
   return `<div class="eyebrow event-source">${icon(glyph,16)}${source}</div>
     <h2>${esc(event.title)}</h2><p>${esc(event.description)}</p>
     <div class="event-choices">${event.choices.map(renderChoice).join('')}</div>`;

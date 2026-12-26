@@ -1,0 +1,151 @@
+/* Common instruments. Keep readable weights in the workspaces and a
+   separate display face for ship names, chapters and the title page. */
+:root {
+  --ui-font:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  --display-font:"Songti SC","STSong","Noto Serif CJK SC","Noto Serif SC",SimSun,serif;
+  --paper:#f4ead7;
+  --gold:#edc88a;
+  --edge:#d7c19b40;
+  --hatch:polygon(0 8px,8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+}
+.title-screen,.game-shell:not(.page-battle) { font-family:var(--ui-font); }
+
+/* Title plate. Keep the painted ship in view on both sides of 16:9. */
+.menu-screen .title-scenery { background:#050b13; }
+.title-scenery img { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:58% center; }
+.title-scenery::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(90deg,#040910df,#050c1d8c 25%,transparent 62%),
+             linear-gradient(0deg,#02091791,transparent 30%,transparent 76%,#060c1938);
+}
+.title-screen.menu-screen .title-wordmark { font:500 12px/1.2 var(--mono);letter-spacing:.3em;color:#f3d8a8; }
+.menu-screen .title-wordmark>svg { color:var(--gold); }
+.menu-screen .title-wordmark::before {
+  content:"";position:absolute;left:-26px;top:50%;transform:translateY(-50%) rotate(-33deg);
+  width:73px;height:30px;pointer-events:none;border:1px solid #edc88a55;border-radius:50%;
+}
+.menu-screen .title-wordmark button { border-color:#efcc8a66;background:#0b1429ad;color:var(--paper);clip-path:var(--hatch); }
+.title-screen.menu-screen .title-command h1 {
+  font-family:var(--display-font);font-weight:900;letter-spacing:.075em;
+  color:#fff8e9;text-shadow:0 3px 15px #000d,0 0 60px #768aba80;
+}
+.menu-screen .title-command h1 span { color:#f3d6a6; }
+.menu-screen .title-actions button {
+  position:relative;isolation:isolate;clip-path:var(--hatch);
+  border:0;color:#ebeced;background:linear-gradient(105deg,#d5c296aa,#d5c29647);
+  font-weight:560;letter-spacing:.12em;
+}
+.menu-screen .title-actions button::before {
+  content:"";position:absolute;inset:1px;z-index:-1;clip-path:var(--hatch);
+  background:linear-gradient(100deg,#0f1d31f7,#0a1221e8);
+}
+.menu-screen .title-actions button svg { color:var(--gold); }
+.menu-screen .title-actions button:disabled { opacity:.55; }
+.menu-screen .title-actions button:disabled::before { background:#071225; }
+.menu-screen .title-actions button:not(:disabled):hover::before { background:#2b3d50; }
+.menu-screen .title-actions .title-primary { color:#151d28;background:#f8dfa5;font-weight:700; }
+.menu-screen .title-actions .title-primary::before { background:linear-gradient(110deg,#fff1c9,#dfb372);box-shadow:inset 0 0 0 3px #fff2c638; }
+.menu-screen .title-actions .title-primary svg { color:inherit; }
+.menu-screen .title-actions .title-primary:hover:not(:disabled)::before { background:#fff0c1; }
+.menu-screen .title-actions button::after { content:"";margin-left:auto;width:6px;height:6px;transform:rotate(45deg);border-top:1px solid;border-right:1px solid;opacity:.75; }
+.menu-screen .title-actions button:focus-visible { outline:2px solid #ffe9c1;outline-offset:-4px; }
+.menu-screen .title-save,.menu-screen .title-no-save { border-color:#dbbb7e66;color:#becdd8;text-shadow:0 1px 4px #000; }
+.menu-screen .title-save :is(small,p,span) { color:#c3d3df; }
+.menu-screen .title-save b { font-weight:500;color:#ffe4b3; }
+@media(min-height:541px) and (min-width:900px) {
+  .menu-screen .title-command { margin-top:35px; }
+  .title-screen.menu-screen .title-command h1 { font-size:clamp(54px,min(7vw,10.2vh),108px);margin-bottom:4.6vh; }
+  .menu-screen .title-actions { gap:10px; }
+  .menu-screen .title-actions>button { min-height:clamp(44px,6.6dvh,60px);padding-inline:22px;font-size:16px; }
+}
+@media(orientation:portrait) {
+  .menu-screen .title-scenery img { object-position:72% center;height:65%; }
+  .menu-screen .title-scenery::after { background:linear-gradient(0deg,#050b13 35%,#050b13cc 45%,transparent 72%,#04091070); }
+  .title-screen.menu-screen { justify-content:flex-end;padding-bottom:6dvh; }
+  .menu-screen .title-command { width:100%;max-width:460px;align-self:center; }
+  .menu-screen .title-command h1 br { display:none; }
+  .title-screen.menu-screen .title-command h1 { font-size:min(12vw,64px); }
+  .menu-screen :is(.title-actions,.title-save) { width:100%; }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .title-screen.menu-screen .title-command { width:clamp(255px,43%,365px); }
+  .title-screen.menu-screen .title-command h1 { font-size:min(6.6vw,13dvh); }
+  .menu-screen .title-actions button { letter-spacing:.02em; }
+  .menu-screen .title-scenery img { object-position:50% 48%; }
+}
+@media(orientation:landscape) and (max-height:300px) {
+  .title-screen.menu-screen { padding-top:39px; }
+  .title-screen.menu-screen .title-command h1 { margin-bottom:7px; }
+  .menu-screen .title-save { margin-top:6px;padding-top:4px; }
+}
+.setup-screen {
+  background:linear-gradient(95deg,#070e1dec,#0a1421ac),url(./assets/scenes/yard.webp) center / cover;
+}
+.setup-screen .voyage-heading h1,.setup-screen h2 { font-family:var(--display-font);color:var(--paper); }
+.setup-screen .voyage-setup,.setup-screen .voyage-world-setup,.setup-screen .voyage-ship-setup { border-color:var(--edge); }
+.setup-screen .voyage-modes>button[aria-pressed=true],.setup-screen .hull-choices button[aria-pressed=true] {
+  background:linear-gradient(108deg,#443827,#22202a);color:#ffe2b0;border-color:#c59b59;
+}
+
+/* Keep the original battle chrome, screenspace grid and navigation geometry. */
+.game-shell:not(.page-battle) {
+  --line:#394551;--line-soft:#263548;--teal:#9ed6d0;--amber:var(--gold);
+  background:linear-gradient(155deg,#071426b8,#030913b3),url(./assets/scenes/chart.webp) 50% 48% / cover,#060d16;
+}
+.game-shell:not(.page-battle) :is(.topbar,.game-nav) {
+  box-shadow:none;
+  background:linear-gradient(180deg,#111d2eee,#0b1424e0);
+  border-bottom-color:var(--edge);
+}
+.game-shell:not(.page-battle) :is(.statusbar,.panel-heading,.deck-heading,.refit-cargo-heading,.chart-tools) {
+  background:linear-gradient(100deg,#1a2c40de,#101c2dcb);border-color:#c7d9f424;
+}
+.game-shell:not(.page-battle) .brand strong,
+.game-shell:not(.page-battle) .page-heading h1 { font-family:var(--display-font);color:var(--paper);font-weight:700; }
+.game-shell:not(.page-battle) .brand small { color:#dbc8a2; }
+.game-shell:not(.page-battle) .brand>svg { color:var(--gold); }
+.game-shell:not(.page-battle) .game-nav-item { background:transparent;border-color:transparent;box-shadow:none; }
+.game-shell:not(.page-battle) .game-nav-item::before { top:auto;bottom:0;background:transparent; }
+.game-shell:not(.page-battle) .game-nav-item.active {
+  color:#ffdfab;background:linear-gradient(0deg,#b88a4e35,transparent);
+}
+.game-shell:not(.page-battle) .game-nav-item.active::before {
+  background:linear-gradient(90deg,transparent,#d3ac66 15%,#ffe4b0,#d3ac66 85%,transparent);
+}
+.game-shell:not(.page-battle) .game-nav-item:not(:disabled):hover { color:#fff0ca;background-color:#d4b57918; }
+.game-shell:not(.page-battle) .page-heading { border-color:#c6d7e324; }
+.game-shell:not(.page-battle) .header-actions .icon-button:not([aria-current]):not(:hover) { border-color:transparent;background:none; }
+.game-shell:not(.page-battle) .panel:not(.galaxy-panel) {
+  border-color:#7f95a957;
+  box-shadow:0 8px 18px #02060d32;
+}
+.game-shell:not(.page-battle) :is(.btn.primary,.primary.btn:not(:disabled)) {
+  border:1px solid #fbe2ac;color:#171f2b;
+  background:linear-gradient(103deg,#fdebc2,#e6bb7d);
+  box-shadow:inset 0 0 0 2px #77551c27;
+}
+.game-shell:not(.page-battle) .btn.primary:hover:enabled { background:#fff1c8; }
+.game-shell:not(.page-battle) .btn.subtle:not(:disabled):not(:hover) { background:#13243a9e;border-color:#72889989;color:#dae6ef; }
+.game-shell:is(.page-hangar,.page-fleet,.page-upgrade,.page-refit) .content {
+  background:linear-gradient(120deg,#061120de,#050c18bd),url(./assets/scenes/yard.webp) center / cover;
+}
+.page-fleet .hull-preview,.setup-screen .hull-preview {
+  background:radial-gradient(ellipse at 15% 48%,#29707c44,transparent 50%),#091527b8;
+}
+.game-shell.page-map .galaxy-panel { background:transparent;box-shadow:none;border-color:#99866455; }
+.game-shell.page-map .starmap-backdrop { background:#071022 url(./assets/scenes/chart.webp) center / cover; }
+.starmap-backdrop .starmap-dust { opacity:.45; }
+.starmap-backdrop .starmap-nebula { opacity:.36; }
+.game-shell.page-map .starmap-route:not(.chosen) { stroke:#87c3cc70; }
+.game-shell.page-map .starmap-route.reachable:not(.chosen) { stroke:#add9e8a8; }
+.game-shell.page-map .starmap-route.chosen { stroke:#ffda93; }
+.game-shell.page-map .starmap-marker { background:#071225ed;border-color:#99b0c085; }
+.game-shell.page-map .starmap-label>strong { color:#f8eedb; }
+.game-shell.page-map .chart-menu { background:#0a1425ed;border-color:#dcba78; }
+.game-shell.page-map .chart-menu:not(.chart-shortcut) { box-shadow:0 12px 24px #0008; }
+.game-shell.page-map .chart-shortcut { background:#0c1423db; }
+.game-shell.page-map .chart-tools { box-shadow:none; }
+.game-shell.page-map :is(.map-view-tabs,.map-zoom-controls) button:not([aria-pressed=true]):not(:hover) { background:#0913276b;border-color:#8296ad4a; }
+.game-shell.page-map :is(.map-view-tabs,.map-zoom-controls) button[aria-pressed=true] { background:linear-gradient(120deg,#54442eaa,#202333);border-color:#ac8954;color:#ffdfa4; }
+.game-shell.page-map .starmap-legend { background:#071122c7;color:#a9bdcc; }
+

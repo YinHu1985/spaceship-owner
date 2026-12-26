@@ -18,6 +18,14 @@ test('every commodity has a distinct drawing independently of color, size and in
   }
 });
 
+test('transport jaws stay on straight, multi-cell cargo and are hidden on square price badges', () => {
+  for (const type of COMMODITY_TYPES) {
+    const { shape } = CATALOG[type];
+    const straight = shape.length > 1 && (shape.every(([x]) => !x) || shape.every(([,y]) => !y));
+    assert.equal(moduleArt(type).includes('class="cargo-cradle" display="none"'), straight, type);
+  }
+});
+
 test('cargo, trade, loot and catalog reuse the same pictogram and preserve rarity backgrounds', () => {
   const catalog = renderCatalogRows({ items:COMMODITY_TYPES.map(type => [type,CATALOG[type]]) });
   for (const type of COMMODITY_TYPES) {

@@ -14,7 +14,7 @@ export function createEventController({getState,getUI,map,host,act,render,catalo
       : visitEvent(state, context, selection, catalog);
     if (result.event) {
       pending = {context, key:result.event.key};
-      host.show(renderEvent(result.event),'event-modal');
+      host.show(renderEvent(result.event,state.ship),'event-modal');
       return true;
     }
     if (!survey && !selection) return false;

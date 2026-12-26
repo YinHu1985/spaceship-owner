@@ -17,9 +17,15 @@ import { getLocationInfo } from '../../campaign.js';
 import { esc, fmt, pct, precise, button, contextHelp, rarityStyle, rarityBadge } from '../view-helpers.js';
 import { renderFlightOptions } from './battle.js';
 import { renderEncounterIntel } from './encounter-intel.js';
+import { officerScene, officerCall } from './officer.js';
 
-export function renderCampaignNotice(notice) {
- return `<div class="eyebrow">PRIORITY TRANSMISSION</div><h2>${esc(notice.title)}</h2><p>${esc(notice.message)}</p><div class="modal-actions">${button('close-modal','收到','check','primary')}</div>`;
+export function renderCampaignNotice(notice,state) {
+ const flags=state?.campaign?.storyFlags;
+ return officerScene({
+   hullType:state?.ship?.hullType,scene:'network',source:'航路警报',title:notice.title,
+   cue:flags?.aiCoreAdvance?'core':flags?.aiInnerAdvance?'advance':'warning',
+   copy:`<p>${esc(notice.message)}</p>`,actions:button('close-modal','收到','check','primary'),
+ });
 }
 
 
@@ -57,7 +63,7 @@ export function renderEncounter({state,ui,testAutopilot=false}) {
  const title=en.finalBoss?FINAL_STORY.introTitle:en.occupation?'AI 占领军封锁此地':
    story?`${story.title} · 主动迎战`:en.investigation?'异常信标 · 遭遇伏击':'前方发现敌对舰群';
  const intro=en.finalBoss?FINAL_STORY.intro:story?.outcome;
- return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${esc(title)}</h2>${intro?`<p>${esc(intro)}</p>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>${en.occupation?'占领军等级 / 威胁':'区域难度 / 当地威胁'}</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
+ return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${esc(title)}</h2>${intro?`<div class="encounter-story">${en.finalBoss?officerCall(state.ship.hullType,"final"):""}<p>${esc(intro)}</p></div>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>${en.occupation?'占领军等级 / 威胁':'区域难度 / 当地威胁'}</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
 }
 
 export function renderItemHelp(item) {
