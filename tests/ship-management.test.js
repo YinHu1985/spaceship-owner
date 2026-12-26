@@ -162,10 +162,10 @@ test('discarding, selling or dismantling a stored gun clears its original ship s
   assert.ok(run(active,G.toCargo,gun.id).ok);
   assert.ok(run(wing,G.discardItem,gun.id).ok);
   assert.equal(state.weaponBindings.r,null);
-  const cannon=record(wing).items.find(i=>i.type==='cannon');
-  assert.ok(run(wing,G.bindWeapon,'t',cannon.id).ok);
-  assert.ok(run(wing,G.discardItem,cannon.id).ok);
-  assert.ok(!record(wing).items.includes(cannon));
+  const drone=record(wing).items.find(i=>i.type==='drone');
+  assert.ok(run(wing,G.bindWeapon,'t',drone.id).ok);
+  assert.ok(run(wing,G.discardItem,drone.id).ok);
+  assert.ok(!record(wing).items.includes(drone));
   assert.equal(record(wing).weaponBindings.t,null);
   checkSave(state);
 });

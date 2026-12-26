@@ -5,6 +5,7 @@ import { HULL_BAYS, FLEET_CARGO, hullDimensions, hullRows } from '../src/ship-co
 import { canPlace, isCellAvailable } from '../src/ship-layout.js';
 import { computeStats } from '../src/ship-stats.js';
 import { starterLayout } from '../src/starter-layout.js';
+import { buyShip } from '../src/fleet.js';
 import { makeItemInstance } from '../src/item-instances.js';
 import { createGame } from '../src/voyage.js';
 import { upgrade } from '../src/shipyard.js';
@@ -48,27 +49,49 @@ test('eight distinct bay outlines have equal usable area across all 32 hull and 
   }
 });
 
-test('factory placements keep the same starter equipment, adjacent bonuses and cargo on every hull',()=>{
-  const reference=createGame(96);
+test('each hull gets its own working armament, power and storage on a new voyage',()=>{
+  const armaments={
+    spinal:['beam','cannon'],assault:['railgun','cannon'],interceptor:['cannon','missile'],
+    guardian:['beam','drone'],carrier:['drone','drone'],arsenal:['missile','missile','cannon'],
+    phase:['beam','missile'],energy:['beam','beam'],
+  };
   const installed=state=>state.items.filter(i=>i.x!==null);
   const cargo=state=>state.items.filter(i=>i.x===null);
-  const summary=state=>{
-    const {totalDps,shield,regen,speed,energy,synergies}=computeStats(state);
-    return {totalDps,shield,regen,speed,energy,links:synergies.map(s=>s.name).sort()};
-  };
   for(const hullType of hulls){
     const state=createGame(96,undefined,{hullType});
     assert.deepEqual(installed(state).map(i=>[i.type,i.x,i.y,i.rotation]),starterLayout(hullType));
-    assert.deepEqual(installed(state).map(i=>i.type),installed(reference).map(i=>i.type));
-    assert.deepEqual(cargo(state),cargo(reference));
-    assert.deepEqual(summary(state),summary(reference));
-    assert.equal(computeStats(state).synergies.length,4);
-    const missile=cargo(state).find(i=>i.type==='missile');
-    assert.ok(hullRows(hullType).some((row,y)=>[...row].some((cell,x)=>canPlace(state,missile,x,y))),
-      hullType+' leaves a 2 × 2 space for the spare missile launcher');
+    const stats=computeStats(state);
+    assert.deepEqual(stats.weapons.map(w=>w.type),armaments[hullType]);
+    assert.ok(stats.weapons.every(w=>w.mode==='auto' && w.damage>0));
+    assert.ok(stats.energy>=100 && stats.regen>=4 && stats.fireEnergyPerSecond>stats.regen);
+    assert.ok(stats.energy/(stats.fireEnergyPerSecond-stats.regen)>24,hullType+' has enough opening endurance');
+    assert.ok(stats.shield>=84 && stats.speed>=4.7 && stats.aiLevel>=2);
+    for(const beam of stats.weapons.filter(w=>w.type==='beam')){
+      assert.ok(stats.synergies.some(s=>s.targetId===beam.id && s.stat==='beam'));
+    }
+    assert.deepEqual(cargo(state).map(i=>i.type),['armor',hullType==='arsenal'?'beam':'missile']);
+    if(hullType!=='arsenal'){
+      assert.ok(hullRows(hullType).some((row,y)=>[...row].some((_,x)=>canPlace(state,'missile',x,y))),
+        hullType+' leaves a 2 × 2 space for the spare missile launcher');
+    }
     assert.ok(installed(state).every(i=>canPlace(state,i,i.x,i.y)));
     assert.ok(validateState(structuredClone(state)),hullType);
   }
+});
+
+test('shipyard purchases use the same fittings as registration and never duplicate loose spares',()=>{
+  const state=createGame(96);
+  state.credits=50000;state.scrap=500;
+  const before=structuredClone(state.items);
+  for(const hullType of hulls){
+    state.fleet.parts[hullType]=3;
+    assert.ok(buyShip(state,hullType).ok);
+    const ship=state.fleet.ships.at(-1);
+    assert.deepEqual(ship.items.map(i=>[i.type,i.x,i.y,i.rotation]),starterLayout(hullType));
+    assert.equal(ship.hull,computeStats(ship).maxHull);
+  }
+  assert.deepEqual(state.items,before);
+  assert.ok(validateState(structuredClone(state)));
 });
 
 test('example layouts demonstrate real physical equipment at any bay height',()=>{

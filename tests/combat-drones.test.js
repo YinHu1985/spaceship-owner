@@ -117,3 +117,65 @@ test('crowded wings stay visible, separated and in stable columns at each corner
     }
   }
 });
+
+const dronePair = [0,1].map(id=>({id,family:'drone',mode:'auto'}));
+
+test('idle patrols take staggered arcs but stay in the forward gun lanes', () => {
+  const player = {x:W/2,y:H*.75};
+  const wing = createDroneWing(), escort = createDroneWing(1);
+  wing.sync([],player,0);
+  wing.update(player,0);
+  for (const group of [wing,escort]) group.sync(dronePair,player,0);
+  assert.notDeepEqual(wing.snapshot(),escort.snapshot());
+  let minY = 0, maxY = 0, separation = 0;
+  for (let tick=1;tick<=600;tick++) {
+    wing.update(player,tick/60);
+    const [left,right] = wing.snapshot();
+    for (const d of [left,right]) {
+      assert.ok(Math.abs(d.x-player.x-(d.id ? 58 : -58)) < 12);
+      assert.ok(Math.abs(d.y-player.y) < 34);
+      assert.ok(!d.deployed);
+      assert.equal(wing.absorb({...d,r:4,damage:60},tick/60),false);
+    }
+    minY = Math.min(minY,left.y-player.y);
+    maxY = Math.max(maxY,left.y-player.y);
+    separation = Math.max(separation,Math.abs(left.y-right.y));
+  }
+  assert.ok(minY < -14 && maxY > 24 && separation > 30);
+});
+
+test('wingmen carry momentum through a reversal and bank back into formation', () => {
+  const player = {x:340,y:740}, wing = createDroneWing();
+  wing.sync(dronePair,player,0);
+  function move(dx,tick) {
+    player.x += dx;
+    wing.update(player,tick/60);
+  }
+  for(let tick=1;tick<=24;tick++)move(4,tick);
+  const before = wing.snapshot();
+  move(-4,25);
+  for(const d of wing.snapshot())assert.ok(d.x>before[d.id].x && d.bank>0);
+  for(let tick=26;tick<=48;tick++)move(-4,tick);
+  for(const d of wing.snapshot())assert.ok(d.bank<-.5);
+  for(let tick=49;tick<=78;tick++)move(0,tick);
+  for(const d of wing.snapshot())assert.ok(Math.abs(d.bank)<.2);
+});
+
+test('sweeping along either wall keeps the pilot visible without snapping the wing', () => {
+  const player = {x:W/2,y:H-45}, wing = createDroneWing();
+  wing.sync(dronePair,player,0);
+  let previous = wing.snapshot();
+  for (let tick=1;tick<=1200;tick++) {
+    player.x=W/2+(W/2-32)*Math.sin(tick/78);
+    player.y=545+490*Math.cos(tick/102);
+    wing.update(player,tick/60);
+    const now=wing.snapshot();
+    for(const d of now){
+      const last=previous[d.id];
+      assert.ok(Math.hypot(player.x-d.x,player.y-d.y)>35);
+      assert.ok(Math.hypot(d.x-last.x,d.y-last.y)<16);
+      assert.ok(d.y>=16 && d.y<=H-16);
+    }
+    previous=now;
+  }
+});

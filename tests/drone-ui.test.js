@@ -32,6 +32,33 @@ test('drone bays have a separate searchable catalog category and beam firing cos
   assert.ok(!weapons.some(([,def])=>def.family==='drone'));
 });
 
+test('autonomy controllers are searchable as utility items with their respective energy costs',()=>{
+  const ui={...createUIState(createGame(71)),page:'catalog',catalogCategory:'utility',catalogQuery:'自主寻敌'};
+  const controllers=catalogEntries(ui);
+  assert.equal(controllers.length,3);
+  for(const [type,def] of controllers){
+    assert.equal(def.family,'drone_autonomy');
+    assert.ok(equipmentEffect(type).includes(`每发耗能 +${{green:80,blue:60,purple:40}[def.rarity]}%`));
+  }
+});
+
+test('hangar, removal preview and battle controls distinguish autonomous movement from manual fire',()=>{
+  const options=loadout(),{state,item}=options;
+  const controller=createOwnedItem(state,'drone_autonomy_blue',4,1);
+  state.items.push(controller);
+  assert.equal(setItemMode(state,item.id,'manual').ok,true);
+  for(const view of [renderItemDetail(options),renderBattleBay(state,item.id)]){
+    assert.match(view,/自主寻敌 · 独立发射光束/);
+    assert.match(view,/1\.44/);
+  }
+  const removal=renderInitialPreview({...options,item:controller});
+  assert.match(removal,/自主寻敌 · 独立发射光束 → 随舰飞行/);
+  assert.match(removal,/1\.44 → 0\.9/);
+  assert.equal(setItemMode(state,controller.id,'off').ok,true);
+  assert.equal(battleModuleMode(item),'manual');
+  assert.match(renderBattleBay(state,item.id),/随舰飞行 · 独立发射光束/);
+});
+
 test('hangar shows deployed craft in beam power and previews both removal and installation',()=>{
   const options=loadout(),{state,item}=options;
   const stats=computeStats(state),panel=renderStatsPanel({state,stats});

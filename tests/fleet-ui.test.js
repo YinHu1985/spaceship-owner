@@ -5,6 +5,7 @@ import {
   placeCargoItem, getCargoItems, pilotShip, toggleEscort, upgrade, computeStats,
 } from '../src/domain.js';
 import { HULL_BAYS,hullRows } from '../src/ship-config.js';
+import { CATALOG } from '../src/catalog.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { renderUpgradePage, renderTradePage, renderRefitPage } from '../src/ui/views/commerce.js';
 import { renderHangar } from '../src/ui/views/hangar.js';
@@ -39,7 +40,13 @@ test('registration projects every real bay shape and the purchase gallery previe
     assert.ok(setup.includes('data-hull-model="'+key+'"'));
     assert.ok(setup.includes('data-hull-type="'+key+'" aria-pressed="true"'));
     assert.ok(setup.includes(HULL_BAYS[key].name));
-    assert.ok(setup.includes(HULL_BAYS[key].example));
+    const fresh=createGame(940,undefined,{hullType:key});
+    const guns=computeStats(fresh).weapons;
+    const caption='初始武装 · '+[...new Set(guns.map(w=>w.type))].map(type=>{
+      const count=guns.filter(w=>w.type===type).length;
+      return CATALOG[type].name+(count>1?' ×'+count:'');
+    }).join(' · ');
+    assert.ok(setup.includes(caption));
     assert.match(setup,/主仓 28 格 · 舰队货仓 8×8/);
     for(let grid=0;grid<=3;grid++) {
       const html=grid===0?setup:renderHullPreview({hullType:key,upgrades:{grid}},[]);
@@ -53,7 +60,9 @@ test('registration projects every real bay shape and the purchase gallery previe
     const shop=page(state,{fleetOffer:key});
     assert.match(shop,/主格仓<strong>28 格/);
     assert.ok(shop.includes('初装<strong>'+getShipOffer(state,key).moduleCount+' 件'));
-    assert.ok(shop.includes('配装示例 · '+HULL_BAYS[key].example));
+    assert.ok(shop.includes(caption));
+    const outline=renderHullPreview(fresh.ship,fresh.items).match(/<svg class="hull-bay-outline"[\s\S]*?<\/svg>/)[0];
+    assert.ok(shop.includes(outline) && setup.includes(outline));
     assert.ok(shop.includes(type.abilityName)&&shop.includes(type.description));
     assert.ok(shop.includes(type.cooldown?'冷却 '+type.cooldown+' 秒':'自由切换'));
     assert.ok(shop.includes(getShipOffer(state,key).sources));

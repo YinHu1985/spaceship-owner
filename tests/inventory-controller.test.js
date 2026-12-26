@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, getShop, hullDimensions } from '../src/domain.js';
+import { createOwnedItem } from '../src/item-instances.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { createInventoryController } from '../src/ui/controllers/inventory-controller.js';
 
@@ -41,8 +42,8 @@ function fixture({ pending = false } = {}) {
   const rowsAdded=main.height-state.ship.gridHeight;
   state.ship.gridHeight=main.height;
   for (const module of state.items) if (module.y!==null) module.y+=rowsAdded;
-  const item = state.items.find(item => item.type === 'beam');
-  Object.assign(item,{x:1,y:0,rotation:0});
+  const item = createOwnedItem(state,'beam',1,0);
+  state.items.push(item);
   const ui = { screen: 'game', page: 'hangar', modal: null, selected: null, lootSelected: null, rotation: 0, grab: null };
   const nodes = new Map();
   const classes = () => {

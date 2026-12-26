@@ -1,6 +1,8 @@
 import { icon, shipArt } from '../../art.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { HULL_BAYS, hullRows, hullDimensions } from '../../ship-config.js';
+import { starterLayout } from '../../starter-layout.js';
+import { starterWeapons } from '../../item-presentation.js';
 import { cargoShape } from '../../cargo.js';
 import { esc } from '../view-helpers.js';
 import { officerBadge } from './officer.js';
@@ -46,8 +48,8 @@ export function renderBayExpansion({ship,items}) {
 export function renderHullPreview(ship,installed=null) {
   const hull=HULL_TYPES[normalizeHullType(ship.hullType)];
   const bay=HULL_BAYS[hull.key];
-  const layout=installed || bay.items.map(([type,x,y,rotation])=>({type,x,y,rotation}));
-  const caption=installed?'已装配 '+installed.length+' 件':'配装示例 · '+bay.example;
+  const layout=installed || starterLayout(hull.key).map(([type,x,y,rotation])=>({type,x,y,rotation}));
+  const caption=installed?'已装配 '+installed.length+' 件':'初始武装 · '+starterWeapons(hull.key);
   return `<div class="hull-preview-art">${shipArt(ship)}</div>
     <div class="hull-profile">
       <strong>${hull.name}</strong>

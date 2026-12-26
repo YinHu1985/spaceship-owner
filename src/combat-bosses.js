@@ -1,4 +1,4 @@
-import { volleyAngles } from './combat-volley.js';
+import { outsideIn, volleyAngles } from './combat-volley.js';
 import { hostilePower } from './enemy-loadouts.js';
 import { activeParts, updatePartPositions } from './boss-parts.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
@@ -40,7 +40,7 @@ export function moveBoss(e,elapsed) {
 
 // Commanders have a scripted trigger discipline but their active barrels,
 // projectile patterns, linked power and available energy come from the bay.
-export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bullet,enemyBullet,launch,elapsed}) {
+export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bullet,enemyBullet,launch,queueMissile,elapsed}) {
   const extra=difficulty>=6?1:0;
   const {main,getGun,discharge}=fit;
   let delay=1.5;
@@ -48,8 +48,10 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
   function fan(width,spacing,rate,power=1,angle=aim){
     if(!discharge(main))return;
     const profile={...main,projectileCount:width*2+1,spreadAngle:width*spacing*2};
-    for(const heading of volleyAngles(profile,e.age,angle)){
-      enemyBullet(e,heading,main.attackType,hostilePower(main,damage*power),rate,0,main.id);
+    const headings=volleyAngles(profile,e.age,angle);
+    for(let i=0;i<headings.length;i++){
+      const index=main.attackType==='missile'?outsideIn(i,headings.length):i;
+      enemyBullet(e,headings[index],main.attackType,hostilePower(main,damage*power),rate,0,main.id,angle);
     }
   }
   switch(e.hullType){
@@ -106,9 +108,13 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
       if(!racks.length)fan(0,0,165,.65);
       for(const rack of racks){
         const gun=getGun(rack);
-        if(discharge(gun))launch('warhead',rack.x,rack.y,Math.sign(rack.dy),{
+        if(!discharge(gun))continue;
+        const payload={
           weaponId:gun.id,clusterCount:gun.clusterCount,clusterAngle:gun.clusterAngle,splitRange:165,
           damage:hostilePower(gun,(5+danger*.55)/.42)*enemyScale,
+        };
+        queueMissile(e,()=>{
+          if(!rack.dead)launch('warhead',rack.x,rack.y,Math.sign(rack.dy),payload);
         });
       }
       delay=2.3;break;

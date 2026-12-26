@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { MISSILE_GAP_TICKS } from '../src/missile-salvo.js';
 import { COMBAT_WIDTH as W } from '../src/combat-world.js';
 import { fleetPressure } from '../src/combat-fleet.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
@@ -138,6 +139,68 @@ test('carrier sorties fire the beam from their installed bay',()=>{
   const shots=simulation.frame().bullets.filter(b=>bays.some(p=>p.itemId===b.weaponId));
   assert.ok(shots.length>0);
   assert.ok(shots.every(b=>b.type==='beam'&&!b.friendly));
+});
+
+test('a carrier pays once for a staggered missile fan and EMP interrupts the remaining rounds',()=>{
+  for(const interrupt of [false,true]){
+    const {simulation,boss}=run({seed:2},{stats:{...durable,weapons:[emp]}});
+    simulation.step(20*60);
+    for(let i=0;i<90&&!boss().shots;i++)simulation.step();
+    const first=boss();
+    assert.equal(first.shots,1);
+    if(interrupt)assert.ok(simulation.manualFire(emp.id).ok);
+    for(let i=1;i<=2;i++){
+      simulation.step(MISSILE_GAP_TICKS-1);
+      assert.equal(boss().shots,interrupt?1:i);
+      simulation.step();
+      assert.equal(boss().shots,interrupt?1:i+1);
+      assert.equal(boss().energy,first.energy);
+    }
+    if(interrupt){
+      simulation.step(120);
+      assert.equal(boss().shots,1,'EMP cancels the fan instead of resuming it after stun');
+    }
+  }
+});
+
+test('an arsenal commander launches from moving racks in turn and loses a pending shot with its rack',()=>{
+  for(const disable of [false,true]){
+    const {simulation,boss}=run({seed:10},{stats:{...durable,weapons:[laser]}});
+    const warheads=()=>simulation.frame().enemies.filter(e=>e.modelId==='warhead');
+    const nextRack=()=>boss().parts.find(p=>p.dx>0&&p.dy>0);
+    simulation.step(18*60);
+    for(let i=0;i<60&&!warheads().length;i++){
+      simulation.setControls({target:{x:nextRack().x,y:780}});
+      simulation.step();
+    }
+    assert.equal(warheads().length,1);
+    assert.notEqual(warheads()[0].weaponId,nextRack().itemId);
+    if(disable)assert.ok(simulation.manualFire(laser.id).ok);
+    simulation.step(MISSILE_GAP_TICKS-1);
+    assert.equal(nextRack().dead,disable);
+    assert.ok(!warheads().some(w=>w.weaponId===nextRack().itemId));
+    simulation.step();
+    const second=warheads().find(w=>w.weaponId===nextRack().itemId);
+    if(disable)assert.equal(second,undefined);
+    else assert.equal(second.x,nextRack().x);
+  }
+});
+
+test('warheads on the same broadside separate and begin closing before they split',()=>{
+  const {simulation}=run({seed:10});
+  simulation.step(18*60);
+  const firstPair=()=>simulation.frame().enemies.filter(e=>e.modelId==='warhead').slice(0,2);
+  for(let i=0;i<60&&firstPair().length<2;i++)simulation.step();
+  const [left,right]=firstPair();
+  assert.deepEqual([left.side,right.side],[-1,1]);
+  simulation.step(155);
+  const [a,b]=firstPair();
+  assert.deepEqual([a.id,b.id],[left.id,right.id]);
+  assert.ok(b.x-a.x>100);
+  simulation.step(75);
+  const [c,d]=firstPair();
+  assert.deepEqual([c.id,d.id],[left.id,right.id]);
+  assert.ok(d.x-c.x<b.x-a.x);
 });
 
 test('warheads split by proximity in either half of the field and never fire back at a pilot who slipped past',()=>{

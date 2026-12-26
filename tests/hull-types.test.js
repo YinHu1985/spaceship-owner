@@ -5,23 +5,28 @@ import { renderShipSetup } from '../src/main-menu.js';
 
 const hulls=['spinal','assault','interceptor','guardian','carrier','arsenal','phase','energy'];
 
-test('each of the eight starting hulls has a permanent type, the same supplies and a 64-cell fleet hold',()=>{
+test('each starting hull has distinct weapons, equal starting funds and a 64-cell fleet hold',()=>{
   assert.deepEqual(Object.keys(G.HULL_TYPES),hulls);
   const base=G.createGame(901);
+  const armaments=new Set();
   for(const hullType of hulls){
     const state=G.createGame(901,undefined,{hullType,color:'violet',name:'试航'});
     assert.equal(state.ship.hullType,hullType);
     assert.equal(state.ship.id,'ship-1');
     assert.equal('configuration' in state.ship,false);
-    assert.deepEqual(state.items.map(i=>i.type),base.items.map(i=>i.type));
+    assert.equal(state.credits,base.credits);
+    assert.equal(state.scrap,base.scrap);
     assert.deepEqual(state.cargo,{version:1,width:8,height:8});
-    assert.equal(G.computeStats(state).hullType,hullType);
+    const stats=G.computeStats(state);
+    assert.equal(stats.hullType,hullType);
+    armaments.add(stats.weapons.map(w=>w.type).sort().join(','));
     assert.equal(G.hullDimensions(hullType).main.usable,28);
     const restored=JSON.parse(JSON.stringify(state));
     assert.ok(G.validateState(restored));
     assert.deepEqual(restored.ship,state.ship);
     assert.deepEqual(restored.fleet,state.fleet);
   }
+  assert.equal(armaments.size,hulls.length);
 });
 
 test('ships retain their own fitted items, bindings, upgrades, paint and damage when piloted again',()=>{

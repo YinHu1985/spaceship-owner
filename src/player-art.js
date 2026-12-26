@@ -67,7 +67,7 @@ export function drawWingDrone(ctx,ship={}, {detail=true,thrust=1,flash=0,bank=0}
   const lean=Math.max(-1,Math.min(1,Number(bank)||0));
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   if(lean){
-    ctx.translate(0,-11);ctx.rotate(lean*.08);ctx.translate(0,11);
+    ctx.translate(0,-11);ctx.rotate(lean*.24);ctx.translate(0,11);
   }
   if(flame){
     ctx.beginPath();ctx.moveTo(-1.9,8);ctx.lineTo(0,8+6*flame);ctx.lineTo(1.9,8);

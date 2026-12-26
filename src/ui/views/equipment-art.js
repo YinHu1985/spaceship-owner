@@ -393,6 +393,10 @@ const attachments = {
   linked_fire: controller(
     line('M19 31 41 52 19 73', cyan, 6)
     + lamp(19, 31, 10, cyan) + lamp(41, 52, 10, mint) + lamp(19, 73, 10, cyan)),
+  drone_autonomy: controller(
+    line('M23 23H17V31M37 23H43V31M17 36V42H23M43 36V42H37', amber, 4)
+    + disk(30, 32, 5, coral) + disk(30, 32, 2, white)
+    + group('translate(30 65) scale(2)', renderDockedDrone())),
 };
 
 const materials = {

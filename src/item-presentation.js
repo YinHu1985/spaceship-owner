@@ -1,6 +1,8 @@
 /** Shared item vocabulary. These helpers only read templates or resolved instances. */
 import { CATALOG, RARITIES } from './catalog.js';
 import { resolveItem } from './equipment.js';
+import { starterLayout } from './starter-layout.js';
+import { isWeaponDefinition } from './weapon-profiles.js';
 
 export const ITEM_CATEGORY_LABELS=Object.freeze({weapon:'武装系统',drone:'无人机',energy:'能源系统',defense:'防御系统',engine:'动力系统',utility:'辅助系统',ai:'驾驶智能',commodity:'贸易货物',material:'改造材料'});
 const COMPACT_CATEGORIES=Object.freeze({weapon:'武装',energy:'能源',defense:'防御',engine:'动力',utility:'辅助'});
@@ -11,6 +13,14 @@ export const AI_NAMES=Object.freeze(['基础驾驶','基础驾驶','战术规避
 const definition=item=>item?.name&&item?.stats?item:resolveItem(item);
 const precise=value=>Number((Number(value)||0).toFixed(2)).toLocaleString('zh-CN');
 const pct=value=>Math.round(value*100);
+
+export function starterWeapons(hullType) {
+  const counts=new Map();
+  for(const [type] of starterLayout(hullType)) {
+    if(isWeaponDefinition(CATALOG[type]))counts.set(type,(counts.get(type)||0)+1);
+  }
+  return [...counts].map(([type,count])=>CATALOG[type].name+(count>1?' ×'+count:'')).join(' · ');
+}
 
 export function itemDisplayName(item,{includeEnhancements=true}={}) {
   const d=definition(item);if(!d)return '未知物品';
@@ -58,6 +68,7 @@ function attachmentEffect(def) {
     case 'missile_cluster': return `母弹可拦截 · ${m.clusterCount} 枚实弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
     case 'swing_mount': return `往复扫射 ±${Math.round(m.swingAngle*180/Math.PI)}° · ${rate}`;
     case 'linked_fire': return `剩余冷却 −${pct(m.linkBoost)}% · 每门每轮限一次 · 仍须耗电`;
+    case 'drone_autonomy': return `自主寻敌 · 无目标返航 · 每发耗能 +${pct(m.energyMultiplier-1)}%`;
     case 'beam_ripple': return `波宽 ${m.rippleMaxWidth} · 至多 ${m.rippleMaxTargets} 个目标 · ${rate}`;
     case 'kinetic_spread': return `${m.projectileCount} 枚实弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
     case 'missile_salvo': return `${m.projectileCount} 枚导弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
@@ -73,7 +84,10 @@ export function weaponVolleyText(weapon) {
 }
 
 export function weaponPatternText(weapon, family=weapon.family) {
-  if(family==='drone')return '每舱 1 架僚机 · 独立发射光束';
+  if(family==='drone'){
+    const flight=weapon.autonomous?'自主寻敌':weapon.id?'随舰飞行':'每舱 1 架僚机';
+    return `${flight} · 独立发射光束`;
+  }
   const labels=[];
   if(weapon.chargeTime)labels.push('蓄能光束');
   if(weapon.swingAngle)labels.push(`摆动扫射 ±${Math.round(weapon.swingAngle*180/Math.PI)}°`);

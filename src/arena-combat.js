@@ -61,7 +61,7 @@ export function createArenaCombat(options, createFlight) {
   }
   function frame() {
     const data=self.frame();
-    data.bullets.push(...rival.threats());
+    data.bullets.push(...rival.threats(true));
     data.arena={ability:rival.ability(),ship:{...ship}, seconds:Math.ceil((ROUND_TICKS-data.simTick)*COMBAT_STEP),
       drones:rival.drones().map(drone=>({...drone,y:COMBAT_HEIGHT-drone.y}))};
     return data;

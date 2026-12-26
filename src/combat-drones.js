@@ -1,17 +1,51 @@
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from './combat-world.js';
+import { createDroneGuidance, flyTo } from './combat-drone-guidance.js';
 
 export const DRONE_MUZZLE_Y = -11;
 export const isDrone = weapon => weapon.family === 'drone' || weapon.type === 'drone'
-  || (typeof weapon.type === 'string' && weapon.type.startsWith('drone_'));
+  || /^drone_(green|blue|purple|orange|red)$/.test(weapon.type);
 const COLUMNS = 10;
+const ROW_GAP = 36;
+const PILOT_GAP = 37;
+const clamp = (n, min, max) => Math.max(min, Math.min(max,n));
 const distance = column => 58 + Math.floor(column / 2) * 34;
 export const droneLane = index => (index % 2 ? 1 : -1) * distance(index % COLUMNS);
 
+function releaseTarget(drone) {
+  if (drone.targetId == null) return;
+  drone.targetId = null;
+  drone.trackX = null;
+  drone.returning = true;
+}
+
+// Damped tracking at 60 Hz. Keep a little momentum through a turn, but
+// don't store up a huge overshoot when recalling a distant carrier sortie.
+function follow(drone, x, y, player, homeX, ahead, rowOffset) {
+  const dx = x - drone.x, dy = y - drone.y;
+  drone.vx = Math.abs(dx) > 36 ? dx*.23 : drone.vx*.60 + dx*.095;
+  drone.vy = Math.abs(dy) > 75 ? dy*.23 : drone.vy*.66 + dy*.069;
+  // Stop the inside wing sliding across the pilot on a hard reversal.
+  const nextX = drone.x + drone.vx;
+  drone.x = Math.abs(dx)>36 ? nextX : clamp(nextX,homeX-21,homeX+21);
+  drone.x = clamp(drone.x, 14, W - 14);
+  // Ease into the wall fold without pushing into neighbouring columns.
+  let nextY = drone.y + drone.vy;
+  const side = Math.abs(drone.x - player.x);
+  if (side < PILOT_GAP && Math.abs(dy) < 180) {
+    const rise = Math.sqrt(PILOT_GAP*PILOT_GAP - side*side) + rowOffset;
+    const lifted = ahead ? Math.min(nextY, player.y-rise) : Math.max(nextY, player.y+rise);
+    nextY = clamp(lifted,drone.y-12,drone.y+12);
+  }
+  drone.y = clamp(nextY, 16, H - 16);
+  drone.bank += (clamp(drone.vx/5, -1, 1) - drone.bank)*.32;
+}
+
 // Positions are part of the fixed-step world. A gun and its drawing always
 // share the same origin, including manual shots between simulation steps.
-export function createDroneWing() {
+export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
   let bays = [], aircraft = new Map();
-  let left, right, span;
+  let left, right, span, lastX;
+  let turn = 0;
   const repairs=new Map(), health=new Map();
   function available(id,time) {return (repairs.get(id)??0)<=time;}
   function absorb(shot,time) {
@@ -32,24 +66,33 @@ export function createDroneWing() {
     // Reserve the slots of switched-off bays so a mode change cannot reshuffle the wing.
     bays = weapons.filter(isDrone);
     const columns = Math.min(bays.length, COLUMNS);
-    if (!columns) { aircraft.clear(); return; }
+    if (!columns) { aircraft.clear(); turn=0; return; }
     left = 20 + distance(columns - 1);
     right = columns === 1 ? W : W - 20 - distance(columns - 2);
-    span = Math.floor((bays.length - 1) / COLUMNS) * 36;
+    span = Math.floor((bays.length - 1) / COLUMNS) * ROW_GAP;
     const active = new Map();
     for (const bay of bays) {
-      if (bay.mode !== 'off') active.set(bay.id, aircraft.get(bay.id) || { id:bay.id, bank:0, flash:0 });
+      if (bay.mode === 'off') continue;
+      const drone = aircraft.get(bay.id) || { id:bay.id, vx:0, vy:0, bank:0, flash:0 };
+      if (!bay.autonomous) releaseTarget(drone);
+      active.set(bay.id, drone);
     }
     aircraft = active;
-    update(player,elapsed,true);
+    update(player,elapsed,{initial:true});
   }
 
-  function update(player,elapsed,initial=false,targets=null) {
-    if (!aircraft.size) return;
+  function update(player,elapsed,{initial=false,enemies=[],sortie=false}={}) {
+    if (!aircraft.size) { turn=0; return; }
+    const targets = sortie ? enemies.filter(e=>!e.dead && e.y>0 && e.y<H-80)
+      .sort((a,b)=>Number(!!b.boss)-Number(!!a.boss)||b.y-a.y) : null;
+    if (!initial) turn += (clamp((player.x-lastX)/5,-1,1)-turn)*.15;
+    lastX = player.x;
     // Keep the same lanes when skimming a wall. As the wing runs out of
     // lateral space, the pinned columns move ahead to clear the hull.
-    const center = Math.max(left, Math.min(right, player.x));
-    const top = Math.max(22, Math.min(H - 32 - span, player.y + 5 - span/2));
+    const center = clamp(player.x, left, right);
+    const top = clamp(player.y + 5 - span/2, 22, H - 32 - span);
+    const ahead = !span || player.y > span + 84;
+    const clear = ahead ? Math.max(16,player.y-span-56) : player.y+64;
     for (let i=0; i<bays.length; i++) {
       const drone = aircraft.get(bays[i].id);
       if (!drone || (initial && drone.x!==undefined)) continue;
@@ -59,34 +102,53 @@ export function createDroneWing() {
         health.delete(drone.id);
         drone.repairing=false;drone.hp=24;drone.x=player.x;drone.y=player.y;
       }
-      const lane = droneLane(i);
-      const phase = elapsed*2.4 + i*1.7;
-      let x = center + lane + Math.sin(phase)*4;
-      const fold = Math.max(0, Math.min(1, (58 - Math.abs(center + lane - player.x)) / 26));
-      const clear = player.y > span + 84 ? player.y - span - 56 : player.y + 64;
-      let y = top + (clear - top)*fold + Math.floor(i/COLUMNS)*36
-        + (Math.abs(lane)-58)*.07 + Math.cos(phase)*3;
-      if (initial) { drone.x=x; drone.y=y; continue; }
-      // Only carrier sorties can leave formation or be shot down.
+      drone.flash = Math.max(0,drone.flash-1/6);
+      // A sortie overrides guidance for its full duration, even between waves.
+      // Only the carrier order exposes drones to incoming fire.
       if(targets?.length){
+        releaseTarget(drone);
         const target=targets[i%targets.length];
-        x=Math.max(18,Math.min(W-18,target.x+Math.sin(phase)*14));
-        y=Math.min(H-35,target.y+(target.r||20)+95+18*(i%3));
+        const x=clamp(target.x+Math.sin(elapsed*2.4+i*1.7)*14,18,W-18);
+        const y=Math.min(H-35,target.y+(target.r||20)+95+18*(i%3));
         drone.hp??=health.get(drone.id)??24;
         drone.deployed=true;
-      }else if(drone.deployed)drone.deployed=false;
-      if(drone.deployed){
+        drone.vx=drone.vy=0;
         const scale=Math.min(1,10/Math.max(1,Math.hypot(x-drone.x,y-drone.y)));
-        drone.bank=Math.max(-1,Math.min(1,(x-drone.x)*scale/10));
+        drone.bank=(x-drone.x)*scale/10;
         drone.x+=(x-drone.x)*scale;drone.y+=(y-drone.y)*scale;
-        drone.flash=Math.max(0,drone.flash-1/6);
         continue;
       }
-      const dx = (x-drone.x)*.23;
-      drone.bank = Math.max(-1, Math.min(1, dx/7));
-      drone.x += dx;
-      drone.y += (y-drone.y)*.23;
-      drone.flash = Math.max(0,drone.flash-1/6);
+      if(drone.deployed)drone.deployed=false;
+      if (!initial && !sortie && bays[i].autonomous && guide(drone, enemies, elapsed)) {
+        drone.returning = false;
+        continue;
+      }
+      releaseTarget(drone);
+
+      // Fly short arcs around the existing firing lane. Most of the motion
+      // is fore/aft so a pilot can still line up a forward beam by hand.
+      const col = i % COLUMNS, rowY = Math.floor(i / COLUMNS)*ROW_GAP;
+      const lane = droneLane(i), homeX = center + lane;
+      const side = homeX-player.x;
+      // A pinned column needs a head start as the ship slides underneath it.
+      const closing = center === player.x ? 0 : Math.max(0,turn*Math.sign(side))*16;
+      const fold = clamp((58 - Math.abs(side) + closing)/26,0,1);
+      const homeY = top + (clear-top)*fold + (Math.abs(lane)-58)*.07*(1-fold);
+      const phase = elapsed*(1.85 + (col*3 % 5)*.14) + col*2.4 + escortSide*2.1;
+      const sweep = .73*Math.sin(phase) + .27*Math.sin(phase*1.8+1.6);
+      const surge = .76*Math.cos(phase) + .24*Math.sin(phase*2.2+.8);
+      // Columns 34 units apart need a narrower sweep. Stacked rows share
+      // the same arc, and compress their excursion as they approach a wall.
+      const width = Math.min(bays.length>2 ? 4.5 : 10, homeX-14, W-14-homeX, 10-7.5*fold);
+      const depth = Math.max(0,Math.min(32-28*fold,homeY-19,H-19-span-homeY));
+      const x = homeX + width*sweep;
+      const y = homeY + rowY + depth*(.78*surge - .22*turn*Math.sign(lane));
+      if(initial){drone.x=x;drone.y=y;}
+      else if (drone.returning && Math.hypot(x-drone.x,y-drone.y)>22) flyTo(drone,x,y);
+      else {
+        if (drone.returning) drone.returning = false;
+        follow(drone,x,y,player,homeX,ahead,ahead ? span-rowY : rowY);
+      }
     }
   }
   return {

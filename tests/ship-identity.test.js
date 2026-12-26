@@ -7,14 +7,13 @@ const hulls=Object.keys(G.HULL_TYPES);
 const copy=value=>JSON.parse(JSON.stringify(value));
 const installed=item=>Number.isInteger(item.x)&&Number.isInteger(item.y);
 
-test('new ships retain their own bay shape and the same starter modules and cargo',()=>{
-  const baseline=G.createGame(814);
+test('new ships retain their own bay shape with valid independent fitted and cargo items',()=>{
   for(const hullType of hulls){
     const state=G.createGame(814,undefined,{hullType,color:'red',name:'试航'});
     assert.equal(state.ship.hullType,hullType);
     assert.deepEqual(G.getCargoSize(state),{width:8,height:8});
-    assert.deepEqual(state.items.map(item=>[item.id,item.type]),baseline.items.map(item=>[item.id,item.type]));
-    assert.equal(state.items.filter(installed).length,7);
+    assert.equal(new Set(state.items.map(item=>item.id)).size,state.items.length);
+    assert.ok(state.items.filter(installed).length>=7);
     assert.equal(state.items.filter(item=>!installed(item)).length,2);
     for(const item of state.items){
       assert.equal(installed(item)

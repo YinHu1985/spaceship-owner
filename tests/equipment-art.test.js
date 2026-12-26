@@ -45,12 +45,16 @@ test('rotated tiles, battle bay and catalog share the drawing and preserve tier 
   const installed = state.items.filter(item => Number.isInteger(item.x));
   assert.ok(installed.length > 0);
   for (const item of installed) assert.ok(battle.includes(moduleArt(item.type)), item.type);
-  const examples = ['refit_core', 'ai_advanced', 'siegebeam', 'reactor', 'drone', 'beam_green'];
+  const examples = ['refit_core', 'ai_advanced', 'siegebeam', 'reactor', 'drone', 'beam_green',
+    'drone_autonomy_green', 'drone_autonomy_blue', 'drone_autonomy_purple'];
   const catalog = renderCatalogRows({ items: examples.map(type => [type, CATALOG[type]]) });
   for (const type of examples) {
-    const tile = renderSlotItem({item: { type, rotation: 1 }, x: 0, y: 0});
-    assert.match(tile, /rotate\(90deg\)/);
-    for (const html of [tile, catalog]) {
+    const tiles = [0, 1, 2, 3].map(rotation => {
+      const tile = renderSlotItem({item: { type, rotation }, x: 0, y: 0});
+      assert.ok(tile.includes(`rotate(${rotation*90}deg)`), type);
+      return tile;
+    });
+    for (const html of [...tiles, catalog]) {
       assert.ok(html.includes(moduleArt(type)), type);
       assert.ok(html.includes(`--rarity-bg:${RARITIES[CATALOG[type].rarity].bg}`), type);
     }

@@ -13,15 +13,15 @@ import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { getRippleShape } from './combat-ripple.js';
-import { drawDefensePulse, drawExplosion, drawHostileProjectile } from './combat-effects.js';
+import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissileTrails, missileFlame } from './combat-effects.js';
 
 /** Canvas adapter. Never calls or mutates the simulation; cosmetics have their own RNG. */
 export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const appearance = normalizeShipIdentity(shipAppearance);
-  const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
-  const hostilePalette = { ...palette, beam: '#eda1ff' };
+  const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#d5edff' };
+  const hostilePalette = { ...palette, beam: '#eda1ff', missile: '#ff857b' };
   let quality = true;
   let viewport = { scale: 1, x: 0, y: 0, markSize: 1, ink: 1 };
   let visualSeed = (((Number(seed) || 1597334677) >>> 0) ^ 0x9e3779b9) >>> 0;
@@ -168,6 +168,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if(elapsed-e.hitAt<.08)ctx.globalAlpha=.7;
     // Hulls face their flight tangent, including the upward bank on withdrawal.
     if(!e.boss&&!e.surface&&Number.isFinite(e.heading))ctx.rotate(e.heading);
+    else if(e.modelId==='warhead'&&e.speed>0)ctx.rotate(Math.atan2(-(e.vx||0),e.speed));
     drawEnemyHull(ctx,e,{elapsed,quality});
     if(e.boss) {
       if(e.overload&&!e.suppressed)drawCommanderReactor(ctx,elapsed);
@@ -212,6 +213,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     for (let y = elapsed * 25 % 60; y < H; y += 60) {
       ctx.fillStyle = '#7895a544'; ctx.fillRect(20, y, 7, 1); ctx.fillRect(W - 27, y, 7, 1);
     }
+    drawMissileTrails(ctx, bullets, enemies, quality, viewport.ink);
     for (const p of pickups) {
       if(p.type==='equipment'){const def=CATALOG[p.itemType],cargo=def?.cargoOnly;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(def?.category==='material'?'材':cargo?'货':'装',0,5);ctx.font='12px system-ui';ctx.fillText(def?.name||'补给',0,-25);ctx.restore();continue;}
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(elapsed * .8);
@@ -248,7 +250,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.globalAlpha=escort?.58:1;
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
       if (b.clusterCount) {
-        drawClusterMissile(ctx,b,quality&&!escort);
+        drawClusterMissile(ctx,b,quality&&!escort,missileFlame(b));
       } else if (b.projectilePattern === 'ripple') {
         const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance });
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
@@ -272,8 +274,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         ctx.beginPath(); ctx.ellipse(b.x, b.y, 2.5, 6, Math.atan2(-b.vx, b.vy), 0, Math.PI * 2); ctx.fill();
       } else {
         ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
-        polygon([[-4, 4], [0, -7], [4, 4]], palette.missile);
-        ctx.fillStyle = '#ffd4a6'; ctx.fillRect(-1.5, 4, 3, 9 + Math.sin(elapsed * 30) * 3); ctx.restore();
+        polygon([[-4, 5], [-2, 0], [0, -8], [2, 0], [4, 5], [0, 3]], palette.missile);
+        ctx.fillStyle = '#7ed3ff'; ctx.fillRect(-1.5, 4, 3, 9 * missileFlame(b)); ctx.restore();
       }
     }
     ctx.globalAlpha=1;
@@ -327,7 +329,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.clusterCount)drawClusterMissile(ctx,b,quality);
+      if(b.clusterCount)drawClusterMissile(ctx,b,quality,missileFlame(b));
       else if(b.projectilePattern==='ripple'){
         const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance});
         ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);

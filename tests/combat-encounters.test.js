@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { MISSILE_GAP_TICKS } from '../src/missile-salvo.js';
+import { COMBAT_STEP, COMBAT_WIDTH as W } from '../src/combat-world.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
 import { resolveHit } from '../src/combat-damage.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
@@ -22,7 +24,7 @@ function sample(type,difficulty=5,seconds=15) {
     simulation.step();const snapshot=simulation.snapshot();
     maxHostile=Math.max(maxHostile,snapshot.projectiles.hostile);
     maxPatrols=Math.max(maxPatrols,snapshot.enemies.filter(enemy=>!enemy.boss&&!enemy.surface&&!enemy.supply).length);
-    for(const enemy of snapshot.enemies)if(!enemy.boss&&enemy.shots&&!firstVolleys[enemy.modelId])firstVolleys[enemy.modelId]=enemy.shots;
+    for(const enemy of snapshot.enemies)if(enemy.volleys===1)firstVolleys[enemy.modelId]=Math.max(firstVolleys[enemy.modelId]||0,enemy.shots);
   }
   return {snapshot:simulation.snapshot(),maxPatrols,maxHostile,firstVolleys};
 }
@@ -43,22 +45,89 @@ test('encounter roles change actual formation and projectile density at equal re
   }
 });
 
-test('a high-tier swarm bomber salvo stays readable as it reaches the pilot',()=>{
+test('a high-tier bomber staggers all six launchers and keeps separate lanes as its salvo reaches the pilot',()=>{
   const battle=make('swarm',{encounter:{difficulty:10,danger:5}});
+  let bomber;
   for(let tick=0;tick<600;tick++){
     battle.step();
-    const {bullets,player}=battle.frame();
-    const missiles=bullets.filter(b=>!b.friendly&&b.type==='missile');
-    if(!missiles.some(b=>b.y>player.y-100))continue;
-    const oldest=Math.min(...missiles.map(b=>b.life));
-    const salvo=missiles.filter(b=>b.life===oldest).sort((a,b)=>a.x-b.x);
-    assert.equal(salvo.length,6);
+    const {bullets,player,enemies}=battle.frame();
+    bomber??=enemies.find(e=>e.modelId==='bomber'&&e.shots);
+    if(!bomber)continue;
+    const salvo=bullets.filter(b=>b.weaponId?.startsWith('enemy-'+bomber.id+'-')).slice(0,6);
+    if(!salvo.some(b=>b.y>player.y-100))continue;
+    assert.equal(new Set(salvo.map(b=>b.weaponId)).size,6);
+    assert.deepEqual(salvo.map(b=>b.laneOffset),[-45,45,-27,27,-9,9]);
     for(let i=1;i<salvo.length;i++){
-      assert.ok(salvo[i].x-salvo[i-1].x>=salvo[i].r*2,'neighboring missiles keep distinct lanes');
+      const a=salvo[i-1],b=salvo[i];
+      assert.equal(Math.round((b.life-a.life)/COMBAT_STEP),MISSILE_GAP_TICKS);
+      for(const other of salvo.slice(0,i)){
+        assert.ok(Math.hypot(b.x-other.x,b.y-other.y)>=b.r*2,'neighboring missiles stay visually distinct');
+      }
     }
     return;
   }
   assert.fail('expected a bomber salvo to reach the pilot');
+});
+
+test('ordinary bombers, crawlers and carriers open the outer lanes first, then converge',()=>{
+  for(const [modelId,encounter] of [
+    ['bomber',{}],
+    ['crawler',{seed:0,danger:2,sceneContext:{stellarType:'yellow-star',nodeType:'combat'}}],
+    ['hive',{seed:2,danger:1,difficulty:1}]
+  ]){
+    const battle=make('balanced',{encounter});
+    let source;
+    for(let i=0;i<24*60&&!source;i++){
+      battle.step();
+      source=battle.snapshot().enemies.find(e=>e.modelId===modelId&&e.shots);
+    }
+    assert.ok(source,modelId);
+    const salvo=()=>battle.frame().bullets.filter(b=>b.type==='missile'&&b.weaponId?.startsWith('enemy-'+source.id+'-')).slice(0,3);
+    battle.step(2*MISSILE_GAP_TICKS);
+    assert.deepEqual(salvo().map(b=>Math.sign(b.arcOffset||0)),[-1,1,0]);
+    battle.step(100-2*MISSILE_GAP_TICKS);
+    const [left,right,center]=salvo();
+    assert.ok(left.x+20<center.x&&center.x+20<right.x,modelId+' opens three distinct lanes');
+    battle.step(80);
+    const [a,b]=salvo();
+    assert.ok(Math.abs(b.x-a.x)<(right.x-left.x)*.5,modelId+' converges after opening');
+  }
+});
+
+test('enemy launch angles tighten near the pilot and either wall',()=>{
+  const width=(x,y)=>{
+    const battle=make('balanced');
+    battle.setControls({target:{x,y}});
+    for(let i=0;i<300;i++){
+      battle.step();
+      const [left,right]=battle.frame().bullets.filter(b=>b.type==='missile');
+      if(right)return Math.atan2(right.vx,right.vy)-Math.atan2(left.vx,left.vy);
+    }
+    assert.fail('expected a missile pair');
+  };
+  const open=width(W/2,960);
+  assert.ok(open>.25);
+  for(const reduced of [width(18,960),width(W-18,960),width(W/2,310)])assert.ok(reduced>=0&&reduced<open*.4);
+});
+
+test('a bomber keeps the original pilot lock until its next volley, even with two escorts',()=>{
+  const escorts=['left','right'].map(id=>({ship:{id,hullType:'guardian'},stats:{...durable,hullType:'guardian'},hull:durable.maxHull}));
+  const battle=make('swarm',{escorts,encounter:{difficulty:10,danger:5}});
+  let bomberId;
+  for(let tick=0;tick<500;tick++){
+    battle.step();
+    const {enemies,bullets}=battle.frame();
+    bomberId??=enemies.find(e=>e.modelId==='bomber'&&e.shots)?.id;
+    if(!bomberId)continue;
+    const missiles=bullets.filter(b=>b.weaponId?.startsWith('enemy-'+bomberId+'-'));
+    if(missiles.length<12)continue;
+    for(let i=0;i<12;i++){
+      const target=(bomberId+Math.floor(i/6))%3;
+      assert.equal(missiles[i].escortTarget,target<2?target:undefined);
+    }
+    return;
+  }
+  assert.fail('expected two complete bomber salvos');
 });
 
 test('swarm ships are lighter targets and their commander is less durable without increasing incoming shot damage',()=>{

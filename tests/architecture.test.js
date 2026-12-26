@@ -33,8 +33,8 @@ const coreModules = new Set([
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js', 'location-profiles.js', 'campaign-pressure.js', 'campaign-operations.js', 'loot-rules.js',
   'events.js', 'event-catalog.js', 'visit-events.js', 'location-access.js',
   'voyage.js', 'investigation.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',
-  'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'combat-ripple.js',
-  'boss-parts.js', 'combat-bosses.js', 'combat-survival.js', 'combat-auxiliaries.js', 'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js', 'combat-drones.js',
+  'autopilot.js', 'enemy-types.js', 'battle-environment-data.js', 'combat-world.js', 'combat-guidance.js', 'missile-salvo.js', 'missile-trails.js', 'combat-ripple.js',
+  'boss-parts.js', 'combat-bosses.js', 'combat-survival.js', 'combat-auxiliaries.js', 'combat-formations.js', 'combat-maneuvers.js', 'combat-telemetry.js', 'combat-drones.js', 'combat-drone-guidance.js',
 ]);
 
 test('game rules depend only on platform-independent domain modules', () => {

@@ -42,7 +42,7 @@ function pressureSample(difficulty,seconds=12){return withBattleEnvironment(({ca
     if(i===239)early=s.enemyActivity;
     maxHostile=Math.max(maxHostile,s.projectiles.hostile);
     maxPatrol=Math.max(maxPatrol,s.enemies.filter(e=>!e.boss&&!e.supply).length);
-    for(const e of s.enemies)if(!e.boss&&e.shots>0&&!firstVolleys[e.modelId])firstVolleys[e.modelId]=e.shots;
+    for(const e of s.enemies)if(e.volleys===1)firstVolleys[e.modelId]=Math.max(firstVolleys[e.modelId]||0,e.shots);
     const dart=s.enemies.find(e=>e.modelId==='dart');
     if(dart&&dart.shots>previousDartShots){if(dartTimes.length<2)dartTimes.push(s.elapsed);previousDartShots=dart.shots;}
   }

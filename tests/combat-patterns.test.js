@@ -6,6 +6,7 @@ import { startCombat } from '../src/combat.js';
 import { MISSILE_SPEED, MISSILE_TURN_RATE, selectMissileTarget, updateMissileGuidance } from '../src/combat-guidance.js';
 import { CATALOG } from '../src/catalog.js';
 import { computeStats } from '../src/ship-stats.js';
+import { MISSILE_GAP_TICKS as gap } from '../src/missile-salvo.js';
 
 const missile = { id: 'missile', family: 'missile', attackType: 'missile', damage: 60, interval: 1.2, energyCost: 4, mode: 'manual' };
 const spread = { id: 'spread', family: 'cannon', attackType: 'kinetic', damage: 9, interval: .32, energyCost: 2,
@@ -27,7 +28,7 @@ const shots = events => events.filter(event => event.type === 'sound' && event.s
 
 test('every catalog modifier produces a live firing profile accepted by the simulation', () => {
   const families = { beam_ripple:'beam', kinetic_spread:'cannon', missile_salvo:'missile', missile_side:'missile',
-    beam_charge:'beam', missile_cluster:'missile', swing_mount:'railgun', linked_fire:'cannon' };
+    beam_charge:'beam', missile_cluster:'missile', swing_mount:'railgun', linked_fire:'cannon', drone_autonomy:'drone' };
   for(const [type,definition]of Object.entries(CATALOG).filter(([,definition])=>definition.weaponModifier)) {
     const family=families[definition.weaponModifier.kind],maxX=Math.max(...CATALOG[family].shape.map(([x])=>x));
     const state={ship:{upgrades:{}},items:[{id:'weapon',type:family,x:0,y:0,rotation:0,mode:'manual'},
@@ -36,26 +37,44 @@ test('every catalog modifier produces a live firing profile accepted by the simu
     const {simulation}=battle([]);
     assert.equal(simulation.updateLoadout(stats).ok,true,type);
     assert.equal(simulation.manualFire('weapon').ok,true,type);
+    if (family === 'missile' && stats.weapons[0].projectileCount > 2) simulation.step((stats.weapons[0].projectileCount - 1) * gap);
     assert.equal(friendly(simulation).length,stats.weapons[0].projectileCount||1,type);
     simulation.step(10);
     assert.ok(friendly(simulation).every(projectile=>[projectile.x,projectile.y,projectile.vx,projectile.vy].every(Number.isFinite)),type);
   }
 });
 
-test('missile salvos and kinetic fans launch every pellet together for one cost, cooldown and sound', () => {
+test('staggered missile salvos and simultaneous kinetic fans each pay one cost, cooldown and sound', () => {
   for (const weapon of [3,4,5,7].map(projectileCount => ({ ...missile, projectileCount }))
     .concat([3,5,7].map(projectileCount => ({ ...spread, projectileCount })))) {
     const { simulation, events } = battle([weapon]);
     assert.equal(simulation.manualFire(weapon.id).ok, true);
-    const projectiles = friendly(simulation), hud = simulation.snapshot();
+    const hud = simulation.snapshot();
+    if (weapon.attackType === 'missile') {
+      const launchVx = [friendly(simulation)[0].vx];
+      for (let fired = 1; fired < weapon.projectileCount; fired++) {
+        simulation.step(gap - 1);
+        assert.equal(friendly(simulation).length, fired);
+        simulation.step();
+        launchVx.push(friendly(simulation).at(-1).vx);
+      }
+      assert.ok(launchVx[0]<-160 && launchVx[1]>160);
+      for(let i=0;i+1<launchVx.length;i+=2)assert.ok(launchVx[i]<0 && launchVx[i+1]>0);
+      assert.ok(Math.abs(launchVx.at(-1))<Math.abs(launchVx[0]));
+    }
+    const projectiles = friendly(simulation);
     assert.equal(projectiles.length, weapon.projectileCount);
     assert.ok(projectiles.every(projectile => projectile.damage === weapon.damage));
     assert.equal(hud.energy, base.energy - weapon.energyCost);
     assert.equal(hud.weaponStatus[0].cooldownRemaining, weapon.interval);
     assert.equal(hud.weaponStatus[0].shots, 1);
+    assert.equal(simulation.snapshot().energy, hud.energy);
+    assert.equal(simulation.snapshot().report.totals.projectiles, weapon.projectileCount);
     assert.equal(shots(events).length, 1);
-    assert.ok(projectiles[0].vx < 0 && projectiles.at(-1).vx > 0);
-    assert.ok(Math.abs(projectiles.reduce((sum, projectile) => sum + projectile.vx, 0)) < 1e-8);
+    if (weapon.attackType === 'kinetic') {
+      assert.ok(projectiles[0].vx < 0 && projectiles.at(-1).vx > 0);
+      assert.ok(Math.abs(projectiles.reduce((sum, projectile) => sum + projectile.vx, 0)) < 1e-8);
+    }
     assert.equal(simulation.manualFire(weapon.id).ok, false);
     assert.equal(friendly(simulation).length, weapon.projectileCount);
   }
@@ -94,7 +113,11 @@ test('multiple racks and pellets distribute stable locks across visible enemies'
     const { simulation } = battle(weapons);
     simulation.step(180);
     assert.equal(simulation.frame().enemies.filter(enemy => enemy.y + enemy.r >= 0).length, 4);
-    for (const weapon of weapons) simulation.manualFire(weapon.id);
+    for (const [index, weapon] of weapons.entries()) {
+      if (index) simulation.step(gap);
+      assert.ok(simulation.manualFire(weapon.id).ok);
+    }
+    if (weapons.length === 1) simulation.step(2 * gap);
     const locks = friendly(simulation).map(projectile => projectile.targetId);
     assert.equal(new Set(locks).size, 3);
     assert.ok(locks.every(id => id !== null));
@@ -125,7 +148,8 @@ test('side launch is independent of salvo size, bends forward without a side tar
   simulation.manualFire('missile'); simulation.manualFire('drone');
   const initial = friendly(simulation), side = initial.find(projectile => projectile.weaponId === 'missile');
   assert.equal(side.vy, 0);
-  assert.equal(Math.abs(side.vx), MISSILE_SPEED);
+  assert.equal(Math.abs(side.vx), side.speed);
+  assert.ok(Math.abs(side.speed/MISSILE_SPEED-1) < .08);
   assert.equal(initial.find(projectile => projectile.weaponId === 'drone').guided, undefined);
   simulation.step(30);
   const turned = friendly(simulation).find(projectile => projectile.weaponId === 'missile');
@@ -148,6 +172,11 @@ test('live pattern changes preserve cooldowns and every in-flight projectile kee
     assert.equal(simulation.snapshot().energy, before.energy);
     assert.equal(simulation.snapshot().weaponStatus[0].cooldownRemaining, before.weaponStatus[0].cooldownRemaining);
     assert.equal(simulation.manualFire(weapon.id).ok, false);
+    if (weapon.attackType === 'missile') {
+      simulation.step(2 * gap);
+      assert.equal(friendly(simulation).length, 3);
+      assert.ok(friendly(simulation).every(p => p.damage === weapon.damage && p.launchMode === 'side'));
+    }
     if (weapon === ripple) {
       const view = simulation.frame(); view.bullets[0].rippleHitIds.push(999);
       assert.deepEqual(friendly(simulation)[0].rippleHitIds, [], 'renderer snapshots cannot alter hit memory');
@@ -168,7 +197,8 @@ test('one missile salvo meets interception and fixed reduction separately for ev
   // The pulse also suppresses the ship's point defense for two seconds.
   simulation.step(121);
   boss = simulation.frame().enemies.find(enemy => enemy.boss);
-  simulation.setControls({target:{x:boss.x,y:boss.y+220}});simulation.step(5);simulation.setControls({});
+  // Use a close volley to keep the moving hangars within reach of all seven rounds.
+  simulation.setControls({target:{x:boss.x,y:boss.y+180}});simulation.step(5);simulation.setControls({});
   const hp = boss.hp, eventCount = events.length;
   simulation.manualFire(weapon.id); simulation.step(100);
   const interceptions = events.slice(eventCount).filter(event => event.type === 'intercept').length;

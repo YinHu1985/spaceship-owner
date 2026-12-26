@@ -12,7 +12,7 @@ const original={
   scanner:[210,{scanner:1},[[0,0],[1,0]]],repairbot:[280,{repair:15},[[0,0],[0,1]]],prism:[190,{},[[0,0]]],ai_basic:[180,{aiLevel:2,aiDamageBonus:.08},[[0,0]]],ai_tactical:[420,{aiLevel:3,aiDamageBonus:.16},[[0,0],[0,1]]],ai_advanced:[760,{aiLevel:3,aiDamageBonus:.25},[[0,0],[0,1],[1,1]]],
 };
 test('all numeric module families have six distinct named increasing tiers',()=>{
-  assert.equal(Object.values(CATALOG).filter(def=>!def.legacy).length,135);assert.equal(NUMERIC_FAMILIES.length,13);
+  assert.equal(Object.values(CATALOG).filter(def=>!def.legacy).length,138);assert.equal(NUMERIC_FAMILIES.length,13);
   assert.deepEqual(Object.keys(RARITIES),['white','green','blue','purple','orange','red']);
   assert.equal(new Set(Object.values(CATALOG).map(d=>d.name)).size,Object.keys(CATALOG).length);
   for(const family of NUMERIC_FAMILIES){
@@ -49,8 +49,8 @@ test('variant adjacency uses family relationships and proportional source stats'
 test('equipment traders cap stock at blue and guarantee basic AI, EMP, wing drones and weapon modifiers',()=>{
   for(let seed=0;seed<80;seed++){
     const s=createGame(seed),npc=getCommercialNpcs(s).find(n=>n.stockRule==='standard'),stock=getShop(s,npc.id);
-    assert.equal(stock.length,22);assert.ok(stock.every(i=>!CATALOG[i.type].cargoOnly && RARITIES[CATALOG[i.type].rarity].order<=2));
-    for(const type of ['ai_basic','ai_tactical','emp','missile','drone','missile_salvo_green','beam_ripple_green','kinetic_spread_green','missile_side_green','beam_charge_green','missile_cluster_green','swing_mount_green','linked_fire_green'])assert.ok(stock.some(i=>i.type===type));
+    assert.equal(stock.length,23);assert.ok(stock.every(i=>!CATALOG[i.type].cargoOnly && RARITIES[CATALOG[i.type].rarity].order<=2));
+    for(const type of ['ai_basic','ai_tactical','emp','missile','drone','missile_salvo_green','beam_ripple_green','kinetic_spread_green','missile_side_green','beam_charge_green','missile_cluster_green','swing_mount_green','linked_fire_green','drone_autonomy_green'])assert.ok(stock.some(i=>i.type===type));
     assert.strictEqual(getShop(s,'standard'),stock);
   }
 });

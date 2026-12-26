@@ -3,17 +3,23 @@ import { renderEnemyGuide } from './enemy-guide.js';
 import { CATALOG, RARITIES } from './catalog.js';
 import { getBaseWeaponProfile } from './weapon-profiles.js';
 import { HULL_TYPES } from './hull-types.js';
+import { COMBAT_STEP } from './combat-world.js';
+import { MISSILE_GAP_TICKS } from './missile-salvo.js';
+import { starterWeapons } from './item-presentation.js';
 import { HULL_BAYS, hullDimensions, MAX_GRID_LEVEL, FLEET_CARGO } from './ship-config.js';
 import { partSources } from './fleet-rules.js';
 
 const modifierTiers=family=>Object.values(CATALOG).filter(def=>def.family===family).sort((a,b)=>RARITIES[a.rarity].order-RARITIES[b.rarity].order);
 const modifierValues=(family,key,format=value=>value)=>modifierTiers(family).map(def=>format(def.weaponModifier[key])).join(' / ');
+const modifierCount=new Set(Object.values(CATALOG).filter(def=>def.weaponModifier).map(def=>def.family)).size;
+const droneMountNote=`把${modifierTiers('drone_autonomy').map(def=>def.name).join('、')}中的任意一件放在无人机舱旁，僚机就会自主寻敌。三档索敌方式相同，绿、蓝、紫每发耗能分别增加 ${modifierValues('drone_autonomy','energyMultiplier',ratio=>Math.round((ratio-1)*100)+'%')}。伤害与射速不变。`;
 const droneProfile=getBaseWeaponProfile(CATALOG.drone);
 const missileProfile=getBaseWeaponProfile(CATALOG.missile);
 const gearCount=Object.values(CATALOG).filter(def=>!def.cargoOnly&&!def.legacy).length;
 const cargoSize=`${FLEET_CARGO.width}×${FLEET_CARGO.height}`;
 const mainCapacities=Array.from({length:MAX_GRID_LEVEL+1},(_,level)=>hullDimensions('spinal',level).main.usable);
 const mountNotes=[
+  `同舰导弹分批发射，通常每隔 ${MISSILE_GAP_TICKS*COMBAT_STEP} 秒一批。同一发射器每批最多发射 2 枚。密集射击时会优先双发，必要时再缩短间隔。武库舰全弹发射也遵循此规则。其他武器和僚舰照常开火。`,
   `蓄能器让普通光束炮的射击间隔变为 3 倍，绿、蓝、紫单发伤害分别为原来的 ${modifierValues('beam_charge','damageMultiplier')} 倍。可搭配波纹。`,
   `集束弹头优先于齐射和侧射。每轮只发射一枚可击毁、可拦截的母弹。接近目标后分裂为 ${modifierValues('missile_cluster','clusterCount')} 枚扇形实弹，各自扣除装甲减伤。母弹本身不造成伤害。`,
   `摆动炮架让普通光束炮和两类实弹炮左右扫射，每侧最大偏角为 ${modifierValues('swing_mount','swingAngle',angle=>Math.round(angle*180/Math.PI)+'°')}。可搭配散射，同一门炮装有波纹时，波纹优先于摆动。`,
@@ -23,7 +29,7 @@ const hullNotes={
   spinal:'蓄力 0.45 秒后发射，跟随舰首移动。每 0.15 秒独立结算一次光束伤害，基础伤害 30，不消耗电能。',
   assault:'沿移动方向冲刺，静止时向前突进。突进时免疫碰撞伤害，仍会被敌弹击中。每次冲撞对同一目标只结算一次动能伤害。',
   guardian:'两面护盾各有独立耐久，舰上护盾容量越高，耐久越高。破碎 5 秒后恢复。',
-  carrier:'编队飞行时僚机不会受击。出击时僚机会离舰索敌、加快射击，也可能被击落。击落后需要 4 秒重建。',
+  carrier:'集中出击会接管随舰和自主寻敌的僚机，加快射击。出击期间僚机会挡弹，被击落后需要 4 秒重建。出击结束后恢复各自的飞行方式。',
   arsenal:'每门已启用的常规舰炮或导弹发射器最多储备 2 轮，待命时储备更快。齐射也会动用手动武器并消耗电能。',
 };
 
@@ -55,7 +61,7 @@ const TOPIC_SECTIONS = {
       '游戏中点击顶部的返回主菜单，或暂停菜单中的同名按钮，可以回到标题画面。同一页面中继续游戏会保留暂停的战斗；刷新页面后，未完成遭遇会从准备界面重新开始。',
     ]],
     ['开局舰船', [
-      '八种舰型各有一种固有能力和独特的主仓轮廓，默认主炮舰。预览图中金色格为配装示例，实际开局按舰型安放标准装备。',
+      '八种舰型各有初始武装、固有能力和主仓轮廓。默认主炮舰。选舰时可查看随舰武器，金色格标出初装占用的舱位。',
       '起始舰船另有 2 个本型回收零件。停靠空间站后，打开顶栏「编队」可购买新舰、指定旗舰，再编入最多两艘 AI 僚舰。',
       '可选六种舰体涂装，输入最多 16 字的舰名，或点随机舰名从预设名称池抽选。舰名不含“号”；空白名称使用游隼。舰名与涂装随存档保留，并显示在标题、整备和战斗中，不改变装备属性或碰撞范围。',
     ]],
@@ -84,7 +90,7 @@ const TOPIC_SECTIONS = {
   hulls: [
     ['编队与购舰', [
       '打开顶栏「编队」，或从星港船坞进入「编队与购舰」。购舰和升级需要信用点、合金与该型号的回收零件。击毁对应敌舰有概率回收，战斗胜利后计入零件库存，不占货仓。',
-      '「购入新舰」可查看八种舰型的舱位、配装示例、能力、零件来源和价格。同一型号可以买多艘。新舰配有标准装备，购入后待命。',
+      '「购入新舰」可查看各舰型的舱位、初始武装、能力、零件来源和价格。同一型号可以买多艘。新舰按选舰预览配装，购入后待命。',
       '在「编队 → 我的舰船」中选中任一艘船，点「舱室配装」或「舰体升级」直达相应页面。也可以在这两页点击「选择舰船」切换整备对象。选船不会更换旗舰或改变编队。要亲自驾驶该船，在「编队」中点「设为旗舰」。',
       `每艘船独立保留装备、快捷键、升级与受损状态。全舰队共用一个 ${cargoSize} 货仓。更换旗舰时，货物、位置与朝向保持不变。`,
       '换旗舰、调整僚舰、购舰、维修和升级都需要停靠可用的空间站。遭遇中、港口服务封锁或有待收取物品时无法办理。',
@@ -98,7 +104,7 @@ const TOPIC_SECTIONS = {
     ]],
     ...Object.values(HULL_TYPES).map(hull=>[
       `${hull.name} · ${hull.abilityName} · ${hull.cooldown?'冷却 '+hull.cooldown+' 秒':'自由切换'}`,
-      [hull.description,hullNotes[hull.key],`${HULL_BAYS[hull.key].name} · 配装示例 · ${HULL_BAYS[hull.key].example}`,`回收来源 · ${partSources(hull.key)}`].filter(Boolean),
+      [hull.description,hullNotes[hull.key],`初始武装 · ${starterWeapons(hull.key)}`,`${HULL_BAYS[hull.key].name} · 配装示例 · ${HULL_BAYS[hull.key].example}`,`回收来源 · ${partSources(hull.key)}`].filter(Boolean),
     ]),
   ],
   'enemy-rules': [
@@ -134,9 +140,10 @@ const TOPIC_SECTIONS = {
       '每件装备都有独立序列号。相同名称的装备也会分别保存强化、附加属性与运行模式。',
     ]],
     ['武器挂件', [
-      `八类武器挂件各有绿、蓝、紫三档，均占 ${modifierTiers('missile_salvo')[0].shape.length} 格，基础价依次为 ${modifierTiers('missile_salvo').map(def=>def.price).join(' / ')}。挂件默认启动，不支持强化。`,
+      `${modifierCount} 类武器挂件各有绿、蓝、紫三档，均占 ${modifierTiers('missile_salvo')[0].shape.length} 格，基础价依次为 ${modifierTiers('missile_salvo').map(def=>def.price).join(' / ')}。挂件默认启动，不支持强化。`,
       '只改变边相邻且启用的兼容武器。同一门武器对同类挂件只取最高稀有度，不叠加；一个挂件可以同时支援多门相邻武器，每门分别冷却和耗能。斜角、货仓或关闭的挂件不会生效。',
-      '波纹适用于普通光束炮，散射适用于普通和重型实弹炮，齐射与侧射适用于导弹。挂件不影响轴向粒子炮、EMP 或无人机。战斗中可以关闭挂件，切换不会刷新武器冷却。',
+      '波纹适用于普通光束炮，散射适用于普通和重型实弹炮，齐射与侧射适用于导弹。挂件不影响轴向粒子炮或 EMP。战斗中可以关闭挂件，切换不会刷新武器冷却。',
+      droneMountNote,
       ...mountNotes,
     ]],
   ],
@@ -188,6 +195,7 @@ const TOPIC_SECTIONS = {
       '关闭：停止射击，不提供属性或邻接协同。',
       '自动：冷却完成且能源充足时自动发射；能源不足时按等待时间分配供能。',
       '手动：保留属性与协同，仅在点击发射时开火。悬停或聚焦武器格子可显示按钮，选中武器后也有常驻发射按钮。每次点击只发射一次，按住不会连发。',
+      '无人机舱控制开火方式，邻接的自主作战挂件控制飞行方式。设为手动后仍会自主寻敌。关闭挂件即可恢复随舰飞行并取消额外耗能。',
     ]],
     ['战斗中切换', [
       '战斗中可切换旗舰已安装装备的运行模式，不能移动、旋转、安装或卸载。暂停时可调模式，但不能发射。',
@@ -232,15 +240,20 @@ const TOPIC_SECTIONS = {
       '波纹穿透与持续光束可以多次命中，因此命中次数不是命中率。关闭、手动等待与正常冷却不算供能等待；受击按攻击类型分别列出，另列拦截与 EMP 清弹。',
     ]],
     ['无人机编队', [
-      '每个开启的无人机舱放出一架僚机，跟随主舰移动，从自己的炮口向前射击。编队飞行时僚机不会受击。舰载机母舰发动集中出击时，离舰的僚机可以挡弹，被击落后需 4 秒重建。',
+      '每个开启的无人机舱放出一架僚机，默认跟随主舰，从自己的炮口向前射击。',
+      droneMountNote,
+      '自主寻敌时，僚机会分散选取目标，保持距离并移动到射击位置。手动模式下仍需你开火。没有合适目标或关闭挂件时，僚机返回主舰。',
+      '随舰和自主寻敌时，僚机都不受击、不挡弹。母舰发动「集中出击」后会接管僚机 6 秒，期间可以挡弹，被击落后需 4 秒重建。出击结束后各机恢复原先的飞行方式。',
       `白色无人机每发光束造成 ${CATALOG.drone.stats.beam} 点伤害，间隔 ${droneProfile.interval} 秒，耗能 ${droneProfile.energyCost}。各舱独立冷却，共用舰船电池，可切换自动或手动开火，也可绑定快捷键。`,
       '无人机光束受护盾减伤。相邻扫描仪使僚机伤害提高 20%，导弹挂件、波纹挂件和聚焦棱镜对僚机无效。',
     ]],
     ['导弹与可变弹道', [
-      `白色导弹基础单发 ${CATALOG.missile.stats.missile} 伤害，间隔 ${missileProfile.interval} 秒，每轮耗能 ${missileProfile.energyCost}。导弹采用二维制导和有限转向速度，优先分配目标，目标失效后重新索敌。`,
+      `白色导弹基础单发 ${CATALOG.missile.stats.missile} 伤害，间隔 ${missileProfile.interval} 秒，每轮耗能 ${missileProfile.energyCost}。每枚导弹出膛时独立选敌，先直飞一段随机距离再转向。目标被击毁后，可重新锁定前方敌人。`,
+      '齐射时导弹从两翼向中路交替出膛，再向目标合拢。贴近目标或战场边缘时，弹道自动收窄。己方导弹拖出蓝白尾迹，敌方为橙红色。',
       `波纹光束会沿前进方向扩宽，绿 / 蓝 / 紫每道最多命中 ${modifierValues('beam_ripple','rippleMaxTargets')} 个不同目标，同一目标每道只结算一次。散射与齐射分别产生 ${modifierValues('kinetic_spread','projectileCount')} 和 ${modifierValues('missile_salvo','projectileCount')} 枚弹体，每枚独立扣除固定减伤。`,
+      '敌我导弹在最后一段沿当前方向直飞，错过目标后不会掉头。迎面来弹进入近距离时，横移可以甩开追踪。',
       `侧射使导弹从舰体侧面向外发射，再转向追踪；绿 / 蓝 / 紫额外增加 ${modifierValues('missile_side','additionalProjectiles')} 枚。可以和齐射组合：弹数相加，齐射整轮伤害加上侧射赠弹的原单发伤害，再均分到所有弹体；冷却倍率相乘，耗能按两件挂件的额外倍率相加。`,
-      '挂件的耗能是整轮总额，不额外乘弹数。齐射弹头拆小后可能无法击穿高固定减伤；装配预览和武器详情显示实际每枚伤害、弹数、冷却及整轮耗能。',
+      '齐射每轮只扣一次电，冷却和联动也按整轮计算。拆分弹头后，单枚伤害可能不足以击穿高固定减伤。装配预览和武器详情显示每枚伤害、弹数、冷却及整轮耗能。',
       ...mountNotes,
     ]],
     ['自动驾驶', [
@@ -349,7 +362,7 @@ const TOPIC_SECTIONS = {
       '在对话中选择「看看你的货物」即可交易。交易结束后可返回原来的星图或设施。遭遇结束后才能交易。黑市即冒险者私人交易。',
       '每位 NPC 都是持久角色，拥有独立库存与资金；冒险者在不同地点出现时仍是同一个人。对话显示双方头像与选项，关系暂时统一显示友好，闲聊没有资源或关系变化。',
       '装备商出售白、绿、蓝色舰装。冒险者还可能携带紫色装备和极少量橙色装备。',
-      '装备商常备符合店主等级的导弹发射器和无人机舱，以及波纹、散射、齐射、侧射、蓄能、集束、摆动和联动八种绿色挂件。蓝色挂件参与随机补货，紫色挂件可从冒险者交易或对应战利品中取得。',
+      `装备商常备符合店主等级的导弹发射器和无人机舱，以及包括自主作战控制器在内的 ${modifierCount} 种绿色挂件。蓝色挂件参与随机补货，紫色挂件可从冒险者交易或对应战利品中取得。`,
       '货物商出售蓝、紫、橙三档贸易货物，主营本地特产，兼售外地货。每批数量受品种和店主等级影响，大宗商品供应较多。两位店主资金独立，都能收购可交易物品，只上架各自经营的品类。',
     ]],
     ['交换操作', [

@@ -113,19 +113,21 @@ function riskFor(route, bullets, enemies, horizon, level) {
 }
 // Center on the hull guns when available. With only wing fire and guided
 // missiles, lining the hull up with a small target can miss on both sides.
-function attackLine(player, target, weapons, width) {
+function attackLine(player, target, weapons, width, station) {
   if (!target) return width / 2;
-  let bestX = target.x, cost = Infinity, bayIndex = 0;
+  let bestX, cost = Infinity, bayIndex = 0, independent = false;
   for (const w of weapons) {
     const wing = isDrone(w);
     const offset = wing ? droneLane(bayIndex++) : 0;
     if (w.mode === 'off' || w.mode === 'manual' || w.attackType === 'missile' || w.behavior === 'emp') continue;
     if (!wing) return target.x;
+    // Reserve its original bay index but let the detached drone do the aiming.
+    if (w.autonomous) { independent = true; continue; }
     const x = clamp(target.x - offset, 35, width - 35);
     const score = Math.abs(x - player.x) + 10 * Math.abs(x + offset - target.x);
     if (score < cost) { bestX = x; cost = score; }
   }
-  return bestX;
+  return bestX ?? (independent ? station?.x ?? player.x : target.x);
 }
 
 function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station) {
@@ -175,7 +177,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
   }
 
-  const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width);
+  const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width, station);
   const cruiseY = station?.y ?? height * .82;
   if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);

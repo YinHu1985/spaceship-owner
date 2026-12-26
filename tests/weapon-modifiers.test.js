@@ -11,12 +11,54 @@ import { renderBattleModuleControls } from '../src/battle-bay.js';
 
 function fixture(family, modifier) {
   const state=createGame(804);state.items=[];
-  const gun=createOwnedItem(state,family,2,2),addon=createOwnedItem(state,modifier,family==='missile'?4:3,2);
+  const gun=createOwnedItem(state,family,2,2);
+  const width=1+Math.max(...resolveItem(gun).shape.map(([x])=>x));
+  const addon=createOwnedItem(state,modifier,gun.x+width,gun.y);
   state.items.push(gun,addon);
   return {state,gun,addon};
 }
 const profile=(state,id)=>computeStats(state).weapons.find(weapon=>weapon.id===id);
 const round=value=>Math.round(value*10000)/10000;
+
+test('autonomy tiers only increase drone firing cost and combine with scanner and bay refits',()=>{
+  for(const [index,tier] of ['green','blue','purple'].entries()){
+    const {state,gun}=fixture('drone',`drone_autonomy_${tier}`);
+    const first=computeStats(state),w=first.weapons[0];
+    assert.equal(w.autonomous,true);
+    assert.deepEqual(w.modifierFamilies,['drone_autonomy']);
+    assert.equal(w.energyCost,[1.62,1.44,1.26][index]);
+    assert.equal(first.fireEnergyPerSecond,[5.4,4.8,4.2][index]);
+    assert.equal(first.totalDps,50);
+    gun.type='drone_blue';
+    gun.enhancements={power:1,cooldown:1,efficiency:2};
+    state.items.push(createOwnedItem(state,'scanner',2,1));
+    const upgraded=profile(state,gun.id),base=resolveItem(gun);
+    assert.equal(upgraded.damage,round(base.stats.beam*1.2));
+    assert.equal(upgraded.interval,base.weapon.interval);
+    assert.equal(upgraded.energyCost,round(base.weapon.energyCost*[1.8,1.6,1.4][index]));
+  }
+});
+
+test('one autonomy controller supports edge-adjacent bays only, with independent modes and best tier per bay',()=>{
+  const state=createGame(804),left=createOwnedItem(state,'drone',0,1),right=createOwnedItem(state,'drone',4,1);
+  const diagonal=createOwnedItem(state,'drone',0,3),beam=createOwnedItem(state,'beam',3,3);
+  const shared=createOwnedItem(state,'drone_autonomy_green',3,1);
+  const better=createOwnedItem(state,'drone_autonomy_purple',0,0,1);
+  state.items=[left,right,diagonal,beam,shared,better];
+  left.mode='manual';
+  const stats=computeStats(state);
+  assert.deepEqual(stats.weapons.map(w=>[w.mode,!!w.autonomous,w.energyCost]),[
+    ['manual',true,1.26],['auto',true,1.62],['auto',false,.9],['auto',false,1.05],
+  ]);
+  assert.deepEqual(stats.synergies.map(s=>s.ids),[[left.id,better.id],[right.id,shared.id]]);
+  better.mode='off';
+  assert.equal(profile(state,left.id).energyCost,1.62);
+  right.mode='off';
+  assert.equal(profile(state,right.id).autonomous,undefined);
+  shared.mode='off';
+  assert.equal(profile(state,left.id).energyCost,.9);
+  assert.equal(computeStats(state).synergies.length,0);
+});
 
 test('ripple tiers retain cannon damage and form finite waves without changing charged weapons',()=>{
   for(const [index,tier] of ['green','blue','purple'].entries()){

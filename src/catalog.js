@@ -6,8 +6,8 @@ const BASE_CATALOG = {
   beam: { name: '红激光炮', category: 'weapon', color: '#6de0ce', shape: [[0,0],[0,1],[0,2]], price: 290, description: '每门炮独立发射一次光束攻击，双芯外观只结算一次伤害。敌方护盾提供固定减伤。', stats: { beam: 18 }, synergy: '相邻电池：光束伤害 +20%' },
   cannon: { name: '物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2]], price: 230, description: '可靠的实弹火力，少量电能驱动炮机。被装甲削弱。', stats: { kinetic: 13 }, synergy: '相邻装甲：实弹伤害 +15%' },
   railgun: { name: '重型物质炮', category: 'weapon', color: '#e5b86d', shape: [[0,0],[0,1],[0,2],[0,3]], price: 510, description: '重型实弹武器，提供强力直线火力。', stats: { kinetic: 29 }, synergy: '相邻装甲：实弹伤害 +15%' },
-  missile: { name: '高爆导弹发射器', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[0,1],[1,1]], price: 360, description: '每枚追踪导弹造成 60 点制导伤害，独立结算敌方防空减伤。消耗电能，可绕过装甲。', stats: { missile: 60 }, synergy: '相邻扫描仪：制导伤害 +20%；边相邻齐射火控器：多弹齐射' },
-  drone: { name: '遥控无人机舱', category: 'drone', color: '#76cedc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '部署一架随舰飞行的光束僚机。', stats: { beam: 15 }, synergy: '相邻扫描仪使本架僚机的光束伤害提高 20%' },
+  missile: { name: '高爆导弹发射器', category: 'weapon', color: '#dc98dc', shape: [[0,0],[1,0],[0,1],[1,1]], price: 360, description: '每枚追踪导弹造成 60 点制导伤害，独立结算敌方防空减伤。消耗电能，可绕过装甲。同舰的导弹发射器依次开火。', stats: { missile: 60 }, synergy: '相邻扫描仪：制导伤害 +20%；边相邻齐射火控器：多弹齐射' },
+  drone: { name: '遥控无人机舱', category: 'drone', color: '#76cedc', shape: [[0,0],[1,0],[2,0],[1,1]], price: 410, description: '部署一架随舰飞行的光束僚机。', stats: { beam: 15 }, synergy: '相邻扫描仪使本架僚机的光束伤害提高 20%。相邻自主作战挂件使其离舰寻敌，增加单发耗能。' },
   battery: { name: '化学蓄电池', category: 'energy', color: '#d9c476', shape: [[0,0],[1,0],[0,1],[1,1]], price: 180, description: '为所有武器提供 100 点驱动电能容量。每场战斗充满。', stats: { energy: 100 }, synergy: '相邻光束炮：光束伤害 +20%' },
   capacitor: { name: '电解电容器', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1]], price: 120, description: '紧凑储能模块，增加 55 点电能容量。', stats: { energy: 55 }, synergy: '相邻光束炮：光束伤害 +20%' },
   reactor: { name: '核裂变反应堆', category: 'energy', color: '#d9c476', shape: [[0,0],[0,1],[1,1]], price: 420, description: '每秒恢复 3.2 点电能。L 形结构适合填补舱内空隙。', stats: { regen: 3.2 }, synergy: '相邻电池：电能恢复 +25%' },
@@ -58,8 +58,8 @@ const roundStat=(key,value)=>Math.round(value*(['speed','regen'].includes(key)?1
 export function describeModuleStats(family,stats) {
   if(family==='beam')return `每次光束攻击伤害 ${stats.beam}，独立冷却与耗能；双芯外观只结算一次攻击。`;
   if(['cannon','railgun'].includes(family))return `实弹火力 +${stats.kinetic}。消耗少量驱动电能，敌方装甲可削弱伤害。`;
-  if(family==='missile')return `每枚追踪导弹造成 ${stats.missile} 点制导伤害，独立结算敌方防空减伤。边相邻齐射火控器可改为多弹齐射。`;
-  if(family==='drone')return `部署一架僚机，从机翼外侧向前发射光束，每发伤害 ${stats.beam}。每架独立冷却，消耗舰船电能，受敌方护盾减伤。关闭机舱可收回僚机。`;
+  if(family==='missile')return `每枚追踪导弹造成 ${stats.missile} 点制导伤害，独立结算敌方防空减伤。同舰的导弹发射器依次开火，边相邻齐射火控器可改为多弹齐射。`;
+  if(family==='drone')return `部署一架僚机，向前发射光束，每发伤害 ${stats.beam}。每架独立冷却，消耗舰船电能，受敌方护盾减伤。关闭机舱可收回僚机。`;
   if(['battery','capacitor'].includes(family))return `能量容量 +${stats.energy}，为所有武器提供驱动能源，每场战斗充满。`;
   if(family==='reactor')return `每秒恢复 ${stats.regen} 点能量。需要电池或电容提供储能容量。`;
   if(family==='armor')return `装甲耐久 +${stats.armor}，加入最大舰体；实弹固定减伤 ${stats.armorReduction}，多件按耐久加权。`;
@@ -94,7 +94,7 @@ const percent=value=>Math.round(value*100);
 addModifierFamily('missile_salvo',[
   ['分导火控器',3,.45,1.2],['多目标火控器',4,.38,1.3],['并行制导阵列',5,.33,1.4],
 ].map(([name,projectileCount,damageMultiplier,energyMultiplier])=>({name,projectileCount,damageMultiplier,intervalMultiplier:1.15,energyMultiplier})),
-  m=>`边相邻的普通导弹发射器每轮发射 ${m.projectileCount} 枚导弹，每枚造成原单发伤害的 ${percent(m.damageMultiplier)}%，各自独立结算减伤。发射冷却增加 15%，每轮耗能增加 ${percent(m.energyMultiplier-1)}%。不作用于无人机；同类仅最高稀有度生效，不叠加。可与侧向发射挂件组合，额外弹数相加，并加入原单发伤害预算后均分到每枚；冷却倍率相乘，耗能的额外倍率相加。`,
+  m=>`边相邻的普通导弹发射器每轮分批发射 ${m.projectileCount} 枚导弹，每枚造成原单发伤害的 ${percent(m.damageMultiplier)}%，各自独立结算减伤。发射冷却增加 15%，每轮耗能增加 ${percent(m.energyMultiplier-1)}%。不作用于无人机，同类仅最高稀有度生效，不叠加。可与侧向发射挂件组合，额外弹数相加，并加入原单发伤害预算后均分到每枚。冷却倍率相乘，耗能的额外倍率相加。`,
   '边相邻普通导弹：多弹齐射；不含无人机，同类仅最高稀有度生效');
 addModifierFamily('beam_ripple',[
   ['波束扩展器',160,3],['衍射整形器',220,4],['相控波束阵列',280,5],
@@ -134,6 +134,13 @@ addModifierFamily('linked_fire',[
 ],
   m=>`至少两门启用的普通武器与本件边相邻时，一门开火会使同组其他自动武器的剩余冷却缩短 ${percent(m.linkBoost)}%。每门每轮冷却最多受益一次，开火仍须正常耗能。可连接光束炮、实弹炮、重型实弹炮和导弹发射器。同类仅最高稀有度生效，不叠加。`,
   m=>`边相邻至少两门普通武器，开火使同组其他自动武器剩余冷却 −${percent(m.linkBoost)}%`);
+addModifierFamily('drone_autonomy',[
+  {name:'自主作战控制器',energyMultiplier:1.8},
+  {name:'战术寻敌计算机',energyMultiplier:1.6},
+  {name:'蜂群协调计算机',energyMultiplier:1.4},
+],
+  m=>`边相邻无人机舱的僚机离舰自主寻敌，无目标时返航。每发耗能增加 ${percent(m.energyMultiplier-1)}%，伤害和射速不变。手动模式仍需指令开火。母舰集中出击优先，结束后恢复自主作战。同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻无人机舱自主寻敌，单发耗能 +${percent(m.energyMultiplier-1)}%`);
 
 // Long-charge tactical weapons use their own profiles instead of projectile defaults.
 for(const [index,rarity]of Object.keys(RARITIES).entries()){

@@ -1,5 +1,11 @@
 import { swingOffset, triggerLinkedFire } from './combat-attachments.js';
 
+// Visit the outermost left/right lanes first, leaving the shortest path last.
+export function outsideIn(index, count) {
+  const pair = Math.floor(index / 2);
+  return index % 2 ? count - 1 - pair : pair;
+}
+
 // The muzzle and the flight axis belong to the pilot. Equipment supplies the
 // pattern. Both fleets use the same angular spacing and independent impacts.
 export function volleyAngles(weapon, time, aim=0) {

@@ -48,7 +48,7 @@ test('hull abilities are available without a binding and cannot be replaced or r
     assert.deepEqual(sim.snapshot(),frozen);
     assert.equal(sim.updateLoadout({...initial,hullType:type==='phase'?'spinal':'phase'}).ok,false);
     assert.deepEqual(sim.snapshot(),frozen);
-    const gun=ship.items.find(item=>item.type==='beam');
+    const gun=ship.items.find(item=>item.id===initial.weapons[0].id);
     gun.mode='off';
     assert.ok(sim.updateLoadout(computeStats(ship)).ok);
     assert.ok(sim.updateLoadout(initial).ok);

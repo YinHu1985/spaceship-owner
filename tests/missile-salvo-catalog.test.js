@@ -17,7 +17,7 @@ const variants = [
   { rarity: 'purple', count: 5, damage: .33, energy: 1.4, price: 5000 },
 ];
 const modifierFamilies = ['missile_salvo', 'beam_ripple', 'kinetic_spread', 'missile_side',
-  'beam_charge', 'missile_cluster', 'swing_mount', 'linked_fire'];
+  'beam_charge', 'missile_cluster', 'swing_mount', 'linked_fire', 'drone_autonomy'];
 
 test('missile and wing drone profiles use separate damage types and energy costs at every tier', () => {
   const missileDamage = [60, 77, 99, 129, 168, 219], droneDamage = [15, 19, 25, 32, 42, 55];
@@ -60,11 +60,12 @@ test('salvo controllers have three tradeable, non-refittable tiers with independ
   for (const rarity of ['white', 'orange', 'red']) assert.equal(familyVariant('missile_salvo', rarity), null);
 });
 
-test('ripple, spread and side-launch controllers declare precise independent modifiers without refit tracks', () => {
+test('ripple, spread, side-launch and drone controllers declare independent modifiers without refit tracks', () => {
   const definitions = {
     beam_ripple: variants.map((_, i) => ({ kind: 'beam_ripple', rippleMaxWidth: [160, 220, 280][i], rippleMaxTargets: [3, 4, 5][i], rippleGrowthDistance: 360, intervalMultiplier: 1.3, energyMultiplier: 1.2 })),
     kinetic_spread: variants.map((_, i) => ({ kind: 'kinetic_spread', projectileCount: [3, 5, 7][i], damageMultiplier: [.6, .42, .34][i], spreadAngle: [36, 54, 72][i] * Math.PI / 180, intervalMultiplier: 1.35, energyMultiplier: [1.35, 1.5, 1.65][i] })),
     missile_side: variants.map((_, i) => ({ kind: 'missile_side', additionalProjectiles: i, intervalMultiplier: [1.05, 1.15, 1.25][i], energyMultiplier: [1.05, 1.7, 2.4][i] })),
+    drone_autonomy: variants.map((_, i) => ({ kind: 'drone_autonomy', energyMultiplier: [1.8, 1.6, 1.4][i] })),
   };
   for (const [family, modifiers] of Object.entries(definitions)) {
     assert.equal(Object.values(CATALOG).filter(def => def.family === family).length, 3);
@@ -119,7 +120,7 @@ test('normal and adventurer random inventories expose blue and purple versions o
 });
 
 test('existing deterministic battle rewards include every attachment tier and preserve physical loot', () => {
-  // All 24 two-cell attachments now fit alongside the initial cargo.
+  // All two-cell attachments fit alongside the initial cargo.
   const state = createGame(42);
   const initial=state.items.filter(i=>i.x===null).map(i=>i.id);
   assert.equal(moveTo(state, 'n2').ok, true);

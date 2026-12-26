@@ -28,6 +28,8 @@ test('all pilots align an active wing gun when it is the only automatic forward 
     assert.equal(left.x,418);
     assert.deepEqual(left.target,{x:360,y:150});
     assert.equal(plan([{...drone,mode:'off'},drone]).x,302);
+    assert.equal(plan([{...drone,autonomous:true},drone]).x,302);
+    assert.equal(plan([{...drone,autonomous:true},missile]).x,pilot.x);
     assert.equal(plan([drone,...shipStats.weapons]).x,360);
   }
 });

@@ -58,12 +58,16 @@ test('hangar and battle help explain new modifier interactions and the limits of
   for (const key of ['hangar','battle']) {
     const html = renderHelpContent(key);
     assert.match(html, /蓄能器.*普通光束炮.*可搭配波纹/);
+    assert.match(html, /同舰导弹分批发射.*0\.1 秒.*同一发射器每批最多发射 2 枚/);
     assert.match(html, /集束弹头优先于齐射和侧射.*装甲减伤/);
     assert.match(html, /摆动炮架.*波纹优先于摆动/);
     assert.match(html, /联动火控器.*两门.*自动武器.*冷却缩短/);
+    assert.match(html, /自主作战控制器.*自主寻敌.*80% \/ 60% \/ 40%/);
     assert.doesNotMatch(html, /undefined|NaN/);
   }
   const estimates = renderHelpContent('defense');
+  assert.match(renderHelpContent('battle'),/手动模式下仍需你开火.*集中出击.*恢复原先的飞行方式/);
+  assert.match(renderHelpContent('battle'),/每轮只扣一次电.*联动.*整轮/);
   assert.match(estimates, /集束弹头的破片计入实弹/);
   assert.match(estimates, /联动火控器.*不计入预期 DPS/);
 });

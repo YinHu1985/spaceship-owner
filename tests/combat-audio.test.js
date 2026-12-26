@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat } from '../src/combat.js';
+import { MISSILE_GAP_TICKS as gap } from '../src/missile-salvo.js';
 
 const cannon = { id: 'cannon', attackType: 'kinetic', damage: 50, interval: .25, energyCost: 1, mode: 'auto' };
 const base = { maxHull: 9999, shield: 100, energy: 1000, regen: 20, speed: 4, aiLevel: 0, weapons: [cannon] };
@@ -26,13 +27,17 @@ function environment(run) {
   finally { for (const [key, descriptor] of saved) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } }
 }
 
-test('each actual weapon shot reports its own attack type without merging combat damage', () => environment(({ canvas, frame }) => {
+test('each actual weapon shot reports its own attack type and launch tick', () => environment(({ canvas, frame, advance }) => {
   const sounds = [];
-  const weapons = Array.from({ length: 10 }, (_, i) => ({ ...cannon, id: `gun-${i}`, attackType: ['beam', 'kinetic', 'missile'][i % 3], damage: i + 10 }));
-  const battle = startCombat(canvas, { stats: { ...base, weapons }, hull: 9999, onSound: event => sounds.push(event) });
+  const weapons = Array.from({ length: 10 }, (_, i) => ({ ...cannon, interval:1.2, id: `gun-${i}`, attackType: ['beam', 'kinetic', 'missile'][i % 3], damage: i + 10 }));
+  const battle = startCombat(canvas, { stats: { ...base, regen:0, weapons }, hull: 9999, onSound: event => sounds.push(event) });
   frame();
+  assert.equal(sounds.length, 8, 'only the first rack fires alongside the seven guns');
+  advance(.22);
   assert.equal(sounds.length, 10, 'the audio mixer receives the full salvo and controls audible density separately');
-  assert.deepEqual(sounds, weapons.map(w => ({ type: 'weapon', attackType: w.attackType, weaponId: w.id, damage: w.damage, tick: 1 })));
+  let rack = 0;
+  assert.deepEqual(sounds, weapons.map(w => ({ type: 'weapon', attackType: w.attackType, weaponId: w.id, damage: w.damage,
+    tick: 1 + (w.attackType === 'missile' ? rack++ * gap : 0) })).sort((a,b) => a.tick - b.tick));
   assert.deepEqual(battle.snapshot().shotsFired.map(w => w.shots), Array(10).fill(1));
   assert.equal(battle.snapshot().energy, 990);
   battle.destroy();

@@ -4,6 +4,7 @@ import { ARENA_OPPONENTS, beginArenaMatch, computeStats, createGame, createArena
 import { ARENA_SECONDS } from '../src/arena-combat.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { COMBAT_HEIGHT, COMBAT_STEP } from '../src/combat-world.js';
+import { MISSILE_GAP_TICKS } from '../src/missile-salvo.js';
 
 const duration=Math.round(ARENA_SECONDS/COMBAT_STEP);
 const unarmed={maxHull:120,shield:0,energy:0,regen:0,weapons:[]};
@@ -50,7 +51,11 @@ test('both pilots fire actual loadouts, respect charge budgets and face each oth
   assert.equal(snap.hull,unarmed.maxHull);
   assert.equal(snap.arena.energy,0);
   assert.equal(snap.arena.shotsFired.reduce((sum,w)=>sum+w.shots,0),1);
-  assert.equal(snap.projectiles.hostile,3);
+  assert.equal(snap.projectiles.hostile,1);
+  runtime.step(MISSILE_GAP_TICKS);
+  assert.equal(runtime.snapshot().projectiles.hostile,2);
+  runtime.step(MISSILE_GAP_TICKS);
+  assert.equal(runtime.snapshot().projectiles.hostile,3);
   const frame=runtime.frame();
   assert.ok(frame.bullets.every(b=>!b.friendly && b.guided && b.vy>0));
   const position=frame.enemies[0].x;

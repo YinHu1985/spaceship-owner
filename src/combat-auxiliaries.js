@@ -19,10 +19,18 @@ export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,i
   e.y+=e.speed*STEP;
   if(e.y>H+50){e.dead=true;return;}
   if(e.modelId==='warhead'){
-    e.x+=Math.max(-115,Math.min(115,(player.x-e.x)*.62+e.side*78))*STEP;
+    if (player.y < e.y) e.ballistic = true;
+    if (!e.ballistic && e.age * e.speed >= (e.coastDistance || 0)) {
+      // Both heavy warheads leave one broadside. Peel apart after boost,
+      // then close on the pilot before the fragment release distance.
+      const room = e.side < 0 ? Math.min(e.x,player.x) : W-Math.max(e.x,player.x);
+      const spread = Math.max(0,Math.min(1,(player.y-e.y-(e.splitRange??165))/350,(room-15)/135));
+      e.vx = Math.max(-115,Math.min(115,(player.x-e.x)*.62+e.side*78*spread));
+    }
+    e.x += (e.vx || 0)*STEP;
     if(intercept(player,e))return;
     // Staying ahead of a warhead or passing it to the side evades the fan.
-    if(player.y>=e.y && Math.hypot(player.x-e.x,player.y-e.y)<=(e.splitRange??165)){
+    if(!e.ballistic && Math.hypot(player.x-e.x,player.y-e.y)<=(e.splitRange??165)){
       const fragments=clusterFragments({x:e.x,y:e.y,weaponId:e.weaponId,friendly:false,
         clusterCount:e.clusterCount??(difficulty>=6?7:5),clusterAngle:e.clusterAngle??1.12,
         damage:e.damage??(5+danger*.55)*enemyScale},player);

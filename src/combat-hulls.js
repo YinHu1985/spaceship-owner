@@ -21,6 +21,7 @@ export function orbitOffset(age, side, radius) {
 export function createHullController(stats, player, arena, damageScale, prefix='') {
   const type=stats.hullType, def=HULL_TYPES[type];
   let tick=0, next=0, until=0, trigger=-Infinity, precision=false;
+  let reserveCursor=0;
   let charges=type==='assault'?2:1;
   const cooldown=def?ticks(def.cooldown):0;
   const panels=type==='guardian'?[0,1].map(side=>({side,hp:panelStrength(stats),readyAt:0})):[];
@@ -160,9 +161,19 @@ export function createHullController(stats, player, arena, damageScale, prefix='
     if(!arena&&tick>=until)dash=null;
   }
   function volley(weapons,emitWeapon) {
-    if(type!=='arsenal'||!active()||(tick-trigger)%6!==1)return;
-    for(const w of weapons)if(regular(w)&&w.reserve>=1&&w.energyCost<=player.energy+1e-9){
-      if(emitWeapon(w,true))w.reserve--;
+    if(type!=='arsenal'||!active()||tick===trigger)return;
+    // Resume after the last successful rack so every launcher gets a turn
+    // before one spends both reserves, even if the barrage runs out of time.
+    const start=reserveCursor;
+    for(let i=0;i<weapons.length;i++){
+      const index=(start+i)%weapons.length, w=weapons[index];
+      if(!regular(w)||w.reserve<1||w.energyCost>player.energy+1e-9)continue;
+      // Missile rails have their own cadence; polling them only on gun ticks
+      // would miss free slots in the one-second barrage.
+      if(w.attackType!=='missile'&&(tick-trigger)%6!==1)continue;
+      if(!emitWeapon(w,until-tick))continue;
+      w.reserve--;
+      if(w.attackType==='missile')reserveCursor=index+1;
     }
   }
   function speedScale() {

@@ -9,6 +9,7 @@ const compatibleFamilies = {
   missile_cluster: ['missile'],
   swing_mount: ['beam', 'cannon', 'railgun'],
   linked_fire: ['beam', 'cannon', 'railgun', 'missile'],
+  drone_autonomy: ['drone'],
 };
 const order = Object.keys(compatibleFamilies);
 const round = value => Math.round(value * 10000) / 10000;
@@ -47,6 +48,8 @@ export function applyWeaponModifiers(base, neighbors) {
     } else if (m.kind === 'linked_fire') {
       weapon.linkId = item?.id ?? def.id;
       weapon.linkBoost = m.linkBoost;
+    } else if (m.kind === 'drone_autonomy') {
+      weapon.autonomous = true;
     } else if (m.kind === 'beam_ripple') {
       Object.assign(weapon, { projectilePattern: 'ripple', rippleMaxWidth: m.rippleMaxWidth,
         rippleMaxTargets: m.rippleMaxTargets, rippleGrowthDistance: m.rippleGrowthDistance });

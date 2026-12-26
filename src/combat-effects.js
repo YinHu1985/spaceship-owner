@@ -80,6 +80,55 @@ export function drawExplosion(ctx, effect, quality) {
   ctx.restore();
 }
 
+// Each layer adds a shorter, brighter stroke near the nozzle. Batch a whole
+// squadron into one path per layer, so crossed trails never stack into a flash.
+const fullTrail = [[10,1.15,.07],[8,1.6,.09],[6,2,.11],[4,2.5,.15],[2,3.1,.22]];
+const shortTrail = [[7,1.5,.15],[3,2.4,.26]];
+
+function drawTrailGroup(ctx, group, color, opacity, quality, ink) {
+  ctx.strokeStyle = color;
+  for (const [samples, width, alpha] of quality ? fullTrail : shortTrail) {
+    ctx.beginPath();
+    for (const missile of group) {
+      const path = missile.trail;
+      const start = Math.max(0, path.length - samples * 2);
+      ctx.moveTo(path[start], path[start + 1]);
+      for (let i = start + 2; i < path.length; i += 2) ctx.lineTo(path[i], path[i + 1]);
+      ctx.lineTo(missile.x, missile.y);
+    }
+    ctx.lineWidth = width * ink;
+    ctx.globalAlpha = alpha * opacity;
+    ctx.stroke();
+  }
+}
+
+/** Sampled flight history stays behind hulls, telegraphs and live projectiles. */
+export function drawMissileTrails(ctx, bullets, enemies, quality, ink=1) {
+  let own, escorts, hostile;
+  for (const b of bullets) {
+    if (b.type !== 'missile' || b.dead || !b.trail?.length) continue;
+    if (!b.friendly) (hostile ??= []).push(b);
+    else if (b.escortId != null) (escorts ??= []).push(b);
+    else (own ??= []).push(b);
+  }
+  for (const e of enemies) {
+    if (e.modelId === 'warhead' && !e.dead && e.trail?.length) (hostile ??= []).push(e);
+  }
+  if (!own && !escorts && !hostile) return;
+  ctx.save();
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (escorts) drawTrailGroup(ctx, escorts, '#a5d7ec', .6, false, ink);
+  if (own) drawTrailGroup(ctx, own, '#bde8fb', 1, quality, ink);
+  if (hostile) drawTrailGroup(ctx, hostile, '#ff946a', .8, quality, ink);
+  ctx.restore();
+}
+
+// Life advances in simulation ticks. Even paired launches have distinct
+// guidance ticks, giving the exhaust its own phase without visual RNG.
+export function missileFlame(b) {
+  return 1 + .23 * Math.sin((b.life ?? 0) * 37 + (b.guidanceTick ?? 0) * .79);
+}
+
 /** A dark rim keeps incoming fire legible over decks and friendly effects. */
 export function drawHostileProjectile(ctx, b, color, quality, ink=1) {
   ctx.strokeStyle = '#100f19';
@@ -114,7 +163,7 @@ export function drawHostileProjectile(ctx, b, color, quality, ink=1) {
     ctx.stroke();
     ctx.fill();
     ctx.fillStyle = '#ffc877';
-    ctx.fillRect(-1.5, 5, 3, 9);
+    ctx.fillRect(-1.5, 5, 3, 7 * missileFlame(b));
     ctx.restore();
   }
   if (quality) {
