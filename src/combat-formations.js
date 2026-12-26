@@ -1,10 +1,11 @@
+import { COMBAT_WIDTH } from './combat-world.js';
 import { rng } from './random.js';
 
 const MANEUVERS = ['dive', 'cross', 'flyby', 'arc', 'escort', 'suppress'];
 const MODELS = ['dart', 'skimmer', 'lancer', 'gunship', 'bomber', 'suppressor'];
 
 /** Authored encounter phrases. Its private seed never consumes loot/combat randomness. */
-export function planCombatFormation({ seed, wave, count, difficulty = 1, width = 720 }) {
+export function planCombatFormation({ seed, wave, count, difficulty = 1, width = COMBAT_WIDTH }) {
   const random = rng(`${seed}:formation:${Math.floor(Math.max(0, wave - 3) / MANEUVERS.length)}`);
   const sequence = [...MANEUVERS];
   for (let i = sequence.length - 1; i > 0; i--) {

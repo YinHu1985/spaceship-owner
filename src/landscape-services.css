@@ -1,0 +1,214 @@
+@media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  /* The port diagram and the price sheet share one screen, even at the hub. */
+  .page-commercial .port-hub,.page-commercial .facility-layout {
+    display:grid;
+    grid-template:minmax(0,1fr) / minmax(0,1fr) clamp(152px,23vw,270px);
+    flex:1 1 0;
+    min-height:0;
+    min-width:0;
+  }
+  .page-commercial .port-chart { min-height:0;grid-template-rows:minmax(0,1fr);container-type:size; }
+  .page-commercial .port-diagram { width:min(100%,207cqh);bottom:0; }
+  .port-meta { inset:5px 9px auto; }
+  .port-meta>strong { font-size:12px;gap:5px; }
+  .port-chart .facility-marker>button {
+    width:clamp(108px,23cqw,154px);min-height:clamp(34px,13cqh,44px);
+    gap:5px;padding:4px 7px;white-space:nowrap;font-size:12px;letter-spacing:0;
+  }
+  .port-chart .facility-link strong { font-size:13px; }
+  .port-chart :is(.facility-link small,.facility-marker button>svg:last-child,.contract-tracker strong) { display:none; }
+  .port-chart .facility-marker .port-dispatch span { padding-left:4px; }
+  @container (max-height:230px) {
+    /* Reserve the top line for the occupation forecast. Keep room for three
+       tap targets along the lower edge of the station illustration. */
+    .page-commercial .port-diagram { width:min(100%,max(320px,207cqh - 48px));top:12px; }
+    .port-chart .facility-marker>button { width:98px;min-height:34px;padding-inline:5px; }
+    .port-chart .port-meta { top:2px; }
+    .port-chart .port-meta .destination-occupation { padding:1px 5px; }
+  }
+  .page-commercial .port-prices { min-height:0;overflow:auto;scrollbar-width:thin;align-content:start; }
+  .page-commercial .port-prices.compact { grid-template-columns:minmax(0,1fr);border-width:0 0 0 1px; }
+  .page-commercial .price-group { padding:7px 9px; }
+  .port-prices.compact .price-group+.price-group { border-width:1px 0 0;border-top:1px solid #3a4850; }
+  .price-group h3 { margin-bottom:6px;font-size:12px; }
+  .page-commercial .price-group>div { grid-template-columns:minmax(0,1fr);gap:7px; }
+  .page-commercial .port-price { gap:6px; }
+  .port-price>div { min-width:0;gap:1px; }
+  .page-commercial .port-price>svg { height:32px;width:32px; }
+  .port-price :is(strong,b) { font-size:12px; }
+  .page-commercial .facility-layout {
+    --service-width:clamp(225px,34vw,350px);
+    grid-template-columns:minmax(0,1fr) var(--service-width);
+    gap:7px;
+  }
+  .page-commercial .facility-layout:is(.scene-shop,.scene-yard) { grid-template-columns:var(--service-width) minmax(0,1fr); }
+  .facility-layout:is(.scene-shop,.scene-yard) .facility-main { order:1; }
+  .facility-layout .facility-main { display:flex;min-height:0;gap:6px; }
+  .facility-layout .facility-scene { flex:1 1 0;min-height:0; }
+  .facility-caption { padding:24px 12px 9px; }
+  .facility-caption h2 { font-size:18px;margin:2px 0; }
+  .facility-caption span { margin:0; }
+  .page-commercial .facility-main .port-prices { grid-template-columns:1fr 1fr;max-height:60%; }
+  .facility-main .price-group+.price-group { border:0;border-left:1px solid #3a4850; }
+  .facility-layout .contact-heading { padding:7px 10px; }
+  .facility-layout .contact-list { display:flex;gap:6px;padding:6px; }
+  .facility-layout .contact-person { grid-template-columns:54px minmax(0,1fr) auto;gap:0 7px; }
+  .facility-layout .contact-face { height:64px; }
+  .facility-layout .contact-copy { gap:1px;min-width:0; }
+  .facility-layout .contact-copy strong { font-size:13px; }
+  .facility-layout .contact-copy .npc-wallet { font-size:11px; }
+  .facility-layout .contact-open { margin-right:4px; }
+  .facility-layout .docking-shop-ledger { padding:3px 7px;font-size:11px; }
+  .yard-services { gap:5px;padding:8px 12px; }
+  .yard-services :is(.eyebrow,.progress-track) { display:none; }
+  .yard-services h2,.gate-terminal h3 { font-size:16px; }
+  .yard-services .btn,.gate-terminal .btn { min-height:35px;font-size:13px;padding:4px 8px; }
+  .gate-terminal { padding:9px;gap:8px;max-height:60%;overflow:auto; }
+  @media (max-width:680px) {
+    .facility-layout .contact-open { font-size:0; }
+    .facility-layout .price-group { padding:5px; }
+    .facility-layout .port-price small { font-size:10px; }
+  }
+  @media (max-height:335px) {
+    .facility-layout .contact-face { height:58px; }
+    .facility-layout .contact-list { gap:4px;padding:4px; }
+    .facility-layout .contact-heading { padding:4px 8px; }
+    .facility-caption small { display:none; }
+    .facility-caption h2 { font-size:15px; }
+  }
+
+  /* Keep all three deployment slots and the ship list beside the selected ship. */
+  .page-fleet .fleet-formation { gap:6px;margin-bottom:6px; }
+  .page-fleet .fleet-slot { min-height:0;grid-template:auto / clamp(36px,7vw,72px) minmax(0,1fr);padding:3px 7px 3px 3px;gap:6px; }
+  .fleet-formation .fleet-slot .fleet-mini { height:clamp(34px,11dvh,58px); }
+  .fleet-formation .fleet-slot-copy { gap:1px; }
+  .fleet-formation .fleet-slot-copy small { font-size:11px; }
+  .fleet-formation .fleet-slot-copy b { font-size:13px; }
+  .fleet-integrity { margin-top:1px;height:3px; }
+  .page-fleet .fleet-body { flex:1 1 0;min-height:0;grid-template:minmax(0,1fr) / clamp(180px,28%,286px) minmax(0,1fr);gap:6px; }
+  .page-fleet .fleet-select { min-height:0;gap:5px;padding:4px; }
+  .fleet-select .fleet-tabs button { min-height:33px;gap:2px;font-size:12px; }
+  .page-fleet .fleet-roster { flex:1;min-height:0;flex-direction:column;overflow:auto;scroll-snap-type:none; }
+  .page-fleet .fleet-roster button {
+    position:relative;flex:none;grid-template-columns:34px minmax(0,1fr) auto;
+    gap:4px;padding:4px;font-size:12px;
+  }
+  .fleet-roster .fleet-mini { margin:0;height:37px; }
+  .fleet-roster .fleet-brief { gap:2px; }
+  .fleet-brief b { font-size:13px; }
+  .fleet-roster button em { position:static;width:auto;font-size:10px; }
+  .page-fleet .fleet-body .fleet-detail.panel {
+    grid-template:"title title" auto "preview stats" 1fr "actions actions" auto / minmax(0,1fr) 42%;
+    align-items:stretch;min-height:0;overflow:auto;scrollbar-width:thin;
+  }
+  .fleet-detail .fleet-detail-title { min-height:31px;padding:2px 9px;gap:7px; }
+  .fleet-detail .fleet-detail-title strong { font-size:14px; }
+  .fleet-detail .fleet-detail-title .btn { min-height:30px;padding:2px 7px;font-size:12px; }
+  .page-fleet .fleet-detail .hull-preview {
+    margin:0;min-height:min-content;padding:6px;
+    grid-template-columns:minmax(0,30%) minmax(0,1fr);gap:4px;
+    border:0;border-right:1px solid #374d56;
+  }
+  .page-fleet .fleet-detail .hull-preview-art { height:78px;min-height:0; }
+  .page-fleet .fleet-detail .hull-profile { gap:3px; }
+  .page-fleet .fleet-detail .hull-profile>span { font-size:11px; }
+  .fleet-detail .hull-bay-diagram { padding:4px 0 0;gap:5px; }
+  .fleet-detail .hull-bay-diagram .hull-bay-outline { height:42px; }
+  .fleet-detail .hull-bay-diagram span { font-size:11px; }
+  .fleet-detail .fleet-support { padding:5px 7px; }
+  .fleet-detail .fleet-conditions { grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 5px;padding-bottom:4px;margin-bottom:4px; }
+  .fleet-detail .fleet-conditions span { display:flex;align-items:center;justify-content:space-between;font-size:11px;flex-wrap:wrap; }
+  .fleet-detail .fleet-conditions strong { font-size:12px; }
+  .fleet-detail :is(.fleet-caption,.fleet-warning) { font-size:11px;line-height:1.4;text-align:left; }
+  .fleet-purchase .fleet-cost { margin:5px 0;padding:4px 0;gap:2px; }
+  .fleet-detail .fleet-command { position:sticky;bottom:0;z-index:1;padding:5px;background:#121f29; }
+  .fleet-command :is(.fleet-warning,.fleet-caption) { margin-bottom:4px; }
+  .fleet-command .fleet-actions { display:flex;flex-wrap:nowrap;gap:5px; }
+  .fleet-command .fleet-actions .btn { flex:1;min-height:34px;padding:4px 2px;gap:3px;font-size:12px;white-space:nowrap; }
+  @media (max-width:720px) {
+    .fleet-actions>.btn svg,.fleet-tabs button svg,.fleet-roster .fleet-mini { display:none; }
+    .page-fleet .fleet-roster button { grid-template-columns:minmax(0,1fr) auto;padding:6px; }
+    .page-fleet .fleet-body .fleet-detail.panel {
+      grid-template:"title" auto "preview" max-content "stats" auto "actions" auto / minmax(0,1fr);
+    }
+    .page-fleet .fleet-detail .hull-preview { grid-template-columns:25% minmax(0,1fr); }
+    .fleet-detail .fleet-conditions { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .fleet-detail .fleet-caption { display:inline-block;margin-right:6px; }
+  }
+  /* The hull summary and all three upgrade offers stay in the same order. */
+  .game-shell.page-upgrade .upgrade-hero {
+    display:grid;grid-template-columns:clamp(52px,9vw,90px) minmax(0,1fr) auto;align-items:center;
+    padding:5px 12px;gap:12px;min-height:0;
+  }
+  .game-shell.page-upgrade .upgrade-ship { width:100%;height:clamp(60px,18dvh,112px); }
+  .page-upgrade .dock-identity { display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px; }
+  .page-upgrade .dock-identity h2 { font-size:16px;margin:0;max-width:100%; }
+  .page-upgrade .dock-identity .dock-ship-stats { grid-template-columns:1fr 1fr;gap:3px 14px;margin:2px 0 0;width:100%; }
+  .page-upgrade .dock-identity .dock-ship-stats span { gap:5px; }
+  .page-upgrade .dock-identity .dock-ship-stats b { font-size:12px; }
+  .page-upgrade .upgrade-hero .repair-block { display:grid;grid-template-columns:minmax(97px,1fr) auto;min-width:0;grid-column:auto;width:auto;gap:3px 10px;margin:0;align-items:center; }
+  .page-upgrade .repair-block>* { grid-column:1;margin:0; }
+  .page-upgrade .repair-block>strong { font-size:17px;margin:0; }
+  .page-upgrade .repair-block .btn { grid-column:2;grid-row:1/4;padding:5px 8px;font-size:12px;min-height:37px; }
+  .page-upgrade .repair-block>small { grid-column:1/-1; }
+  .game-shell.page-upgrade .upgrade-cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;min-height:0; }
+  .page-upgrade .upgrade-cards .upgrade-card { padding:9px;display:flex;flex-direction:column;min-width:0;min-height:0; }
+  .page-upgrade .upgrade-card .upgrade-icon { display:none; }
+  .page-upgrade .upgrade-card>.tag { top:8px;right:8px; }
+  .page-upgrade .upgrade-card h2 { margin:0;font-size:15px;line-height:22px; }
+  .page-upgrade .upgrade-card .upgrade-effect { margin:4px 0;padding:0;min-height:0;line-height:1.5; }
+  .page-upgrade .upgrade-card .upgrade-levels { margin:3px 0 7px; }
+  .page-upgrade .upgrade-card .upgrade-cost { flex-wrap:wrap;gap:4px 9px;padding:3px 0;margin:0 0 7px; }
+  .page-upgrade .upgrade-card .upgrade-cost span { font-size:12px;gap:3px;margin:0; }
+  .page-upgrade .upgrade-card .btn { font-size:13px;min-height:35px;margin-top:auto;padding:4px; }
+  @media (max-width:675px) {
+    .page-upgrade .repair-block .btn svg,.page-upgrade .upgrade-cost span:not(.upgrade-parts) small { display:none; }
+    .page-upgrade .dock-identity .dock-ship-stats { gap:3px 6px; }
+    .page-upgrade .upgrade-cards .upgrade-card { padding:6px; }
+    .page-upgrade .upgrade-card h2 { font-size:13px; }
+    .page-upgrade .upgrade-card .tag { padding:2px 4px;font-size:10px; }
+  }
+  @media (max-height:345px) {
+    .game-shell.page-upgrade .upgrade-hero { padding-block:2px; }
+    .page-upgrade .upgrade-card .upgrade-effect { margin:2px 0; }
+    .page-upgrade .upgrade-card .upgrade-cost { margin-bottom:3px;padding:0; }
+    .page-upgrade .upgrade-card .upgrade-levels { margin:1px 0 4px; }
+  }
+
+  .page-commercial .arena-lobby {
+    min-height:0;flex:1 1 0;gap:6px;
+    grid-template:minmax(0,1fr) / clamp(127px,22%,225px) minmax(0,1fr) clamp(145px,24%,260px);
+  }
+  .arena-lobby>.panel { min-height:0; }
+  .arena-lobby .panel-heading { padding:6px 9px;min-height:32px; }
+  .arena-lobby .panel-heading h2 { font-size:13px; }
+  .arena-lobby .arena-list { grid-template-columns:1fr;padding:4px;gap:4px; }
+  .arena-list button { gap:5px;padding:5px; }
+  .arena-list strong { font-size:13px; }
+  .arena-list b { font-size:12px; }
+  .arena-list small { font-size:11px;margin-top:2px; }
+  .arena-list button>svg { display:none; }
+  .arena-lobby .arena-loadout { grid-column:auto;overflow:auto;scrollbar-width:thin; }
+  .arena-loadout>* { flex:none; }
+  .arena-loadout p { padding:6px;font-size:11px;line-height:1.5; }
+  .arena-loadout ul { overflow:visible;grid-template-columns:1fr;grid-auto-rows:minmax(29px,auto);padding:2px 7px; }
+  .arena-loadout li { gap:5px;font-size:12px; }
+  .arena-match { overflow:auto;scrollbar-width:thin; }
+  .arena-terms { padding:4px 7px;font-size:11px;min-height:27px;gap:4px; }
+  .arena-terms strong { flex:none; }
+  .arena-faceoff { flex:1 0 84px;gap:4px; }
+  .arena-contender { gap:3px;padding:3px 0; }
+  .arena-contender strong { font-size:12px; }
+  .arena-berth { min-height:0;flex:1;height:auto; }
+  .arena-stats { flex:none;padding:5px 7px;gap:4px; }
+  .arena-stats>div { grid-template-columns:1fr 73px 1fr; }
+  .arena-stats dd { gap:3px;font-size:12px; }
+  .arena-entry {
+    position:sticky;bottom:0;z-index:1;
+    grid-template-columns:auto auto minmax(84px,36%);gap:5px;padding:5px 7px;
+    background:#16232c;border-top:1px solid #384a56;font-size:11px;
+  }
+  .arena-entry strong { margin-top:2px;font-size:13px;gap:3px; }
+  .game-shell .arena-entry .btn { min-height:36px;font-size:12px;padding:4px;gap:4px; }
+}

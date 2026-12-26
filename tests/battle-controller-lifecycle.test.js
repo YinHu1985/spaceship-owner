@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, moveTo, escapeEncounter, computeStats, ARENA_OPPONENTS, validateState } from '../src/domain.js';
+import { createGame, moveTo, escapeEncounter, computeStats, ARENA_OPPONENTS, validateState, buyShip, toggleEscort, getBattleEscorts } from '../src/domain.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { createBattleController } from '../src/ui/controllers/battle-controller.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
@@ -9,8 +9,13 @@ import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js
 
 // Exercise the UI/runtime/domain boundary with real battle rules. Only the
 // browser surface and wall clock are replaced; equipment and settlement are real.
-function fixture({ escaped = null, launch = true, startError = false, arena = false } = {}) {
+function fixture({ escaped = null, launch = true, startError = false, arena = false, formation = [] } = {}) {
   const state = createGame(42);
+  for(const type of formation){
+    state.fleet.parts[type]=3;state.credits+=3800;state.scrap+=30;
+    const {shipId}=buyShip(state,type);
+    assert.ok(toggleEscort(state,shipId).ok);
+  }
   if (!arena) {
     moveTo(state, 'n2');
     assert.ok(state.encounter);
@@ -61,6 +66,42 @@ function fixture({ escaped = null, launch = true, startError = false, arena = fa
   else if(launch)controller.launch();
   return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title, pauseControl, bay, document };
 }
+
+test('the flagship launches with the roster and AI meters keep their slot after an escort is disabled',()=>{
+  const {state,ui,controller,calls,document}=fixture({formation:['carrier','energy'],launch:false});
+  ui.autoPreferred=false;
+  const elements={}, lookup=document.querySelector;
+  document.querySelector=selector=>lookup(selector) || (elements[selector]??={
+    classList:{toggle(){}},style:{},setAttribute(){},querySelector:()=>({style:{}}),
+  });
+  const expected=getBattleEscorts(state);
+  assert.equal(controller.launch(),true);
+  const runtime=calls.runtimes[0];
+  assert.deepEqual(runtime.callbacks.escorts,expected);
+  const page=renderBattlePage({state,ui,stats:computeStats(state)});
+  assert.match(page,/flagship-readout[\s\S]*id="battle-escorts"/);
+  const panel=elements['#battle-escorts'];
+  assert.equal(panel.hidden,false);
+  assert.match(panel.innerHTML,/AI 僚舰 1[\s\S]*AI 僚舰 2/);
+  assert.match(panel.innerHTML,/escort-shield/);
+  const update=runtime.snapshot();
+  update.escorts[0].disabled=true;
+  const remaining=update.escorts[1];
+  remaining.ship.name='A<&';
+  remaining.hull=remaining.maxHull/2;
+  runtime.callbacks.onUpdate(update);
+  assert.match(panel.innerHTML,/失能[\s\S]*AI 僚舰 2 · A&lt;&amp;号[\s\S]*escort-hull" style="width:50%/);
+  assert.equal(ui.autoPreferred,false);
+  controller.destroy();
+});
+
+test('arena excludes the campaign formation from the runtime and HUD',()=>{
+  const {state,ui,controller,calls}=fixture({formation:['guardian'],arena:true});
+  assert.equal(controller.challenge(ARENA_OPPONENTS[0].id),true);
+  assert.deepEqual(calls.runtimes[0].callbacks.escorts,[]);
+  assert.doesNotMatch(renderBattlePage({state,ui,stats:computeStats(state)}),/flagship-readout|battle-escorts/);
+  controller.destroy();
+});
 
 test('a paid duel uses a full simulation ship, resumes from the menu and settles only once', () => {
   const {state,ui,calls,controller,menu}=fixture({arena:true});
@@ -164,6 +205,40 @@ test('the same battle side button resumes, including after keyboard pauses, but 
   assert.equal(runtime.step(1), 1);
   assert.equal(pauseControl.dataset.action, 'pause');
   assert.equal(calls.renders, renders);
+  controller.destroy();
+});
+
+test('opening the landscape bay keeps one live canvas, the original pause state and module controls',()=>{
+  const {controller,document,state,ui,calls}=fixture({launch:false,formation:['guardian']});
+  const pad={},label={textContent:'格仓'},toggle={
+    expanded:'false',getAttribute(){return this.expanded;},
+    setAttribute(key,value){assert.equal(key,'aria-expanded');this.expanded=value;},
+    querySelector:()=>label,focus(){},
+  };
+  const lookup=document.querySelector;
+  document.querySelector=q=>q==='#battle-bay-toggle'?toggle:q==='#flight-pad'?pad:lookup(q);
+  controller.launch();
+  const actions=createBattleActions({battle:controller}),runtime=calls.runtimes[0];
+  const renders=calls.renders;
+  const page=renderBattlePage({state,ui,stats:computeStats(state)});
+  for(const id of ['flight-pad','combat-canvas','battle-bay','battle-bay-toggle','weapon-hotbar']){
+    assert.equal(page.split('id="'+id+'"').length,2,id);
+  }
+  assert.equal(runtime.callbacks.flightPad,pad);
+  actions['battle-bay']();
+  assert.equal(toggle.expanded,'true');
+  assert.equal(label.textContent,'收起格仓');
+  assert.equal(runtime.step(1),1);
+  controller.pause();
+  const weapon=state.items.find(i=>i.type==='beam');
+  actions['module-mode']({dataset:{moduleId:weapon.id,mode:'manual'}});
+  assert.equal(weapon.mode,'manual');
+  assert.equal(toggle.expanded,'true');
+  actions['battle-bay']();
+  assert.equal(toggle.expanded,'false');
+  assert.equal(runtime.step(1),0);
+  assert.equal(calls.renders,renders);
+  assert.equal(calls.runtimes.length,1);
   controller.destroy();
 });
 
@@ -439,4 +514,21 @@ test('victory and rescue reports survive runtime disposal and the return button 
     assert.equal(state.lastBattleReport, undefined);
     controller.destroy();
   }
+});
+
+test('actual formation victory records the names, recovered parts and both escort results exactly once',()=>{
+  const {state,runtime,ui,calls}=fixture({formation:['guardian','carrier']});
+  const parts={...state.fleet.parts};
+  runtime.step(6000);
+  assert.equal(ui.lastBattleReport.outcome,'victory');
+  const result=calls.dialogs.at(-1).body;
+  assert.match(result,/回收零件/);
+  for(const {ship} of state.fleet.ships){
+    assert.ok(result.includes(ship.name+'号'));
+    assert.ok(ui.lastBattleReport.weapons.some(w=>w.name.startsWith(ship.name+'号 · ')));
+  }
+  for(const [key,count] of Object.entries(runtime.snapshot().hullParts)){
+    assert.equal(state.fleet.parts[key],parts[key]+count);
+  }
+  assert.ok(validateState(structuredClone(state)));
 });

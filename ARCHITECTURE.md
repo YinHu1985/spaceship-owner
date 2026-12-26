@@ -29,7 +29,8 @@ flowchart TD
 | 定义 | `catalog`、`refit-data`、`weapon-profiles` | 装备模板、强化参数、基础武器行为 |
 | 实例 | `equipment`、`item-instances` | 解析本件最终属性、复制定制字段、分配独立实例 ID |
 | 舱室 | `cargo`、`ship-layout`、`ship-stats`、`inventory` | 形状与空间计算、装配属性、放置/领取/丢弃/运行模式命令 |
-| 舰船 | `ship-config`、`ship-identity`、`shipyard` | 构型、身份、维修、全局升级 |
+| 单舰整备 | `ship-management` | 按舰船 ID 查询装配和提交命令，协调指定舰船主仓与共享货仓的物品归属 |
+| 舰队 | `ship-config`、`ship-identity`、`shipyard`、`fleet`、`fleet-rules`、`fleet-save` | 舱格、身份、编队、回收、维修、单舰升级与存档校验 |
 | 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
 | 改造 | `refit` | 配方、强化预览、材料消耗、拆解回收 |
 | 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
@@ -60,6 +61,18 @@ flowchart TD
 
 页面壳、页面内容和弹窗正文是独立视图。`ui/views/pages.js` 管理页面渲染登记；新增页面应登记渲染函数及需要的控制器/动作，不再向入口文件追加分支。`ui/services/modal-host.js` 只管理弹窗 DOM、焦点回退和背景 `inert`，不决定“领取、放弃、迎战”等游戏流程。
 
+### 编队和单舰整备
+
+顶栏的「星图」「舰船」「编队」是三个一级页面。「舰船」下设舱室、舰体和装备改造。「编队」负责设置旗舰、调整护航席位、购舰和维修，也能打开目标船的舱室或舰体。星港船坞的「舰体升级」和「编队与购舰」分别打开舰体页和编队页。
+
+舱室和舰体页的「选择舰船」在 `ui.shipId` 中记录整备对象。`ui/ship-context.js` 限定候选舰船和使用该选择的页面。星图、交易对照、遭遇简报和竞技场继续使用旗舰的数据。当前旗舰由 `state.ship.id` 标识，僚舰名单由 `state.fleet.wingIds` 决定。查看、配装或升级其他舰船都不会调用更换旗舰的命令。
+
+- `getShipLoadout(state, shipId)` 返回目标舰船的只读视图，供属性、放置与升级查询使用。视图包含该舰的主仓实例和全舰队共用的未安装物品。这些实例与航程共享引用，视图层不得直接写入。未知 ID 返回 `null`。
+- `runShipCommand(state, shipId, command, ...args)` 调用允许的装卸、整理、丢弃、模式、快捷键和升级命令。操作其他舰船时，按实例 ID 在该舰与共享货仓之间转移物品，并同步该舰耐久、快捷键及航程资源。卸载使快捷键暂时停用，跨舰安装时清除原舰的绑定。
+- 战前只允许整备旗舰和出战僚舰。开战后其他舰船停止接受整备命令，旗舰的运行模式和快捷键由战斗控制器同步到模拟。装备改造直接操作共享货仓。编队调整、购舰、维修和升级仍受空间站服务、遭遇与待收取物品限制。
+
+### 挂载和事件清理
+
 `createGameApplication(...)` 返回 `mount()` 和 `destroy()`。未销毁实例重复挂载不会重复绑定，重复销毁也不会重复释放资源；已经销毁的实例不能再次挂载，应创建新实例。`mountBrowserGame` 在同一文档重新启动前会销毁旧应用，避免重复输入处理。
 
 事件通过 `createEventScope()` 注册，由所属控制器清理。替换页面 DOM 前先释放旧地图视口、格仓交互目标和图鉴监听，再渲染、恢复滚动位置并绑定新页面。应用销毁时同时停止航行/战斗、解除输入监听、清理提示和弹窗、销毁音频与文件服务。仅导入模块不会自动挂载监听器或启动计时器。
@@ -83,7 +96,7 @@ flowchart TD
 
 `getShop` 是有写入行为的兼容操作：它准备和归一化实际库存。初始化/航行使用 `initializeNpcCommerce`，交易提交使用 `transact`；显示界面不应调用 `getShop`。
 
-交易、改造、构型切换在通过资金、材料、空间等检查后提交。拒绝这些操作应保持原状态。不要把这一点推广成所有 `ok:false` 都无副作用：例如逃离失败是有效游戏结果，会记录逃离尝试并锁定遭遇。
+交易、改造、购舰与更换旗舰在通过资金、材料、空间等检查后提交。拒绝这些操作应保持原状态。不要把这一点推广成所有 `ok:false` 都无副作用：例如逃离失败是有效游戏结果，会记录逃离尝试并锁定遭遇。
 
 `validateState` 是**就地验证与归一化**，也可能在返回 `false` 前修改输入。导入时应先解析为独立对象，验证成功才替换当前航程；`createSaveRepository().load()` 已遵循这个流程。
 
@@ -101,12 +114,21 @@ const battle = createCombatSimulation({
   onEvent: event => hostEffects.push(event),
 });
 battle.setControls({ moveX: 1, moveY: 0, target: null });
+battle.activateAbility(); // 与 HUD 能力按钮、空格键相同的命令。
 battle.step(60); // 60 个固定模拟步；不是 60 毫秒。
 const hud = battle.snapshot();
 const scene = battle.frame(); // 实体画面数据；绘图端不持有可变的模拟实体。
 ```
 
 核心按 `COMBAT_STEP = 1 / 60` 秒推进，只接受数字方向、世界坐标和显式命令。暂停、模式、手动开火、装配属性更新均通过模拟 API 操作。`snapshot()` 用于 HUD/检查，`frame()` 用于绘制；它们不是恢复中途战斗的存档协议。
+
+当前旗舰使用 `ship`、`hull`、`weaponBindings` 与 `items` 的已安装子集。`fleet.ships` 仅保存其余各舰与各自主仓内的实例。更换旗舰时对调单舰记录。若新旗舰原为僚舰，原旗舰同时接替它的出战席位。共享货仓固定为 8×8，未安装物品始终保存在 `state.items` 中，所有物品使用同一编号序列。`ship-config.js` 以舰型和舱室扩容等级确定主仓轮廓。
+
+`combat-fleet.js` 准备僚舰快照与战场密度参数。编队共享一个固定步长时钟、一个遭遇流程和同一批敌人与弹体，只有旗舰推进遭遇及结算。僚舰按舰船编号区分武器事件。结算按舰船编号写回耐久，战损僚舰撤编。回收零件使用独立种子抽取，仅在胜利结算时写入 `fleet.parts`。
+
+`hull-types.js` 定义舰型，`combat-hulls.js` 为每艘参战舰管理能力、储备与冷却。自动驾驶和玩家通过同一命令触发能力。战时启停模块会更新属性，保留当前能力状态。竞技场为双方各建立一份独立模拟。
+
+`enemy-loadouts.js` 根据敌舰型号、难度与部件生成格仓实例，战前情报和野外战斗共用这份生成规则。部件与装备实例按 ID 绑定，受损停机后重新计算邻接关系。`ship-stats.js` 汇总属性，`combat-volley.js` 处理射角、扣能和冷却，`combat-attachments.js` 处理动态挂件。野外敌人的瞄准、攻击时机和难度倍率仍由遭遇逻辑控制，大型首领保留专属阶段。
 
 `combat-formations.js` 负责种子编队计划，`combat-maneuvers.js` 负责进场、攻击与撤离阶段的纯数学航迹；绘图端只消费位置和朝向。`combat-telemetry.js` 按武器实例累计战斗事实，随 `snapshot().report` 与最终 `result.report` 输出脱离内部可变状态的报告。统计不影响随机流、伤害结算或战斗时钟。UI 的 `lastBattleReport` 只保留本次会话的最近结果，不属于存档。
 

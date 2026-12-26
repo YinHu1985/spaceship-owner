@@ -24,10 +24,13 @@
   margin:0 0 4px;
   gap:4px;
 }
-.ship-nav > svg {
+.ship-nav::before {
+  content:"";
   flex:none;
-  margin-inline:11px;
-  color:#908263;
+  width:1px;
+  height:22px;
+  margin-inline:12px;
+  background:#40525a;
 }
 .ship-nav-item {
   position:relative;
@@ -124,7 +127,7 @@
   .game-shell .game-nav-item { flex-basis:clamp(52px,17vw,88px);gap:6px;padding:0 3px; }
   .game-shell .game-nav-item svg { width:16px;height:16px; }
   .ship-nav { flex:1;gap:0;margin-bottom:2px; }
-  .ship-nav > svg { width:12px;margin-inline:3px; }
+  .ship-nav::before { margin-inline:5px; }
   .ship-nav-item { flex:1;padding-inline:4px;font-size:12px; }
   .ship-nav-item:last-child { flex:1.45; }
   .ship-nav-item svg { display:none; }
@@ -153,4 +156,69 @@
 @media(max-width:380px) {
   .game-shell .page-actions .context-help span { display:none; }
   .game-shell .page-actions .context-help { flex:none;min-width:30px;justify-content:center; }
+}
+
+/* The same ship selector stays beside the heading in both service views. */
+.ship-picker {
+  display:flex;
+  align-items:stretch;
+  min-width:0;
+  min-height:35px;
+  border:1px solid #49636a;
+  background:linear-gradient(180deg,#1e343e,#15242e);
+  box-shadow:inset 0 1px #c2ede60b;
+  border-radius:3px;
+  white-space:nowrap;
+}
+.ship-picker:not(.single) { flex:0 1 320px; }
+.game-shell .page-heading:has(.ship-picker) .eyebrow { display:none; }
+.ship-picker button {
+  display:grid;
+  place-items:center;
+  width:34px;
+  flex:none;
+  color:#aed9cf;
+  background:#0b18244d;
+}
+.ship-picker button:first-child { border-right:1px solid #415860; }
+.ship-picker button:first-child svg { transform:rotate(180deg); }
+.ship-picker button:last-child { border-left:1px solid #415860; }
+.ship-picker-current {
+  display:flex;
+  position:relative;
+  align-items:center;
+  justify-content:center;
+  flex:1;
+  min-width:0;
+  gap:10px;
+  padding:0 12px;
+}
+.ship-picker-current b {
+  color:#e3edea;
+  font-size:14px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.ship-picker-current small,.dock-hull-class { font-size:12px;color:#9fb7be; }
+.ship-picker-current>svg { flex:none;transform:rotate(90deg);color:#93d1c0; }
+.ship-picker-current select { position:absolute;inset:0;width:100%;height:100%;cursor:pointer;opacity:0; }
+.ship-picker-current select option { background:#13212d;color:#e0efec; }
+.ship-picker:not(.single) .ship-picker-current:hover,.ship-picker button:hover { background:#29505b; }
+.ship-picker-current:focus-within,.ship-picker button:focus-visible { outline:2px solid #d6bf8e;outline-offset:-2px; }
+.ship-picker-role { padding:2px 5px;font-size:11px;color:#a6ded3;background:#5eabaa1a;border:1px solid #4b776f; }
+.ship-picker-role.command { color:#eecf91;background:#bea26614;border-color:#7b6c49; }
+@media(max-width:980px) {
+  .game-shell .game-nav:has(.ship-nav) .game-nav-status { display:none; }
+  .ship-picker-current { gap:6px;padding-inline:8px; }
+}
+@media(max-width:720px) {
+  .game-shell .page-heading:has(.ship-picker) { flex-wrap:wrap;gap:8px; }
+  .game-shell .page-heading:has(.ship-picker) .page-actions { width:auto;gap:5px; }
+  .page-heading .ship-picker { order:3;flex:1 0 100%;min-height:38px; }
+  .ship-picker button { width:42px; }
+  .ship-picker.single { min-height:32px; }
+}
+@media(max-width:480px) {
+  .game-shell .game-nav:has(.ship-nav) .game-nav-item { flex-basis:clamp(40px,13vw,60px); }
+  .game-shell .ship-nav-item { flex-basis:auto; }
 }

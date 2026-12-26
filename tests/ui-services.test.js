@@ -182,12 +182,12 @@ test('loot dialog snapshots the restored drag selection and rebinds the replacem
   state.items = state.items.filter(value => value !== item);
   state.pendingLoot = [{ ...item, x: null, y: null, cargoX: null, cargoY: null }];
   const ui = { modal: 'loot-modal', selected: null, lootSelected: item.id, rotation: 2 };
-  const layout = { scrollTop: 120 }, choices = { scrollTop: 40 }, grid = { parentElement: { scrollLeft: 39 } }, calls = [];
+  const layout = { scrollTop: 120 }, choices = { scrollTop: 40 }, grid = { parentElement: { scrollLeft: 39, scrollTop: 78 } }, calls = [];
   let html;
   const controller = createDialogController({
     getState: () => state, getUI: () => ui,
     document: { querySelector: selector => ({'.loot-layout':layout,'.loot-choices':choices,'#loot-cargo-grid':grid})[selector] },
-    host: { show(body) { calls.push('show'); html = body; layout.scrollTop = choices.scrollTop = 0; grid.parentElement.scrollLeft = 0; } },
+    host: { show(body) { calls.push('show'); html = body; layout.scrollTop = choices.scrollTop = 0; grid.parentElement = { scrollLeft: 0, scrollTop: 0 }; } },
     inventory: {
       beforeRender() { calls.push('cleanup'); ui.rotation = 1; },
       selectedItem: () => state.pendingLoot[0],
@@ -202,6 +202,7 @@ test('loot dialog snapshots the restored drag selection and rebinds the replacem
   assert.equal(layout.scrollTop, 120);
   assert.equal(choices.scrollTop, 40);
   assert.equal(grid.parentElement.scrollLeft, 39);
+  assert.equal(grid.parentElement.scrollTop, 78);
 });
 
 test('notification replacement cancels old expiry and disposal clears the remaining timer', () => {

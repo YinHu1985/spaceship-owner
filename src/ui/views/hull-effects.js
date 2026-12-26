@@ -1,0 +1,214 @@
+import { COMBAT_HEIGHT as H } from '../../combat-world.js';
+import { drawPlayerShip, drawWingDrone } from '../../player-art.js';
+import { HULLS } from './fleet-geometry.js';
+import { paintCanvas } from './fleet-paint.js';
+
+const TAU=Math.PI*2;
+const sides=[-1,1];
+
+// Unlike the mirrored pilot's position, the panel and dash coordinates in
+// the remote ability snapshot are still in that pilot's own flight space.
+function drawPanels(ctx,ability,hostile,quality) {
+  const color=hostile?'#ffa78c':'#8efae7';
+  for(const panel of ability.panels){
+    const {x,r}=panel,y=hostile?H-panel.y:panel.y;
+    if(!panel.hp){
+      // Only a collapsed socket remains. Never show a live interception area.
+      ctx.strokeStyle='#96a8b088';ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(x-4,y-4);ctx.lineTo(x+4,y+4);
+      ctx.moveTo(x+4,y-4);ctx.lineTo(x-4,y+4);ctx.stroke();
+      continue;
+    }
+    const health=Math.min(1,panel.hp/panel.max);
+    ctx.fillStyle=hostile?'#ff754828':'#35dbe023';
+    ctx.strokeStyle='#03131ebb';ctx.lineWidth=4;
+    ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.stroke();
+    ctx.strokeStyle=health<.25?'#ffbf60':color;ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.arc(x,y,r,-TAU/4,TAU*(health-.25));ctx.stroke();
+    if(quality){
+      ctx.strokeStyle=hostile?'#ffbaa17a':'#94fff799';ctx.lineWidth=1;
+      ctx.beginPath();ctx.arc(x,y,r-4,0,TAU);ctx.stroke();
+    }
+    ctx.fillStyle='#0b1e2b';ctx.strokeStyle=color;ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(x-6,y-5);ctx.lineTo(x,y-7);ctx.lineTo(x+6,y-5);
+    ctx.lineTo(x+5,y+2);ctx.lineTo(x,y+7);ctx.lineTo(x-5,y+2);ctx.closePath();ctx.fill();ctx.stroke();
+  }
+}
+
+function drawRush(ctx,ship,fromX,fromY,hostile,quality,scale=1) {
+  const dx=ship.x-fromX,dy=ship.y-fromY;
+  const length=Math.min(130,Math.hypot(dx,dy)/scale);
+  if(length<2)return;
+  ctx.save();ctx.translate(ship.x,ship.y);ctx.rotate(Math.atan2(dy,dx));
+  if(scale!==1)ctx.scale(scale,scale);
+  ctx.fillStyle=hostile?'#ff795943':'#65eee84a';
+  ctx.beginPath();ctx.moveTo(15,-26);ctx.lineTo(-length,0);ctx.lineTo(15,26);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=hostile?'#ff9275':'#b6fff6';ctx.lineWidth=2.5;
+  ctx.beginPath();ctx.arc(0,0,38,-1.05,1.05);ctx.stroke();
+  if(quality){
+    ctx.lineWidth=1.3;
+    ctx.beginPath();
+    for(const side of sides){
+      ctx.moveTo(19,side*30);ctx.lineTo(-length*.64,side*21);
+      ctx.moveTo(-6,side*15);ctx.lineTo(-length,side*10);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function reactorRing(ctx,elapsed,hostile,exhausted,radius) {
+  ctx.strokeStyle=exhausted?'#b5a48988':hostile?'#ff8578':'#ffce72';ctx.lineWidth=exhausted?1.5:3;
+  const angle=elapsed*(exhausted?-1:3.7);
+  for(let n=0;n<6;n++){
+    const start=angle+n*TAU/6;
+    ctx.beginPath();ctx.arc(0,0,radius,start,start+(exhausted?.22:.68));ctx.stroke();
+  }
+}
+
+export function drawCommanderWake(ctx,ship,quality) {
+  drawRush(ctx,ship,ship.startX,ship.startY,true,quality,2);
+}
+
+export function drawCommanderReactor(ctx,elapsed) {
+  ctx.save();ctx.translate(0,-4);
+  reactorRing(ctx,elapsed,true,false,19);
+  ctx.restore();
+}
+
+// Local coordinates, nose up for either pilot. Cues sit outside the central
+// hit marker, behind incoming fire. No trails or timers persist across frames.
+function drawAura(ctx,ability,elapsed,hostile) {
+  const {type,exhausted}=ability;
+  const tint=hostile?'#ff9680':'#9dfff3';
+  if(type==='phase'){
+    const offset=3*Math.sin(elapsed*9);
+    ctx.strokeStyle=hostile?'#ff93cd':'#cab1ff';ctx.lineWidth=2;
+    for(const side of sides){
+      ctx.beginPath();ctx.ellipse(side*offset,0,42,46,0,side<0?2.2:-.94,side<0?4.08:.94);ctx.stroke();
+    }
+    return;
+  }
+  if(type==='energy'){
+    reactorRing(ctx,elapsed,hostile,exhausted,40);
+    return;
+  }
+  if(type==='arsenal'){
+    // Segmented magazine indicators empty as the burst window closes.
+    ctx.fillStyle=hostile?'#ff9872':'#ffc274';
+    const bars=Math.min(3,Math.ceil(3*ability.remaining));
+    for(const side of sides)for(let i=0;i<bars;i++){
+      ctx.fillRect(side*25-4,-32-i*6,8,3);
+    }
+    return;
+  }
+  if(type==='carrier'){
+    const phase=(elapsed*1.5)%1;
+    ctx.strokeStyle=tint;ctx.lineWidth=2.4;
+    ctx.beginPath();
+    for(const side of sides){
+      const x=side*25;
+      for(let i=0;i<2;i++){
+        const y=-24-i*8-phase*9;
+        ctx.moveTo(x-5,y);ctx.lineTo(x,y-5);ctx.lineTo(x+5,y);
+      }
+    }
+    ctx.stroke();
+  }
+}
+
+/** Both hulls share a firing lane. Wind-up shows the muzzle and the projected
+ * edges only; the continuous column starts on the first damaging tick. */
+export function drawAxialBeam(ctx,ship,width,charging,hostile=false) {
+  const nose=ship.y+(hostile?25:-25);
+  const y=hostile?nose:0,length=Math.max(0,hostile?H-nose:nose);
+  ctx.save();
+  if(charging){
+    const x=ship.x, muzzle=nose+(hostile?14:-14);
+    ctx.strokeStyle=hostile?'#ff986f':'#8cfff1ad';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(x,muzzle,10,0,TAU);ctx.stroke();
+    ctx.fillStyle=hostile?'#ffd5ad':'#d0fffa';
+    ctx.beginPath();ctx.arc(x,muzzle,4,0,TAU);ctx.fill();
+    ctx.setLineDash([6,11]);
+    ctx.beginPath();
+    for(const side of sides){
+      const edge=x+side*width/2;
+      ctx.moveTo(edge,nose);ctx.lineTo(edge,hostile?H:0);
+    }
+    ctx.stroke();
+  }else{
+    ctx.fillStyle=hostile?'#ff664d66':'#5ef1eb36';ctx.fillRect(ship.x-width/2,y,width,length);
+    ctx.fillStyle=hostile?'#ff8c65bf':'#5adadea8';ctx.fillRect(ship.x-width*.23,y,width*.46,length);
+    ctx.fillStyle=hostile?'#ffe9ca':'#eefffbe0';ctx.fillRect(ship.x-5,y,10,length);
+  }
+  ctx.restore();
+}
+
+export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=false,hit=false,maxShield=ship.maxShield}) {
+  const active=ability?.active;
+  const shifted=ability?.type==='phase'&&active;
+  ctx.save();
+  if(ability?.dash){
+    const {dash}=ability;
+    const fromY=active?dash.y:dash.toY;
+    drawRush(ctx,ship,active?dash.x:dash.toX,hostile?H-fromY:fromY,hostile,quality);
+  }
+  if(ability?.panels?.length)drawPanels(ctx,ability,hostile,quality);
+  ctx.translate(ship.x,ship.y);
+  if(hostile)ctx.rotate(Math.PI);
+  if(active||ability?.exhausted)drawAura(ctx,ability,elapsed,hostile);
+  ctx.globalAlpha=shifted?.36:hit?.7:1;
+  drawPlayerShip(ctx,appearance,{detail:quality,thrust:ability?.dashing?1.5:.85+Math.sin(elapsed*38)*.15});
+  if(ship.shield>0&&!shifted){
+    ctx.globalAlpha=hostile?.56:.1+ship.shield/Math.max(1,maxShield)*.25;
+    ctx.strokeStyle=hostile?'#88eaff':'#83f1eb';ctx.lineWidth=hostile?1.6:1.1;
+    ctx.beginPath();ctx.ellipse(0,-5,42,54,0,0,TAU);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** A fielded drone can take hits. Brackets distinguish it from a passive wing. */
+export function drawPilotDrone(ctx,drone,appearance,elapsed,quality,hostile=false) {
+  ctx.save();ctx.translate(drone.x,drone.y);
+  if(hostile)ctx.rotate(Math.PI);
+  drawWingDrone(ctx,appearance,{detail:quality,bank:hostile?-drone.bank:drone.bank,
+    flash:drone.flash,thrust:drone.deployed?1.2:.92+.08*Math.sin(elapsed*34+drone.x*.05)});
+  if(drone.deployed){
+    ctx.strokeStyle=hostile?'#ff9881':'#93fff0';ctx.lineWidth=1.6;
+    ctx.beginPath();
+    for(const side of sides){
+      ctx.moveTo(side*14,-4);ctx.lineTo(side*14,4);ctx.lineTo(side*10,8);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// The simulation orders hardpoints from left to right. Cull overlaps on the
+// same muzzle strip so many capacitors cannot produce a solid flash.
+export function drawChargedGuns(ctx,player,weapons) {
+  let previous=-Infinity;
+  for(const gun of weapons){
+    if(!gun.charge||gun.offset-previous<5)continue;
+    previous=gun.offset;
+    const x=player.x+gun.offset,y=player.y-29;
+    ctx.fillStyle='#48cfff80';
+    ctx.beginPath();ctx.arc(x,y,2+gun.charge*4,0,TAU);ctx.fill();
+    ctx.fillStyle='#effffe';ctx.fillRect(x-1,y-gun.charge*6,2,gun.charge*7);
+  }
+}
+
+const missile=HULLS.warhead.parts;
+const simpleMissile=missile.filter(p=>!p.open);
+const shell={ink:'#081525',metal:'#d3e5ee',hardware:'#637992',dark:'#28384c',flare:'#ffe3ba'};
+const friendlyPaint={...shell,body:'#4bb8b1',edge:'#b9fcff',optic:'#ffc472'};
+const hostilePaint={...shell,body:'#cf5b4a',edge:'#ffbf95',optic:'#ff6445'};
+
+/** A scaled version of the destructible warhead, distinguishable before it splits. */
+export function drawClusterMissile(ctx,b,quality) {
+  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.vy,b.vx)-TAU/4);
+  ctx.scale(.57,.57);
+  ctx.fillStyle=b.friendly?'#7ef1ef':'#ff826d';ctx.fillRect(-2,-28,4,14);
+  paintCanvas(ctx,quality?missile:simpleMissile,b.friendly?friendlyPaint:hostilePaint);
+  ctx.restore();
+}

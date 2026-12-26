@@ -43,6 +43,10 @@ export function createCombatTelemetry(weapons = []) {
       row.projectiles += count(projectiles);
       row.energySpent += nonnegative(weapon.energyCost);
     },
+    recordProjectile(weaponId) {
+      const row = records.get(weaponId);
+      if (row) row.projectiles++;
+    },
     recordHit(weaponId, result, { kill = false } = {}) {
       const row = records.get(weaponId); if (!row) return;
       addHit(row, result);

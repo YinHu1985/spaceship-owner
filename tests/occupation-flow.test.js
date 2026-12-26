@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,generateMap,moveTo,newSector,escapeEncounter,completeBattle,discardPendingLoot,validateState,computeStats,getShop,repair,upgrade,switchConfiguration,transact} from '../src/game.js';
+import {createGame,generateMap,moveTo,newSector,escapeEncounter,completeBattle,discardPendingLoot,validateState,computeStats,getShop,repair,upgrade,getShipOffer,transact} from '../src/game.js';
 import {getCommercialNpcs} from '../src/npcs.js';
 import {getCampaignPressureInfo,getOccupationInfo,isLocationServiceAvailable} from '../src/campaign-pressure.js';
 import {rng} from '../src/random.js';
@@ -111,7 +111,7 @@ test('defeat when every known port is occupied provides emergency shelter with n
   assert.equal(state.npcs.steps,steps);assert.equal(state.day,day+1);assert.ok(state.hull>0);assert.equal(state.fuel,0);
   assert.deepEqual(state.items,items);assert.equal(isLocationServiceAvailable(state),false);assert.equal(getCommercialNpcs(state).length,0);
   assert.equal(getShop(state).length,0);assert.equal(transact(state,{sellIds:[state.items.find(i=>i.x===null).id]}).ok,false);
-  assert.equal(repair(state).ok,false);assert.equal(upgrade(state,'hull').ok,false);assert.equal(switchConfiguration(state,'freight').ok,false);
+  assert.equal(repair(state).ok,false);assert.equal(upgrade(state,'hull').ok,false);assert.match(getShipOffer(state,'spinal').reason,/停靠空间站/);
   assert.equal(validateState(state),true);
   const exit=neighbor(state.map,state.map.currentId);assert.equal(moveTo(state,exit).ok,true);
   assert.equal(state.campaign.emergencyShelter,undefined);assert.equal(state.encounter.occupation,true);

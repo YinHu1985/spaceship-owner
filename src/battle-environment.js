@@ -114,7 +114,7 @@ function drawOrbit(ctx,env,t,stars,quality){
       const fieldY=10+Math.sin(t*.068)*90;
       ctx.strokeStyle=palette.dust+'12';ctx.lineWidth=1;
       for(let i=0;i<3;i++){
-        ctx.beginPath();ctx.ellipse(360+i*110,fieldY,400+i*85,220+i*70,-.28,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.ellipse(VIEW_WIDTH/2+i*110,fieldY,400+i*85,220+i*70,-.28,0,Math.PI*2);ctx.stroke();
       }
     }
   }
@@ -152,8 +152,9 @@ function drawDebris(ctx,env,t){
 
 // The lower station trusses slide under the solid deck and its ground units.
 function drawTrusses(ctx,env,t){
+  const span=VIEW_HEIGHT+400;
   for(let i=0;i<2;i++){
-    const y=scrollY(env.seed%1300+i*650,t*env.scrollSpeed*.52,200);
+    const y=scrollY(env.seed%span+i*span/2,t*env.scrollSpeed*.52,200);
     ctx.save();ctx.translate(i?VIEW_WIDTH-78:78,y);ctx.rotate(i?.21:-.21);
     ctx.fillStyle='#09131cb5';ctx.fillRect(-32,-163,64,326);
     ctx.lineWidth=6;ctx.strokeStyle='#2d404996';ctx.beginPath();
@@ -175,9 +176,9 @@ function drawWater(ctx,env,t,quality){
     mist(ctx,c.x,scrollY(c.y,distance*.35,200),c.tilt,c.rx*1.6,c.ry*1.25,ocean?'#477f92':'#4c8275');
   }
   ctx.strokeStyle=ocean?'#92bdc522':'#99c1b21a';ctx.lineWidth=1.5;ctx.beginPath();
-  for(let row=0;row<16;row+=quality?1:2){
+  for(let row=0;row*60<VIEW_HEIGHT+60;row+=quality?1:2){
     const c=env.clouds[row%env.clouds.length],y=scrollY(row*60,distance*.78,30);
-    for(let col=0;col<3;col++){
+    for(let col=0;col*240<VIEW_WIDTH;col++){
       const x=col*240+c.x%180;
       ctx.moveTo(x,y);ctx.lineTo(x+18,y-2);ctx.lineTo(x+c.ry,y+1);
     }

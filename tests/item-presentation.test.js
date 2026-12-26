@@ -14,7 +14,7 @@ test('instance names and weapon descriptions agree across cargo and refit withou
   assert.equal(itemDisplayName(resolved),name);
   assert.match(renderCargoGrid({items:[item]}),/红激光炮 \+2 · 改造 2，白色，货仓/);
   assert.match(renderLootChoices([item]),/红激光炮 \+2 · 改造 2/);
-  const workshop=renderRefit({items:[item],ship:{configuration:'balanced',upgrades:{grid:0}},cargo:{width:8,height:6}},{selectedId:item.id});
+  const workshop=renderRefit({items:[item],ship:{hullType:'spinal',upgrades:{grid:0}},cargo:{width:8,height:8}},{selectedId:item.id});
   assert.match(workshop,/<h2>红激光炮 \+2<\/h2>/);
   assert.match(workshop,/已完成 2 次改造/);
   assert.match(workshop,/0\.2375 秒/);

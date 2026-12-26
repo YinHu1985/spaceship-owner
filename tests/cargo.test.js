@@ -6,7 +6,11 @@ import {getCommercialNpcs} from '../src/npcs.js';
 
 const module=(id,type='ai_basic',cargoX=0,cargoY=0)=>({id,type,x:null,y:null,cargoX,cargoY,rotation:0,upgradeLevel:0,statBonuses:{},mode:G.defaultItemMode(type)});
 const singles=(width,height,prefix='single')=>Array.from({length:width*height},(_,i)=>module(`${prefix}-${i}`,'ai_basic',i%width,Math.floor(i/width)));
-const fillOwned=s=>{s.items=s.items.filter(i=>i.x!==null).concat(singles(8,6));};
+const fillOwned=s=>{
+  const size=G.getCargoSize(s);
+  assert.deepEqual(size,{width:8,height:8});
+  s.items=s.items.filter(i=>i.x!==null).concat(singles(size.width,size.height));
+};
 function fillShop(s,npcId,width=8,height=6){const stock=G.getShop(s,npcId);stock.splice(0,stock.length,...singles(width,height,'stock-full').map(i=>({...i,price:360})));return G.getShop(s,npcId);}
 const snapshot=s=>JSON.stringify(s);
 
@@ -56,7 +60,7 @@ test('a full adventurer rejects incoming goods, but simultaneous outgoing goods 
   const s=G.createGame(7),npc=getCommercialNpcs(s).find(n=>n.kind==='traveler');s.credits=50000;fillOwned(s);const shop=fillShop(s,npc.id),before=snapshot(s);
   const refusal=G.transact(s,{npcId:npc.id,sellIds:['single-0']});assert.equal(refusal.ok,false);assert.match(refusal.message,/对方货仓没有足够空间/);assert.match(refusal.message,/卖给商店/);assert.equal(snapshot(s),before);
   const swap=G.transact(s,{npcId:npc.id,buyIds:[shop[0].id],sellIds:['single-0']});assert.equal(swap.ok,true);
-  assert.equal(G.getCargoItems(s).length,48);assert.equal(shop.length,48);assert.ok(shop.some(i=>i.id==='single-0'));assert.equal(G.validateState(s),true);
+  assert.equal(G.getCargoItems(s).length,64);assert.equal(shop.length,48);assert.ok(shop.some(i=>i.id==='single-0'));assert.equal(G.validateState(s),true);
 });
 
 test('rewards wait for explicit collection, survive reload, preserve customization and cannot be claimed twice',()=>{

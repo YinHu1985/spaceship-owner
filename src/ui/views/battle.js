@@ -1,6 +1,7 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
 import { getEncounterPlan } from '../../encounter-plan.js';
+import { HULL_TYPES } from '../../hull-types.js';
 import { AI_NAMES } from '../../item-presentation.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
@@ -10,26 +11,47 @@ export function renderPauseLabel(paused) {
   return paused ? icon('play',17) + '继续战斗' : icon('pause',17) + '暂停战斗';
 }
 
+/** One stable call sign per deployed ship. A disabled vessel keeps its number.
+ * These are full AI pilots, never the launchers in a ship's drone wing. */
+export function renderEscortStatus(escorts=[]) {
+  const width=(value,max)=>max>0?Math.min(100,Math.max(0,pct(value/max))):0;
+  return escorts.map(({ship,player,hull,maxHull,maxShield,disabled},i)=>{
+    const hp=disabled?0:Math.max(0,hull),shield=disabled?0:player.shield;
+    const status=disabled?'失能':fmt(Math.ceil(hp))+' / '+fmt(maxHull);
+    const name=esc(ship.name)+'号';
+    const label=`AI 僚舰 ${i+1} · ${name} · ${HULL_TYPES[ship.hullType]?.name||''} · 船体 ${status}${maxShield?' · 护盾 '+fmt(shield)+' / '+fmt(maxShield):''}`;
+    return `<div class="escort-readout${disabled?' disabled':''}" data-escort-id="${esc(ship.id)}" title="${label}" role="group" aria-label="${label}">
+      <b class="escort-number">${i+1}</b><span class="escort-name"><small>AI<span> 僚舰</span></small>${name}</span><strong>${status}</strong>
+      <div class="escort-bars" aria-hidden="true">
+        ${maxShield?`<i class="escort-shield" style="width:${width(shield,maxShield)}%"></i>`:''}
+        <i class="escort-hull" style="width:${width(hp,maxHull)}%"></i>
+      </div>
+    </div>`;
+  }).join('');
+}
+
 export function renderBattlePage({state,ui,stats:st}) {
   const arena=ui.facility==='arena' && !state.encounter;
-  return `<div class="battle-layout">
+  return `<div class="battle-layout" id="flight-deck">
     <aside class="panel battle-side${arena?' arena-hud':''}">
       <div class="eyebrow">COMBAT</div><h1>${arena?'竞技对战':state.encounter?esc(getEncounterPlan(state.encounter).label):'接敌作战'} ${arena?contextHelp('arena','赛制'):contextHelp('enemies','敌舰识别')+contextHelp('battle','操作说明')}</h1>
       <p class="muted">${esc(currentNode(state).name)} · <span id="battle-scene">纵向突围</span></p>
       <div id="battle-wave" class="battle-wave">正在接近敌方空域</div>
-      <div class="battle-meters">
+      ${arena?'':`<div class="flagship-readout"><span>旗舰</span><b>${esc(state.ship.name)}号</b></div>`}
+      <div class="battle-meters" id="flight-meters">
         ${[['hull','船体',arena?st.maxHull:state.hull,''],['shield','护盾',st.shield,'blue'],['energy','能量',st.energy,'amber']].map(([key,label,value,color])=>`<div><span>${label}</span><b id="hud-${key}">${fmt(value)}</b></div><div class="progress-track ${color}"><i id="bar-${key}"></i></div>`).join('')}
       </div>
+      ${arena?'':'<div id="battle-escorts" aria-label="AI 僚舰" hidden></div>'}
       <div class="battle-defense"><span>护盾减伤<b id="hud-shield-reduction">${precise(st.shieldReduction)}</b></span><span>装甲减伤<b id="hud-armor-reduction">${precise(st.armorReduction)}</b></span><span>防空减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>${arena?'剩余时间':'击毁目标'}</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
       ${button('pause',renderPauseLabel(false),'','subtle wide','id="battle-pause-control"')}
-      <div class="autopilot-panel">
+      <div class="autopilot-panel" id="flight-autopilot">
         <div class="ai-panel-heading">${icon('cpu',18)}<h3>驾驶控制</h3><span class="ai-level-badge" id="hud-ai-level">${st.aiLevel?AI_NAMES[st.aiLevel]:'OFF'}</span></div>
         <button class="btn ai-toggle ${ui.autoPreferred?'primary':'subtle'} wide" id="auto-toggle" data-action="toggle-auto" aria-pressed="${!!ui.autoPreferred}" >${icon('cpu',17)}<span>${ui.autoPreferred?'自动驾驶中 · 手动接管':'开启自动驾驶'}</span></button>
         <div class="speed-controls" aria-label="战斗速度">${[1,2,4].map(n=>`<button data-action="battle-speed" data-speed="${n}" aria-pressed="${ui.battleSpeed===n}" ${ui.autoPreferred?'':'disabled'}>${n}×</button>`).join('')}</div>
         <p class="ai-status" id="ai-status">${st.aiLevel?AI_NAMES[st.aiLevel]:'手动控制'}</p>
         <div class="ai-decision" id="ai-decision">${ui.autoPreferred?'正在扫描战场':'等待手动操纵'}</div>
       </div>
-      <div class="battle-tactical-status"><div id="boss-intel"></div><div class="encounter-progress"><span>${arena?'比赛进度':'航道清理进度'}</span><div class="progress-track"><i id="bar-progress"></i></div></div></div>
+      <div class="battle-tactical-status" id="flight-intel"><div id="boss-intel"></div><div class="encounter-progress"><span>${arena?'比赛进度':'航道清理进度'}</span><div class="progress-track"><i id="bar-progress"></i></div></div></div>
 
     </aside>
     <section class="combat-arena"><div class="arena-topline"><span id="arena-mode">FLIGHT CONTROL</span><span id="arena-speed">1× / LIVE</span></div><canvas id="combat-canvas" aria-label="纵版射击战场，方向键或拖动手动接管，Q E R T 快捷开火，P 暂停" tabindex="0"></canvas>${renderWeaponHotbar(state)}<div id="battle-pause" class="pause-cover" hidden>
@@ -37,6 +59,7 @@ export function renderBattlePage({state,ui,stats:st}) {
         <h2>战斗已暂停</h2>
         ${button('resume','继续战斗','play','primary wide')}
         <div class="pause-secondary">${button('battle-report','战斗统计','target','subtle')}${button('main-menu','返回主菜单','home','subtle')}</div>
+        <div class="pause-secondary flight-compact">${button('battle-bay','舰载格仓','cargo','subtle')}${button('settings','设置','settings','subtle')}${contextHelp('battle','操作')}</div>
         ${arena?`<div class="pause-escape">
           <span>认输不退门票</span>${button('retreat','认输退赛','home','subtle')}
         </div><div class="pause-utility">${contextHelp('arena','竞技场规则')}</div>`:`<div class="pause-escape">
@@ -46,6 +69,11 @@ export function renderBattlePage({state,ui,stats:st}) {
         <div class="pause-utility">${contextHelp('enemies','敌舰识别')}${button('rescue','呼叫救援','','text-button')}</div>`}
       </div>
     </div></section>
+    <div id="flight-pad" class="flight-compact" role="group" aria-label="滑动操纵旗舰，按下接管自动驾驶">
+      <div class="flight-gimbal" aria-hidden="true"><i></i>${icon('ship',24)}</div>
+      <span>滑动操纵</span>
+    </div>
+    <button type="button" id="battle-bay-toggle" class="btn subtle flight-compact" data-action="battle-bay" aria-controls="battle-bay" aria-expanded="false">${icon('cargo',16)}<span>格仓</span></button>
     ${renderBattleBay(state,ui.battleSelected)}
   </div>`;
 }

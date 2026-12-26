@@ -8,7 +8,7 @@ const materials = Object.keys(CATALOG).filter(type => CATALOG[type].category ===
 const profileFamilies = {
   mining: ['armor', 'battery', 'thruster', 'booster', 'repairbot'],
   industrial: ['armor', 'thruster', 'booster', 'repairbot', 'pointdefense'],
-  military: ['beam', 'cannon', 'railgun', 'missile', 'drone', 'emp', 'pointdefense', 'beam_ripple', 'kinetic_spread', 'missile_side', 'missile_salvo'],
+  military: ['beam', 'cannon', 'railgun', 'missile', 'drone', 'emp', 'pointdefense'],
   research: ['battery', 'capacitor', 'reactor', 'shield', 'scanner', 'ai_basic', 'ai_tactical', 'ai_advanced', 'prism'],
 };
 const profileMaterials = {
@@ -29,6 +29,7 @@ export function matchesLootProfile(type, profile) {
   if (!item || !Object.hasOwn(LOOT_PROFILES, profile)) return false;
   if (item.category === 'commodity') return profileCommodities[profile].includes(commodityCategory(type));
   if (item.category === 'material') return profileMaterials[profile].includes(type);
+  if (item.weaponModifier) return profile === 'military';
   return profileFamilies[profile].includes(item.family);
 }
 

@@ -10,13 +10,15 @@ import { tradeComparison } from '../views/trade-loadout.js';
 import { renderLoadoutPreview } from '../views/hangar.js';
 import { esc } from '../view-helpers.js';
 import { createEventScope } from '../lifecycle.js';
+import { selectedLoadout, serviceShipId } from '../ship-context.js';
 
 /** Browser inventory interactions. Owns pointer state and listener lifetimes, not game state. */
 export function createInventoryController({
-  getState, getUI, document, window, isCombatActive = () => false,
+  getState: getCampaign, getUI, document, window, isCombatActive = () => false,
   act, render, notify, openLootDialog, now = () => window.performance.now(),
 }) {
   const events = createEventScope(), gridEvents = createEventScope();
+  const getState=()=>selectedLoadout(getCampaign(),getUI());
   let mounted = false;
   let pointerDrag = null, ignoreClickUntil = 0, previewKey = '', suppressedPointer = null, rotationPressPointer = null;
   let suppressDragMenu = false;
@@ -92,9 +94,9 @@ export function createInventoryController({
    ui.lootSelected=null;ui.selected=item.id;ui.rotation=rotation;ui.grab=grab||defaultGrab(item,rotation,readGridMetrics(installed(item)?$('#ship-grid'):cargoGrid()));refreshInventory();
   }
   function placeSelection(item,grid,x,y,rotation){
-   const state=getState();
-   if(grid.dataset.grid==='cargo')return isLootItem(item)?G.collectLoot(state,item.id,{x,y,rotation}):G.placeCargoItem(state,item.id,x,y,rotation);
-   return isLootItem(item)?{ok:false,message:'请先把战利品装入货仓。'}:G.placeItem(state,item.id,x,y,rotation);
+   const state=getCampaign(),cargo=grid.dataset.grid==='cargo';
+   if(isLootItem(item))return cargo?G.collectLoot(state,item.id,{x,y,rotation}):{ok:false,message:'请先把战利品装入货仓。'};
+   return G.runShipCommand(state,serviceShipId(state,getUI()),cargo?G.placeCargoItem:G.placeItem,item.id,x,y,rotation);
   }
   function bindGrid(){
    const ui=getUI();
@@ -263,6 +265,12 @@ export function createInventoryController({
      if(action&&!rotate&&!lootAction)return;
      const scope=ui.modal==='loot-modal'?$('#modal-root'):$('#app');
      const target=rotate?scope.querySelector(`[data-item="${escapeSelector(rotate)}"]`):e.target.closest('[data-item],[data-loot-item],.exchange-item');if(!target)return;
+     // On a pannable hold a tap still selects the item. Starting a drag before
+     // the browser claims the swipe would repaint the scroller on pointercancel.
+     if(e.pointerType==='touch'&&!rotate){
+      const touchAction=window.getComputedStyle?.(target)?.touchAction;
+      if(touchAction?.includes('pan-x') && touchAction.includes('pan-y'))return;
+     }
      const id=target.dataset.item||target.dataset.lootItem||target.dataset.tradeId,side=target.dataset.side,item=inventoryItem(id)||(side==='buy'?readShop(state,ui.npcId).find(i=>i.id===id):null);
      if(!item||target.getAttribute('aria-disabled')==='true')return;
      const pending=isLootItem(item),inventory=inventoryOpen(),rotation=pending&&ui.lootSelected===id?ui.rotation:item.rotation||0;

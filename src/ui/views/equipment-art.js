@@ -300,6 +300,23 @@ const attachments = {
     + group('translate(14 34) scale(.39)', missile)
     + group('translate(30 18) scale(.39)', missile)
     + group('translate(46 34) scale(.39)', missile)),
+  beam_charge: controller(
+    line('M30 28V78', coral, 12) + line('M30 28V78', white, 4)
+    + path('M13 32H47L40 43H20ZM17 51H43L38 59H22Z', amber, ink, 3)
+    + lamp(30, 28, 10, coral)),
+  missile_cluster: controller(
+    group('translate(30 43) scale(.5)', missile)
+    + line('M30 45 13 28M30 45V20M30 45 47 28', amber, 5)
+    + disk(13, 28, 4, white) + disk(30, 20, 4, white) + disk(47, 28, 4, white)
+    + lamp(30, 45, 9, amber)),
+  swing_mount: controller(
+    line('M12 35Q30 19 48 35', mint, 5)
+    + path('M8 38 14 23 23 36ZM52 38 46 23 37 36Z', mint)
+    + line('M30 69 17 46', alloy, 10) + line('M30 69 17 46', white, 3)
+    + disk(30, 67, 14, steel) + lamp(30, 67, 9, amber)),
+  linked_fire: controller(
+    line('M19 31 41 52 19 73', cyan, 6)
+    + lamp(19, 31, 10, cyan) + lamp(41, 52, 10, mint) + lamp(19, 73, 10, cyan)),
 };
 
 const materials = {

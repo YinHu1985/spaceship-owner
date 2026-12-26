@@ -1,0 +1,46 @@
+import { MAX_ESCORTS } from './fleet-rules.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from './combat-world.js';
+import { normalizeShipIdentity } from './ship-identity.js';
+
+// Portrait, loadout, input and damage belong to each pilot. The encounter,
+// enemy list, shots and reward stream are advanced once by the flagship.
+export function escortPilots(entries) {
+  const pilots=[],seen=new Set();
+  if(!Array.isArray(entries))return pilots;
+  for(const entry of entries){
+    if(pilots.length>=MAX_ESCORTS)break;
+    const {ship,stats,hull}=entry||{};
+    if(typeof ship?.id!=='string'||!ship.id||seen.has(ship.id)||!stats||!Array.isArray(stats.weapons)||
+      !(hull>0)||stats.hullType!==ship.hullType)continue;
+    seen.add(ship.id);
+    const identity={...normalizeShipIdentity(ship),id:ship.id};
+    // Hand control is temporary. Never rewrite the stored manual/hotkey modes.
+    const weapons=stats.weapons.map(w=>({...w,id:ship.id+'/'+w.id,
+      mode:w.mode==='off'?'off':'auto',tactical:w.behavior==='emp'&&w.mode==='manual'}));
+    const side=pilots.length%2===0?-1:1;
+    pilots.push({ship:identity,stats:{...stats,weapons},hull,side});
+  }
+  return pilots;
+}
+
+// Preferred station is part of the AI's scoring, never a post-processing
+// override of an evasive move. The three gun lines can focus one target
+// without bringing all hulls to the same point.
+export function escortStation(side,leader){
+  return {
+    x:Math.min(W*.85, Math.max(W*.15, W*(.5+side*.25)+(leader.x-W*.5)*.25)),
+    y:H*(side<0 ? .595 : .71),
+  };
+}
+
+export function fleetPressure(size,swarm,pressure) {
+  return {
+    waveExtra:1+size,
+    waveLimit:(swarm?10:8)+size,
+    patrolLimit:(swarm?36:27)+size*5+Math.floor(pressure*4),
+    interval:1-.055*size,
+    volleyInterval:1-.055*size,
+    hostileLimit:208+size*32,
+    friendlyLimit:240+size*112,
+  };
+}

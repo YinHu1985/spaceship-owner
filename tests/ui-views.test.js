@@ -46,16 +46,16 @@ test('hangar keeps full and automatic DPS, resource totals and supply warnings b
   const input=fixture(),beam=input.state.items.find(i=>i.type==='beam');
   const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="panel equipment-panel"')[0];
   const start=overview();
-  assert.match(start,/总预期 DPS.*<strong>151\.59<\/strong>/);
+  assert.match(start,/总预期 DPS.*<strong>137\.19<\/strong>/);
   assert.match(start,/仅自动 DPS<\/span><b>137\.19/);
-  for(const [label,value] of [['光束','107.71'],['实弹','43.88'],['导弹','0'],['总储能','100'],['总护盾','84'],['总预期耗能','6.7'],['总供能','4']]){
+  for(const [label,value] of [['光束','93.31'],['实弹','43.88'],['导弹','0'],['总储能','100'],['总护盾','84'],['总预期耗能','6.7'],['总供能','4']]){
     assert.ok(start.includes(label+'</dt><dd>'+value));
   }
   assert.match(start,/满电约 37 秒.*供能不足.*DPS/);
   input.ui.selected=beam.id;
   assert.equal(overview(),start);
   const preview=renderInitialPreview({...input,item:beam});
-  assert.match(preview,/总预期 DPS<\/span><i>151\.59<\/i><b class="decrease">58\.28/);
+  assert.match(preview,/总预期 DPS<\/span><i>137\.19<\/i><b class="decrease">43\.88/);
   assert.match(preview,/总耗能 \/ 秒<\/span><i>6\.7<\/i><b class="increase">2\.5/);
   beam.mode='manual';
   assert.match(overview(),/仅自动 DPS<\/span><b>43\.88/);
@@ -122,6 +122,10 @@ test('shipyard buttons show which work is unaffordable and become available when
   const funded = renderUpgradePage(input);
   assert.doesNotMatch(button(funded,repair), /disabled/);
   assert.doesNotMatch(button(funded,expand), /disabled/);
+  input.state.fleet.parts.spinal=0;
+  const missingParts=renderUpgradePage(input);
+  assert.match(button(missingParts,expand),/disabled/);
+  assert.match(missingParts,/主炮舰回收零件<\/small> 0 \/ 1/);
 });
 
 test('map radio uses local contacts only, hides empty and moving rosters, and ignores remote previews',()=>{

@@ -24,7 +24,7 @@ test('missing legacy modes default by category without changing instance identit
 });
 
 test('disabled modules contribute no properties or adjacency, including defense weighting and AI',()=>{
-  const state=createGame(102),battery=byType(state,'battery'),reactor=byType(state,'reactor');state.items=state.items.filter(i=>i.type!=='siegebeam');
+  const state=createGame(102),battery=byType(state,'battery'),reactor=byType(state,'reactor');
   assert.equal(computeStats(state).beam,23.328);
   assert.equal(setItemMode(state,battery.id,'off').ok,true);
   let stats=computeStats(state);
@@ -41,7 +41,7 @@ test('disabled modules contribute no properties or adjacency, including defense 
 });
 
 test('manual weapons remain active while off weapons retain stable descriptors without synergy',()=>{
-  const state=createGame(103);state.items=state.items.filter(i=>!['siegebeam','ai_basic'].includes(i.type));const beam=byType(state,'beam'),initial=computeStats(state),ids=initial.weapons.map(w=>w.id);
+  const state=createGame(103);state.items=state.items.filter(i=>i.type!=='ai_basic');const beam=byType(state,'beam'),initial=computeStats(state),ids=initial.weapons.map(w=>w.id);
   assert.equal(initial.installedWeaponCount,2);assert.equal(initial.autoWeaponCount,2);assert.equal(initial.manualWeaponCount,0);
   assert.equal(initial.fireEnergyPerSecond,6.7);
   assert.equal(setItemMode(state,beam.id,'manual').ok,true);

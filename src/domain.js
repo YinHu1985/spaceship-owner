@@ -1,6 +1,7 @@
 /** Public campaign API for any host. No browser, renderer, storage or audio imports. */
 export { CATALOG, RARITIES, NUMERIC_FAMILIES, COMMODITY_TYPES } from './catalog.js';
-export { SHIP_CONFIGURATIONS } from './ship-config.js';
+export { FLEET_CARGO, hullDimensions, hullRows } from './ship-config.js';
+export { HULL_TYPES, normalizeHullType } from './hull-types.js';
 export { SECTOR_COUNT, SECTORS, getSectorInfo, getGateAccess, getCampaignConfig, getSectorCount, getLocationInfo, normalizeCampaignConfig } from './campaign.js';
 export { resolveItem, defaultItemMode } from './equipment.js';
 export { getCargoItems, getCargoSize } from './cargo.js';
@@ -11,7 +12,9 @@ export { getShape, placeItem, canPlaceCargo, placeCargoItem, toCargo, autoArrang
 export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationDemandGoods, getCommodityPrice, getCommodityMarkets, getTradePrice, getTradeView, quoteTrade, transact } from './commerce.js';
 export { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getStationProfile, getLootProfile } from './location-profiles.js';
 export { getCampaignPressureInfo, getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
-export { repair, getConfigurationInfo, switchConfiguration, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';
+export { MAX_ESCORTS, getFleet, getBattleEscorts, getShipOffer, buyShip, getFlagshipInfo, pilotShip, getEscortInfo, toggleEscort, repairShip } from './fleet.js';
+export { getShipLoadout, runShipCommand } from './ship-management.js';
+export { repair, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';
 export { generateMap, createGame, moveTo, escapeEncounter, completeBattle, newSector } from './voyage.js';
 export { getInvestigationInfo, investigate } from './investigation.js';
 export { ARENA_OPPONENTS, createArenaRival } from './arena-roster.js';

@@ -1,6 +1,10 @@
 /** Campaign commands and deterministic navigation/reward progression. */
 import { CATALOG } from './catalog.js';
-import { configurationDimensions } from './ship-config.js';
+import { hullDimensions } from './ship-config.js';
+import { newFleet } from './fleet-rules.js';
+import { settleEscorts } from './fleet.js';
+import { HULL_TYPES } from './hull-types.js';
+import { starterLayout } from './starter-layout.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { generateWorld } from './world.js';
 import { createLocalEncounter, encounterSceneContext } from './encounter-state.js';
@@ -24,14 +28,14 @@ export function generateMap(seed=Date.now(),sector=1,source) {return generateWor
 
 export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOptions={}) {
   const campaign=createCampaign(config);
-  const identity=normalizeShipIdentity(shipOptions),dimensions=configurationDimensions(identity.configuration);
-  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,siegebeamGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
+  const identity=normalizeShipIdentity(shipOptions),dimensions=hullDimensions(identity.hullType);
+  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
+  state.ship.id='ship-1';
+  state.fleet=newFleet(identity.hullType);
   state.campaign=campaign;state.sectorMaps={1:state.map};
-  // Freight starters use a compact factory layout; later configuration changes
-  // still retain the player's exact positions and refuse an overflowing bay.
-  const compact=identity.configuration==='freight';
-  for(const args of [['beam',1,0],['cannon',compact?0:5,compact?1:0],['battery',2,1],['reactor',2,3],['shield',4,3],['thruster',compact?4:3,compact?1:5],['armor'],['missile'],['ai_basic',6,4]]) state.items.push(createOwnedItem(state,...args));
-  const gift=createOwnedItem(state,'siegebeam',6,0);state.items.push(gift);state.weaponBindings.q=gift.id;
+  const factory=starterLayout(identity.hullType);
+  factory.splice(-1,0,['armor'],['missile']);
+  for(const args of factory)state.items.push(createOwnedItem(state,...args));
   autoArrangeCargo(state);
   initializeNpcCommerce(state);
   log(state,`欢迎登舰，船长。整理模块，然后从${state.map.nodes.find(node=>node.id===state.map.currentId).name}启航。`);
@@ -68,12 +72,19 @@ export function moveTo(state,nodeId) {
   log(state,message);
   return good(message,{encounter:state.encounter,loot:[],income:{credits:0,scrap:0},campaignNotice:campaignTravelNotice(state)});
 }
-export function escapeEncounter(state) {
+export function escapeEncounter(state,flight) {
   if(!state.encounter) return bad('当前没有敌对遭遇。');
   if(state.encounter.escapeAttempted) return bad('脱离失败，敌舰已锁定航道，必须迎战。');
   const chance=computeStats(state).escapeChance;
   const success=rng(`${state.encounter.seed}:escape`)()<chance;
-  if(success) {const retreated=retreatFromOccupation(state,state.encounter);state.encounter=null;initializeNpcCommerce(state);const message=retreated?'成功甩开占领军，已撤回上一处航行地点，未获得战利品。':'成功甩开追兵，未获得战利品。';log(state,message);return good(message,{escaped:true,retreated});}
+  if(success) {
+    const retreated=retreatFromOccupation(state,state.encounter);
+    const escorts=settleEscorts(state,{escaped:true,escorts:flight?.escorts});
+    if(Number.isFinite(flight?.hull))state.hull=clamp(flight.hull,1,computeStats(state).maxHull);
+    state.encounter=null;
+    initializeNpcCommerce(state);
+    const message=retreated?'成功甩开占领军，已撤回上一处航行地点，未获得战利品。':'成功甩开追兵，未获得战利品。';log(state,message);return good(message,{escaped:true,retreated,escorts});
+  }
   state.encounter.escapeAttempted=true; const message='脱离失败，敌舰截断了航道。准备战斗！';log(state,message);
   return {ok:false,message,escaped:false};
 }
@@ -89,8 +100,9 @@ export function completeBattle(state,result) {
     reward={campaignCompleted,type,recoveredTypes};
   }
   // Preserve the encounter and all rewards if any physical item cannot be allocated.
+  const escorts=settleEscorts(state,result);
   state.encounter=null;
-  if(result.escaped) {retreatFromOccupation(state,encounter);state.hull=clamp(finite(result.hull,state.hull),1,stats.maxHull);initializeNpcCommerce(state);return good('已撤离战斗，没有获得战利品。',{credits:0,scrap:0,loot:[]});}
+  if(result.escaped) {retreatFromOccupation(state,encounter);state.hull=clamp(finite(result.hull,state.hull),1,stats.maxHull);initializeNpcCommerce(state);return good('已撤离战斗，没有获得战利品。',{credits:0,scrap:0,loot:[],escorts});}
   if(result.victory) {
     state.hull=clamp(finite(result.hull,state.hull)+stats.repair,1,stats.maxHull);
     const rewardScale=encounter.occupation?6.4:getLocationInfo(state,node).rewardScale;
@@ -99,6 +111,13 @@ export function completeBattle(state,result) {
     let scrap=Math.round((6+encounter.danger*3+clamp(Math.floor(finite(result.bosses)),0,2)*4)*Math.sqrt(rewardScale));
     if(campaignCompleted){credits+=Math.round(1200*rewardScale);scrap+=Math.round(30*Math.sqrt(rewardScale));state.campaign.finalBossDefeated=true;state.campaign.completedDay=state.day;clearVisitAccess(state);}
     if(encounter.occupation)grantVisitAccess(state);
+    const hullParts={};
+    for(const key of Object.keys(HULL_TYPES)){
+      const count=result.hullParts?.[key];
+      if(!Number.isSafeInteger(count)||count<1||count>1000)continue;
+      hullParts[key]=count;
+      state.fleet.parts[key]+=count;
+    }
     state.credits+=credits;state.scrap+=scrap;state.victories++;
     if(node){node.cleared=true;node.lastActivityDay=state.day;}
     const item=queueLoot(state,createOwnedItem(state,type));
@@ -106,13 +125,13 @@ export function completeBattle(state,result) {
     const finalReward=campaignCompleted?queueLoot(state,createOwnedItem(state,'beam_red')):null;
     initializeNpcCommerce(state);
     const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 合金与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件战场掉落物。`:''}${encounter.occupation?'本次停靠已突破封锁，可安全停泊；离开后占领军会重新接管。':''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}`;
-    log(state,message);return good(message,{credits,scrap,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
+    log(state,message);return good(message,{credits,scrap,hullParts,escorts,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
   state.hull=Math.ceil(stats.maxHull*.55);
   const recovery=rescueToSafePort(state);state.day++;initializeNpcCommerce(state);
   const message=`救援队将本舰拖回${recovery.name}${recovery.emergency?'外围的应急避难锚地（港口仍被封锁，无法交易）':''}，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%。`;
-  log(state,message);return good(message,{defeat:true,credits:-lost,scrap:0,loot:[]});
+  log(state,message);return good(message,{escorts,defeat:true,credits:-lost,scrap:0,loot:[]});
 }
 export function newSector(state) {
   if(hasPendingLoot(state))return bad('请先处理待收取物品，再使用星门。');

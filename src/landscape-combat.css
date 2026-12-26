@@ -1,0 +1,227 @@
+/* One simulation, canvas, HUD and set of weapon controls in both orientations. */
+#flight-deck .flight-compact { display:none; }
+
+@media (orientation:landscape) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  body:has(#app:not([hidden]) .page-battle) { overflow:hidden;overscroll-behavior:none; }
+  .game-shell.page-battle .main-shell {
+    display:block;position:fixed;inset:0;margin:0;padding:0;min-height:0;height:100dvh;
+    width:100%;max-width:none;background:#071017;
+  }
+  .page-battle :is(.topbar,.game-nav,.statusbar) { display:none; }
+  .game-shell.page-battle .combat-content { height:100%;overflow:hidden;padding:0; }
+  .game-shell.page-battle #flight-deck.battle-layout {
+    /* Full 864:1080 image. Only unusually narrow windows need letterboxing. */
+    --field:min(80dvh, max(46%, 100% - 310px));
+    --edge:clamp(6px,1.2vw,16px);
+    --head:clamp(62px,20dvh,84px);
+    --key-height:clamp(120px,min(57dvh,100dvh - 140px),260px);
+    position:relative;isolation:isolate;display:grid;overflow:hidden;
+    height:100%;min-height:0;max-height:none;gap:0;
+    padding-inline:max(env(safe-area-inset-left),env(safe-area-inset-right));
+    grid-template-columns:minmax(0,1fr) var(--field) repeat(2,minmax(0,.5fr));
+    grid-template-rows:var(--head) auto auto minmax(0,1fr);
+    background:linear-gradient(180deg,#1a2833,#0c1821 62%,#0b131a);
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+  }
+  #flight-deck > :is(.combat-arena,.battle-side) { display:contents; }
+  #flight-deck .battle-side::before,#flight-deck .battle-side::after,
+  #flight-deck .combat-arena::before,#flight-deck .combat-arena::after,
+  #flight-deck .battle-side:has(>#battle-escorts)>.flagship-readout,
+  #flight-deck .battle-side>:is(.eyebrow,h1,p,.battle-defense),
+  #flight-deck .autopilot-panel>:is(.ai-panel-heading,.ai-status,.ai-decision),
+  #flight-deck :is(.arena-topline,#battle-bay) { display:none; }
+  #flight-deck #combat-canvas {
+    grid-area:1/2/-1/3;display:block;width:100%;height:100%;min-width:0;min-height:0;
+    background:#040b13;box-shadow:0 0 0 1px #637376,0 0 16px #0009;
+  }
+
+  /* Port side. The thumb can stay below the bars without covering the ship. */
+  #flight-deck .battle-side #flight-meters {
+    grid-area:1/1;display:grid;grid-template-columns:62px minmax(0,1fr);
+    grid-template-rows:repeat(3,1fr);align-items:center;gap:0 8px;
+    padding:5px var(--edge) 3px;margin:0;min-width:0;
+  }
+  #flight-deck .battle-meters>div:not(.progress-track) {
+    display:flex;gap:1px;align-items:center;justify-content:space-between;
+    font-size:11px;margin:0;color:#b7cacf;
+  }
+  #flight-deck .battle-meters b { color:#f1ecdf;font:600 13px var(--mono); }
+  #flight-deck .battle-meters .progress-track { height:6px;margin:0; }
+  #flight-deck #battle-escorts:not([hidden]) {
+    grid-area:2/1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
+    margin:0 var(--edge);gap:8px;padding:4px 0;border:0;border-block:1px solid #38505c;
+  }
+  #flight-deck .escort-readout {
+    grid-template-columns:18px minmax(0,1fr);grid-template-rows:auto auto;gap:3px 5px;
+  }
+  #flight-deck .escort-name { font-size:10px; }
+  #flight-deck .escort-name small,#flight-deck .escort-readout strong { display:none; }
+  #flight-deck .escort-number { width:18px;height:21px;font-size:11px; }
+  #flight-deck #flight-autopilot {
+    grid-area:3/1;display:flex;flex-direction:column;gap:5px;margin:0;
+    padding:7px var(--edge);border:0;min-width:0;background:none;
+  }
+  #flight-deck #auto-toggle,#flight-deck .speed-controls>button {
+    min-height:0;height:clamp(32px,10dvh,44px);padding:0 3px;gap:5px;margin:0;
+    font-size:12px;white-space:nowrap;letter-spacing:0;
+  }
+  #flight-deck #auto-toggle { width:100%; }
+  #flight-deck .speed-controls { display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0; }
+  #flight-deck .speed-controls>button { min-width:0;font:600 14px var(--mono); }
+  #flight-deck .speed-controls>button[aria-pressed=true]:enabled {
+    background:#21423f;border-color:#6faea1;color:#bbefe4;
+  }
+  #flight-deck #flight-pad {
+    grid-area:4/1;display:grid;place-items:center;position:relative;
+    margin:0 var(--edge) max(env(safe-area-inset-bottom),var(--edge));overflow:hidden;
+    border:1px solid #446270;border-radius:4px;touch-action:none;cursor:grab;
+    color:#90c5c0;container-type:size;
+    background:radial-gradient(ellipse at center,#22444c88,transparent 75%),
+      repeating-linear-gradient(0deg,#68838414 0 1px,transparent 1px 19px),
+      repeating-linear-gradient(90deg,#68838414 0 1px,transparent 1px 19px),#09151f;
+  }
+  .flight-gimbal {
+    position:absolute;top:46%;left:50%;transform:translate(-50%,-50%);
+    display:grid;place-items:center;width:min(70cqh,75cqw,162px);aspect-ratio:1;
+    border:1px solid #41626e;border-radius:50%;box-shadow:0 0 0 5px #40616a16;
+    pointer-events:none;
+  }
+  .flight-gimbal::before,.flight-gimbal::after {
+    content:"";position:absolute;inset:-5px 49%;
+    background:linear-gradient(#8eb7bb 7%,transparent 7% 93%,#8eb7bb 93%);
+  }
+  .flight-gimbal::after { transform:rotate(90deg); }
+  .flight-gimbal i {
+    position:absolute;inset:19%;border-radius:50%;background:#16323c;
+    border:1px solid #597d80;box-shadow:inset 0 0 14px #a6f1e518;
+  }
+  .flight-gimbal svg { position:relative;width:33%;height:33%; }
+  #flight-pad>span { position:absolute;bottom:4%;font-size:11px;letter-spacing:.13em;pointer-events:none; }
+  #flight-deck #flight-pad.tracking { cursor:grabbing;border-color:#84c9be; }
+  #flight-pad.tracking .flight-gimbal {
+    top:var(--pad-y);left:var(--pad-x);color:#e8fff9;border-color:#8dd6c7;
+  }
+  #flight-pad.tracking>span { visibility:hidden; }
+
+  /* Starboard. Status and the live weapon bank never cover the canvas. */
+  #flight-deck #battle-pause-control,#flight-deck #battle-bay-toggle {
+    grid-area:1/3;display:flex;align-self:start;align-items:center;justify-content:center;
+    gap:5px;min-width:0;width:auto;height:clamp(34px,10dvh,44px);min-height:0;
+    margin:clamp(5px,1.8dvh,10px) 3px 0 var(--edge);padding:0 2px;
+    font-size:12px;letter-spacing:0;white-space:nowrap;
+  }
+  #flight-deck #battle-bay-toggle { grid-column:4;margin-inline:3px var(--edge); }
+  #flight-deck #battle-bay-toggle[aria-expanded=true] { color:#a9eddf;border-color:#74a99e; }
+  #flight-deck .battle-wave,#flight-deck .battle-score {
+    display:flex;align-self:end;margin:0 0 2px;padding:0;
+    min-width:0;background:none;border:0;line-height:1.4;font-size:11px;
+  }
+  #flight-deck .battle-wave {
+    grid-area:1/3/2/5;display:block;margin-inline:var(--edge) 78px;
+    overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#d8ccae;
+  }
+  #flight-deck .battle-score {
+    grid-area:1/3/2/5;justify-self:end;align-items:center;gap:7px;margin-right:var(--edge);
+  }
+  #flight-deck .battle-score strong { color:#cde3e2;font:12px var(--mono); }
+  #flight-deck .battle-score strong::before { content:"×";color:#87b6ba; }
+  #flight-deck .arena-hud .battle-score strong::before { content:""; }
+  #flight-deck .battle-score small { color:#9cb8bd;font:11px var(--mono); }
+  #flight-deck .battle-score>span { display:none; }
+  #flight-deck #flight-intel {
+    grid-area:2/3/-1/5;display:flex;align-items:center;min-height:0;min-width:0;
+    margin:0 var(--edge) calc(var(--key-height) + var(--edge));padding:0;
+    border-top:1px solid #415762;overflow:hidden;
+  }
+  #flight-deck #boss-intel:empty,#flight-deck #boss-intel:not(:empty)+.encounter-progress { display:none; }
+  #flight-deck .encounter-progress { display:block;width:100%;margin:0;color:#b6c8ca;font-size:11px; }
+  #flight-deck .encounter-progress .progress-track { margin:7px 0 0;height:5px; }
+  #flight-deck #boss-intel { width:100%;min-width:0; }
+  #flight-deck #boss-intel .boss-card {
+    display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-rows:auto;grid-auto-flow:row;align-items:center;gap:3px 9px;
+    margin:0;padding:0;background:none;border:none;line-height:1.1;
+  }
+  #flight-deck .boss-card>span { display:none; }
+  #flight-deck #boss-intel .boss-card>* { grid-area:auto;margin:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden; }
+  #flight-deck #boss-intel .boss-card>strong { grid-column:1/-1;font-size:12px;color:#ffbb92; }
+  #flight-deck #boss-intel .boss-card small { font-size:10px; }
+  #flight-deck #boss-intel .boss-card .boss-phase { grid-column:1/-1;font-size:11px; }
+  #flight-deck #boss-intel .boss-card .progress-track { height:4px;align-self:center; }
+  #flight-deck #boss-intel .boss-card small:not(.boss-phase) { font-variant-numeric:tabular-nums; }
+  #flight-deck #weapon-hotbar {
+    grid-area:2/3/-1/5;align-self:end;height:var(--key-height);
+    margin:0 var(--edge) max(env(safe-area-inset-bottom),var(--edge));
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1.08fr 1fr 1fr;
+    border:none;gap:6px;padding:0;background:none;touch-action:none;
+  }
+  #weapon-hotbar .weapon-hotkey {
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:center;
+    gap:3px;padding:2px 1px;min-height:0;text-align:center;touch-action:none;
+  }
+  #weapon-hotbar .weapon-hotkey kbd { position:absolute;left:5px;top:4px;color:#aac4cc; }
+  #weapon-hotbar .weapon-hotkey :is(strong,.hotkey-state) { grid-area:auto;min-width:0;font-size:11px; }
+  #weapon-hotbar .weapon-hotkey .hotkey-state { font:11px var(--mono); }
+  #weapon-hotbar .weapon-hotkey:not(.hull-ability) strong { padding-inline:12px 1px; }
+  #weapon-hotbar .weapon-hotkey.empty { border-color:#3d525d;background:#10202a;opacity:1; }
+  #weapon-hotbar .weapon-hotkey.empty strong { color:#76929e;padding:0;font-size:10px; }
+  #weapon-hotbar .empty .hotkey-state,#weapon-hotbar .hull-ability kbd { display:none; }
+  #weapon-hotbar .hull-ability { grid-column:1/-1;gap:4px; }
+  #weapon-hotbar .hull-ability strong { font-size:15px;letter-spacing:1px;color:#f2d59d; }
+  #weapon-hotbar .hull-ability.ready { background:linear-gradient(120deg,#4f4329,#302d23); }
+  #weapon-hotbar .hull-ability.engaged strong { color:#b7f8eb; }
+  /* A paused ship can still be inspected. The bay is the same live DOM,
+     with the usual 36px cells, and the canvas fits the remaining space. */
+  #flight-deck #battle-pause:not([hidden]) {
+    display:flex;position:absolute;inset:0;padding:8px;
+    overflow-y:auto;z-index:10;overscroll-behavior:contain;
+  }
+  #flight-deck .pause-console { width:min(365px,100%);padding:12px 16px; }
+  #flight-deck .pause-console h2 { font-size:17px;margin:0 0 8px; }
+  #flight-deck .pause-secondary.flight-compact { display:flex; }
+  #flight-deck .pause-escape { margin-top:7px;padding:6px 0; }
+  #flight-deck .pause-utility { margin:3px 0 0; }
+  #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) {
+    --head:clamp(44px,13dvh,56px);
+    grid-template-columns:0 minmax(0,1fr) repeat(2,min(31vw,181px));
+  }
+  #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) :is(
+    #flight-meters,#battle-escorts,#flight-autopilot,#flight-pad,#weapon-hotbar,
+    #flight-intel,.battle-wave,.battle-score,.pause-secondary,.pause-utility,.pause-escape
+  ) { display:none; }
+  #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) #battle-bay {
+    display:block;grid-area:2/3/-1/5;min-height:0;height:100%;padding:0;
+    overflow:auto;overscroll-behavior:contain;touch-action:pan-y pan-x;
+  }
+  #flight-deck #battle-bay .bay-header { padding:4px 10px; }
+  #flight-deck #battle-bay .bay-header h2 { font-size:13px; }
+  #flight-deck #battle-bay .bay-header>b { font-size:15px; }
+  #flight-deck #battle-bay .battle-bay-body { display:block; }
+  #flight-deck #battle-bay .bay-grid-section { padding:6px 8px; }
+  #flight-deck #battle-bay .bay-grid-caption { display:none; }
+  #flight-deck #battle-bay .bay-mode-controls>button { min-height:40px; }
+  #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) #battle-pause { grid-area:1/2/-1/3; }
+  #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) .pause-console { padding:10px; }
+
+  @media(max-width:740px) {
+    #flight-deck #battle-pause-control svg,#flight-deck #auto-toggle svg { display:none; }
+    #flight-deck #auto-toggle { font-size:11px; }
+    #flight-deck #boss-intel .boss-card { grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:3px 5px; }
+  }
+  @media(max-height:340px) {
+    #flight-deck .battle-meters b { font-size:12px; }
+    #flight-deck .battle-side #flight-autopilot { padding-block:4px;gap:3px; }
+    #flight-deck #battle-escorts:not([hidden]) { padding:2px 0; }
+    #flight-deck #boss-intel .boss-card { row-gap:2px; }
+    #flight-deck .pause-console { padding-block:7px; }
+    #flight-deck .pause-secondary { margin-top:4px; }
+  }
+  @media(max-height:285px) {
+    #flight-deck #battle-escorts:not([hidden]),#flight-deck .battle-wave,
+    #flight-deck .battle-score { display:none; }
+    #flight-deck #flight-intel { margin-top:-16px; }
+    #flight-deck #auto-toggle,#flight-deck .speed-controls>button { height:28px; }
+    #weapon-hotbar .weapon-hotkey { gap:1px; }
+  }
+}

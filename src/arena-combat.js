@@ -1,4 +1,4 @@
-import { COMBAT_STEP, COMBAT_HEIGHT } from './combat-world.js';
+import { COMBAT_STEP, COMBAT_HEIGHT, COMBAT_WIDTH } from './combat-world.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 
 export const ARENA_SECONDS = 90;
@@ -34,11 +34,11 @@ export function createArenaCombat(options, createFlight) {
         ...event, y:COMBAT_HEIGHT-event.y, toY:COMBAT_HEIGHT-event.toY,
       });
     },
-  }, {startX:470, steer:rivalTactics(arena.stats)});
+  }, {startX:COMBAT_WIDTH/2+110, steer:rivalTactics(arena.stats)});
   const self = createFlight({
     ...options, encounter:{}, hull:ownMax,
     onUpdate:data=>onUpdate?.(decorate(data)),
-  }, {startX:250});
+  }, {startX:COMBAT_WIDTH/2-110});
   const { duel:pilot, ...controls } = self, rival = cpu.duel;
   pilot.connect(rival);
   rival.connect(pilot);
@@ -54,7 +54,7 @@ export function createArenaCombat(options, createFlight) {
     return { ...data, battleType:'arena', battleLabel:'竞技对战', wave:'对战 · '+ship.name+'号',
       scene:{...data.scene,name:'竞技场'}, progress:data.simTick/ROUND_TICKS,
       projectiles:{friendly:data.projectiles.friendly, hostile:remote.projectiles.friendly},
-      arena:{seconds, name:ship.name, level:arena.level, scores:scores(), hull:remote.hull, maxHull:rivalMax,
+      arena:{seconds,ability:remote.ability, name:ship.name, level:arena.level, scores:scores(), hull:remote.hull, maxHull:rivalMax,
         shield:remote.shield, maxShield:remote.maxShield, energy:remote.energy, maxEnergy:remote.maxEnergy,
         shotsFired:remote.shotsFired, drones:remote.drones.length, aiLevel:remote.aiLevel, intercepted:remote.intercepted},
     };
@@ -62,7 +62,7 @@ export function createArenaCombat(options, createFlight) {
   function frame() {
     const data=self.frame();
     data.bullets.push(...rival.threats());
-    data.arena={ship:{...ship}, seconds:Math.ceil((ROUND_TICKS-data.simTick)*COMBAT_STEP),
+    data.arena={ability:rival.ability(),ship:{...ship}, seconds:Math.ceil((ROUND_TICKS-data.simTick)*COMBAT_STEP),
       drones:rival.drones().map(drone=>({...drone,y:COMBAT_HEIGHT-drone.y}))};
     return data;
   }

@@ -15,14 +15,18 @@ function travel(state,target){
 
 test('sixteen independently stored trade goods have fixed base prices and cannot be equipped',()=>{
   assert.deepEqual(COMMODITY_TYPES.map(type=>CATALOG[type].price),[1200,4500,12000,36000,1600,6000,16000,48000,1400,9000,24000,30000,2000,7500,18000,40000]);
-  const s=createGame(1,undefined,{configuration:'freight'}),before=computeStats(s);
+  const s=createGame(1);
+  s.items=[];
+  const before=computeStats(s);
+  // Test in an empty 3 × 2 space so the irregular hull cannot be the rejection reason.
+  assert.ok(canPlace(s,'armor',2,2)&&canPlace(s,'shield',2,2));
   for(const [i,type]of COMMODITY_TYPES.entries()){
     const def=CATALOG[type];assert.equal(def.category,'commodity');assert.equal(def.cargoOnly,true);assert.equal(def.rarity,i%4===0?'blue':i%4===3||type==='helium3'?'orange':'purple');
     const item={id:`goods-${i}`,type,x:null,y:null,rotation:0,upgradeLevel:0,statBonuses:{}};s.items.push(item);
-    assert.equal(canPlace(s,item,6,1),false);assert.equal(placeItem(s,item.id,6,1).ok,false);
+    assert.equal(canPlace(s,item,2,2),false);assert.equal(placeItem(s,item.id,2,2).ok,false);
   }
   assert.deepEqual(computeStats(s),before);assert.equal(autoArrangeCargo(s).ok,true);assert.equal(validateState(s),true);
-  s.items.at(-1).x=6;s.items.at(-1).y=1;assert.equal(validateState(s),false);
+  Object.assign(s.items.at(-1),{x:2,y:2,cargoX:null,cargoY:null});assert.equal(validateState(s),false);
 });
 
 test('each commodity merchant stocks all four specialty lines and a batch of one import, with independent IDs',()=>{

@@ -22,10 +22,12 @@ const label = path => relative(sourceRoot, path).replaceAll('\\', '/');
 // Explicit boundaries make a future renderer/storage import into game rules a
 // failing check, including when it arrives indirectly through a helper module.
 const coreModules = new Set([
+  'fleet.js', 'fleet-rules.js', 'combat-fleet.js', 'fleet-save.js', 'ship-management.js',
+  'hull-types.js', 'combat-hulls.js', 'combat-attachments.js', 'enemy-loadouts.js', 'combat-volley.js',
   'arena.js', 'arena-roster.js', 'arena-combat.js',
   'contracts.js', 'routes.js',
   'domain.js', 'catalog.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
-  'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js',
+  'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js', 'starter-layout.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
   'random.js', 'state-events.js', 'inventory.js', 'shipyard.js', 'refit.js',
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js', 'location-profiles.js', 'campaign-pressure.js', 'campaign-operations.js', 'loot-rules.js',
@@ -52,9 +54,9 @@ const viewHelpers = new Set([
   'art.js', 'audio-ui.js', 'battle-bay.js', 'cargo-ui.js', 'celestial-art.js',
   'docking-ui.js', 'enemy-art.js', 'enemy-guide.js', 'galaxy-layout.js',
   'item-presentation.js', 'loadout-preview.js', 'main-menu.js', 'navigation.js',
-  'player-art.js', 'refit-ui.js', 'sector-map.js', 'ship-config-ui.js',
+  'player-art.js', 'refit-ui.js', 'sector-map.js',
   'slot-grid.js', 'synergy-view.js', 'ui-headings.js', 'ui-help.js', 'weapon-controls.js',
-  'ui/view-helpers.js', 'ui/map-display.js',
+  'ui/view-helpers.js', 'ui/map-display.js', 'ui/ship-context.js',
 ]);
 const isView = name => name.startsWith('ui/views/') || ['ui/view-helpers.js', 'ui/map-display.js'].includes(name);
 

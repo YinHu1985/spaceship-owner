@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bindWeapon, computeStats, createGame, resolveItem, setItemMode, toCargo } from '../src/domain.js';
+import { bindWeapon, computeStats, createGame, hullDimensions, resolveItem, setItemMode, toCargo } from '../src/domain.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { equipmentEffect, itemCategoryLabel } from '../src/item-presentation.js';
 import { battleModuleMode, renderBattleBay } from '../src/battle-bay.js';
@@ -11,6 +11,8 @@ import { renderInitialPreview, renderItemDetail, renderStatsPanel } from '../src
 
 function loadout() {
   const state=createGame(71), item=createOwnedItem(state,'drone',1,1);
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,3).main.height;
   state.items=[item,createOwnedItem(state,'missile',5,1),createOwnedItem(state,'beam',1,4)];
   return {state,ui:createUIState(state),item};
 }

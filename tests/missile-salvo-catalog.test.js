@@ -16,7 +16,8 @@ const variants = [
   { rarity: 'blue', count: 4, damage: .38, energy: 1.3, price: 1000 },
   { rarity: 'purple', count: 5, damage: .33, energy: 1.4, price: 5000 },
 ];
-const modifierFamilies = ['missile_salvo', 'beam_ripple', 'kinetic_spread', 'missile_side'];
+const modifierFamilies = ['missile_salvo', 'beam_ripple', 'kinetic_spread', 'missile_side',
+  'beam_charge', 'missile_cluster', 'swing_mount', 'linked_fire'];
 
 test('missile and wing drone profiles use separate damage types and energy costs at every tier', () => {
   const missileDamage = [60, 77, 99, 129, 168, 219], droneDamage = [15, 19, 25, 32, 42, 55];
@@ -81,7 +82,7 @@ test('ripple, spread and side-launch controllers declare precise independent mod
     }
     for (const rarity of ['white', 'orange', 'red']) assert.equal(familyVariant(family, rarity), null);
   }
-  assert.match(CATALOG.beam_ripple_green.description, /不作用于高能粒子光矛或电磁脉冲/);
+  assert.match(CATALOG.beam_ripple_green.description, /不作用于轴向粒子炮或电磁脉冲/);
   assert.match(CATALOG.missile_side_green.description, /额外弹数相加/);
   assert.match(CATALOG.missile_side_green.description, /冷却倍率相乘/);
   assert.match(CATALOG.missile_side_green.description, /耗能的额外倍率相加/);
@@ -103,7 +104,7 @@ test('every normal shop offers the starter controller and a level-appropriate mi
 
 test('normal and adventurer random inventories expose blue and purple versions of every attachment family', () => {
   const blue = new Set(), purple = new Set();
-  for (let seed = 0; seed < 400 && (blue.size < 4 || purple.size < 4); seed++) {
+  for (let seed = 0; seed < 400 && (blue.size < modifierFamilies.length || purple.size < modifierFamilies.length); seed++) {
     const state = createGame(seed), npcs = getCommercialNpcs(state), shopkeeper = npcs.find(npc => npc.kind === 'standard');
     getNpcRecord(state, shopkeeper.id).level = 9; delete state.shops[npcStockKey(shopkeeper)];
     for (const item of getShop(state, shopkeeper.id)) {
@@ -118,9 +119,12 @@ test('normal and adventurer random inventories expose blue and purple versions o
 });
 
 test('existing deterministic battle rewards include every attachment tier and preserve physical loot', () => {
-  const state = createGame(42); assert.equal(moveTo(state, 'n2').ok, true);
+  // All 24 two-cell attachments now fit alongside the initial cargo.
+  const state = createGame(42);
+  const initial=state.items.filter(i=>i.x===null).map(i=>i.id);
+  assert.equal(moveTo(state, 'n2').ok, true);
   const encounter = { ...state.encounter, danger: 3 }, found = new Set();
-  for (let seed = 0; seed < 4000 && found.size < 12; seed++) {
+  for (let seed = 0; seed < 4000 && found.size < modifierFamilies.length * variants.length; seed++) {
     state.encounter = { ...encounter, seed };
     const result = completeBattle(state, { victory: true, hull: 80, kills: 20, bosses: 1 });
     const controller = result.loot.find(item => CATALOG[item.type].weaponModifier && !found.has(item.type));
@@ -132,20 +136,23 @@ test('existing deterministic battle rewards include every attachment tier and pr
     state.pendingLoot = [];
   }
   assert.deepEqual([...found].sort(), modifierFamilies.flatMap(family => variants.map(({ rarity }) => `${family}_${rarity}`)).sort());
+  assert.ok(initial.every(id=>state.items.some(i=>i.id===id&&i.x===null)));
   assert.equal(validateState(JSON.parse(JSON.stringify(state))), true);
 });
 
-test('all four attachment silhouettes are distinct and render in cargo at every rarity', () => {
+test('all attachment silhouettes are distinct and render in cargo at every rarity', () => {
   const silhouettes = new Set();
   for (const family of modifierFamilies) for (const { rarity } of variants) {
     const type = `${family}_${rarity}`, state = createGame(0), item = createOwnedItem(state, type);
-    item.cargoX = 0; item.cargoY = 0;
-    const art = moduleArt(type), html = renderCargoGrid({ id: 'controller-cargo', items: [item], width: 8, height: 6 });
+    item.cargoX = 7; item.cargoY = 6;
+    const art = moduleArt(type), html = renderCargoGrid({ id: 'controller-cargo', items: [item] });
+    assert.match(html,/data-cols="8" data-rows="8"/);
+    assert.ok(html.includes('grid-column:8/span 1;grid-row:7/span 2;'));
     assert.ok(art.includes('viewBox="0 0 60 120"'));
     assert.ok(art.includes(CATALOG[type].color));
     assert.ok(html.includes('viewBox="0 0 60 120"'));
     assert.ok(html.includes(CATALOG[type].name));
     if (rarity === 'green') silhouettes.add(art.replace(/mod-\d+/g, 'mod-ID'));
   }
-  assert.equal(silhouettes.size, 4);
+  assert.equal(silhouettes.size, modifierFamilies.length);
 });

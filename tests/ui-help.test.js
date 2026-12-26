@@ -1,0 +1,69 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { CATALOG } from '../src/catalog.js';
+import { HULL_TYPES } from '../src/hull-types.js';
+import { renderHelpContent } from '../src/ui-help.js';
+
+test('hull help lists each ship ability and links back from the relevant screens', () => {
+  const html = renderHelpContent('hulls');
+  for (const hull of Object.values(HULL_TYPES)) {
+    const timing = hull.cooldown ? `冷却 ${hull.cooldown} 秒` : '自由切换';
+    assert.ok(html.includes(`${hull.name} · ${hull.abilityName} · ${timing}`));
+    assert.ok(html.includes(hull.description));
+  }
+  for (const key of ['help','campaign','hangar','upgrade','battle','arena']) {
+    assert.match(renderHelpContent(key), /data-topic="hulls"/);
+  }
+  assert.match(renderHelpContent('battle'), /空格键.*舰型能力按钮.*截击舰.*低速/);
+  assert.match(renderHelpContent('battle'), /自动驾驶会根据敌情使用当前舰型的能力/);
+  assert.match(renderHelpContent('arena'), /双方.*舰型能力.*突击舰可以越过中线/);
+});
+
+test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>{
+  const hulls=renderHelpContent('hulls');
+  assert.match(hulls,/舰队共用一个 8×8 货仓/);
+  assert.match(hulls,/回收零件.*不占货仓/);
+  assert.match(hulls,/僚舰始终由 AI 驾驶/);
+  assert.match(hulls,/被击毁后保留 1 点船体/);
+  assert.match(renderHelpContent('upgrade'),/本型回收零件/);
+  assert.match(renderHelpContent('upgrade'),/最高 3 级。有效格数依次为 28 → 36 → 44 → 52/);
+  assert.doesNotMatch(hulls+renderHelpContent('campaign')+renderHelpContent('upgrade'),/切换舰型|构型|主仓四角禁用/);
+});
+
+test('help distinguishes selecting a ship for outfitting from changing the formation',()=>{
+  const map=renderHelpContent('map');
+  assert.match(map,/顶栏.*「星图」「舰船」「编队」/);
+  assert.match(map,/船坞.*「舰体升级」.*「编队与购舰」/);
+  for(const key of ['hulls','hangar','upgrade']){
+    const html=renderHelpContent(key);
+    assert.match(html,/「选择舰船」/);
+    assert.match(html,/不会更换旗舰或改变编队/);
+  }
+  assert.match(renderHelpContent('hulls'),/「编队」.*「设为旗舰」/);
+  assert.match(renderHelpContent('hangar'),/共享货仓.*另一艘船安装/);
+  assert.match(renderHelpContent('battle'),/战前不能整备待命舰/);
+  assert.match(renderHelpContent('upgrade'),/维修与升级.*空间站/);
+  assert.match(renderHelpContent('refit'),/装备改造.*共享货仓/);
+  for(const key of ['campaign','map','hulls','hangar','upgrade','battle','refit']){
+    assert.doesNotMatch(renderHelpContent(key),/舰队管理|舱室操作针对当前旗舰|先将要升级的船设为旗舰/);
+  }
+});
+
+test('catalog count excludes retired equipment and cargo', () => {
+  const gear = Object.values(CATALOG).filter(item => !item.legacy && !item.cargoOnly);
+  assert.ok(renderHelpContent('catalog').includes(`当前共有 ${gear.length} 种装备`));
+});
+
+test('hangar and battle help explain new modifier interactions and the limits of DPS estimates', () => {
+  for (const key of ['hangar','battle']) {
+    const html = renderHelpContent(key);
+    assert.match(html, /蓄能器.*普通光束炮.*可搭配波纹/);
+    assert.match(html, /集束弹头优先于齐射和侧射.*装甲减伤/);
+    assert.match(html, /摆动炮架.*波纹优先于摆动/);
+    assert.match(html, /联动火控器.*两门.*自动武器.*冷却缩短/);
+    assert.doesNotMatch(html, /undefined|NaN/);
+  }
+  const estimates = renderHelpContent('defense');
+  assert.match(estimates, /集束弹头的破片计入实弹/);
+  assert.match(estimates, /联动火控器.*不计入预期 DPS/);
+});

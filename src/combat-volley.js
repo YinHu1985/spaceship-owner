@@ -1,0 +1,38 @@
+import { swingOffset, triggerLinkedFire } from './combat-attachments.js';
+
+// The muzzle and the flight axis belong to the pilot. Equipment supplies the
+// pattern. Both fleets use the same angular spacing and independent impacts.
+export function volleyAngles(weapon, time, aim=0) {
+  const count=weapon.projectileCount||1;
+  const width=weapon.spreadAngle??(24*Math.PI/180);
+  const centre=aim+swingOffset(weapon,time);
+  return Array.from({length:count},(_,i)=>centre+(count===1?0:(i/(count-1)-.5)*width));
+}
+
+export function shotVector(angle,speed,friendly) {
+  return {vx:Math.sin(angle)*speed,vy:(friendly?-1:1)*Math.cos(angle)*speed};
+}
+
+export function validAttachments(w) {
+  const angle=value=>Number.isFinite(value)&&value>0&&value<=Math.PI;
+  if(w.clusterCount!==undefined && (w.attackType!=='missile'||w.projectileCount||w.launchMode||
+    !Number.isInteger(w.clusterCount)||w.clusterCount<2||w.clusterCount>7||
+    !angle(w.clusterAngle)||!Number.isFinite(w.splitRange)||w.splitRange<=0))return false;
+  if(w.swingAngle!==undefined&&(!angle(w.swingAngle)||w.projectilePattern==='ripple'||w.attackType==='missile'))return false;
+  if(w.chargeTime!==undefined&&(w.attackType!=='beam'||!Number.isFinite(w.chargeTime)||w.chargeTime<0))return false;
+  return w.linkId===undefined||(typeof w.linkId==='string'&&Number.isFinite(w.linkBoost)&&w.linkBoost>0&&w.linkBoost<1);
+}
+// Commit only once the emitter has accepted the volley. Delayed triggers
+// cannot accumulate catch-up shots. A reserve spends charge but never resets
+// the regular cooldown or grants a second link benefit on the same cycle.
+export function commitVolley(ship, weapon, weapons, tick, delayScale=1, reserve=false) {
+  ship.energy=Math.max(0,ship.energy-weapon.energyCost);
+  if(!reserve){
+    const base=weapon.cadenceContinuous&&tick-weapon.nextTick<1-1e-9?weapon.nextTick:tick;
+    weapon.nextTick=Math.round((base+weapon.intervalTicks*delayScale)*1e8)/1e8;
+    weapon.cadenceContinuous=true;
+  }
+  weapon.shots++;
+  if(!reserve)triggerLinkedFire(weapon,weapons,tick);
+  else if(weapon.linkedShot===weapon.shots-1)weapon.linkedShot=weapon.shots;
+}

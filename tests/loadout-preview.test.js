@@ -6,13 +6,14 @@ import { previewLoadout, suggestedPlacement } from '../src/loadout-preview.js';
 test('placement preview includes actual adjacency and exactly matches the resulting layout without mutating the save', () => {
   const state = createGame(16);
   const armor = state.items.find(item => item.type === 'armor');
-  const placement = suggestedPlacement(state, armor.id);
+  const placement = suggestedPlacement(state, armor.id, 1);
   assert.ok(placement);
   const before = JSON.stringify(state);
   const preview = previewLoadout(state, armor.id, placement);
   assert.equal(preview.ok, true);
   assert.equal(JSON.stringify(state), before);
   assert.ok(preview.after.maxHull > preview.before.maxHull);
+  assert.ok(preview.after.kinetic > preview.before.kinetic,'the rotated plate touches the cannon');
   assert.equal(placeItem(state, armor.id, placement.x, placement.y, placement.rotation).ok, true);
   assert.deepEqual(preview.after, computeStats(state));
   const removal = previewLoadout(state, armor.id, { remove: true });

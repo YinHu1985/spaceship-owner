@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, getShop } from '../src/domain.js';
+import { createGame, getShop, hullDimensions } from '../src/domain.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { createInventoryController } from '../src/ui/controllers/inventory-controller.js';
 
@@ -34,7 +34,15 @@ function eventTarget() {
 }
 
 function fixture({ pending = false } = {}) {
-  let state = createGame(73);
+  // Keep a vertical beam at the test pointer and the rest of the fit in the stern.
+  let state = createGame(73, undefined, { hullType: 'carrier' });
+  state.ship.upgrades.grid=3;
+  const {main,cargo}=hullDimensions(state.ship.hullType,state.ship.upgrades.grid);
+  const rowsAdded=main.height-state.ship.gridHeight;
+  state.ship.gridHeight=main.height;
+  for (const module of state.items) if (module.y!==null) module.y+=rowsAdded;
+  const item = state.items.find(item => item.type === 'beam');
+  Object.assign(item,{x:1,y:0,rotation:0});
   const ui = { screen: 'game', page: 'hangar', modal: null, selected: null, lootSelected: null, rotation: 0, grab: null };
   const nodes = new Map();
   const classes = () => {
@@ -54,16 +62,16 @@ function fixture({ pending = false } = {}) {
     closest: () => null, querySelector: () => null,
   });
   const grid = element();
-  Object.assign(grid, { id: 'ship-grid', dataset: { cols: '8', rows: '7', grid: 'ship' } });
+  const {width,height}=pending?cargo:main;
+  Object.assign(grid, { id: 'ship-grid', dataset: { cols: String(width), rows: String(height), grid: 'ship' } });
   grid.querySelector = selector => {
     const match = selector.match(/data-x="(-?\d+)".*data-y="(-?\d+)"/);
     if (!match) return null;
     const x = Number(match[1]), y = Number(match[2]);
-    if (x < 0 || y < 0 || x >= 8 || y >= 7) return null;
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
     return { classList: classes(), getBoundingClientRect: () => ({ left: x * 39, top: y * 39, right: x * 39 + 36, bottom: y * 39 + 36, width: 36, height: 36 }) };
   };
   grid.closest = selector => selector.includes('#ship-grid') ? grid : null;
-  const item = state.items.find(item => item.type === 'beam');
   const module = element();
   let captured = null, released = 0;
   Object.assign(module, {
@@ -145,6 +153,22 @@ test('inspecting trade stock updates cards and highlighting without repainting o
   assert.equal(f.paints(), 0);
   assert.deepEqual(f.ui.buy, []);
   assert.deepEqual(f.ui.sell, []);
+  f.controller.destroy();
+});
+
+test('a two-axis touch scroller leaves swipes to the browser and still accepts mouse drags', () => {
+  const f = fixture();
+  f.window.getComputedStyle = () => ({touchAction:'pan-x pan-y'});
+  f.controller.mount();
+  f.pointer('pointerdown');
+  f.pointer('pointermove',{clientY:72});
+  assert.equal(f.captured(),null);
+  assert.equal(f.nodes.has('drag-ghost'),false);
+  f.pointer('pointercancel');
+  assert.equal(f.paints(),0);
+  f.pointer('pointerdown',{pointerType:'mouse'});
+  f.pointer('pointermove',{pointerType:'mouse',clientY:72,buttons:1});
+  assert.equal(f.nodes.has('drag-ghost'),true);
   f.controller.destroy();
 });
 

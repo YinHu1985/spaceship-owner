@@ -150,7 +150,13 @@ export function createMapController({
   function begin(){
     if(destroyed||getUI().modal||isBattleActive()||document.hidden)return;
     const result=navigator.start(getUI().node);
-    if(result.ok&&window.matchMedia('(max-width:650px)').matches)$('#galaxy')?.scrollIntoView({block:'center',behavior:'auto'});
+    if(result.ok&&window.matchMedia('(max-width:650px)').matches){
+      // A fully visible landscape chart already follows the first hop.
+      // Centering the entire scaled stage would undo that camera position.
+      const bounds=$('.galaxy-panel')?.getBoundingClientRect();
+      if(window.innerWidth<=window.innerHeight||!bounds||bounds.top<0||bounds.bottom>window.innerHeight)
+        $('#galaxy')?.scrollIntoView({block:'center',behavior:'auto'});
+    }
     if(!result.ok)notify({busy:'舰船已在航行中。',encounter:'请先处理当前遭遇。',loot:'请先整理待收取物品。',unreachable:'没有连通目的地的航路。',current:'已经抵达这个星系。'}[result.reason]||'当前无法启程。',true);
     return result;
   }

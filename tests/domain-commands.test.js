@@ -4,6 +4,7 @@ import { investigate } from '../src/investigation.js';
 import * as Voyage from '../src/voyage.js';
 import * as Inventory from '../src/inventory.js';
 import * as Shipyard from '../src/shipyard.js';
+import { getShipOffer, buyShip } from '../src/fleet.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { getCargoItems } from '../src/cargo.js';
 import { computeStats } from '../src/ship-stats.js';
@@ -44,8 +45,9 @@ test('headless domain commands replay identically after a JSON checkpoint', () =
   assert.equal(computeStats(original).maxHull, 155);
 });
 
-test('shared pending-income queue blocks departure and configuration until physical collection', () => {
+test('shared pending-income queue blocks departure and ship purchases until physical collection', () => {
   const state = Voyage.createGame(9), material = createOwnedItem(state, 'refit_conductor');
+  state.fleet.parts.guardian=3;state.credits=10000;state.scrap=100;
   material.cargoX = 4; material.cargoY = 2;
   assert.equal(Inventory.queueLoot(state, material), material);
   assert.equal(Inventory.hasPendingLoot(state), true);
@@ -53,19 +55,19 @@ test('shared pending-income queue blocks departure and configuration until physi
   assert.equal(material.cargoY, null);
   const waiting = JSON.stringify(state);
   assert.equal(Voyage.moveTo(state, 'n1').ok, false);
-  assert.equal(Shipyard.switchConfiguration(state, 'combat').ok, false);
+  assert.equal(buyShip(state, 'guardian').ok, false);
   assert.equal(JSON.stringify(state), waiting);
 
   assert.equal(Inventory.collectLoot(state, material.id).ok, true);
   assert.equal(Inventory.hasPendingLoot(state), false);
   assert.ok(getCargoItems(state).some(item => item.id === material.id));
   assert.ok(Number.isInteger(material.cargoX) && Number.isInteger(material.cargoY));
-  const previewBefore = JSON.stringify(state), preview = Shipyard.getConfigurationInfo(state, 'combat');
+  const previewBefore = JSON.stringify(state), preview = getShipOffer(state, 'guardian');
   assert.equal(preview.ok, true);
   assert.equal(JSON.stringify(state), previewBefore);
-  assert.equal(Shipyard.switchConfiguration(state, 'combat').ok, true);
-  assert.equal(state.ship.gridHeight, 9);
-  assert.equal(state.cargo.height, 4);
+  const cargo=structuredClone(getCargoItems(state));
+  assert.equal(buyShip(state, 'guardian').ok, true);
+  assert.deepEqual(getCargoItems(state),cargo);
   assert.equal(validateState(state), true);
 });
 

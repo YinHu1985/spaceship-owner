@@ -1,10 +1,11 @@
 import { createGame } from '../../voyage.js';
 import { validateState } from '../../save-state.js';
 import { computeStats } from '../../ship-stats.js';
-import { SHIP_CONFIGURATIONS, configurationDimensions } from '../../ship-config.js';
+import { hullDimensions } from '../../ship-config.js';
 import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-identity.js';
 import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
-import { shipArt } from '../../art.js';
+import { HULL_TYPES } from '../../hull-types.js';
+import { renderHullPreview } from '../views/hull-selector.js';
 import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro } from '../../main-menu.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
@@ -15,12 +16,12 @@ export function createMenuController({session,getUI,document,window,files,audio,
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
   function refreshShipPreview() {
-    const ui=getUI(),ship=normalizeShipIdentity(ui.newShip),dimensions=configurationDimensions(ship.configuration);
+    const ui=getUI(),ship=normalizeShipIdentity(ui.newShip),dimensions=hullDimensions(ship.hullType);
     const preview=$('#voyage-ship-preview');if(!preview)return;
-    preview.innerHTML=shipArt(ship);$('#voyage-ship-name').textContent=ship.name+'号';
-    $('#voyage-ship-capacity').textContent=`主仓 ${dimensions.main.usable} 格 · 货仓 ${dimensions.cargo.usable} 格`;
+    preview.innerHTML=renderHullPreview(ship);$('#voyage-ship-name').textContent=ship.name+'号';
+    $('#voyage-ship-capacity').textContent=`主仓 ${dimensions.main.usable} 格 · 舰队货仓 ${dimensions.cargo.width}×${dimensions.cargo.height}`;
     $('#voyage-paint-name').textContent=SHIP_COLORS[ship.color].name;
-    document.querySelectorAll('[data-action="new-ship-configuration"]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.configuration===ship.configuration)));
+    document.querySelectorAll('[data-action="new-ship-hull"]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.hullType===ship.hullType)));
     document.querySelectorAll('[data-action="new-ship-color"]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.color===ship.color)));
   }
   function returnToMenu() {
@@ -104,7 +105,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
     'main-menu':returnToMenu,'continue-game':continueGame,
     'new-game'(){map.stop('menu');battle.pause();host.close();getUI().screen='new';render();window.scrollTo(0,0);},
     'campaign-mode'(button){const ui=getUI(),pressure=ui.newConfig.pressure;ui.newConfig=normalizeCampaignConfig({...(button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:DEFAULT_CAMPAIGN_CONFIG),pressure});render();},
-    'new-ship-configuration'(button){if(Object.hasOwn(SHIP_CONFIGURATIONS,button.dataset.configuration)){getUI().newShip.configuration=button.dataset.configuration;refreshShipPreview();}},
+    'new-ship-hull'(button){if(Object.hasOwn(HULL_TYPES,button.dataset.hullType)){getUI().newShip.hullType=button.dataset.hullType;refreshShipPreview();}},
     'new-ship-color'(button){if(Object.hasOwn(SHIP_COLORS,button.dataset.color)){getUI().newShip.color=button.dataset.color;refreshShipPreview();}},
     'random-ship-name'(){const ui=getUI();ui.newShip.name=randomShipName(Math.random,normalizeShipIdentity(ui.newShip).name);$('#voyage-ship-name-input').value=ui.newShip.name;refreshShipPreview();},
     'start-new-game':beginNewGame,'confirm-new-game':newGame,settings,

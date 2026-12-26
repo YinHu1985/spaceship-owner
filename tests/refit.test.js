@@ -54,7 +54,7 @@ test('weapon power, cooldown and efficiency previews feed actual installed weapo
     if(track==='cooldown'){assert.ok(result.after.weapon.interval<before.weapon.interval);assert.ok(result.after.weapon.energyCost/result.after.weapon.interval>before.weapon.energyCost/before.weapon.interval);}
     if(track==='efficiency')assert.ok(result.after.weapon.energyCost<before.weapon.energyCost);
   }
-  assert.equal(G.placeItem(state,item.id,1,0).ok,true);
+  assert.equal(G.placeItem(state,item.id,1,1).ok,true);
   const resolved=G.resolveItem(item),stats=G.computeStats(state),weapon=stats.weapons[0];
   assert.equal(weapon.damage,resolved.stats.beam);assert.equal(weapon.interval,resolved.weapon.interval);assert.equal(weapon.energyCost,resolved.weapon.energyCost);
   assert.equal(stats.fireEnergyPerSecond,Math.round(weapon.energyCost/weapon.interval*10000)/10000);
@@ -77,7 +77,8 @@ test('defense and propulsion refinements alter the intended instance stats and p
   const {state,item}=fixture('armor_blue');item.enhancements={capacity:2,protection:3};
   const base=G.CATALOG.armor_blue.stats,upgraded=G.resolveItem(item);
   assert.equal(upgraded.stats.armor,base.armor*1.2);assert.equal(upgraded.stats.armorReduction,5.9);
-  G.placeItem(state,item.id,1,0);const low=addItem(state,'armor');G.placeItem(state,low.id,4,4);
+  assert.ok(G.placeItem(state,item.id,1,1).ok);
+  const low=addItem(state,'armor');assert.ok(G.placeItem(state,low.id,4,2).ok);
   assert.equal(G.computeStats(state).armorReduction,(upgraded.stats.armor*5.9+45*2)/(upgraded.stats.armor+45));
   for(const [type,track,key,factor]of [['battery','capacity','energy',1.5],['reactor','output','regen',1.4],['thruster','thrust','speed',1.3],['pointdefense','capacity','antiAir',1.4]]){
     const def=G.resolveItem({type,enhancements:{[track]:5}});assert.equal(def.stats[key],Math.round(G.CATALOG[type].stats[key]*factor*10000)/10000);
@@ -100,7 +101,7 @@ test('dismantle rolls are reproducible, visible even on zero recovery, and never
 test('full cargo keeps dismantled overflow in the normal collection queue',()=>{
   let checked=false;
   for(let seed=0;seed<30&&!checked;seed++){
-    const {state,item}=fixture('beam_orange',seed);for(let i=0;i<45;i++)addItem(state,'refit_weave');assert.equal(G.autoArrangeCargo(state).ok,true);
+    const {state,item}=fixture('beam_orange',seed);for(let i=0;i<G.FLEET_CARGO.usable-3;i++)addItem(state,'refit_weave');assert.equal(G.autoArrangeCargo(state).ok,true);
     const result=dismantleItem(state,item.id);assert.equal(result.ok,true);
     if(result.materials.length<=3)continue;
     let collected=0;for(const material of result.materials)if(G.collectLoot(state,material.id).ok)collected++;
@@ -112,7 +113,7 @@ test('full cargo keeps dismantled overflow in the normal collection queue',()=>{
 test('workshop refuses installed equipment, encounters, pending loot and protected items without consuming anything',()=>{
   for(const mode of ['installed','encounter','pending','protected']){
     const {state,item}=fixture(mode==='protected'?'siegebeam':'cannon');
-    if(mode==='installed')G.placeItem(state,item.id,1,0);
+    if(mode==='installed')assert.ok(G.placeItem(state,item.id,1,1).ok);
     if(mode==='encounter')state.encounter={nodeId:'n0'};
     if(mode==='pending')state.pendingLoot=[{id:'pending',type:'refit_conductor',x:null,y:null}];
     const before=JSON.stringify(state);assert.equal(enhanceItem(state,item.id,'power').ok,false);assert.equal(dismantleItem(state,item.id).ok,false);assert.equal(JSON.stringify(state),before);

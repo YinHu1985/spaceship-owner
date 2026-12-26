@@ -4,6 +4,7 @@ import { createCombatSimulation } from '../src/combat-simulation.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
 import { resolveHit } from '../src/combat-damage.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
+import { fleetPressure } from '../src/combat-fleet.js';
 import { getDifficultyInfo } from '../src/campaign.js';
 
 const durable={maxHull:100000,shield:100000,energy:1000,regen:100,speed:4.2,aiLevel:2,
@@ -36,7 +37,8 @@ test('encounter roles change actual formation and projectile density at equal re
     assert.equal(swarm.firstVolleys.gunship,balanced.firstVolleys.gunship+2);
     assert.equal(swarm.firstVolleys.bomber,balanced.firstVolleys.bomber+2);
     assert.equal(swarm.firstVolleys.suppressor,balanced.firstVolleys.suppressor+2);
-    assert.ok(swarm.maxHostile<=160);assert.ok(swarm.maxPatrols<=34);
+    const limits=fleetPressure(0,true,(difficulty-1)/9);
+    assert.ok(swarm.maxHostile<=limits.hostileLimit);assert.ok(swarm.maxPatrols<=limits.patrolLimit);
     assert.equal(balanced.snapshot.enemyScale,swarm.snapshot.enemyScale,'the difference is not numerical difficulty');
   }
 });

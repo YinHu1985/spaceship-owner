@@ -24,5 +24,6 @@ export function renderRivalIntel(rival) {
   const bar=(label,value,max,color)=>max>0?`<small>${label} ${fmt(value)} / ${fmt(max)}</small>
     <div class="progress-track ${color}"><i style="width:${100*value/max}%"></i></div>`:'';
   return `<div class="boss-card"><span>对手 · ${rival.level} 级</span><strong>${esc(rival.name)}号</strong>
+    ${rival.ability?`<small class="boss-phase">${esc(rival.ability.name)} · ${rival.ability.active?'生效中':rival.ability.canUse?'就绪':Math.ceil(rival.ability.cooldownRemaining)+'s'}</small>`:''}
     ${bar('护盾',rival.shield,rival.maxShield,'blue')}${bar('船体',rival.hull,rival.maxHull,'')}</div>`;
 }

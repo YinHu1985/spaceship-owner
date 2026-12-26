@@ -7,6 +7,7 @@ import { createInventoryController } from '../src/ui/controllers/inventory-contr
 import { createInventoryActions } from '../src/ui/actions/inventory-actions.js';
 import { createCommerceActions } from '../src/ui/actions/commerce-actions.js';
 import { renderHangar } from '../src/ui/views/hangar.js';
+import { createOwnedItem } from '../src/item-instances.js';
 
 function fixture() {
   const state = createGame(23);
@@ -27,6 +28,27 @@ function fixture() {
 function buttons(html, action) {
   return html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>', 'g')) || [];
 }
+
+test('landscape inspection keeps both grids and the selected item while exposing its preview or ship totals', () => {
+  const {ui, state, item, actions, hangar} = fixture();
+  const before = structuredClone(state);
+  const toggle = () => actions['hangar-inspect']();
+  assert.match(buttons(hangar(),'hangar-inspect')[0], /hidden .*aria-expanded="false"/);
+  toggle();
+  const open = hangar();
+  assert.match(buttons(open,'hangar-inspect')[0], /aria-expanded="true"/);
+  for (const id of ['ship-grid','cargo-grid','loadout-preview']) assert.ok(open.includes('id="'+id+'"'));
+  toggle();
+  assert.equal(ui.selected,item.id);
+  assert.match(buttons(hangar(),'hangar-inspect')[0], /aria-expanded="false"/);
+  toggle();
+  actions.deselect();
+  assert.equal(ui.hangarInspect,null);
+  toggle();
+  assert.match(buttons(hangar(),'hangar-inspect')[0], /aria-expanded="true"/);
+  assert.match(hangar(), /class="panel stats-panel"/);
+  assert.deepEqual(state,before);
+});
 
 test('storing a module preserves the same selection, refreshes the rotated grab and hands it to the workbench', () => {
   const {state, item, ui, actions, hangar} = fixture();
@@ -66,7 +88,8 @@ test('stale, blocked and protected selections never silently transfer or discard
   actions.discard({dataset:{moduleId:item.id}});
   assert.deepEqual(confirmations,[item.id]);
   assert.ok(state.items.includes(item));
-  const unique = state.items.find(i => i.type === 'siegebeam');
+  const unique = createOwnedItem(state,'emp',6,1,0,{protected:true});
+  state.items.push(unique);
   ui.selected = unique.id;
   assert.equal(buttons(hangar(),'discard').length,0);
 });
@@ -103,7 +126,8 @@ test('the workshop keeps one confirmed salvage action by cargo, with a preview a
   actions['refit-dismantle']({dataset:{moduleId:item.id}});
   assert.deepEqual(confirmations,[item.id]);
   assert.ok(state.items.includes(item));
-  const protectedItem = state.items.find(i => i.type === 'siegebeam');
+  const protectedItem = createOwnedItem(state,'emp',6,1,0,{protected:true});
+  state.items.push(protectedItem);
   assert.ok(toCargo(state,protectedItem.id).ok);
   const locked = renderRefit(state,{selectedId:protectedItem.id});
   assert.match(buttons(locked,'refit-dismantle')[0],/disabled/);

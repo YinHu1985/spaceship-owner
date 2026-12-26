@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  CATALOG, createGame, validateState, getContractBoard, getActiveContract, acceptContract,
+  CATALOG, FLEET_CARGO, createGame, validateState, getContractBoard, getActiveContract, acceptContract,
   cancelContract, deliverContract, surveySite, autoArrangeCargo, discardItem, discardPendingLoot,
   moveTo, completeBattle, newSector, getTradePrice, getShop, transact, getStationProfile, getCommodityMarkets,
 } from '../src/domain.js';
@@ -256,7 +256,7 @@ test('imports reject orphaned, duplicate or unprotected parcels and inconsistent
     s => { s.items[0].shipment = true; },
     s => {
       delete s.cargo;
-      for (let i = 0; i < 48; i++) s.items.unshift(createOwnedItem(s, 'refit_actuator'));
+      for (let i = 0; i < FLEET_CARGO.usable; i++) s.items.unshift(createOwnedItem(s, 'refit_actuator'));
     },
   ];
   for (const edit of edits) {

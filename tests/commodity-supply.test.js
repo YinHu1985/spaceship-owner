@@ -37,30 +37,37 @@ test('local batches and a single import line fit the shop across all ten supplie
   }
 });
 
-test('a freight hold can take the energy station’s full local shipment where a balanced hold cannot', () => {
-  for (const configuration of ['balanced', 'freight']) {
-    const state = createGame(42, { sectorSize:50 }, { configuration });
-    state.map.currentId = state.map.nodes.find(n => n.stationType === 'energy').id;
-    state.credits = 500000;
-    const local = getStationSpecialties(state);
-    const stock = getShop(state, 'commodity');
-    const order = stock.filter(item => local.includes(item.type));
-    assert.ok(order.filter(item => item.type === 'helium3').length >= 6);
-    assert.equal(order.filter(item => item.type === 'antimatter_catalyst').length, 1);
-    const before = structuredClone(state);
-    const result = transact(state, {
-      npcId:'commodity', buyIds:order.map(i => i.id), sellIds:getCargoItems(state).map(i => i.id),
-    });
-    if (configuration === 'balanced') {
-      assert.equal(result.ok, false);
-      assert.match(result.message, /我方货仓/);
-      assert.deepEqual(state, before);
-    } else {
-      assert.equal(result.ok, true, result.message);
-      assert.equal(result.bought.length, order.length);
-      assert.equal(result.buyTotal, order.reduce((sum, item) => sum + item.price, 0));
-      assert.ok(getShop(state, 'commodity').every(item => !local.includes(item.type)));
-      assert.ok(validateState(state));
-    }
-  }
+test('an oversized order fails atomically and a smaller batch fills the shared cargo hold exactly', () => {
+  const state = createGame(42, { sectorSize:50 });
+  state.map.currentId = state.map.nodes.find(n => n.stationType === 'energy').id;
+  state.credits = 500000;
+  // A high-level energy supplier offers 68 cells of local goods, four more
+  // than a completely empty fleet hold can take.
+  const merchant=getCommercialNpcs(state).find(n=>n.stockRule==='commodity');
+  getNpcRecord(state,merchant.id).level=10;
+  delete state.shops[npcStockKey(merchant)];
+  const local = getStationSpecialties(state);
+  const stock = getShop(state, 'commodity');
+  const order = stock.filter(item => local.includes(item.type));
+  const helium = order.filter(i => i.type === 'helium3');
+  assert.equal(helium.length,9);
+  assert.equal(order.filter(item => item.type === 'antimatter_catalyst').length,3);
+  const cells=items=>items.reduce((n,i)=>n+CATALOG[i.type].shape.length,0);
+  assert.equal(cells(order),68);
+  const before = structuredClone(state);
+  const trade = items => transact(state, {
+    npcId:'commodity', buyIds:items.map(i => i.id), sellIds:getCargoItems(state).map(i => i.id),
+  });
+  const overflow = trade(order);
+  assert.equal(overflow.ok, false);
+  assert.match(overflow.message, /我方货仓/);
+  assert.deepEqual(state, before);
+  const batch = order.filter(i=>i!==helium[0]);
+  const result = trade(batch);
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.bought.length, batch.length);
+  assert.equal(result.buyTotal, batch.reduce((sum, item) => sum + item.price, 0));
+  assert.equal(cells(getCargoItems(state)),64);
+  assert.equal(getShop(state, 'commodity').filter(i=>local.includes(i.type)).length,1);
+  assert.ok(validateState(state));
 });

@@ -1,9 +1,10 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
-import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
+import { HULL_BAYS, hullDimensions } from '../../ship-config.js';
+import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { resolveItem } from '../../equipment.js';
 import { CATALOG } from '../../catalog.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
-import { getCargoItems, getCargoSize } from '../../cargo.js';
+import { getCargoItems } from '../../cargo.js';
 import { getUpgradeInfo } from '../../shipyard.js';
 import { getTradePrice, getTradeView } from '../../commerce.js';
 import { icon, moduleArt, shipArt, npcPortrait } from '../../art.js';
@@ -15,7 +16,7 @@ import { renderCommercialPage } from './port.js';
 import { tradeHoldHeading, renderTradeLoadout } from './trade-loadout.js';
 import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
-import { renderShipConfigurations } from '../../ship-config-ui.js';
+import { renderShipSelector } from './ship-selector.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 
@@ -103,7 +104,7 @@ export function renderTradePage({state,ui,stats}){
    ${tradeHoldHeading(inspecting)}
    ${inspecting?renderTradeLoadout({state,stats,shop,ui}):`<div class="exchange-grid-wrap">${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}</div>`}
    ${renderTradeFooter({side:'player',credits:state.credits,note:inspecting
-     ?`主格仓 · ${state.ship.gridWidth} × ${state.ship.gridHeight}`
+     ?`主格仓 · ${hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable} 格`
      :`出售待选 · ${own.length} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
  </section>
  ${renderExchange(state,ui,quote,staged,sellPrices)}
@@ -112,20 +113,26 @@ export function renderTradePage({state,ui,stats}){
 
 const upgradeCards = [
  ['hull','shield','结构加固','船体上限 +35'],
- ['grid','expand','舱体扩建','主格仓 +1 行'],
+ ['grid','expand','舱体扩建'],
  ['scanner','scan','导航阵列','逃离概率 +4%'],
 ];
 
 function renderUpgradeCard(state, station, [key,glyph,title,effect]) {
  const info = getUpgradeInfo(state,key);
+ if(key==='grid'){
+   const capacity=level=>hullDimensions(state.ship.hullType,level).main.usable;
+   effect=`主格仓 ${capacity(info.level)} 格`+(info.maxed?'':` → ${capacity(info.level+1)} 格`);
+ }
  const shortCredits = state.credits < info.credits;
  const shortAlloy = state.scrap < info.scrap;
- const affordable = !shortCredits && !shortAlloy;
+ const shortParts = info.ownedParts < info.parts;
+ const affordable = !shortCredits && !shortAlloy && !shortParts;
  const enabled = station && !info.maxed && affordable;
  const label = info.maxed ? '已达上限' : !station ? '需港口服务' : affordable ? '升级' : '资源不足';
  const cost = info.maxed ? '' : `<div class="upgrade-cost" data-cost="${key}">
    <span class="${shortCredits?'cost-short':''}">${icon('credits',16)} ${fmt(info.credits)} <small>信用点</small></span>
    <span class="${shortAlloy?'cost-short':''}">${icon('scrap',16)} ${fmt(info.scrap)} <small>合金</small></span>
+   <span class="upgrade-parts ${shortParts?'cost-short':''}">${icon('upgrade',16)} <small>${HULL_TYPES[state.ship.hullType].name}回收零件</small> ${fmt(info.ownedParts)} / ${fmt(info.parts)}</span>
  </div>`;
  return `<section class="panel upgrade-card">
    <div class="upgrade-icon">${icon(glyph,28)}</div><span class="tag">${info.level} / ${info.max} 级</span>
@@ -135,8 +142,10 @@ function renderUpgradeCard(state, station, [key,glyph,title,effect]) {
  </section>`;
 }
 
-export function renderUpgradePage({state,ui,stats:st}){
+export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  const node = currentNode(state);
+ const {upgrades,hullType}=state.ship;
+ const {main,cargo}=hullDimensions(normalizeHullType(hullType),upgrades.grid);
  const localPort = node.type === 'station';
  const station = localPort && isLocationServiceAvailable(state);
  const status = station ? '维修服务就绪' : localPort ? '港口服务封锁' : '需停靠空间站';
@@ -144,17 +153,18 @@ export function renderUpgradePage({state,ui,stats:st}){
  const cost = Math.ceil(missing*1.3);
  const canRepair = station && missing > 0 && state.credits >= cost;
  const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : state.credits < cost ? '信用点不足' : '维修船体';
- const cargo = getCargoSize(state);
- return `${pageHead(ui,'','舰体','',backToYard(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`)}
+ return `${pageHead(ui,'','舰体','',backToYard(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`,renderShipSelector(campaign,state.ship))}
  <div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt(state.ship)}</div>
- <div><h2>${esc(state.ship.name)}号</h2><div class="dock-ship-stats">
-   <span>构型 <b>${esc(SHIP_CONFIGURATIONS[state.ship.configuration||'balanced'].name)}</b></span>
-   <span>主格仓 <b>${state.ship.gridWidth} × ${state.ship.gridHeight}</b></span>
-   <span>货仓 <b>${cargo.width} × ${cargo.height}</b></span><span>导航等级 <b>${state.ship.upgrades.scanner||0}</b></span>
+ <div class="dock-identity"><h2>${esc(state.ship.name)}号</h2>
+ <span class="dock-hull-class">${esc(HULL_TYPES[hullType].name)} · ${esc(HULL_TYPES[hullType].abilityName)}</span>
+ <div class="dock-ship-stats">
+   <span>仓型 <b>${esc(HULL_BAYS[hullType].name)}</b></span>
+   <span>主格仓 <b>${main.usable} 格</b></span>
+   <span>舰队货仓 <b>${cargo.width} × ${cargo.height}</b></span><span>导航等级 <b>${state.ship.upgrades.scanner||0}</b></span>
  </div></div>
  <div class="repair-block"><span>船体完整度</span><strong>${fmt(state.hull)}<small> / ${precise(st.maxHull)}</small></strong>
  <div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div>
  ${button('repair',repairLabel,'upgrade','primary',canRepair?'':'disabled')}
  ${missing?`<small class="${state.credits<cost?'cost-short':''}">费用 ${fmt(cost)} 信用点</small>`:''}</div></div>
- ${renderShipConfigurations(state)}<div class="upgrade-cards">${upgradeCards.map(card=>renderUpgradeCard(state,station,card)).join('')}</div>`;
+ <div class="upgrade-cards">${upgradeCards.map(card=>renderUpgradeCard(state,station,card)).join('')}</div>`;
 }

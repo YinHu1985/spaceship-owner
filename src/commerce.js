@@ -19,6 +19,7 @@ const cargoSizeFor = npc => npc?.kind === 'standard' ? SHOP_CARGO : NPC_CARGO;
 const rarityPools = Object.fromEntries(Object.keys(RARITIES).map(rarity => [rarity,
   Object.keys(CATALOG).filter(type => CATALOG[type].rarity === rarity && !CATALOG[type].cargoOnly && !CATALOG[type].untradeable),
 ]));
+const starterAttachments = rarityPools.green.filter(type => CATALOG[type].weaponModifier);
 
 function resolveTrader(state, reference = 'standard') {
   if (reference === 'blackmarket') return getCommercialNpcs(state).filter(npc => npc.kind === 'traveler')[3] || null;
@@ -151,7 +152,7 @@ function stockTypes(state, record, random) {
   if (record.kind === 'standard' && record.stockRule === 'commodity') return commodityOffers(state, record.level, random);
   const tier = record.level >= 8 ? '_blue' : record.level >= 4 ? '_green' : '';
   const types = record.kind === 'standard'
-    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile', 'drone'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', 'missile_salvo_green', 'beam_ripple_green', 'kinetic_spread_green', 'missile_side_green'] : [];
+    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile', 'drone'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', ...starterAttachments] : [];
   const count = record.kind === 'standard' ? types.length + 2 : 8;
   while (types.length < count) types.push(randomNpcModule(random, record));
   if (record.kind === 'traveler') {

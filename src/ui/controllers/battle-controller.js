@@ -1,11 +1,12 @@
 import * as G from '../../domain.js';
 import { returnToShipPosition } from '../model.js';
+import { selectedLoadout, serviceShipId } from '../ship-context.js';
 import { startCombat as startBrowserCombat } from '../../combat.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
 import { AI_NAMES, itemDisplayName } from '../../item-presentation.js';
 import { fmt, pct, precise, installed } from '../view-helpers.js';
-import { renderPauseLabel } from '../views/battle.js';
+import { renderEscortStatus, renderPauseLabel } from '../views/battle.js';
 import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
 import { renderBattleReport } from '../views/battle-report.js';
 import { renderArenaResult, renderRivalIntel } from '../views/arena-result.js';
@@ -20,6 +21,7 @@ export function createBattleController({
   let combat = null, battleHud = null, combatStats = null, generation = 0;
   let lastResultMarkup = null;
   let match = null;
+  let escortMarkup = '';
   const combatShip = () => match?.player ?? getState();
 
   function describeReport(report, outcome) {
@@ -28,8 +30,11 @@ export function createBattleController({
     return { ...report, outcome,
       location: match ? '竞技场 · '+match.opponent.name+'号' : state.map.nodes.find(node => node.id === state.map.currentId)?.name || '',
       weapons: (report.weapons || []).map(row => {
-        const item = state.items.find(item => item.id === row.id);
-        return { ...row, name: item ? itemDisplayName(item) : undefined };
+        const [shipId,weaponId]=String(row.id).split('/');
+        const escort=weaponId&&state.fleet?.ships.find(s=>s.ship.id===shipId);
+        const item=(escort||state).items.find(item=>item.id===(escort?weaponId:row.id));
+        const label=item?itemDisplayName(item):row.type;
+        return { ...row, name:escort?escort.ship.name+'号 · '+label:label };
       }),
     };
   }
@@ -79,7 +84,9 @@ export function createBattleController({
     try {
       render();
       runtime=startCombat($('#combat-canvas'),{
+      flightPad:$('#flight-pad'),
       ...(match?{arena:match.arena}:{}),
+      escorts:match?[]:G.getBattleEscorts(state),
       stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
       shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
       isInputBlocked:()=>!!getUI().modal||getUI().screen!=='game',
@@ -118,6 +125,15 @@ export function createBattleController({
       }
     }
     battleHud=data;if(!$('#hud-hull'))return;
+    const escortPanel=$('#battle-escorts');
+    if(escortPanel){
+      const markup=renderEscortStatus(data.escorts);
+      // Do not repaint or lose the hover target on unchanged telemetry ticks.
+      if(markup!==escortMarkup||!!markup===escortPanel.hidden){
+        escortPanel.innerHTML=escortMarkup=markup;
+        escortPanel.hidden=!markup;
+      }
+    }
     const st=data.liveStats||combatStats||G.computeStats(state);
     for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
     $('#hud-kills').textContent=data.arena?data.arena.seconds+' 秒':data.kills;
@@ -160,7 +176,28 @@ export function createBattleController({
     button.querySelector('span').textContent=w?.mode==='manual'&&!w.canFire?(inline?(data.paused?'暂停':w.cooldownRemaining>0?'冷却':w.blockedReason.includes('能量')||w.blockedReason.includes('电池')?'缺能':'等待'):(w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.blockedReason)):button.dataset.fireLabel;
    }
   }
+  function useAbility(){
+    if(!combat||getUI().modal)return;
+    const result=combat.activateAbility();
+    if(!result.ok)notify(result.message,true);
+    $('#combat-canvas')?.focus({preventScroll:true});
+    return result;
+  }
   function updateWeaponHotbar(data){
+   const ability=data.ability,control=$('#hull-ability');
+   if(ability&&control){
+    const {type,active,cooldown,cooldownRemaining,canUse}=ability;
+    control.disabled=!canUse;
+    control.classList.toggle('ready',canUse);
+    control.classList.toggle('engaged',active);
+    const label=data.paused?'暂停':ability.charging?'蓄力中':
+      type==='interceptor'?(ability.precision?'精密 · 低速':'高速'):
+      active?'生效 '+ability.remaining.toFixed(1)+'s':
+      ability.exhausted?'供能减半':!canUse?(cooldownRemaining>0?cooldownRemaining.toFixed(1)+'s':ability.blockedReason):
+      type==='assault'?'储备 '+ability.charges+' / 2':type==='arsenal'?'储备 '+ability.reserve+' 发':'就绪';
+    control.querySelector('.hotkey-state').textContent=label;
+    control.querySelector('.hotkey-charge').style.width=(cooldown?100*(1-cooldownRemaining/cooldown):100)+'%';
+   }
    const statuses=new Map((data.weaponStatus||[]).map(w=>[w.id,w]));
    for(const button of document.querySelectorAll('[data-action="hotkey-fire"]')){
     const w=statuses.get(button.dataset.moduleId),spec=combatStats?.weapons.find(v=>v.id===w?.id);button.disabled=!w?.canFire;button.classList.toggle('ready',!!w?.canFire);
@@ -177,11 +214,25 @@ export function createBattleController({
    const id=state.weaponBindings?.[key];if(!id)return;
    return manualFire(id);
   }
+  function editModule(command,...args){
+   if(combat)return command(combatShip(),...args);
+   const state=getState();
+   return G.runShipCommand(state,serviceShipId(state,getUI()),command,...args);
+  }
   function changeWeaponBinding(key,id){
-   const state=combatShip();
-   const result=G.bindWeapon(state,key,state.weaponBindings?.[key]===id?null:id);if(!result.ok)return notify(result.message,true);
+   const state=combat?combatShip():selectedLoadout(getState(),getUI());
+   const result=editModule(G.bindWeapon,key,state.weaponBindings?.[key]===id?null:id);if(!result.ok)return notify(result.message,true);
    if(combat){combatStats=G.computeStats(state);combat.updateLoadout(combatStats);refreshBattleBay();if(!match)persist();}
    else{persist();render();}
+  }
+  // Switch panels without replacing the live canvas or changing pause state.
+  function toggleBay(){
+    const button=$('#battle-bay-toggle');
+    if(!button||!combat||getUI().modal)return;
+    const open=button.getAttribute('aria-expanded')!=='true';
+    button.setAttribute('aria-expanded',String(open));
+    button.querySelector('span').textContent=open?'收起格仓':'格仓';
+    if(open)button.focus({preventScroll:true});
   }
   function refreshBattleBay(){
    const state=combatShip(),ui=getUI();
@@ -201,7 +252,7 @@ export function createBattleController({
   function changeModuleMode(id,mode){
    const state=combatShip(),ui=getUI();
    if(combat)state.hull=combat.snapshot().hull;
-   const result=G.setItemMode(state,id,mode);if(!result.ok)return notify(result.message,true);
+   const result=editModule(G.setItemMode,id,mode);if(!result.ok)return notify(result.message,true);
    if(combat){
     combatStats=G.computeStats(state);combat.updateLoadout(combatStats);state.hull=combat.snapshot().hull;ui.battleSelected=id;refreshBattleBay();if(!match)persist();
    }else{persist();render();}
@@ -256,16 +307,22 @@ export function createBattleController({
     if(state.encounter)launch();else {returnToShipPosition(getUI(),state);render();}
     return result;
   }
+  // A player can leave before onComplete. Capture the same per-ship damage
+  // from the current fixed step, independent of the HUD refresh interval.
+  function flightAtExit(snapshot){
+    return {hull:snapshot.hull,escorts:snapshot.escorts?.map(e=>({shipId:e.ship.id,hull:e.hull}))};
+  }
   function retreat(){
     if(!combat)return;
     if(match)return finishMatch({forfeit:true,arena:{reason:'forfeit',scores:combat.snapshot().arena?.scores}});
     const state=getState(),ui=getUI();
-    const report=describeReport(combat.snapshot().report,'escaped');
-    const result=G.escapeEncounter(state);act(result);persist();
+    const snapshot=combat.snapshot();
+    const report=describeReport(snapshot.report,'escaped');
+    const result=G.escapeEncounter(state,flightAtExit(snapshot));act(result);persist();
     if(!state.encounter){
       if(report)ui.lastBattleReport=report;
       lastResultMarkup=null;
-      stopRuntime();if(battleHud)state.hull=Math.max(1,battleHud.hull);
+      stopRuntime();
       persist();returnToShipPosition(ui,state);render();
     }else{
       const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
@@ -277,8 +334,8 @@ export function createBattleController({
     isActive:()=>!!combat,getHud:()=>battleHud,getStats:()=>combatStats,
     openReport,
     closeReport(){if(!combat&&getUI().lastBattleReport&&lastResultMarkup)showModal(lastResultMarkup,'result-modal');else closeModal();},
-    launch,challenge,selectOpponent,updateHud,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
-    refreshBay:refreshBattleBay,
+    launch,challenge,selectOpponent,updateHud,useAbility,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
+    refreshBay:refreshBattleBay,toggleBay,
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
     pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},
     toggleAutopilot:()=>combat?.setAutopilot(!battleHud?.autopilot),
@@ -291,7 +348,8 @@ export function createBattleController({
     requestRescue:()=>{if(!match)showModal(renderRescueRequest(getState()));},
     confirmRescue(){
       if(!combat||match)return;
-      closeModal();return finishBattle({victory:false,hull:0,kills:battleHud?.kills||0,bosses:battleHud?.bosses||0});
+      const snapshot=combat.snapshot();
+      closeModal();return finishBattle({...flightAtExit(snapshot),victory:false,hull:0,kills:snapshot.kills||0,bosses:snapshot.bosses||0});
     },
     destroy(){stopRuntime();match=null;if(getState().encounter)getState().encounter.phase='preparation';battleHud=null;combatStats=null;},
   };

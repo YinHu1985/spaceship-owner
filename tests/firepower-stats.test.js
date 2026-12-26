@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/voyage.js';
 import { createOwnedItem } from '../src/item-instances.js';
+import { hullDimensions, MAX_GRID_LEVEL } from '../src/ship-config.js';
 import { canPlace } from '../src/ship-layout.js';
 import { computeStats } from '../src/ship-stats.js';
 import { previewLoadout } from '../src/loadout-preview.js';
@@ -10,6 +11,8 @@ const round = value => Math.round(value * 10000) / 10000;
 
 function loadout(...layout) {
   const state = createGame(71);
+  state.ship.upgrades.grid=MAX_GRID_LEVEL;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,MAX_GRID_LEVEL).main.height;
   state.items = layout.map(([type,x,y,source]) => createOwnedItem(state,type,x,y,0,source));
   assert.ok(state.items.every(item => item.x===null || canPlace(state,item,item.x,item.y)));
   return state;
@@ -18,7 +21,7 @@ function loadout(...layout) {
 test('rates use each active weapon’s own cadence and one shared energy budget, regardless of available charge', () => {
   const state = loadout(
     ['beam',1,1], ['drone',3,1], ['cannon',1,4], ['missile',4,4,{mode:'manual'}],
-    ['missile_red',6,1,{mode:'off'}], ['railgun_red',null,null],
+    ['missile_red',6,2,{mode:'off'}], ['railgun_red',null,null],
   );
   const stats = computeStats(state);
   assert.equal(stats.energy,0);

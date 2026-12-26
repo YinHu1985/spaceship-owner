@@ -1,5 +1,5 @@
 /** Platform-independent ship identity, paint choices and name normalization. */
-import { SHIP_CONFIGURATIONS } from './ship-config.js';
+import { normalizeHullType } from './hull-types.js';
 
 export const SHIP_COLORS = Object.freeze({
   teal: Object.freeze({ name:'青绿', paint:'#518d88', light:'#97c8bb', dark:'#294d50' }),
@@ -10,13 +10,13 @@ export const SHIP_COLORS = Object.freeze({
   ivory: Object.freeze({ name:'象牙白', paint:'#b9c4bf', light:'#edf0d9', dark:'#5b6f76' }),
 });
 export const SHIP_NAME_POOL = Object.freeze(['游隼','雨燕','苍鹭','信天翁','北辰','参宿','天狼','织女','开拓者','远行者','探路者','寻星者','自由港','晨星','曙光','引航员','天际线','海燕','猎鹰','白鹭','星槎','巡游者','向日葵','长风']);
-export const DEFAULT_SHIP_IDENTITY = Object.freeze({ configuration:'balanced', color:'teal', name:'游隼' });
+export const DEFAULT_SHIP_IDENTITY = Object.freeze({ hullType:'spinal', color:'teal', name:'游隼' });
 
 export function normalizeShipIdentity(input={}) {
   const value=input&&typeof input==='object'?input:{};
   const text=typeof value.name==='string'?value.name.replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').trim().replace(/号$/u,'').trim():'';
   return {
-    configuration:Object.hasOwn(SHIP_CONFIGURATIONS,value.configuration)?value.configuration:'balanced',
+    hullType:normalizeHullType(value.hullType),
     color:Object.hasOwn(SHIP_COLORS,value.color)?value.color:'teal',
     name:Array.from(text).slice(0,16).join('')||'游隼',
   };

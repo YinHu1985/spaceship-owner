@@ -1,0 +1,212 @@
+@media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  /* Keep the primary controls beside the title, outside each scrolling pane. */
+  .modal:is(.loot-modal,.contract-modal,.market-report) {
+    max-height:calc(100dvh - 16px);
+    padding:8px 10px;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
+  .modal:is(.loot-modal,.contract-modal,.market-report) > h2 {
+    margin:0;
+    align-self:center;
+    font-size:17px;
+    white-space:nowrap;
+  }
+  .modal:is(.loot-modal,.contract-modal,.market-report) > .modal-close {
+    top:9px;
+    right:10px;
+    width:34px;
+    height:34px;
+  }
+  .modal.loot-modal,
+  .modal.contract-modal:has(.journal-tabs,.dispatch-list) {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr);
+    grid-template-rows:36px minmax(0,1fr);
+    gap:7px 12px;
+    overflow:hidden;
+    width:min(100%,776px);
+  }
+
+  /* Salvage uses the same 36px cells as the hold. Keep the entire width of
+     the 8-column hold when possible, then allow both axes to scroll. */
+  .modal.loot-modal { height:min(487px,100dvh - 16px); }
+  .loot-modal > .eyebrow { display:none; }
+  .loot-modal .loot-footer {
+    grid-area:1 / 2;
+    margin:0 42px 0 0;
+    padding:0;
+    border:0;
+    justify-content:end;
+    grid-template-columns:repeat(2,minmax(0,151px));
+    gap:6px;
+  }
+  .loot-modal .loot-footer .btn,
+  .loot-modal .loot-actions .btn,
+  .loot-modal .cargo-toolbar :is(.btn,.context-help) {
+    min-height:32px;
+    padding:1px 7px;
+    font-size:12px;
+    letter-spacing:0;
+    gap:4px;
+  }
+  .loot-modal .loot-layout {
+    grid-area:2 / 1 / 3 / -1;
+    grid-template-columns:minmax(0,1fr) minmax(185px,min(52%,100% - 345px));
+    grid-template-rows:minmax(0,1fr);
+    align-items:stretch;
+    gap:9px;
+    overflow:hidden;
+    border-top:1px solid #3a4c52;
+  }
+  .loot-modal :is(.loot-cargo-pane,.loot-pending-pane) {
+    display:flex;
+    flex-direction:column;
+    min-height:0;
+  }
+  .loot-modal .cargo-toolbar { margin:0;gap:5px;flex:none;min-height:40px; }
+  .loot-modal .cargo-toolbar h3 { margin:0;font-size:13px; }
+  .loot-modal :is(.slot-grid-scroll,.loot-choices) {
+    min-height:0;
+    max-height:none;
+    flex:1;
+    overflow:auto;
+    overscroll-behavior:contain;
+    background:#0b141c99;
+    gap:4px;
+  }
+  /* Vertical swipes browse the list, horizontal drags still move loot.
+     Tapping a stored item enables free dragging even from a full hold. */
+  .loot-modal .cargo-grid-item:not(.selected),
+  .loot-modal .cargo-grid-item:not(.selected) .slot-item-cell { touch-action:pan-x pan-y; }
+  .loot-modal .loot-choice {
+    min-height:48px;
+    gap:6px;
+    padding:4px 6px;
+    touch-action:pan-y;
+  }
+  .loot-modal .loot-choice-art { flex-basis:35px;height:35px; }
+  .loot-modal .loot-choice-copy { gap:1px; }
+  .loot-modal .loot-choice-copy strong { font-size:12px; }
+  .loot-modal .loot-selection {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:4px;
+    padding:2px 4px 2px 6px;
+    margin-top:4px;
+    line-height:1.35;
+  }
+  .loot-modal .loot-actions { margin:0;gap:5px;flex:none; }
+  .loot-modal .loot-actions .btn { flex:none; }
+
+  /* The active objective and the action it unlocks share a column. */
+  .contract-modal :is(.journal-tabs,.dispatch-subhead) { margin:0 42px 0 0; }
+  .contract-modal .journal-tabs button { padding:2px 4px;min-height:34px; }
+  .contract-modal :is(.dispatch-list,.dispatch-active,.journal-empty) {
+    grid-column:1/-1;
+    min-height:0;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+    margin:0;
+  }
+  .contract-modal .journal-empty { min-height:min(172px,100dvh - 90px);gap:10px; }
+  .contract-modal .dispatch-active {
+    display:grid;
+    grid-template-columns:minmax(0,1.2fr) minmax(210px,1fr);
+    gap:8px 15px;
+    padding:11px;
+    align-content:start;
+  }
+  .contract-modal .dispatch-overview { grid-area:1 / 1;gap:8px;flex-wrap:nowrap; }
+  .contract-modal .dispatch-overview .dispatch-art { width:44px; }
+  .contract-modal :is(.dispatch-overview,.dispatch-quote) b { font-size:16px;gap:3px; }
+  .contract-modal h3 { margin:2px 0;font-size:14px;line-height:1.3; }
+  .contract-modal .dispatch-steps { grid-area:2 / 1;margin:0; }
+  .contract-modal .dispatch-steps li { padding:4px 0;gap:3px; }
+  .contract-modal .dispatch-active p { grid-area:3 / 1;margin:0;font-size:12px;line-height:1.5; }
+  .contract-modal .dispatch-target { grid-area:2 / 2;gap:5px;margin:0;font-size:12px; }
+  .contract-modal .dispatch-target.current-target { grid-area:1 / 2;padding:7px; }
+  .contract-modal .dispatch-actions { grid-area:3 / 2;gap:5px;margin:0;padding-top:5px; }
+  .contract-modal .btn { min-height:34px;padding:4px 9px;gap:5px;font-size:12px; }
+  .contract-modal .dispatch-list { gap:6px; }
+  .contract-modal .dispatch-order {
+    grid-template-columns:48px minmax(0,1fr) auto;
+    gap:10px;
+    padding:7px 10px;
+  }
+  .contract-modal .dispatch-info p { margin-top:2px;line-height:1.35; }
+  .contract-modal .dispatch-info strong { font-size:12px; }
+  .contract-modal .dispatch-quote {
+    grid-column:auto;
+    display:block;
+    padding:0 0 0 10px;
+    border:0;
+    border-left:1px solid #334751;
+  }
+  .contract-modal .dispatch-quote > div { display:flex;align-items:center;justify-content:end;gap:5px; }
+  .contract-modal .dispatch-quote b { margin:0; }
+  .contract-modal .dispatch-quote .btn { margin-top:6px; }
+
+  /* Keep prices in aligned columns even on short, narrow screens. */
+  .modal.market-report {
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) 36px;
+    grid-auto-rows:max-content;
+    width:min(100%,776px);
+    padding-top:0;
+  }
+  .modal.market-report > :is(h2,.market-origin) {
+    position:sticky;
+    top:0;
+    z-index:1;
+    background:#1c2b36;
+    line-height:42px;
+    border-bottom:1px solid #42555d;
+  }
+  .market-report > h2 { grid-area:1 / 1;padding-right:14px; }
+  .market-report > .market-origin {
+    grid-area:1 / 2;
+    font-size:12px;
+    overflow:hidden;
+    white-space:nowrap;
+    text-overflow:ellipsis;
+  }
+  .modal.market-report > .modal-close {
+    grid-area:1 / 3;
+    position:sticky;
+    top:4px;
+    right:0;
+    z-index:2;
+    margin:4px 0 0 auto;
+  }
+  .market-report > :is(.market-group,p) { grid-column:1/-1;min-width:0; }
+  .market-report .market-group h3 { margin:8px 0 5px;font-size:12px; }
+  .market-report .market-stock > summary {
+    grid-template-columns:34px minmax(0,1fr) auto 15px;
+    padding:4px 8px;
+    gap:8px;
+    font-size:13px;
+  }
+  .market-report .market-stock > summary svg:first-child { width:34px;height:34px; }
+  .market-report .market-group small { margin-top:1px; }
+  .market-report .route-quote {
+    grid-template-columns:minmax(0,1.7fr) repeat(4,minmax(0,1fr));
+    gap:6px;
+    padding:5px 8px;
+    text-align:right;
+  }
+  .market-report .owned .route-quote { grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr)); }
+  .market-report .route-quote .quote-port { grid-column:auto;display:block; }
+  .market-report .route-quote b { font-size:13px;margin-top:1px; }
+
+  @media (max-width:620px) {
+    .loot-modal .loot-choice { padding-inline:4px;gap:3px; }
+    .loot-modal .loot-actions .btn svg { display:none; }
+    .contract-modal .dispatch-active { gap:6px 9px;padding:7px; }
+    .contract-modal .dispatch-order { padding:6px;gap:7px; }
+    .contract-modal .dispatch-steps li { font-size:11px; }
+  }
+}

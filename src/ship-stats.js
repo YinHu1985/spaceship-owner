@@ -27,13 +27,14 @@ function summarizeFirepower(weapons) {
     if(weapon.mode==='off')continue;
     totals.weaponCount++;
     if(weapon.family==='drone')totals.droneCount++;
-    const volley=weapon.damage*weaponProjectilesPerShot(weapon);
+    const volley=weapon.damage*(weapon.clusterCount || weaponProjectilesPerShot(weapon));
+    const type=weapon.clusterCount?'kinetic':weapon.attackType;
     // Sustained fire first hits one step after activation, then every tick interval.
     const hits=weapon.behavior==='sustained'?Math.ceil(ticks(weapon.duration)/ticks(weapon.tickInterval)):1;
     const dps=volley*hits/weapon.interval;
     const draw=weapon.energyCost/weapon.interval;
-    totals[weapon.attackType]+=volley;
-    totals[weapon.attackType+'Dps']+=dps;
+    totals[type]+=volley;
+    totals[type+'Dps']+=dps;
     totals.totalDps+=dps;
     totals.totalEnergyPerSecond+=draw;
     totals.maxShotCost=Math.max(totals.maxShotCost,weapon.energyCost);
@@ -47,7 +48,7 @@ function summarizeFirepower(weapons) {
 }
 
 export function computeStats(state) {
-  const stats={maxHull:120+(state.ship.upgrades.hull||0)*35,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weapons:[],synergies:[]};
+  const stats={hullType:state.ship.hullType,maxHull:120+(state.ship.upgrades.hull||0)*35,energy:0,regen:0,shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,speed:2.4,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weapons:[],synergies:[]};
   const installed=state.items.filter(item=>Number.isInteger(item.x)&&Number.isInteger(item.y)).map(item=>({item,def:resolveItem(item)})).filter(entry=>entry.def&&!entry.def.cargoOnly).map(entry=>({...entry,stats:{...entry.def.stats},modifiers:[]}));
   function apply(a,b,key,amount,name,description){a.stats[key]=(a.stats[key]||0)+amount;stats.synergies.push({name,description,sourceId:b.item.id,targetId:a.item.id,kind:'stat',stat:key,amount,ids:[a.item.id,b.item.id]});}
   for(const a of installed)for(const b of installed){
@@ -84,6 +85,17 @@ export function computeStats(state) {
       stats.weapons.push(weapon);
       for(const source of sources)stats.synergies.push({name:source.def.name,description:source.def.synergy,sourceId:source.item.id,targetId:entry.item.id,kind:'modifier',modifierKind:source.def.weaponModifier.kind,ids:[entry.item.id,source.item.id]});
     }
+  }
+  // A fire-control link requires at least two enabled guns on the same unit.
+  const linked=new Map(),receivers=new Set();
+  for(const w of stats.weapons)if(w.linkId&&w.mode!=='off'){
+    linked.set(w.linkId,(linked.get(w.linkId)||0)+1);
+    if(w.mode==='auto')receivers.add(w.linkId);
+  }
+  const connected=id=>receivers.has(id)&&linked.get(id)>=2;
+  stats.synergies=stats.synergies.filter(s=>s.modifierKind!=='linked_fire'||connected(s.sourceId));
+  for(const w of stats.weapons)if(w.linkId&&!connected(w.linkId)){
+    delete w.linkId;delete w.linkBoost;w.modifierFamilies=w.modifierFamilies.filter(f=>f!=='linked_fire');
   }
   for(const weapon of stats.weapons)weapon.damage=Math.round(weapon.damage*(1+stats.aiDamageBonus)*10000)/10000;
   Object.assign(stats,summarizeFirepower(stats.weapons));

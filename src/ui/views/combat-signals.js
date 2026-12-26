@@ -39,17 +39,22 @@ export function drawFlightSignals(ctx,enemies) {
 }
 
 /** Thin contrasting rims preserve the true 5 px radius even over bright scenery. */
-export function drawBarrage(ctx,b,color) {
-  ctx.fillStyle=color;ctx.strokeStyle='#0b1020';ctx.lineWidth=1.8;
+export function drawBarrage(ctx,b,color,ink=1) {
+  ctx.fillStyle=color;ctx.strokeStyle='#0b1020';ctx.lineWidth=1.8*ink;
   ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.stroke();ctx.fill();
-  ctx.fillStyle='#fffaf4';ctx.fillRect(b.x-1.5,b.y-1.5,3,3);
+  ctx.fillStyle='#fffaf4';ctx.fillRect(b.x-1.5*ink,b.y-1.5*ink,3*ink,3*ink);
 }
 
-export function drawHitPoint(ctx,player,tick){
+/** In barrage phases the filled point is the hit area. During precision
+ * steering the outer ring shows the regular projectile hit area. */
+export function drawHitPoint(ctx,player,tick,precision=false){
+  const point=precision?3.5:player.barrageRadius??5;
+  const radius=precision?player.hitRadius:point+4;
   ctx.save();
   ctx.fillStyle='#fff';ctx.strokeStyle='#0b1320';ctx.lineWidth=3;
-  ctx.beginPath();ctx.arc(player.x,player.y,5,0,Math.PI*2);ctx.stroke();ctx.fill();
+  ctx.beginPath();ctx.arc(player.x,player.y,point,0,Math.PI*2);ctx.stroke();ctx.fill();
+  ctx.beginPath();ctx.arc(player.x,player.y,radius,0,Math.PI*2);ctx.stroke();
   ctx.strokeStyle=tick<player.barrageGraceUntil?'#ff9b81':'#61ffe4';ctx.lineWidth=1.5;
-  ctx.beginPath();ctx.arc(player.x,player.y,9,0,Math.PI*2);ctx.stroke();
+  ctx.stroke();
   ctx.restore();
 }

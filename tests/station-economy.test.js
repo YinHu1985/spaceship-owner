@@ -91,16 +91,17 @@ test('all local NPCs share the same supply-demand spread and reads leave prices 
   }
 });
 
-test('a low-level station owner pays for a full freight hold of high-demand orange goods',()=>{
-  const state=createGame(19,undefined,{configuration:'freight'}),node=state.map.nodes[0];
+test('a low-level station owner pays for a full fleet hold of high-demand orange goods',()=>{
+  const state=createGame(19),node=state.map.nodes[0];
   node.stationType='mining';node.specialties=[...STATION_TYPES.mining.specialties];
   state.items=state.items.filter(item=>item.x!==null);
   const cargo=Array.from({length:32},()=>createOwnedItem(state,'quantum_processor'));
+  assert.equal(cargo.length*CATALOG.quantum_processor.shape.length,64);
   state.items.push(...cargo);assert.equal(autoArrangeCargo(state).ok,true);
   const owner=getCommercialNpcs(state).find(n=>n.stockRule==='commodity'),record=getNpcRecord(state,owner.id),before=state.credits;
   assert.equal(record.level,1);assert.equal(record.credits,2000000);
   const result=transact(state,{npcId:owner.id,sellIds:cargo.map(item=>item.id)});
-  assert.equal(result.ok,true);assert.equal(result.sellTotal,32*getCommodityPrice(node,'quantum_processor','sell'));
+  assert.equal(result.ok,true);assert.equal(result.sellTotal,cargo.length*getCommodityPrice(node,'quantum_processor','sell'));
   assert.equal(state.credits-before,result.sellTotal);
   assert.equal(record.credits,2000000-result.sellTotal);
   for(let i=0;i<NPC_REFRESH_STEPS;i++){state.day++;advanceNpcTravel(state);}

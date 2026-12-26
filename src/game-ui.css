@@ -121,8 +121,8 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 .game-shell .module-card { width:104px;flex-basis:104px;min-height:94px;border-radius:0;padding:6px 8px;box-shadow:inset 0 0 0 2px #0c141b66; }
 .game-shell .module-card>.module-art { height:49px; }.game-shell .module-card strong { font-size:10px; }.game-shell .module-card>span:last-child { font-size:8px; }
 .game-shell .cargo-placeholder { min-width:48px;border-radius:0; }.game-shell .empty-cargo { font-size:11px;padding:20px 8px; }
-.game-shell .right-stack { gap:10px;min-width:0;min-height:0; }
-.game-shell .stats-panel { padding:0 13px 12px; }
+.game-shell .right-stack { display:flex;flex-direction:column;grid-column:auto;gap:10px;min-width:0;min-height:0; }
+.game-shell .stats-panel { display:block;padding:0 13px 12px; }
 .game-shell .stats-panel>.panel-heading { margin:0 -13px; }
 .game-shell .power-summary { display:flex;align-items:center;justify-content:space-between;margin:0 -13px;padding:12px 14px;background:linear-gradient(90deg,#272d2b,#172125);border:0;border-bottom:1px solid #4a514b; }
 .game-shell .power-summary>span { font-size:10px;color:#b5bfae; }.game-shell .power-summary strong { display:inline-block;font-size:31px;color:#e2c17f;margin:0; }.game-shell .power-summary strong small { font-size:10px; }
@@ -370,14 +370,22 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
 .encounter-intel-heading>strong { color:#ead7ac;font-size:16px;letter-spacing:1px; }
 .encounter-intel>p { color:#aebcbd;font-size:12px;line-height:1.6;margin:7px 0 0; }
 .encounter-boss-list { list-style:none;margin:10px 0 0;padding:0;display:grid;gap:7px; }
-.encounter-boss-list>li { display:flex;align-items:center;gap:9px;font-size:12px;min-width:0; }
+.encounter-boss-list>li { min-width:0;max-width:100%;font-size:12px; }
+.encounter-boss-line { display:flex;align-items:center;gap:9px;min-width:0; }
+.enemy-fitting { max-width:100%;margin-top:2px; }
+.enemy-fitting summary { color:#95c9ca;cursor:pointer;padding:5px 7px;min-height:25px;text-align:right; }
+.enemy-fitting summary:hover { background:#25454b; }
+.enemy-fitting-list { display:flex;flex-wrap:wrap;gap:4px 13px;padding:9px 0;line-height:1.6; }
+.enemy-fitting .slot-grid-scroll { max-width:100%;margin-block:4px 12px; }
+.enemy-fitting .slot-item.scanned-module { touch-action:pan-x pan-y; }
+.enemy-fitting .scanned-module .slot-item-cell { cursor:help;touch-action:pan-x pan-y; }
 .encounter-boss-list .enemy-hull-art { width:56px;height:56px;flex:none; }
 .encounter-boss-name small { display:block;color:#9db4ba;font-size:11px;margin-top:3px; }
 .encounter-boss-name .salvage-tag { color:#edc36b; }
 @media(max-width:520px) {
   .encounter-boss-list .enemy-hull-art { width:44px;height:44px; }
   .encounter-intel:not(.encounter-intel-compact) .encounter-boss-order { display:none; }
-  .encounter-boss-list>li .encounter-defense { white-space:normal;max-width:7em; }
+  .encounter-boss-list>li .encounter-defense { flex:none;white-space:normal;max-width:9em; }
 }
 .encounter-boss-order { color:#7d9099;font:10px var(--mono); }
 .encounter-boss-name { color:#c9d1cd;min-width:0; }
@@ -400,7 +408,10 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible { outline:2px soli
   .game-shell .encounter-intel-compact { align-items:flex-start;flex-direction:column;gap:8px; }.encounter-intel-compact .encounter-boss-list { margin:0; }
 }
 @media(max-width:480px) {
-  .encounter-modal { scroll-padding-bottom:116px; }
+  .modal.encounter-modal { padding-inline:10px;scroll-padding-bottom:116px; }
+  .encounter-modal .encounter-intel { padding-inline:10px; }
+  /* Fit an eight-column scan on a 390px screen without changing cell size. */
+  .enemy-fitting .slot-grid-scroll { margin-inline:-7px;max-width:calc(100% + 14px); }
   .flight-options-heading>svg,.flight-help .context-help>svg { display:none; }
   .flight-options .flight-speed-row .speed-controls { max-width:none; }
   .encounter-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }.encounter-actions>.btn:first-child { grid-column:1/-1; }

@@ -59,9 +59,5 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     'refit-enhance'(button) { act(enhanceItem(getState(),button.dataset.moduleId,button.dataset.track));render(); },
     'refit-dismantle': button => dialogs.confirmDismantle(button.dataset.moduleId),
     'refit-dismantle-confirm'(button) { if(act(dismantleItem(getState(),button.dataset.moduleId))){getUI().refitSelected=null;host.close();render();} },
-    repair() { act(G.repair(getState()));render(); },
-    'ship-configuration'(button) { if(act(G.switchConfiguration(getState(),button.dataset.configuration))){getUI().selected=null;getUI().grab=null;}render(); },
-    upgrade: button => dialogs.showUpgrade(button.dataset.key),
-    'buy-upgrade'(button) { act(G.upgrade(getState(),button.dataset.key));host.close();render(); },
   };
 }

@@ -23,7 +23,7 @@ test('all pilots align an active wing gun when it is the only automatic forward 
   const missile = { family:'missile', attackType:'missile', mode:'auto', damage:60 };
   const target = { x:360, y:150, hp:25, r:19 };
   for (const level of [1,2,3]) {
-    const plan = weapons => planAutopilot({level,player:pilot,enemies:[target],stats:{weapons}});
+    const plan = weapons => planAutopilot({level,player:pilot,width:scene.width,height:scene.height,enemies:[target],stats:{weapons}});
     const left = plan([drone,missile]);
     assert.equal(left.x,418);
     assert.deepEqual(left.target,{x:360,y:150});

@@ -10,7 +10,7 @@ const tilePositions=html=>[...html.matchAll(/<span class="[^"]*\bslot-item-cell\
 
 test('ship, cargo, trade, and battle all use the same fixed physical tracks and frame',()=>{
   const state=createGame(31);
-  const views=[renderSlotGrid({id:'ship-grid',columns:8,rows:7}),renderCargoGrid({width:8,height:6}),renderCargoGrid({width:8,height:10,interaction:'trade'}),renderBattleBay(state)];
+  const views=[renderSlotGrid({id:'ship-grid',columns:8,rows:state.ship.gridHeight}),renderCargoGrid(),renderCargoGrid({width:8,height:10,interaction:'trade'}),renderBattleBay(state)];
   assert.equal(SLOT_CELL_SIZE,36);assert.equal(SLOT_GAP,3);assert.equal(slotGridExtent(8),327);
   for(const html of views){
     assert.match(html,/class="[^"]*\bslot-grid\b/);
@@ -18,7 +18,7 @@ test('ship, cargo, trade, and battle all use the same fixed physical tracks and 
     assert.match(html,/class="slot-grid-scroll"/);
     assert.match(html,/data-cols="8"/);
   }
-  assert.deepEqual(views.map(html=>cellTags(html).length),[56,48,80,56]);
+  assert.deepEqual(views.map(html=>cellTags(html).length),[40,64,80,40]);
 });
 
 test('disabled ship corners remain explicit, inaccessible cells through any row count',()=>{

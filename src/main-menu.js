@@ -1,6 +1,8 @@
 import { icon, shipArt } from './art.js';
+import { HULL_TYPES, normalizeHullType } from './hull-types.js';
+import { renderHullChoices, renderHullPreview } from './ui/views/hull-selector.js';
 import { SHIP_COLORS, normalizeShipIdentity } from './player-art.js';
-import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
+import { hullDimensions } from './ship-config.js';
 import { DEFAULT_CAMPAIGN_CONFIG, MAP_SIZE_OPTIONS, PRESSURE_PRESETS, getCampaignConfig, getSectorInfo, normalizeCampaignConfig } from './campaign.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -36,7 +38,7 @@ export function renderMainMenu(state = null, { battlePaused = false } = {}) {
     return `<button class="${primary ? 'title-primary' : ''}" data-action="${action}"${attrs}${disabled}>${icon(glyph,20)}<span>${label}</span></button>`;
   });
   const status = battlePaused ? '战斗已暂停' : state?.encounter ? '遭遇待处理' : state?.pendingLoot?.length ? '有待收取物品' : '';
-  const save = state ? `<div class="title-save"><div><b>${esc(state.ship.name)}号</b><span>航行日 ${state.day}</span></div><p>${esc(campaignSummary(state))}</p><small>${esc(location?.name)}${status ? ' · '+status : ''}</small>${state.campaign?.finalBossDefeated ? '<strong class="title-completed">归零者已击败 · 自由探索</strong>' : ''}</div>` : '<p class="title-no-save">暂无可继续的航程</p>';
+  const save = state ? `<div class="title-save"><div><b>${esc(state.ship.name)}号 · ${HULL_TYPES[normalizeHullType(state.ship.hullType)].name}</b><span>航行日 ${state.day}</span></div><p>${esc(campaignSummary(state))}</p><small>${esc(location?.name)}${status ? ' · '+status : ''}</small>${state.campaign?.finalBossDefeated ? '<strong class="title-completed">归零者已击败 · 自由探索</strong>' : ''}</div>` : '<p class="title-no-save">暂无可继续的航程</p>';
   return frame(`<section class="title-command"><h1>边境<br><span>漫游者</span></h1><nav class="title-actions" aria-label="主菜单">${menuButtons.join('')}</nav><input id="menu-save-import" type="file" accept="application/json,.json" hidden>${save}</section>`, 'menu-screen', state?.ship);
 }
 
@@ -58,8 +60,23 @@ export function renderCampaignIntro(state){
 }
 
 export function renderShipSetup(shipOptions={}){
-  const ship=normalizeShipIdentity(shipOptions),dimensions=configurationDimensions(ship.configuration);
-  return `<section class="voyage-ship-setup"><div class="voyage-ship-heading"><h2>舰船登记</h2></div><div id="voyage-ship-preview" class="voyage-ship-preview">${shipArt(ship)}</div><div class="voyage-ship-readout"><strong id="voyage-ship-name">${esc(ship.name)}号</strong><span id="voyage-ship-capacity">主仓 ${dimensions.main.usable} 格 · 货仓 ${dimensions.cargo.usable} 格</span></div><div class="voyage-configurations" role="group" aria-label="开局舰船构型">${Object.entries(SHIP_CONFIGURATIONS).map(([key,configuration])=>`<button type="button" data-action="new-ship-configuration" data-configuration="${key}" aria-pressed="${ship.configuration===key}">${icon(key==='freight'?'cargo':key==='combat'?'target':'ship',18)}<span>${configuration.name}</span></button>`).join('')}</div><div class="voyage-name-field"><label for="voyage-ship-name-input">舰名</label><div><input id="voyage-ship-name-input" type="text" maxlength="32" value="${esc(shipOptions.name??ship.name)}" autocomplete="off" aria-describedby="voyage-ship-name-help"><button type="button" class="icon-button" data-action="random-ship-name" aria-label="随机舰名" title="随机舰名">${icon('reset',18)}</button></div><small id="voyage-ship-name-help">最多 16 字 · 不含“号”</small></div><div class="voyage-paint-heading"><span>舰体涂装</span><b id="voyage-paint-name">${SHIP_COLORS[ship.color].name}</b></div><div class="voyage-paints" role="group" aria-label="舰体涂装">${Object.entries(SHIP_COLORS).map(([key,color])=>`<button type="button" data-action="new-ship-color" data-color="${key}" aria-label="${color.name}涂装" aria-pressed="${ship.color===key}" style="--ship-paint:${color.paint}"><span aria-hidden="true"></span>${icon('check',15)}</button>`).join('')}</div></section>`;
+  const ship=normalizeShipIdentity(shipOptions),dimensions=hullDimensions(ship.hullType);
+  return `<section class="voyage-ship-setup">
+    <div class="voyage-ship-heading"><h2>舰船登记</h2><strong id="voyage-ship-name">${esc(ship.name)}号</strong></div>
+    <div id="voyage-ship-preview" class="hull-preview" aria-live="polite">${renderHullPreview(ship)}</div>
+    ${renderHullChoices(ship)}
+    <div class="voyage-ship-readout"><span>初始舱位</span><span id="voyage-ship-capacity">主仓 ${dimensions.main.usable} 格 · 舰队货仓 ${dimensions.cargo.width}×${dimensions.cargo.height}</span></div>
+    <div class="voyage-name-field">
+      <label for="voyage-ship-name-input">舰名</label>
+      <div><input id="voyage-ship-name-input" type="text" maxlength="32" value="${esc(shipOptions.name??ship.name)}" autocomplete="off" aria-describedby="voyage-ship-name-help">
+        <button type="button" class="icon-button" data-action="random-ship-name" aria-label="随机舰名" title="随机舰名">${icon('reset',18)}</button></div>
+      <small id="voyage-ship-name-help">最多 16 字 · 不含“号”</small>
+    </div>
+    <div class="voyage-paint-heading"><span>舰体涂装</span><b id="voyage-paint-name">${SHIP_COLORS[ship.color].name}</b></div>
+    <div class="voyage-paints" role="group" aria-label="舰体涂装">
+      ${Object.entries(SHIP_COLORS).map(([key,color])=>`<button type="button" data-action="new-ship-color" data-color="${key}" aria-label="${color.name}涂装" aria-pressed="${ship.color===key}" style="--ship-paint:${color.paint}"><span aria-hidden="true"></span>${icon('check',15)}</button>`).join('')}
+    </div>
+  </section>`;
 }
 
 export function renderNewGame(config=DEFAULT_CAMPAIGN_CONFIG,shipOptions={}){

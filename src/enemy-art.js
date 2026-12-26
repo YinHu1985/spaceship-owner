@@ -1,4 +1,5 @@
-import { ENEMY_RANKS, getEnemyModel } from './enemy-types.js';
+import { paintCanvas, shapeSvg } from './ui/views/fleet-paint.js';
+import { ENEMY_HULL_TYPES, ENEMY_RANKS, getEnemyModel } from './enemy-types.js';
 import { bossLayout } from './boss-parts.js';
 import { HULLS, FITTINGS, DEFENSE_PARTS } from './ui/views/fleet-geometry.js';
 
@@ -10,22 +11,6 @@ const COLORS = ENEMY_RANKS.map(rank=>({
 }));
 const escape = value => String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const rankIndex = rank => Number.isInteger(rank)&&rank>=0&&rank<ENEMY_RANKS.length?rank:0;
-function pathCanvas(ctx,shape) {
-  ctx.beginPath();
-  if(shape.kind==='ellipse')ctx.ellipse(shape.x,shape.y,shape.rx,shape.ry,0,0,Math.PI*2);
-  else {for(let i=0;i<shape.points.length;i++){const p=shape.points[i];if(i===0)ctx.moveTo(p[0],p[1]);else ctx.lineTo(p[0],p[1]);}if(!shape.open)ctx.closePath();}
-}
-function paintCanvas(ctx,parts,colors) {
-  for(const shape of parts){
-    pathCanvas(ctx,shape);
-    if(shape.fill){ctx.fillStyle=colors[shape.fill]||shape.fill;ctx.fill();}
-    if(shape.stroke){ctx.strokeStyle=colors[shape.stroke]||shape.stroke;ctx.lineWidth=shape.width;ctx.stroke();}
-  }
-}
-function shapeSvg(shape,colors) {
-  const style=`fill="${shape.fill?colors[shape.fill]||shape.fill:'none'}" stroke="${shape.stroke?colors[shape.stroke]||shape.stroke:'none'}" stroke-width="${shape.width}" stroke-linejoin="round" stroke-linecap="round"`;
-  return shape.kind==='ellipse'?`<ellipse cx="${shape.x}" cy="${shape.y}" rx="${shape.rx}" ry="${shape.ry}" ${style}/>`:`<${shape.open?'polyline':'polygon'} points="${shape.points.map(p=>p.join(',')).join(' ')}" ${style}/>`;
-}
 // Leave clearance for rotating generators, including a gold salvage tag.
 const escortBadge=[25,-23],bossBadge=[75,-67],capitalBadge=[94,-72];
 const badgeOffset = model => model.major?capitalBadge:model.boss?bossBadge:escortBadge;
@@ -161,11 +146,11 @@ export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true,turr
   const engine=hull.engines.map(([x,y,size])=>`<path d="M${x-size} ${y}L${x} ${y-size*2.5}L${x+size} ${y}Z" fill="${colors.color}"/><path d="M${x-size*.45} ${y}L${x} ${y-size*1.65}L${x+size*.45} ${y}Z" fill="${colors.engine}"/>`).join('');
   const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${shieldWidth(model)}" ry="${shieldHeight(model)}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
   const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${badgeOffset(model).join(' ')})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
-  const extent=hull.extent;
+  const extent=hull.extent, hullType=ENEMY_HULL_TYPES[model.id];
   const rotor=hull.rotor?.map(s=>shapeSvg(s,colors)).join('')??'';
   const fittings=model.boss?(parts??bossLayout(model.id)).map(p=>fittingSvg(p,colors)).join(''):'';
   const turret=hull.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${hull.turret.map(p=>shapeSvg(p,colors)).join('')}</g>`:'';
-  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}">${engine}${rotor}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${fittings}${turret}${shield}${marker}</svg>`;
+  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}"${hullType?` data-hull-model="${hullType}"`:''}>${engine}${rotor}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${fittings}${turret}${shield}${marker}</svg>`;
 }
 
 export function defenseBadgeArt(type) {

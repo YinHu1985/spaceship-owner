@@ -2,9 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
 import { familyVariant } from '../src/catalog.js';
+import { createOwnedItem } from '../src/item-instances.js';
 
 const snapshot=state=>JSON.stringify(state);
 const installed=(id,type,x=1,y=1)=>({id,type,x,y,cargoX:null,cargoY:null,rotation:0,upgradeLevel:0,statBonuses:{},mode:G.defaultItemMode(type)});
+
+function legacyShip(seed) {
+  const state=G.createGame(seed);
+  delete state.ship.hullType;
+  const gift=createOwnedItem(state,'siegebeam',6,1);
+  state.items.push(gift);
+  state.siegebeamGrant=true;
+  state.weaponBindings.q=gift.id;
+  return {state,gift};
+}
 
 test('EMP grades share the same screen-clear damage and independently shorten long recharge',()=>{
   const intervals=[];
@@ -19,13 +30,13 @@ test('EMP grades share the same screen-clear damage and independently shorten lo
   assert.deepEqual(intervals,[60,52,44,36,28,20]);
 });
 
-test('new campaigns receive an installed independent red beam and Q shortcut',()=>{
-  const s=G.createGame(92),gift=s.items.find(i=>i.type==='siegebeam'),definition=G.resolveItem(gift),weapon=G.computeStats(s).weapons.find(w=>w.id===gift.id);
+test('legacy lance instances have independent profiles and immutable template protections before migration',()=>{
+  const {state:s,gift}=legacyShip(92),definition=G.resolveItem(gift),weapon=G.computeStats(s).weapons.find(w=>w.id===gift.id);
   assert.equal(s.items.filter(i=>i.type==='siegebeam').length,1);assert.equal(s.pendingLoot.length,0);
   assert.equal(definition.rarity,'red');assert.equal(definition.untradeable,true);assert.equal(definition.protected,true);
   assert.equal(G.canPlace(s,gift,gift.x,gift.y,gift.rotation),true);assert.equal(s.weaponBindings.q,gift.id);assert.equal(gift.mode,'manual');
   assert.equal(weapon.behavior,'sustained');assert.equal(weapon.duration,3);assert.equal(weapon.tickInterval,.15);assert.equal(weapon.interval,45);assert.equal(weapon.energyCost,0);
-  const second=G.createGame(93).items.find(i=>i.type==='siegebeam');assert.notEqual(second.id,gift.id);
+  const second=legacyShip(93).gift;assert.notEqual(second.id,gift.id);
   gift.statBonuses.beam=5;assert.equal(G.resolveItem(gift).stats.beam,35);assert.equal(G.resolveItem(second).stats.beam,30);assert.equal(G.CATALOG.siegebeam.stats.beam,30);
   definition.weapon.duration=99;assert.equal(G.CATALOG.siegebeam.weapon.duration,3);
 });
@@ -38,31 +49,40 @@ test('customized tactical weapon descriptions use each resolved instance damage 
   assert.equal(G.CATALOG.emp_blue.stats.beam,180);assert.equal(G.CATALOG.siegebeam.stats.beam,30);
 });
 
-test('legacy unique gift migration is visible, collision-safe and idempotent with a full cargo',()=>{
-  const s=G.createGame(94);s.items=s.items.filter(i=>i.type!=='siegebeam');delete s.siegebeamGrant;delete s.weaponBindings;
-  const original=s.items.map(i=>i.id),resources=[s.credits,s.scrap,s.hull,s.fuel];
-  for(let i=0;i<46;i++)s.items.push({...installed(`full-${i}`,'ai_basic',null,null),cargoX:null,cargoY:null});
-  // The legacy unlimited-cargo migration must preserve every item before queuing the new gift.
-  delete s.cargo;
-  assert.equal(G.validateState(s),true);const gift=s.pendingLoot.find(i=>i.type==='siegebeam');assert.ok(gift);assert.equal(gift.x,null);assert.equal(gift.cargoX,null);
-  assert.equal(new Set([...s.items,...s.pendingLoot].map(i=>i.id)).size,s.items.length+s.pendingLoot.length);
-  for(const id of original)assert.ok([...s.items,...s.pendingLoot].some(i=>i.id===id));
-  assert.deepEqual([s.credits,s.scrap,s.hull,s.fuel],resources);
-  const stable=snapshot(s);assert.equal(G.validateState(s),true);assert.equal(snapshot(s),stable);
-  const imported=JSON.parse(stable);assert.equal(G.validateState(imported),true);assert.equal(imported.pendingLoot.filter(i=>i.type==='siegebeam').length,1);
+test('the built-in spinal hull replaces installed and stored lances, preserving other bindings and all cargo',()=>{
+  for(const stored of [false,true]){
+    const {state:s,gift}=legacyShip(94),beam=s.items.find(i=>i.type==='beam');
+    assert.ok(G.bindWeapon(s,'e',beam.id).ok);
+    if(stored)assert.ok(G.toCargo(s,gift.id).ok);
+    const original=s.items.filter(i=>i.id!==gift.id).map(i=>i.id),resources=[s.credits,s.scrap,s.hull,s.fuel];
+    for(let i=0;i<46;i++){
+      const extra=installed(`full-${i}`,'ai_basic',null,null);s.items.push(extra);original.push(extra.id);
+    }
+    delete s.cargo;
+    assert.equal(G.validateState(s),true);
+    assert.equal(s.ship.hullType,'spinal');assert.equal(s.siegebeamGrant,undefined);
+    assert.deepEqual(s.weaponBindings,{q:null,e:beam.id,r:null,t:null});
+    assert.deepEqual([...s.items,...s.pendingLoot].map(i=>i.id).sort(),original.sort());
+    assert.deepEqual([s.credits,s.scrap,s.hull,s.fuel],resources);
+    const stable=snapshot(s);assert.equal(G.validateState(s),true);assert.equal(snapshot(s),stable);
+    const imported=JSON.parse(stable);assert.equal(G.validateState(imported),true);assert.equal(snapshot(imported),stable);
+  }
 });
 
-test('an old in-progress encounter keeps its battle and cannot bind the deferred gift',()=>{
-  const s=G.createGame(941);G.moveTo(s,'n2');s.items=s.items.filter(i=>i.type!=='siegebeam');delete s.siegebeamGrant;delete s.weaponBindings;
+test('an old in-progress encounter retains other rewards while removing a deferred lance',()=>{
+  const s=G.createGame(941);G.moveTo(s,'n2');delete s.ship.hullType;delete s.weaponBindings;
+  const gift=createOwnedItem(s,'siegebeam'),pending=createOwnedItem(s,'emp');
+  s.pendingLoot.push(gift,pending);
   const encounter=snapshot(s.encounter);assert.equal(G.validateState(s),true);assert.equal(snapshot(s.encounter),encounter);
-  const gift=s.pendingLoot.find(i=>i.type==='siegebeam'),before=snapshot(s);
+  assert.equal(s.ship.hullType,'spinal');assert.deepEqual(s.pendingLoot,[pending]);
+  const before=snapshot(s);
   assert.equal(G.bindWeapon(s,'q',gift.id).ok,false);assert.equal(snapshot(s),before);assert.equal(G.collectLoot(s,gift.id).ok,false);
   const beam=s.items.find(i=>i.type==='beam');assert.equal(G.bindWeapon(s,'e',beam.id).ok,true);assert.equal(beam.mode,'manual');assert.equal(G.validateState(s),true);
-  G.completeBattle(s,{victory:false,hull:0});assert.equal(G.collectLoot(s,gift.id).ok,true);assert.equal(s.items.find(i=>i.id===gift.id).untradeable,true);
+  G.completeBattle(s,{victory:false,hull:0});assert.equal(G.collectLoot(s,gift.id).ok,false);assert.equal(G.collectLoot(s,pending.id).ok,true);
 });
 
 test('untradeable markers reject atomic sales and protected unique gifts cannot be discarded',()=>{
-  const s=G.createGame(95),gift=s.items.find(i=>i.type==='siegebeam');G.getShop(s);assert.equal(G.toCargo(s,gift.id).ok,true);
+  const {state:s,gift}=legacyShip(95);G.getShop(s);assert.equal(G.toCargo(s,gift.id).ok,true);
   const before=snapshot(s),offer=G.getShop(s)[0];
   assert.equal(G.getTradePrice(s,gift,'sell'),0);assert.equal(G.transact(s,{buyIds:[offer.id],sellIds:[gift.id]}).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.discardItem(s,gift.id).ok,false);assert.equal(snapshot(s),before);
@@ -70,7 +90,8 @@ test('untradeable markers reject atomic sales and protected unique gifts cannot 
   const normal=s.items.find(i=>i.type==='armor');normal.untradeable=true;const marked=snapshot(s);
   assert.equal(G.quoteTrade(s,{sellIds:[normal.id]}).ok,false);assert.equal(snapshot(s),marked);
   assert.equal(G.discardItem(s,normal.id).ok,true,'unsellable and protected are separate flags');
-  const old=G.createGame(96);old.items=old.items.filter(i=>i.type!=='siegebeam');delete old.siegebeamGrant;assert.equal(G.validateState(old),true);
+  const old=G.createGame(96);old.pendingLoot.push(createOwnedItem(old,'emp',null,null,0,{protected:true}));
+  assert.equal(G.validateState(old),true);
   const pending=snapshot(old.pendingLoot);assert.equal(G.discardPendingLoot(old).ok,false);assert.equal(snapshot(old.pendingLoot),pending);
 });
 

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { COMBAT_WIDTH as W } from '../src/combat-world.js';
+import { fleetPressure } from '../src/combat-fleet.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
 import { PART_NAMES, bossLoadout, disablePart, fitBossParts, recoverPart } from '../src/boss-parts.js';
 import { moveAuxiliary, auxiliaryStats } from '../src/combat-auxiliaries.js';
@@ -129,6 +131,25 @@ test('support links repair or protect a nearby fighter, and an intercepted warhe
   }
 });
 
+test('carrier sorties fire the beam from their installed bay',()=>{
+  const {simulation,boss}=run({seed:2});
+  simulation.step(20*60);
+  const bays=boss().parts.filter(p=>p.kind==='hangar');
+  const shots=simulation.frame().bullets.filter(b=>bays.some(p=>p.itemId===b.weaponId));
+  assert.ok(shots.length>0);
+  assert.ok(shots.every(b=>b.type==='beam'&&!b.friendly));
+});
+
+test('warheads split by proximity in either half of the field and never fire back at a pilot who slipped past',()=>{
+  for(const [x,y,range,expected] of [[300,210,120,5],[300,210,75,0],[300,90,120,0],[500,210,120,0]]){
+    const warhead={modelId:'warhead',splitRange:range,...auxiliaryStats('warhead',300,110,1,1)};
+    const fragments=[];
+    moveAuxiliary(warhead,{player:{x,y},intercept:()=>false,difficulty:1,danger:1,bullet:b=>fragments.push(b)});
+    assert.equal(fragments.length,expected);
+    assert.ok(fragments.every(b=>Number.isFinite(b.damage)&&b.vy>0));
+  }
+});
+
 test('survival replaces only the last ordinary commander and clears the previous wave',()=>{
   const encounter={seed:9,danger:2,bossCount:2};
   const plan=getEncounterPlan(encounter);
@@ -149,8 +170,9 @@ test('survival replaces only the last ordinary commander and clears the previous
 });
 
 test('a no-fire survival victory takes 25 seconds after entry, EMP suppresses only firing, bursts cannot skip phases',()=>{
+  const {hostileLimit}=fleetPressure(0,false,1);
   for(const mode of ['none','emp','overkill']){
-    const weapons=mode==='none'?[]:mode==='emp'?[emp]:[{...laser,mode:'auto',width:720}];
+    const weapons=mode==='none'?[]:mode==='emp'?[emp]:[{...laser,mode:'auto',width:W}];
     const {simulation,boss,results,events}=run({seed:9,danger:2,difficulty:10},{stats:{...durable,weapons}});
     simulation.step(19*60);
     assert.equal(boss().survivalPhase,'旋臂');
@@ -162,17 +184,22 @@ test('a no-fire survival victory takes 25 seconds after entry, EMP suppresses on
       assert.equal(simulation.snapshot().projectiles.hostile,0);
     }
     const phases=new Set();
+    let shots=0;
     for(let i=0;i<270&&boss();i++){
       const e=boss();
       phases.add(e.survivalPhase);
       assert.equal(simulation.snapshot().enemies.length,1);
-      assert.ok(simulation.snapshot().projectiles.hostile<=160);
+      assert.ok(simulation.snapshot().projectiles.hostile<hostileLimit);
+      shots=e.shots;
       simulation.step(6);
     }
     assert.deepEqual([...phases],['旋臂','星门','双星']);
     const end=events.find(e=>e.name==='boss-destroyed').tick;
     assert.ok(end>=16*60+90+1125-1);
-    if(mode==='none')assert.equal(end,16*60+90+1500-1);
+    if(mode==='none'){
+      assert.equal(end,16*60+90+1500-1);
+      assert.ok(shots>=1400,'the enlarged battlefield must retain dense fire throughout all three patterns');
+    }
     simulation.step(120);
     assert.ok(results[0]?.victory);
     assert.equal(results[0].bosses,1);

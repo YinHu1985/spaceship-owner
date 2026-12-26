@@ -21,9 +21,9 @@ export function resolveHit(target, hit, damageScale = 1) {
 export function effectiveVolleyDamage(weapons, target) {
   let remainingTarget = { ...target }, total = 0;
   for (const weapon of weapons || []) {
-    const count = Number.isInteger(weapon.projectileCount) ? Math.max(1, Math.min(7, weapon.projectileCount)) : 1;
+    const count = weapon.clusterCount ?? (Number.isInteger(weapon.projectileCount) ? Math.max(1, Math.min(7, weapon.projectileCount)) : 1);
     for (let i = 0; i < count; i++) {
-      const hit = resolveHit(remainingTarget, weapon);
+      const hit = resolveHit(remainingTarget, weapon.clusterCount ? {...weapon,attackType:"kinetic"} : weapon);
       total += hit.effectiveDamage;
       remainingTarget = { ...remainingTarget, hull: hit.hull, shield: hit.shield };
     }

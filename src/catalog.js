@@ -87,7 +87,7 @@ function addModifierFamily(family,variants,describe,synergy){
   for(const [index,variant]of variants.entries()){
     const rarity=['green','blue','purple'][index],priceMultiplier=PRICE_SCALE[RARITIES[rarity].order];
     const {name,...modifier}=variant;
-    CATALOG[`${family}_${rarity}`]={family,name,rarity,category:'utility',color:RARITIES[rarity].color,shape:[[0,0],[0,1]],whiteBasePrice:250,priceMultiplier,price:250*priceMultiplier,stats:{},defaultMode:'on',weaponModifier:Object.freeze({kind:family,...modifier}),description:describe(modifier),synergy};
+    CATALOG[`${family}_${rarity}`]={family,name,rarity,category:'utility',color:RARITIES[rarity].color,shape:[[0,0],[0,1]],whiteBasePrice:250,priceMultiplier,price:250*priceMultiplier,stats:{},defaultMode:'on',weaponModifier:Object.freeze({kind:family,...modifier}),description:describe(modifier),synergy:typeof synergy==='function'?synergy(modifier):synergy};
   }
 }
 const percent=value=>Math.round(value*100);
@@ -99,7 +99,7 @@ addModifierFamily('missile_salvo',[
 addModifierFamily('beam_ripple',[
   ['波束扩展器',160,3],['衍射整形器',220,4],['相控波束阵列',280,5],
 ].map(([name,rippleMaxWidth,rippleMaxTargets])=>({name,rippleMaxWidth,rippleMaxTargets,rippleGrowthDistance:360,intervalMultiplier:1.3,energyMultiplier:1.2})),
-  m=>`边相邻的普通光束炮改为向前扩展的波纹，传播 360 距离后宽度达到 ${m.rippleMaxWidth}，每道最多命中 ${m.rippleMaxTargets} 个目标，各目标按原单发伤害独立结算。发射冷却增加 30%，每轮耗能增加 20%。不作用于高能粒子光矛或电磁脉冲；同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻的普通光束炮改为向前扩展的波纹，传播 360 距离后宽度达到 ${m.rippleMaxWidth}，每道最多命中 ${m.rippleMaxTargets} 个目标，各目标按原单发伤害独立结算。发射冷却增加 30%，每轮耗能增加 20%。不作用于轴向粒子炮或电磁脉冲；同类仅最高稀有度生效，不叠加。`,
   '边相邻普通光束炮：扩展波纹；同类仅最高稀有度生效');
 addModifierFamily('kinetic_spread',[
   ['散射炮架',3,.6,36,1.35],['扇形炮架',5,.42,54,1.5],['广角炮架',7,.34,72,1.65],
@@ -112,12 +112,38 @@ addModifierFamily('missile_side',[
   m=>`边相邻的普通导弹改为从舰体两侧向外发射，再转向追踪目标，每轮额外增加 ${m.additionalProjectiles} 枚导弹。发射冷却增加 ${percent(m.intervalMultiplier-1)}%，每轮耗能增加 ${percent(m.energyMultiplier-1)}%。不作用于无人机；同类仅最高稀有度生效，不叠加。可与齐射火控器组合，额外弹数相加，并加入原单发伤害预算后均分到每枚；冷却倍率相乘，耗能的额外倍率相加。`,
   '边相邻普通导弹：侧向出射后追踪；可与齐射组合，同类仅最高稀有度生效');
 
+addModifierFamily('beam_charge',[
+  ['脉冲蓄能器',2.5,2.35],['超导蓄能器',2.75,2.45],['磁约束蓄能器',3,2.55],
+].map(([name,damageMultiplier,energyMultiplier])=>({name,damageMultiplier,energyMultiplier,intervalMultiplier:3,chargeTime:.4})),
+  m=>`边相邻的普通光束炮在冷却期间蓄能，射击间隔变为 3 倍，单发伤害变为 ${m.damageMultiplier} 倍，单发耗能变为 ${m.energyMultiplier} 倍。每门炮独立蓄能，可叠加波纹。只对普通光束炮生效。同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻光束炮单发伤害 ×${m.damageMultiplier}，间隔 ×3，可叠加波纹`);
+addModifierFamily('missile_cluster',[
+  ['破片集束弹头',3,.58,36,1.35],['定向集束弹头',5,.42,56,1.5],['多级集束弹头',7,.34,76,1.65],
+].map(([name,clusterCount,damageMultiplier,degrees,energyMultiplier])=>({
+  name,clusterCount,damageMultiplier,clusterAngle:degrees*Math.PI/180,splitRange:100,intervalMultiplier:1.35,energyMultiplier,
+})),
+  m=>`边相邻的导弹发射器每轮发出 1 枚可拦截母弹，接近目标后分裂为 ${m.clusterCount} 枚扇形实弹。母弹无直接伤害，每枚子弹造成原伤害的 ${percent(m.damageMultiplier)}%，独立结算装甲减伤。射击间隔增加 35%，每轮耗能增加 ${percent(m.energyMultiplier-1)}%。优先于齐射和侧射。同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻导弹近距分裂为 ${m.clusterCount} 枚实弹，覆盖齐射和侧射`);
+addModifierFamily('swing_mount',[
+  ['机械摆动炮架',16,.94],['磁驱摆动炮架',24,.88],['矢量摆动炮架',32,.82],
+].map(([name,degrees,intervalMultiplier])=>({name,swingAngle:degrees*Math.PI/180,intervalMultiplier})),
+  m=>`边相邻的普通光束炮、实弹炮和重型实弹炮在左右各 ${Math.round(m.swingAngle*180/Math.PI)}° 内往复扫射，射击间隔缩短 ${percent(1-m.intervalMultiplier)}%，保持原单发伤害与耗能。可叠加散射。波纹优先于摆动。同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻光束炮和实弹炮左右扫射 ±${Math.round(m.swingAngle*180/Math.PI)}°，可叠散射，波纹优先`);
+addModifierFamily('linked_fire',[
+  {name:'联动火控器',linkBoost:.12},{name:'同步火控总线',linkBoost:.18},{name:'相控火控网络',linkBoost:.24},
+],
+  m=>`至少两门启用的普通武器与本件边相邻时，一门开火会使同组其他自动武器的剩余冷却缩短 ${percent(m.linkBoost)}%。每门每轮冷却最多受益一次，开火仍须正常耗能。可连接光束炮、实弹炮、重型实弹炮和导弹发射器。同类仅最高稀有度生效，不叠加。`,
+  m=>`边相邻至少两门普通武器，开火使同组其他自动武器剩余冷却 −${percent(m.linkBoost)}%`);
+
 // Long-charge tactical weapons use their own profiles instead of projectile defaults.
 for(const [index,rarity]of Object.keys(RARITIES).entries()){
   const type=rarity==='white'?'emp':`emp_${rarity}`,interval=[60,52,44,36,28,20][index];
   CATALOG[type]={family:'emp',name:['电磁脉冲发生器','高功率电磁脉冲器','宽频电磁脉冲器','定向场脉冲器','相位脉冲发生器','零点场脉冲器'][index],rarity,category:'weapon',color:RARITIES[rarity].color,shape:[[0,0],[1,0],[0,1],[1,1]],price:300*PRICE_SCALE[index],whiteBasePrice:300,priceMultiplier:PRICE_SCALE[index],stats:{beam:180},defaultMode:'manual',weapon:{behavior:'emp',attackType:'beam',interval,energyCost:0},description:`释放清屏脉冲：清除敌弹、击毁非首领单位，对首领造成 180 点光束伤害。独立充能 ${interval} 秒，不消耗舰船电能。`,synergy:'独立充能，不需要相邻模块'};
 }
 CATALOG.siegebeam={family:'siegebeam',name:'高能粒子光矛',rarity:'red',category:'weapon',color:RARITIES.red.color,shape:[[0,0],[0,1],[0,2],[1,1]],price:0,whiteBasePrice:0,priceMultiplier:1000,stats:{beam:30},defaultMode:'manual',untradeable:true,protected:true,weapon:{behavior:'sustained',attackType:'beam',interval:45,energyCost:0,duration:3,tickInterval:.15,width:64},description:'持续照射 3 秒，每 0.15 秒独立结算 30 点光束伤害。独立充能 45 秒，不消耗舰船电能。专属武器，不可出售或丢弃。',synergy:'专属武器：独立实例，可卸载；不参与商店刷新'};
+
+// Compatibility template only. New voyages use the spinal hull's ability.
+CATALOG.siegebeam.legacy=true;
 
 for (const type of COMMODITY_TYPES) {
   const { name, rarity, category, price, shape, description } = COMMODITIES[type];

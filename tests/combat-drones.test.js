@@ -1,17 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPlace, computeStats, createGame } from '../src/domain.js';
+import { canPlace, computeStats, createGame, hullDimensions } from '../src/domain.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from '../src/combat-world.js';
 import { createDroneWing, DRONE_MUZZLE_Y } from '../src/combat-drones.js';
 import { resolveHit } from '../src/combat-damage.js';
 
 function loadout() {
   const state = createGame(71);
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,3).main.height;
   const manual = {mode:'manual'};
   state.items = [
     createOwnedItem(state,'drone',1,1,0,manual),
-    createOwnedItem(state,'drone',5,1,0,manual),
+    createOwnedItem(state,'drone',4,1,0,manual),
     createOwnedItem(state,'scanner',1,3),
     createOwnedItem(state,'battery',5,4),
     createOwnedItem(state,'beam',2,4,0,manual),
@@ -100,14 +103,14 @@ test('crowded wings stay visible, separated and in stable columns at each corner
   for(const count of [1,2,5,20]) {
     const wing=createDroneWing();
     const bays=Array.from({length:count},(_,id)=>({id,family:'drone',mode:'auto'}));
-    for(const x of [32,688]) for(const y of [55,855]) {
+    for(const x of [32,W-32]) for(const y of [55,H-45]) {
       const player={x,y};
       wing.sync(bays,player,0);
       for(let i=0;i<60;i++) wing.update(player,i/60);
       const drones=wing.snapshot();
       assert.equal(drones.length,count);
       for (const [index,d] of drones.entries()) {
-        assert.ok(d.x>=14 && d.x<=706 && d.y>=16 && d.y<=884);
+        assert.ok(d.x>=14 && d.x<=W-14 && d.y>=16 && d.y<=H-16);
         assert.ok(Math.hypot(d.x-x,d.y-y)>40);
         for(const other of drones.slice(index+1)) assert.ok(Math.hypot(d.x-other.x,d.y-other.y)>23);
       }

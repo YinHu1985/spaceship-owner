@@ -1,6 +1,6 @@
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from '../../combat-world.js';
 import { ARENA_HIT_RADIUS } from '../../arena-combat.js';
-import { drawPlayerShip, drawWingDrone } from '../../player-art.js';
+import { drawAxialBeam, drawPilot, drawPilotDrone } from './hull-effects.js';
 
 /** The divider and clock remain inside the visible battlefield on narrow views. */
 export function drawArenaCourt(ctx, arena) {
@@ -28,20 +28,12 @@ export function drawArenaCourt(ctx, arena) {
 }
 
 export function drawArenaRival(ctx, enemy, {arena,elapsed}, quality) {
-  for (const drone of arena.drones) {
-    ctx.save();ctx.translate(drone.x,drone.y);ctx.rotate(Math.PI);
-    drawWingDrone(ctx,arena.ship,{detail:quality,bank:-drone.bank,flash:drone.flash,thrust:.93});
-    ctx.restore();
+  const {ability}=arena;
+  if(ability?.type==='spinal'&&ability.active){
+    drawAxialBeam(ctx,enemy,ability.beamWidth,ability.charging,true);
   }
-  ctx.save();ctx.translate(enemy.x,enemy.y);
-  ctx.rotate(Math.PI);
-  if(elapsed-enemy.hitAt<.08)ctx.globalAlpha=.7;
-  drawPlayerShip(ctx,arena.ship,{detail:quality,thrust:.86+Math.sin(elapsed*38)*.14});
-  if(enemy.shield>0){
-    ctx.strokeStyle='#88eaff91';ctx.lineWidth=1.6;
-    ctx.beginPath();ctx.ellipse(0,-5,42,54,0,0,Math.PI*2);ctx.stroke();
-  }
-  ctx.restore();
+  for(const drone of arena.drones)drawPilotDrone(ctx,drone,arena.ship,elapsed,quality,true);
+  drawPilot(ctx,enemy,arena.ship,{ability,elapsed,quality,hostile:true,hit:elapsed-enemy.hitAt<.08});
   const x=Math.max(8,Math.min(W-124,enemy.x-58)), y=enemy.y<85?enemy.y+59:enemy.y-72;
   ctx.fillStyle='#060e16';ctx.fillRect(x-2,y-2,120,14);
   ctx.fillStyle='#f18e75';ctx.fillRect(x,y+4,116*enemy.hp/enemy.maxHp,6);
@@ -51,6 +43,6 @@ export function drawArenaRival(ctx, enemy, {arena,elapsed}, quality) {
 export function drawArenaHitArea(ctx, player) {
   ctx.save();
   ctx.strokeStyle='#e5fff499';ctx.lineWidth=1.25;
-  ctx.beginPath();ctx.arc(player.x,player.y,ARENA_HIT_RADIUS,0,2*Math.PI);ctx.stroke();
+  ctx.beginPath();ctx.arc(player.x,player.y,player.hitRadius??ARENA_HIT_RADIUS,0,2*Math.PI);ctx.stroke();
   ctx.restore();
 }

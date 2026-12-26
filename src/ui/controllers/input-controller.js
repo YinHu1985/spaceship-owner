@@ -4,10 +4,23 @@ import { createEventScope } from '../lifecycle.js';
 /** Browser input routing only. Feature actions and runtime state remain with their owners. */
 export function createInputController({getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify}) {
   const events=createEventScope();let mounted=false;
+  // A second thumb may never generate a click while the pilot is dragging.
+  // Dispatch the weapon on contact and consume only that touch's follow-up click.
+  const touchShots=new WeakSet();
+  function touchFire(event){
+    if(!battle.isActive()||getUI().modal||getUI().screen!=='game')return;
+    const action=event.target.closest('[data-action]');
+    if(!action||!['activate-ability','hotkey-fire'].includes(action.dataset.action))return;
+    if(event.pointerType!=='touch'){touchShots.delete(action);return;}
+    event.preventDefault();
+    touchShots.add(action);
+    if(!action.disabled)router.dispatch(action.dataset.action,action,event);
+  }
   function click(event) {
+    const action=event.target.closest('[data-action]');
+    if(action&&event.detail!==0&&touchShots.delete(action)){event.preventDefault();return;}
     const control=event.target.closest('button,[role="button"]');
     if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&control.dataset.action!=='fire-weapon')audio.play('click');
-    const action=event.target.closest('[data-action]');
     if(inventory.hasDrag()&&action?.dataset.action!=='rotate-drag'){event.preventDefault();return;}
     const module=action?null:event.target.closest('[data-item]');
     if(module&&!battle.isActive()){
@@ -42,8 +55,14 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     mount(){
       if(mounted)return;mounted=true;
       events.listen(document,'pointerdown',()=>{void audio.unlock();},{capture:true});
+      events.listen(document,'pointerdown',touchFire,{passive:false});
       events.listen(document,'keydown',event=>{void audio.unlock();if(map.isActive()){map.cancel();event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
       events.listen(document,'click',click);events.listen(document,'keydown',keydown);
+      events.listen(document,'change',event=>{
+        if(event.target.matches?.('select[data-ship-picker]')&&!inventory.hasDrag()){
+          router.dispatch('select-ship',event.target,event);
+        }
+      });
       events.listen(document,'visibilitychange',()=>{audio.setHidden(document.hidden);if(document.hidden)map.stop('hidden');});
       events.listen(window,'pagehide',()=>{map.stop('pagehide');audio.setHidden(true);});
       events.listen(window,'pageshow',()=>audio.setHidden(document.hidden));

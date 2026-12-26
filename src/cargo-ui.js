@@ -1,3 +1,4 @@
+import { FLEET_CARGO } from './ship-config.js';
 import { resolveItem } from './equipment.js';
 import { cargoShape as getShape } from './cargo.js';
 import { itemDisplayName as itemName, itemRarity as rarity, itemRarityStyle, itemStorageLabel } from './item-presentation.js';
@@ -12,9 +13,9 @@ const lowerRight=shape=>[...shape].sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0];
 const priceFor=(prices,item)=>prices instanceof Map?prices.get(item.id)??item.price:prices[item.id]??item.price;
 
 /** Render real, persisted cargo coordinates; hiding offered goods never repacks them. */
-export function renderCargoGrid({id='cargo-grid',items=[],width=8,height=6,selectedId=null,interaction='cargo',selectAction='refit-select',side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true}={}) {
+export function renderCargoGrid({id='cargo-grid',items=[],width=FLEET_CARGO.width,height=FLEET_CARGO.height,selectedId=null,interaction='cargo',selectAction='refit-select',side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true}={}) {
   const trade=interaction==='trade',selection=interaction==='select',hidden=new Set(selectedTradeIds);
-  const columns=Number.isInteger(width)&&width>0?width:8,rows=Number.isInteger(height)&&height>0?height:6;
+  const columns=Number.isInteger(width)&&width>0?width:FLEET_CARGO.width,rows=Number.isInteger(height)&&height>0?height:FLEET_CARGO.height;
   const visible=items.filter(item=>!hidden.has(item.id)&&resolveItem(item)&&Number.isInteger(item.cargoX)&&Number.isInteger(item.cargoY));
   const modules=visible.map(item=>{
     const unsellable=trade&&side==='sell'&&resolveItem(item).untradeable;

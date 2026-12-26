@@ -16,6 +16,8 @@ import { createMenuController } from './controllers/menu-controller.js';
 import { createCatalogController } from './controllers/catalog-controller.js';
 import { createInputController } from './controllers/input-controller.js';
 import { createInventoryActions } from './actions/inventory-actions.js';
+import { createShipActions } from './actions/ship-actions.js';
+import { selectedLoadout } from './ship-context.js';
 import { createCommerceActions } from './actions/commerce-actions.js';
 import { createContractActions } from './actions/contract-actions.js';
 import { createMapActions } from './actions/map-actions.js';
@@ -44,6 +46,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     menu.actions,catalog.actions,events.actions,
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
+    createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop:()=>window.scrollTo(0,0)}),
     createMapActions({getState,getUI,map,host,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
@@ -90,6 +93,8 @@ export function createGameApplication({document,window,state,hasSave,repository,
     }
     ui.catalogOrigin=null;
     ui.contractPort=fromContracts && canVisit(getState(),'shop') ? getState().map.currentId : null;
+    if(page==='map'||page==='commercial')ui.shipId=null;
+    ui.fleetOffer=null;
     const entering=page==='commercial' && ui.page!=='trade' &&
       (ui.page!=='commercial'||ui.facility!==(destinationId||null));
     if(page==='commercial')ui.facility=destinationId||null;
@@ -108,7 +113,10 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.screen!=='game'){
       map.disposeView();inventory.beforeRender();catalog.destroy();
       $('#app').hidden=true;$('#app').inert=true;$('#title-root').hidden=false;
+      const setupPanels=['.voyage-world-setup','.voyage-ship-setup'];
+      const setupScroll=setupPanels.map(selector=>$(selector)?.scrollTop);
       $('#title-root').innerHTML=ui.screen==='new'?renderNewGame(ui.newConfig,ui.newShip):renderMainMenu(session.hasSave()?state:null,{battlePaused:battle.isActive()});
+      if(ui.screen==='new')setupPanels.forEach((selector,i)=>{if(setupScroll[i])$(selector).scrollTop=setupScroll[i];});
       audio.setScene('ambient');audio.setPaused(false);return;
     }
     $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=!!ui.modal;
@@ -117,22 +125,36 @@ export function createGameApplication({document,window,state,hasSave,repository,
       ui.page=ui.facility?'commercial':'map';ui.npcId=null;ui.buy=[];ui.sell=[];
     }
     if(ui.page==='commercial'&&!canVisit(state,ui.facility)){ui.page='map';ui.facility=null;}
+    if(ui.page!=='hangar')ui.hangarInspect=null;
     if(ui.page==='refit'&&!getCargoItems(state).some(item=>item.id===ui.refitSelected))ui.refitSelected=null;
     const scrollAreas=['.equipment-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll','.starmap-viewport','.sector-map-viewport'];
     if(ui.page==='trade')scrollAreas.push('.page-trade .content','.page-trade .offer-panel');
+    if(ui.page==='refit')scrollAreas.push('.refit-cargo-panel');
+    if(ui.page==='commercial')scrollAreas.push('.contact-list','.arena-list');
+    if(ui.page==='fleet')scrollAreas.push('.fleet-roster','.page-fleet .content');
     // Preserve repeated actions on one module, but start a new detail view at its heading.
     const detailId=ui.page==='hangar'?ui.selected:ui.page==='refit'?ui.refitSelected:null;
     if(detailId && lastDetail?.page===ui.page && lastDetail.id===detailId){
       scrollAreas.push(ui.page==='hangar'?'.hangar-layout>.right-stack':'.page-refit .content');
+      if(ui.page==='refit')scrollAreas.push('.refit-selected');
     }
     lastDetail=detailId?{page:ui.page,id:detailId}:null;
     const scrollPositions=scrollAreas.map(selector=>({selector,positions:[...document.querySelectorAll(selector)].map(node=>({top:node.scrollTop,left:node.scrollLeft}))}));
-    const stats=computeStats(state),inBattle=ui.page==='battle';
+    const inspected=selectedLoadout(state,ui);
+    const stats=computeStats(inspected),inBattle=ui.page==='battle';
     audio.setScene(inBattle?'battle':'ambient');if(!inBattle)audio.setPaused(false);
-    const content=renderPage({state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
+    const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
     $('#app').innerHTML=renderShell({state,ui,content});
     if(ui.page==='map')map.bind();
     for(const {selector,positions} of scrollPositions)document.querySelectorAll(selector).forEach((node,index)=>{node.scrollTop=positions[index]?.top||0;node.scrollLeft=positions[index]?.left||0;});
+    if(ui.page==='fleet'){
+      const list=$('.fleet-roster'),active=list?.querySelector('button[aria-pressed="true"]');
+      if(active){
+        const box=list.getBoundingClientRect(),row=active.getBoundingClientRect();
+        list.scrollTop+=Math.min(0,row.top-box.top)+Math.max(0,row.bottom-box.bottom);
+        list.scrollLeft+=Math.min(0,row.left-box.left)+Math.max(0,row.right-box.right);
+      }
+    }
     if(ui.page==='map') {
       const local=ui.mapView==='local';
       const viewport=local?'.starmap-viewport':'.sector-map-viewport';

@@ -81,27 +81,28 @@ export function drawExplosion(ctx, effect, quality) {
 }
 
 /** A dark rim keeps incoming fire legible over decks and friendly effects. */
-export function drawHostileProjectile(ctx, b, color, quality) {
+export function drawHostileProjectile(ctx, b, color, quality, ink=1) {
   ctx.strokeStyle = '#100f19';
   ctx.fillStyle = color;
   if (b.type === 'beam') {
     ctx.beginPath();
     ctx.moveTo(b.x, b.y);
     ctx.lineTo(b.x - b.vx * .065, b.y - b.vy * .065);
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 8*ink;
     ctx.stroke();
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 5*ink;
     ctx.strokeStyle = color;
     ctx.stroke();
   } else if (b.type === 'kinetic') {
     ctx.beginPath();
-    ctx.arc(b.x, b.y, 4.8, 0, Math.PI * 2);
-    ctx.lineWidth = 3;
+    ctx.arc(b.x, b.y, 4.8*ink, 0, Math.PI * 2);
+    ctx.lineWidth = 3*ink;
     ctx.stroke();
     ctx.fill();
   } else {
     ctx.save();
     ctx.translate(b.x, b.y);
+    ctx.scale(ink,ink);
     ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
     ctx.beginPath();
     ctx.moveTo(0, -9);
@@ -118,6 +119,6 @@ export function drawHostileProjectile(ctx, b, color, quality) {
   }
   if (quality) {
     ctx.fillStyle = '#fffbee';
-    ctx.fillRect(b.x - 1.5, b.y - 1.5, 3, 3);
+    ctx.fillRect(b.x - 1.5*ink, b.y - 1.5*ink, 3*ink, 3*ink);
   }
 }

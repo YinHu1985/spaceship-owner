@@ -20,7 +20,8 @@ function yardPanel(state, stats) {
     <div class="hull-label"><span>舰体</span><b>${fmt(state.hull)} / ${fmt(stats.maxHull)}</b></div>
     <div class="progress-track"><i style="width:${Math.min(100,state.hull/stats.maxHull*100)}%"></i></div>
     ${button('repair',cost?'维修 · '+fmt(cost)+' 信用点':'船体完好','shield','subtle wide',cost&&state.credits>=cost?'':'disabled')}
-    ${button('nav','舰体升级与构型','ship','primary wide','data-page="upgrade"')}
+    ${button('nav','编队与购舰','fleet','primary wide','data-page="fleet"')}
+    ${button('nav','舰体升级','ship','subtle wide','data-page="upgrade"')}
     ${button('nav','装备改造','upgrade','subtle wide','data-page="refit"')}
     ${button('nav','整理舱室','cargo','subtle wide','data-page="hangar"')}
   </aside>`;

@@ -1,10 +1,11 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
+import { renderShipSelector } from './ship-selector.js';
 import { backToYard } from '../../docking-ui.js';
 import { renderShipOverview, powerBudget, formatDps } from './ship-overview.js';
 import { resolveItem } from '../../equipment.js';
 import { computeStats } from '../../ship-stats.js';
 import { cargoShape as getShape, getCargoSize } from '../../cargo.js';
-import { isCellAvailable } from '../../ship-layout.js';
+import { hullDimensions } from '../../ship-config.js';
 import { getTradePrice, getCommodityMarkets } from '../../commerce.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { icon, moduleArt } from '../../art.js';
@@ -20,11 +21,12 @@ import { renderContractTracker } from './contracts.js';
 import { renderEncounterIntel } from './encounter-intel.js';
 import { createSynergyView, renderSynergyDetails } from '../../synergy-view.js';
 
-function deckHeading(title, glyph, used, total) {
+function deckHeading(title, glyph, used, total, action='') {
  const fill = Math.min(100, used / total * 100);
  return `<header class="deck-heading">
    <h2>${icon(glyph,18)}${title}</h2>
    <span class="deck-capacity" aria-label="已占用 ${used} 格，共 ${total} 格"><b>${used}</b> / ${total} 格</span>
+   ${action}
    <span class="deck-fill" aria-hidden="true" style="--fill:${fill}%"></span>
  </header>`;
 }
@@ -50,24 +52,29 @@ function deckToolbar(state, stats, selected) {
  </div>`;
 }
 
-export function renderHangar({state,ui,stats:st}){
+export function renderHangar({state,campaign=state,ui,stats:st}){
  const cargo=state.items.filter(i=>!installed(i)),selected=state.items.find(i=>i.id===ui.selected),preparing=state.encounter?.phase==='preparation';
  const cargoSize=getCargoSize(state);
  const cargoUsed=cargo.reduce((count,item)=>count+getShape(item.type).length,0);
  const used=state.items.filter(installed).reduce((a,i)=>a+getShape(i.type,i.rotation).length,0);
- let total=0;for(let y=0;y<state.ship.gridHeight;y++)for(let x=0;x<state.ship.gridWidth;x++)if(isCellAvailable(state,x,y))total++;
- return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',preparing?button('encounter-open','返回战斗准备','target','primary'):backToYard(ui)+button('nav','返回星图','map','primary','data-page="map"'))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
+ const total=hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable;
+ const expanded=ui.hangarInspect===(selected?.id??'ship');
+ const inspect=`<button type="button" class="hangar-inspect" hidden data-action="hangar-inspect" aria-expanded="${expanded}">${expanded?'返回舱格':selected?'物品详情':'舰船属性'}</button>`;
+ return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',preparing?button('encounter-open','返回战斗准备','target','primary'):backToYard(ui)+button('nav','返回星图','map','primary','data-page="map"'),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
  <div class="hangar-layout">${renderShipOverview({state,ui,stats:st,preparing})}
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">
-     ${deckHeading('主格仓','ship',used,total)}
+     ${deckHeading('主格仓','ship',used,total,inspect)}
      <div class="grid-surround">${renderInventoryGrid({state,ui,stats:st})}</div>
      ${deckToolbar(state,st,selected)}
    </section>
    <section class="bay-deck cargo-deck">
      ${deckHeading('货仓','cargo',cargoUsed,cargoSize.width*cargoSize.height)}
      <div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...cargoSize,selectedId:ui.selected})}</div>
-     <div class="cargo-deck-controls">${button('cargo-arrange','整理货仓','cargo','subtle')}${ui.contractPort===state.map.currentId&&!preparing?button('contracts','返回委托','trade','primary'):''}${contextHelp('cargo','货仓说明')}</div>
+     <div class="cargo-deck-controls">
+       <label class="hangar-pan" hidden><input type="checkbox" aria-label="平移两仓格盘"><span>平移</span></label>
+       ${button('cargo-arrange','整理货仓','cargo','subtle')}${ui.contractPort===state.map.currentId&&!preparing?button('contracts','返回委托','trade','primary'):''}${contextHelp('cargo','货仓说明')}
+     </div>
    </section>
  </div></section>
  <aside class="right-stack">${selected?renderItemDetail({state,ui,item:selected,stats:st}):renderStatsPanel({state,stats:st})}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?renderInitialPreview({state,ui,item:selected}):''}</section></aside></div>`;
@@ -146,7 +153,7 @@ function renderShipment(state) {
    ${state.encounter?'':renderContractTracker(job,state)}`;
 }
 
-export function renderItemDetail({state,ui,item,stats=computeStats(state)}){const d=resolveItem(item),weapon=d.weapon?(installed(item)?stats.weapons.find(w=>w.id===item.id):null)||d.weapon:null,count=weapon?.projectileCount||1,pattern=weapon&&weaponPatternText(weapon,d.family);return `<section class="panel detail-panel">${panelHead(d.category==='material'?'材料详情':d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>${d.category==='material'?'材料说明':d.cargoOnly?'货物说明':'装备说明'}</span></button>
+export function renderItemDetail({state,ui,item,stats=computeStats(state)}){const d=resolveItem(item),weapon=d.weapon?(installed(item)?stats.weapons.find(w=>w.id===item.id):null)||d.weapon:null,count=weapon?.clusterCount||weapon?.projectileCount||1,pattern=weapon&&weaponPatternText(weapon,d.family);return `<section class="panel detail-panel">${panelHead(d.category==='material'?'材料详情':d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>${d.category==='material'?'材料说明':d.cargoOnly?'货物说明':'装备说明'}</span></button>
  ${d.cargoOnly?'':renderModuleModeControls(item)}${renderWeaponBindings(state,item)}
  <div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:weapon?.attackType===k?(weapon.damage??v):v,'',count>1&&weapon?.attackType===k?'每枚伤害':statNames[k])).join('')}${count>1?statLine('volley',weapon.damage*count,'','整轮伤害'):''}</div>${weapon?`<div class="detail-weapon-timing"><span>冷却<b>${precise(weapon.interval)} 秒</b></span><span>${count>1?'每轮耗能':'单发耗能'}<b>${precise(weapon.energyCost)}</b></span></div>${pattern?`<div class="detail-synergy">${icon('target',15)}<span>${pattern}</span></div>`:''}`:''}${item.shipment?renderShipment(state):d.cargoOnly?`<div class="cargo-only-note">${d.category==='material'?'改造材料 · 单格存储':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price)}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}<small class="detail-serial">序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
 

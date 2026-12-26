@@ -4,9 +4,12 @@ import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './co
 
 // Game seconds per wall-clock second at 1×. The simulation still runs at 60 fixed steps per game second.
 export const DEFAULT_COMBAT_PACE = 1.12;
+// The thumb has less room than the playing field. Scale screen displacement
+// equally on both axes and let the simulator enforce the ship's actual speed.
+const PAD_GAIN = 1.35;
 
 /** Browser host for the portable fixed-step simulation. Public battle controls stay compatible. */
-export function startCombat(canvas, options) {
+export function startCombat(canvas, { flightPad, ...options }) {
   const { onUpdate = () => {}, onSound = () => {} } = options;
   const inputBlocked = () => options.isInputBlocked?.() === true;
   const renderer = createCombatRenderer(canvas, { shipAppearance: options.shipAppearance, seed: options.encounter?.seed });
@@ -25,13 +28,14 @@ export function startCombat(canvas, options) {
   let alive = true, autoPaused = false, raf = 0;
   let previous = performance.now(), lastUpdateWall = -Infinity, accumulator = 0;
   const keys = new Set();
-  let target = null, dragging = false, pointerId = null;
-  canvas.style.touchAction = 'none';
+  let target = null, gesture = null, lastPlayer = null;
+  const surfaces = flightPad ? [canvas, flightPad] : [canvas];
   canvas.setAttribute('tabindex', '0');
-  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；武器按各自运行模式开火，Q / E / R / T 发射绑定武器；P 或 Escape 暂停。');
+  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；武器按各自运行模式开火，空格释放舰型能力，Q / E / R / T 发射绑定武器；P 或 Escape 暂停。');
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
+    if (gesture && (bounds.width !== gesture.width || bounds.height !== gesture.height)) clearPointerInput();
     renderer.resize(bounds.width, bounds.height, window.devicePixelRatio || 1);
   }
   function notify() { onUpdate(simulation.snapshot()); }
@@ -45,12 +49,15 @@ export function startCombat(canvas, options) {
     });
   }
   function clearPointerInput() {
-    const captured = pointerId;
-    dragging = false;
+    const held = gesture;
+    gesture = null;
     target = null;
-    pointerId = null;
     // Reset ownership before releasing capture; browsers may dispatch its loss synchronously.
-    try { if (captured !== null && canvas.hasPointerCapture?.(captured)) canvas.releasePointerCapture?.(captured); } catch { /* Capture may already be released. */ }
+    if (held) {
+      const { surface, id } = held;
+      if (surface === flightPad) flightPad.classList.toggle('tracking', false);
+      try { if (surface.hasPointerCapture?.(id)) surface.releasePointerCapture?.(id); } catch { /* Capture may already be released. */ }
+    }
     syncControls();
   }
   function setAutopilot(enabled) {
@@ -86,7 +93,9 @@ export function startCombat(canvas, options) {
       }
     }
     if (alive && !status.done && now - lastUpdateWall >= 100) { lastUpdateWall = now; notify(); }
-    renderer.draw(simulation.frame());
+    const frame = simulation.frame();
+    lastPlayer = frame.player;
+    renderer.draw(frame);
     if (alive && !status.done) raf = requestAnimationFrame(loop);
   }
   function keyDown(event) {
@@ -99,37 +108,75 @@ export function startCombat(canvas, options) {
     if (event.target !== canvas && [' ', 'enter'].includes(key) && (['BUTTON', 'A'].includes(event.target?.tagName)
       || event.target?.closest?.('button, a, [role="button"], [role="slider"]'))) return;
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'w', 'a', 's', 'd', 'escape', 'p'].includes(key)) event.preventDefault();
+    if (key === ' ') {
+      if(!event.repeat)simulation.activateAbility();
+      return;
+    }
     if ((key === 'p' || key === 'escape') && !event.repeat) { setPaused(!status.paused); return; }
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) manualTakeover();
     keys.add(key);
     syncControls();
   }
   function keyUp(event) { keys.delete(event.key.toLowerCase()); syncControls(); }
-  function pointerPoint(event) {
-    const rect = canvas.getBoundingClientRect();
+  function pointerPoint(event, rect) {
     const scale = Math.min(rect.width / W, rect.height / H);
     const xOffset = (rect.width - W * scale) / 2, yOffset = (rect.height - H * scale) / 2;
     return { x: clamp((event.clientX - rect.left - xOffset) / scale, 32, W - 32), y: clamp((event.clientY - rect.top - yOffset) / scale, 55, H - 45) };
   }
+  function slidePad(event) {
+    const { pad, gain, x, y } = gesture;
+    const dx = (event.clientX - x) * gain, dy = (event.clientY - y) * gain;
+    gesture.x = event.clientX;
+    gesture.y = event.clientY;
+    flightPad.style.setProperty('--pad-x', clamp(event.clientX - pad.left, 0, pad.width) + 'px');
+    flightPad.style.setProperty('--pad-y', clamp(event.clientY - pad.top, 0, pad.height) + 'px');
+    if (!dx && !dy) return;
+    // Reversals start at the current ship instead of fighting an old target
+    // ahead of it. Clamping each increment also discards excess edge travel.
+    const ship = lastPlayer || simulation.snapshot().player;
+    const goal = target || ship;
+    const move = (from, to, delta) => ((to - from) * delta < 0 ? from : to) + delta;
+    target = {
+      x: clamp(move(ship.x, goal.x, dx), 32, W - 32),
+      y: clamp(move(ship.y, goal.y, dy), 55, H - 45),
+    };
+  }
   function pointerDown(event) {
     const status = simulation.status();
-    if (!alive || status.done || inputBlocked() || event.isPrimary === false || (event.button !== undefined && event.button !== 0)
-      || (pointerId !== null && pointerId !== event.pointerId)) return;
+    const surface = event.currentTarget || canvas;
+    const relative = surface === flightPad;
+    // The other thumb may already be pressing a fire button. The first
+    // steering contact owns both surfaces until its capture ends.
+    if (!alive || status.done || inputBlocked() || gesture || (relative && status.paused)
+      || (event.isPrimary === false && !(relative && event.pointerType === 'touch'))
+      || (event.button !== undefined && event.button !== 0)) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     manualTakeover();
     if (status.paused) { setPaused(false); return; }
-    dragging = true;
-    pointerId = event.pointerId;
-    target = pointerPoint(event);
+    gesture = { surface, id: event.pointerId, width: rect.width, height: rect.height };
+    if (relative) {
+      target = null;
+      Object.assign(gesture, {
+        pad: flightPad.getBoundingClientRect(), x: event.clientX, y: event.clientY,
+        gain: PAD_GAIN / Math.min(rect.width / W, rect.height / H),
+      });
+      slidePad(event);
+      flightPad.classList.toggle('tracking', true);
+    } else target = pointerPoint(event, rect);
     syncControls();
-    canvas.setPointerCapture?.(event.pointerId);
+    surface.setPointerCapture?.(event.pointerId);
   }
   function pointerMove(event) {
-    if (!inputBlocked() && dragging && event.pointerId === pointerId) { target = pointerPoint(event); syncControls(); }
+    if (!gesture || event.pointerId !== gesture.id || inputBlocked()) return;
+    if (gesture.surface === flightPad) slidePad(event);
+    else target = pointerPoint(event, canvas.getBoundingClientRect());
+    syncControls();
   }
   function pointerUp(event) {
-    if (event.pointerId === pointerId) clearPointerInput();
+    if (gesture && event.pointerId === gesture.id) clearPointerInput();
   }
   function visibilityChange() {
     const { paused } = simulation.status();
@@ -140,11 +187,12 @@ export function startCombat(canvas, options) {
   window.addEventListener('keydown', keyDown);
   window.addEventListener('keyup', keyUp);
   window.addEventListener('blur', blur);
-  canvas.addEventListener('pointerdown', pointerDown);
-  canvas.addEventListener('pointermove', pointerMove);
-  canvas.addEventListener('pointerup', pointerUp);
-  canvas.addEventListener('pointercancel', pointerUp);
-  canvas.addEventListener('lostpointercapture', pointerUp);
+  const pointerEvents = { pointerdown: pointerDown, pointermove: pointerMove, pointerup: pointerUp,
+    pointercancel: pointerUp, lostpointercapture: pointerUp };
+  for (const surface of surfaces) {
+    surface.style.touchAction = 'none';
+    for (const [name, handler] of Object.entries(pointerEvents)) surface.addEventListener(name, handler);
+  }
   document.addEventListener('visibilitychange', visibilityChange);
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
   observer?.observe(canvas);
@@ -155,7 +203,7 @@ export function startCombat(canvas, options) {
   return {
     pause: () => setPaused(true), resume: () => setPaused(false),
     setAutopilot, setTestAutopilot: simulation.setTestAutopilot, setSpeed: simulation.setSpeed,
-    updateLoadout: simulation.updateLoadout, manualFire: simulation.manualFire, snapshot: simulation.snapshot,
+    updateLoadout: simulation.updateLoadout, manualFire: simulation.manualFire, activateAbility:simulation.activateAbility, snapshot: simulation.snapshot,
     setQuality(value) {
       if (!alive || simulation.status().done) return;
       renderer.setQuality(value); resize();
@@ -170,11 +218,9 @@ export function startCombat(canvas, options) {
       window.removeEventListener('keyup', keyUp);
       window.removeEventListener('blur', blur);
       window.removeEventListener('resize', resize);
-      canvas.removeEventListener('pointerdown', pointerDown);
-      canvas.removeEventListener('pointermove', pointerMove);
-      canvas.removeEventListener('pointerup', pointerUp);
-      canvas.removeEventListener('pointercancel', pointerUp);
-      canvas.removeEventListener('lostpointercapture', pointerUp);
+      for (const surface of surfaces) {
+        for (const [name, handler] of Object.entries(pointerEvents)) surface.removeEventListener(name, handler);
+      }
       document.removeEventListener('visibilitychange', visibilityChange);
       keys.clear(); clearPointerInput();
     },

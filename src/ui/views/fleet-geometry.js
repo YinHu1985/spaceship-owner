@@ -8,6 +8,7 @@ const pair = shape => [shape,{...shape,points:shape.points.map(([x,y])=>[-x,y])}
 const wings = (s,...style) => pair(P(s,...style));
 const trim = (s,...style) => pair(L(s,...style));
 const shell = (s,fill='dark',width=2.3) => P(s,fill,'ink',width);
+export { P, L, R, E, pair, wings, trim, shell };
 const eye = (y,r) => [
   E(0,y,r,r,'glass','ink',1.5),E(0,y,r*.72,r*.72,'optic',null),
   E(-r*.12,y-r*.13,r*.42,r*.42,'flare',null),E(-r*.22,y-r*.25,r*.22,r*.22,'white',null),
@@ -222,7 +223,7 @@ export const HULLS = {
   ]},
   prism:{extent:90,engines:[[-25,-30,6],[25,-30,6]],parts:[
     E(0,0,65,65,null,'#76e9f583',1.5),
-    shell('0,-54 23,-27 49,-41 41,3 24,29 0,61 -24,29 -41,3 -49,-41'),
+    shell('0,-54 23,-27 49,-41 41,3 24,29 0,61 -24,29 -41,3 -49,-41 -23,-27'),
     ...wings('-45,-35 -17,-17 -14,16 -20,29 -38,1','body'),
     ...wings('-45,-35 -38,-30 -29,5 -19,26 -38,1','edge'),
     ...wings('-43,-32 -39,-28 -34,-8 -38,-13','white'),
@@ -253,7 +254,10 @@ export const HULLS = {
     P('-13,-46 7,-46 0,-42 -14,-42 -20,-32','white'),
     ...trim('-18,6 -15,11','flare',2.5),
     P('-14,-22 14,-22 18,-10 17,6 12,13 -12,13 -17,6 -18,-10','hardware','ink',2),
-    ...eye(-4,12),
+    // The vented ring surrounds the reactor on both the energy hull and Bastion.
+    E(0,-4,15,15,'glass','mint',1.2),
+    ...radial([L('0,-15 0,-10','plasma',3.5)],8).map(s=>({...s,points:s.points.map(([x,y])=>[x,y-4])})),
+    ...eye(-4,10),
     L('-14,18 0,21 14,18','edge',3),
     R(-9,-33,18,5,'glass','ink'),R(-7,-32,14,2,'optic'),
   ]},
@@ -277,7 +281,7 @@ export const HULLS = {
     L('-6,30 0,34 6,30','flare',3),L('-6,-34 0,-30 6,-34','flare',3),
   ]},
   lance:{extent:89,engines:[[-13,-54,6],[13,-54,6]],parts:[
-    shell('-12,-56 12,-56 28,-32 35,-36 44,-15 61,-24 68,15 52,30 24,12 12,56 0,72 -12,56 -24,12 -52,30 -68,15 -61,-24 44,-15 35,-36 28,-32'),
+    shell('-12,-56 12,-56 28,-32 35,-36 44,-15 61,-24 68,15 52,30 24,12 12,56 0,72 -12,56 -24,12 -52,30 -68,15 -61,-24 -44,-15 -35,-36 -28,-32'),
     ...wings('-59,-18 -36,-6 -34,17 -52,26 -64,14','body'),
     ...wings('-37,-43 -16,-22 -19,25 -31,40 -34,6 -43,-8','body','ink',2),
     ...wings('-36,-39 -30,-32 -28,20 -31,33 -34,0 -41,-8','edge'),

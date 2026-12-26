@@ -1,3 +1,4 @@
+import { COMBAT_WIDTH, COMBAT_HEIGHT } from './combat-world.js';
 import { effectiveVolleyDamage } from './combat-damage.js';
 import { isDrone, droneLane } from './combat-drones.js';
 
@@ -28,12 +29,13 @@ function approach(from, to, distance) {
   const scale = Math.min(1, distance / (length(dx, dy) || 1));
   return { x: from.x + dx * scale, y: from.y + dy * scale };
 }
-function selectTarget(level, player, enemies, stats, width, height) {
+function selectTarget(level, player, enemies, stats, width, height, station) {
   let target = null, best = Infinity;
   const candidates=level>=2?enemies.flatMap(e=>e.parts?[...e.parts,e]:[e]):enemies;
   for (const enemy of candidates) {
     if (enemy.dead || enemy.hp <= 0 || enemy.y < 0 || enemy.y > Math.min(height, player.y + 35) || enemy.x < 0 || enemy.x > width) continue;
     let score = Math.abs(enemy.x - player.x) * .75 + Math.abs(enemy.y - player.y) * .055 - (enemy.boss ? 28 : 0);
+    if(station)score+=Math.abs(enemy.x-station.x)*.54;
     if(enemy.modelId==='rock')score+=180;
     if(enemy.kind){
       const urgent=['relay','rack','hangar','engine'].includes(enemy.kind);
@@ -126,8 +128,8 @@ function attackLine(player, target, weapons, width) {
   return bestX;
 }
 
-function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX) {
-  const desired = { x: aimX, y: height * .84 };
+function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station) {
+  const desired = { x: aimX, y: station?.y ?? height * .84 };
   let dx = clamp(desired.x - player.x, -100, 100), dy = clamp(desired.y - player.y, -50, 50);
   let evading = false;
   const awareness = testAutopilot ? 112 : 82;
@@ -156,13 +158,13 @@ function assistance(player, target, bullets, enemies, speed, width, height, test
 }
 
 /** Selects a bounded movement goal from current observations. No input is mutated. */
-export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = 720, height = 900, previous = null, testAutopilot = false } = {}) {
+export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = COMBAT_WIDTH, height = COMBAT_HEIGHT, station = null, previous = null, testAutopilot = false } = {}) {
   testAutopilot = testAutopilot === true;
   level = clamp(Math.floor(level || 0), 0, 3);
   speed = Math.max(1, Number(speed) || 260);
   if (!player) throw new TypeError('Autopilot requires the current player position');
   if (!level) return { x: player.x, y: player.y, decision: '手动驾驶', target: null, path: [] };
-  const target = selectTarget(level, player, enemies, stats, width, height);
+  const target = selectTarget(level, player, enemies, stats, width, height, station);
   // A locked beam lane is a visible warning, not knowledge of future spawns.
   // Every pilot can leave it; modules retain their richer bullet planning.
   const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>h.y-25&&Math.abs(player.x-h.x)<h.width/2+30);
@@ -173,12 +175,13 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
   }
 
-  const aimX = attackLine(player, target, stats.weapons || [], width);
-  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX);
+  const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width);
+  const cruiseY = station?.y ?? height * .82;
+  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
   const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);
   const relevantEnemies = enemies.filter(e => !e.dead && !e.surface && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
-  let desired = within({ x: aimX, y: height * .82 }, width, height);
+  let desired = within({ x: aimX, y: cruiseY }, width, height);
   let seekingPickup = null;
   if (level === 3) {
     for (const pickup of pickups) {
@@ -208,7 +211,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   }
   if (level === 3 && testAutopilot) {
     add(approach(player, desired, firstDistance), desired);
-    if (target) add({ x: aimX, y: player.y }, { x: aimX, y: height * .82 });
+    if (target) add({ x: aimX, y: player.y }, { x: aimX, y: cruiseY });
   }
   let best = null, bestScore = Infinity;
   for (const candidate of candidates) {

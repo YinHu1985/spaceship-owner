@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createBattleEnvironment,getSurfacePatch,getSurfacePatches,drawBattleEnvironment} from '../src/battle-environment.js';
 import {drawFlybyLayers} from '../src/battle-parallax.js';
+import { COMBAT_HEIGHT as H } from '../src/combat-world.js';
 
 const stellarTypes=['red-dwarf','orange-dwarf','yellow-star','blue-giant','red-giant','white-dwarf','binary','neutron-star','pulsar','black-hole','supernova'];
 const scene=(seed,stellarType='yellow-star',extra={})=>createBattleEnvironment({seed,sceneContext:{stellarType,nodeType:'wild'},...extra});
@@ -46,7 +47,7 @@ test('surface patches have stable world identities, safe support, and advance wi
       const patches=getSurfacePatches(environment,elapsed);
       assert.ok(patches.length<=3,'bounded view rather than growing world geometry');
       if(elapsed>=2)assert.ok(patches.length>=1,'scenery follows a short opening approach');
-      for(const patch of patches){assert.ok(patch.y<1000&&patch.y+patch.height>-100);assert.deepEqual(patch,getSurfacePatch(environment,patch.index,elapsed));}
+      for(const patch of patches){assert.ok(patch.y<H+100&&patch.y+patch.height>-100);assert.deepEqual(patch,getSurfacePatch(environment,patch.index,elapsed));}
     }
   }
   assert.deepEqual(getSurfacePatches(createBattleEnvironment(),40),[]);
@@ -131,7 +132,7 @@ test('decorative banks overtake the ground continuously, including on low qualit
     for(const quality of [true,false]){
       const before=banks(crossing-.05,quality);
       const after=banks(crossing+.05,quality);
-      const visible=before.filter(([,x,y])=>y>0 && y<850);
+      const visible=before.filter(([,x,y])=>y>0 && y<H-50);
       const speeds=visible.map(([,x,y])=>{
         const next=after.find(([,xx,yy])=>x===xx && yy>y && yy-y<50);
         assert.ok(next,'a bank keeps its position when the wrapped row changes');

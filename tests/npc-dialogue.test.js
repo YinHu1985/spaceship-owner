@@ -5,7 +5,7 @@ import { renderNpcDialogue } from '../src/npc-dialogue.js';
 const contact=()=>({id:'npc-test',name:'伊岚',role:'巡航商人',portrait:'pilot',accent:'#d7b47b',scene:'station',locationName:'泊湾空间站',greeting:'让我看看你的货物。',rumor:'航道上的巡逻最近变多了。',relationship:'friendly',level:8,credits:12000});
 
 test('conversation shows both speakers and keeps talk presentation free of state changes',()=>{
-  const npc=contact(),player={name:'雨燕',color:'blue',configuration:'balanced'},before=structuredClone({npc,player});
+  const npc=contact(),player={name:'雨燕',color:'blue',hullType:'spinal'},before=structuredClone({npc,player});
   const greeting=renderNpcDialogue(npc,{player}),chat=renderNpcDialogue(npc,{player,topic:'chat'});
   assert.match(greeting,/aria-label="伊岚"/);
   assert.match(greeting,/aria-label="舰长头像"/);

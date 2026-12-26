@@ -39,12 +39,12 @@ function renderNavigation({page}, node, preparing) {
   const status = inBattle ? '交战中' : preparing ? '战前整备' : node.type === 'station' ? '已停靠' : '航行中';
   const shipMenu = shipActive ? `
     <div class="ship-nav" role="group" aria-label="舰船管理">
-      ${icon('chevron',14)}
       ${shipPages.map(([id, glyph, label]) => navigationItem(id, glyph, label, page === id, preparing && id !== 'hangar', true)).join('')}
     </div>` : '';
   return `<nav class="game-nav" aria-label="游戏菜单">
     ${navigationItem('map', 'map', '星图', mapActive, inBattle)}
     ${navigationItem('hangar', 'ship', '舰船', shipActive, inBattle)}
+    ${navigationItem('fleet', 'fleet', '编队', page === 'fleet', inBattle || preparing)}
     ${shipMenu}
     <span class="game-nav-status"><i class="signal-dot"></i>${status}</span>
   </nav>`;
@@ -65,6 +65,6 @@ export function renderShell({state,ui,content}) {
     </header>
     ${renderNavigation(ui, node, state.encounter?.phase === 'preparation')}
     <main class="content ${inBattle?'combat-content':''}">${content}</main>
-    <footer class="statusbar"><span><i class="signal-dot"></i>${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
+    <footer class="statusbar"><span><i class="signal-dot"></i>${state.fleet?.ships.length?'旗舰 · ':''}${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
   </div></div>`;
 }

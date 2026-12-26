@@ -6,16 +6,21 @@ import { isLoadoutLocked } from '../src/encounter-state.js';
 import { previewLoadout, suggestedPlacement } from '../src/loadout-preview.js';
 import { createSaveRepository } from '../src/platform/save-storage.js';
 import { getRefitInfo } from '../src/refit.js';
+import { createOwnedItem } from '../src/item-instances.js';
 
-function fixture(seed=42) {
+function fixture(seed=42,expanded=false) {
   const state=G.createGame(seed);
+  if(expanded){
+    state.scrap+=20;
+    assert.ok(G.upgrade(state,'grid').ok);
+  }
   assert.equal(G.moveTo(state,'n2').ok,true);
   assert.equal(state.encounter.phase,'preparation');
   return state;
 }
 
 test('preparation permits cargo, rotation and installation while preserving the encounter and travel resources',()=>{
-  const state=fixture(),contact=structuredClone(state.encounter),plan=getEncounterPlan(contact);
+  const state=fixture(42,true),contact=structuredClone(state.encounter),plan=getEncounterPlan(contact);
   const resources=[state.credits,state.scrap,state.fuel,state.day,state.map.currentId];
   const beam=state.items.find(item=>item.type==='beam'),original={x:beam.x,y:beam.y,rotation:beam.rotation};
   assert.equal(isLoadoutLocked(state),false);
@@ -41,11 +46,14 @@ test('preparation permits cargo, rotation and installation while preserving the 
 });
 
 test('preparation can free space but cannot discard protected gear or bypass travel, commerce and workshop restrictions',()=>{
-  const state=fixture(),armor=state.items.find(item=>item.type==='armor'),gift=state.items.find(item=>item.type==='siegebeam');
+  const state=fixture(),armor=state.items.find(item=>item.type==='armor');
+  const gift=createOwnedItem(state,'emp',6,1,0,{protected:true});
+  state.items.push(gift);
   const before=structuredClone(state);
   assert.equal(G.moveTo(state,'n0').ok,false);
   assert.equal(G.transact(state,{sellIds:[armor.id]}).ok,false);
-  assert.equal(G.switchConfiguration(state,'freight').ok,false);
+  assert.equal(G.upgrade(state,'grid').ok,false);
+  assert.equal(G.buyShip(state,'phase').ok,false);
   assert.equal(G.repair(state).ok,false);
   assert.equal(getRefitInfo(state,armor.id).dismantle.ok,false);
   assert.equal(G.discardItem(state,gift.id).ok,false);

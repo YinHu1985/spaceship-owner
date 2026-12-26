@@ -26,7 +26,8 @@ const friendly = simulation => simulation.frame().bullets.filter(projectile => p
 const shots = events => events.filter(event => event.type === 'sound' && event.sound.type === 'weapon');
 
 test('every catalog modifier produces a live firing profile accepted by the simulation', () => {
-  const families = { beam_ripple:'beam', kinetic_spread:'cannon', missile_salvo:'missile', missile_side:'missile' };
+  const families = { beam_ripple:'beam', kinetic_spread:'cannon', missile_salvo:'missile', missile_side:'missile',
+    beam_charge:'beam', missile_cluster:'missile', swing_mount:'railgun', linked_fire:'cannon' };
   for(const [type,definition]of Object.entries(CATALOG).filter(([,definition])=>definition.weaponModifier)) {
     const family=families[definition.weaponModifier.kind],maxX=Math.max(...CATALOG[family].shape.map(([x])=>x));
     const state={ship:{upgrades:{}},items:[{id:'weapon',type:family,x:0,y:0,rotation:0,mode:'manual'},
@@ -92,7 +93,7 @@ test('multiple racks and pellets distribute stable locks across visible enemies'
     [0,1,2].map(index => ({ ...missile, id: `rack-${index}`, damage: 1 }))]) {
     const { simulation } = battle(weapons);
     simulation.step(180);
-    assert.equal(simulation.frame().enemies.filter(enemy => enemy.y + enemy.r >= 0).length, 3);
+    assert.equal(simulation.frame().enemies.filter(enemy => enemy.y + enemy.r >= 0).length, 4);
     for (const weapon of weapons) simulation.manualFire(weapon.id);
     const locks = friendly(simulation).map(projectile => projectile.targetId);
     assert.equal(new Set(locks).size, 3);

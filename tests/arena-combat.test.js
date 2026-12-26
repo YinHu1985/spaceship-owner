@@ -69,13 +69,13 @@ test('EMP clears opponent volleys but hits one ship through reduction instead of
   const {runtime}=fight({...unarmed,weapons:[pulse]},rival);
   runtime.step(8);
   const before=runtime.snapshot();
-  assert.equal(runtime.frame().arena.drones.length,3);
-  assert.equal(before.projectiles.hostile,3);
+  assert.equal(runtime.frame().arena.drones.length,4); // Three installed plus the carrier's interceptor.
+  assert.equal(before.projectiles.hostile,4);
   assert.ok(runtime.manualFire(pulse.id).ok);
   assert.equal(runtime.manualFire(pulse.id).ok,false);
   const after=runtime.snapshot();
   assert.equal(after.projectiles.hostile,0);
-  assert.equal(after.report.clearedProjectiles,3);
+  assert.equal(after.report.clearedProjectiles,4);
   assert.equal(after.arena.hull,rival.maxHull);
   assert.equal(after.arena.shield,rival.shield-(pulse.damage-rival.shieldReduction)/3);
 });

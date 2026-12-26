@@ -1,4 +1,4 @@
-import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
+import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { icon, shipArt } from '../../art.js';
 import { AI_NAMES } from '../../item-presentation.js';
 import { esc, fmt, precise, contextHelp, button } from '../view-helpers.js';
@@ -55,10 +55,11 @@ function renderPower(stats) {
 
 export function renderShipOverview({ state, ui, stats, preparing }) {
   const { ship, hull } = state;
+  const type=HULL_TYPES[normalizeHullType(ship.hullType)];
   const seaworthy = hull/stats.maxHull > .6;
   return `<section class="panel ship-panel">
     <div class="ship-identity">
-      <span class="tag">${esc(SHIP_CONFIGURATIONS[ship.configuration||'balanced'].name)}构型</span>
+      <span class="tag" title="${type.abilityName} · ${type.description}">${type.name} · ${type.abilityName}</span>
       <span class="ship-condition ${seaworthy?'':'damaged'}">${seaworthy?'适航':'船体受损'}</span>
     </div>
     <h2 title="${esc(ship.name)}号">${esc(ship.name)}<span>号</span></h2>

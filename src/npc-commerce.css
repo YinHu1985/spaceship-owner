@@ -143,6 +143,7 @@
     max-height:clamp(205px,30dvh,315px);
     padding-inline:clamp(3px,(100vw - 347px)/2,14px);
   }
+  .page-trade .trade-layout .player-panel:not(.inspecting) .exchange-grid-wrap { max-height:none; }
   .page-trade .trade-layout .offer-panel .panel-heading { min-height:39px;padding-block:2px; }
   .page-trade .trade-layout .offer-drop {
     flex:none;

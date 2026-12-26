@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_OPPONENTS, createArenaRival } from '../src/arena-roster.js';
 import { createGame } from '../src/domain.js';
-import { configurationDimensions } from '../src/ship-config.js';
+import { enemyHullDimensions } from '../src/ship-config.js';
 import { SHIP_COLORS } from '../src/ship-identity.js';
 import { canPlace } from '../src/ship-layout.js';
 import { computeStats } from '../src/ship-stats.js';
@@ -12,7 +12,7 @@ test('arena opponents have legal bays, independent equipment and sustained autom
   for (const { id, name } of ARENA_OPPONENTS) {
     const rival = createArenaRival(id);
     const { ship, items } = rival;
-    const { main } = configurationDimensions(ship.configuration, ship.upgrades.grid);
+    const { main } = enemyHullDimensions(ship.hullType,ship.upgrades.grid);
     assert.equal(ship.name, name);
     assert.ok(Object.hasOwn(SHIP_COLORS, ship.color));
     assert.deepEqual([ship.gridWidth, ship.gridHeight], [main.width, main.height]);

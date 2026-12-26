@@ -12,6 +12,7 @@ export function icon(name, size = 20) {
     catalog: '<path d="M4 3h16v18H4Zm4 0v18M11 7h6m-6 5h6m-6 5h4"/>',
     tasks: '<path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM7 12l2 2 3-4m2 2h3M8 18h9"/>',
     fast: '<path d="m3 5 8 7-8 7Zm9 0 8 7-8 7ZM22 5v14"/>',
+    fleet: '<path d="m12 2 4 9-4-2-4 2 4-9ZM5 12l3 9-3-2-3 2 3-9Zm14 0 3 9-3-2-3 2 3-9Z"/>',
     ship: '<path d="m12 2 4 8 4 7-5-1-3 6-3-6-5 1 4-7Z"/><path d="M12 7v8m-4 4-1 3m9-3 1 3"/>',
     map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/><circle cx="15" cy="11" r="2"/>',
     trade: '<path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4"/>',

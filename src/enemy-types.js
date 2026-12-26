@@ -1,5 +1,10 @@
 import { getSectorInfo, getDifficultyInfo } from './campaign.js';
 
+// Shared silhouette, identity and combat role for each escort commander.
+export const ENEMY_HULL_TYPES = Object.freeze({
+  lance:'spinal', scythe:'assault', prism:'guardian', hive:'carrier', arsenal:'arsenal', bastion:'energy',
+});
+
 /** Hulls describe a combat role; strength paint is deliberately independent. */
 export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
   {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，单发瞄准实弹。可参与直线飞越、俯冲突袭或重机护航；飞越编队不射击，俯冲编队打一轮便转向撤离。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.95,pattern:'single'},
@@ -18,9 +23,9 @@ export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
   {id:'warhead',name:'分裂弹头',role:'可拦截',description:'武库母舰发射的重型弹头。接近时分裂成扇形弹幕，可提前击毁或用防空拦截。',attackType:'missile',object:true,boss:false,defenseType:null},
   {id:'orrery',name:'星轨阵列舰',role:'限时生存',description:'展开后在 25 秒内自行耗尽。依次释放旋臂、带移动缺口的星门和双星交织弹幕。机心亮点为判定区。攻击最多缩短四分之一时间。',attackType:'beam',boss:true,major:true,survival:true,defenseType:'kinetic',pattern:'orrery'},
   {id:'prism',name:'棱镜巡航舰',role:'旋转光幕',description:'两座护盾发生器绕核心旋转，制造留有缺口的光幕。每击破一座，护盾和光幕都会削弱。',attackType:'beam',boss:true,defenseType:'beam',pattern:'prism'},
-  {id:'bastion',name:'堡垒重炮舰',role:'重炮齐射',description:'正面三块装甲板抵挡来袭火力。打穿一处即可攻击核心，逐块拆除可进一步降低装甲减伤。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'bastion'},
-  {id:'hive',name:'蜂巢指挥舰',role:'舰载机群',description:'四座机库交替放出截击机。拆掉机库可减少增援并削弱防空。',attackType:'missile',boss:true,defenseType:'missile',pattern:'hive'},
-  {id:'lance',name:'轴炮巡洋舰',role:'轴向重击',description:'瞄准后沿锁定方向发射高速重光束。击破输能器可打断蓄力，全部拆除后只剩单发。',attackType:'beam',boss:true,defenseType:'beam',pattern:'lance'},
+  {id:'bastion',name:'堡垒重炮舰',role:'重炮齐射',description:'正面三块装甲板抵挡来袭火力，反应堆周期过载加快齐射。打穿一处即可攻击核心，逐块拆除可进一步降低装甲减伤。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'bastion'},
+  {id:'hive',name:'蜂巢指挥舰',role:'舰载机群',description:'四座机库放出携带光束炮的截击机。拆掉机库可减少增援并削弱防空。',attackType:'missile',boss:true,defenseType:'missile',pattern:'hive'},
+  {id:'lance',name:'轴炮巡洋舰',role:'轴向重击',description:'两轮重光束后锁定航道并持续照射。击破输能器能打断照射，全部拆除后只剩单发。',attackType:'beam',boss:true,defenseType:'beam',pattern:'lance'},
   {id:'arsenal',name:'武库母舰',role:'交替舷射',description:'两舷发射可击毁的分裂弹头。拆除导弹舱可压制发射并削弱防空。',attackType:'missile',boss:true,defenseType:'missile',pattern:'arsenal'},
   {id:'scythe',name:'镰翼突击舰',role:'斜向突进',description:'预警后斜向冲刺，急停后暴露核心。击破推进器可缩短冲刺，全部拆除后停止突进。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'scythe'},
   {id:'siege',name:'攻城主炮舰',role:'蓄力主炮',description:'大型散热翼围绕轴向炮管。主炮依次蓄力、锁定航道、持续照射；击破输能器可打断主炮，散热器受损会延长冷却。',attackType:'beam',boss:true,major:true,defenseType:'beam',pattern:'siege'},

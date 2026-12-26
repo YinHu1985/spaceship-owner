@@ -103,13 +103,13 @@ test('HUD and renderer snapshots cannot mutate live battle state or seeded futur
 
 test('logical controls take over from AI, clear on pause, and do not retain caller-owned destinations', () => {
   const battle = createCombatSimulation(options);
-  const destination = { x: 400, y: 780 };
+  const destination = { x: 400, y: COMBAT_HEIGHT - 120 };
   battle.setControls({ target: destination });
   destination.x = 32;
   assert.equal(battle.status().autopilot, false);
   assert.equal(battle.status().speedMultiplier, 1);
   battle.step(30);
-  assert.deepEqual(battle.snapshot().player, { x: 400, y: 780 });
+  assert.deepEqual(battle.snapshot().player, { x: 400, y: COMBAT_HEIGHT - 120 });
   battle.setControls({ moveX: -1, moveY: -1 });
   battle.pause();
   const position = battle.snapshot().player;
@@ -205,11 +205,16 @@ test('normal combat only recovers the last screen, leaving previously missed car
 });
 
 test('the last frame includes partially visible crates but excludes those already past the bottom', () => {
-  for (const [ticks, visible] of [[1205, true], [1214, false]]) {
+  for (const visible of [true,false]) {
     const { battle, results } = recoveryBattle(true);
-    battle.step(ticks);
-    battle.manualFire('clear');
+    battle.step(9 * 60);
+    const courier = battle.frame().enemies.find(e => e.supply);
+    // Trigger the kill on either side of the last visible frame, one tick apart.
+    const lastVisible = Math.floor((COMBAT_HEIGHT + 17 - courier.y) / (courier.speed * COMBAT_STEP));
+    battle.step(lastVisible + (visible ? 0 : 1));
+    assert.ok(battle.manualFire('clear').ok);
     const crate = battle.snapshot().pickups.find(p => p.type === 'equipment');
+    assert.ok(Math.abs(crate.y - 17 - COMBAT_HEIGHT) <= courier.speed * COMBAT_STEP);
     assert.ok(crate.y > COMBAT_HEIGHT);
     assert.equal(crate.y - 17 <= COMBAT_HEIGHT, visible);
     battle.step(120);

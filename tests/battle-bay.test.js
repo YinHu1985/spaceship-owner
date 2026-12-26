@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, CATALOG, getShape, placeItem } from '../src/game.js';
 import { renderBattleBay, renderBattleModuleControls, battleModuleMode } from '../src/battle-bay.js';
+import { hullDimensions } from '../src/ship-config.js';
 
 const count=(html,text)=>html.split(text).length-1;
 function assertNoNestedButtons(html){let depth=0;for(const match of html.matchAll(/<\/?button\b[^>]*>/g)){if(match[0].startsWith('</'))depth--;else depth++;assert.ok(depth>=0&&depth<=1,'buttons must never contain other buttons');}assert.equal(depth,0);}
@@ -11,10 +12,11 @@ test('battle bay preserves every installed footprint and excludes cargo without 
   const html=renderBattleBay(state),installed=state.items.filter(i=>Number.isInteger(i.x)&&Number.isInteger(i.y));
   assert.equal(count(html,'data-bay-module='),installed.length);
   assert.equal(count(html,'class="bay-item-cell slot-item-cell"'),installed.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0));
-  assert.equal(count(html,'class="bay-grid-cell slot-cell unavailable"'),4);
+  assert.equal(count(html,'class="bay-grid-cell slot-cell unavailable"'),12);
   for(const item of state.items.filter(i=>i.x===null))assert.ok(!html.includes(`data-bay-module="${item.id}"`));
   assert.equal(JSON.stringify(state),before);assertNoNestedButtons(html);
-  assert.ok(html.includes('data-cols="8" data-rows="7"'));
+  assert.ok(html.includes('data-cols="8" data-rows="5"'));
+  assert.ok(html.includes('主格仓 · 28 格'));
 });
 
 test('weapon and system controls expose distinct modes and legacy defaults',()=>{
@@ -53,11 +55,13 @@ test('disabled modules retain rarity styling and cannot fire before telemetry ar
 
 test('expanded grids and rotated artwork keep real dimensions and valid selection fallback',()=>{
   const state=createGame(9),armor=state.items.find(i=>i.type==='armor');
-  assert.equal(placeItem(state,armor.id,0,1,1).ok,true);
-  state.ship.gridHeight=10;state.ship.upgrades.grid=3;
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.height;
+  assert.equal(placeItem(state,armor.id,0,4,1).ok,true);
   const html=renderBattleBay(state,'missing');
-  assert.ok(html.includes('data-cols="8" data-rows="10"'));
-  assert.equal(count(html,'class="bay-grid-cell'),80);
+  assert.ok(html.includes('data-cols="8" data-rows="8"'));
+  assert.ok(html.includes('主格仓 · 52 格'));
+  assert.equal(count(html,'class="bay-grid-cell'),64);
   assert.ok(html.includes('rotate(90deg)'));
   assert.ok(html.includes(`data-bay-module="${armor.id}"`));
   assert.ok(renderBattleModuleControls(state,'missing').includes('选择一件舰载模块'));

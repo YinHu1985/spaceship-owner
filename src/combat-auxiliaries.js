@@ -1,3 +1,4 @@
+import { clusterFragments } from './combat-attachments.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
 import { rng } from './random.js';
 
@@ -14,20 +15,26 @@ export function auxiliaryStats(modelId,x,y,side,scale) {
   return {auxiliary:true,r,hp,maxHp:hp,x,y,baseX:x,speed,side,shotAt:1.1,antiAir:modelId==='aegis'?8:0};
 }
 
-export function moveAuxiliary(e,{player,enemies,enemyScale,danger,difficulty,intercept,enemyBullet,aimEnemy}) {
+export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,intercept,enemyBullet,aimEnemy,bullet}) {
   e.y+=e.speed*STEP;
   if(e.y>H+50){e.dead=true;return;}
   if(e.modelId==='warhead'){
     e.x+=Math.max(-115,Math.min(115,(player.x-e.x)*.62+e.side*78))*STEP;
     if(intercept(player,e))return;
-    if(e.y>Math.max(260,Math.min(player.y-165,610))){
-      const width=difficulty>=6?3:2,aim=aimEnemy(e,1.15);
-      for(let i=-width;i<=width;i++)enemyBullet(e,aim+i*.24,'kinetic',5+danger*.55,230);
+    // Staying ahead of a warhead or passing it to the side evades the fan.
+    if(player.y>=e.y && Math.hypot(player.x-e.x,player.y-e.y)<=(e.splitRange??165)){
+      const fragments=clusterFragments({x:e.x,y:e.y,weaponId:e.weaponId,friendly:false,
+        clusterCount:e.clusterCount??(difficulty>=6?7:5),clusterAngle:e.clusterAngle??1.12,
+        damage:e.damage??(5+danger*.55)*enemyScale},player);
+      for(const part of fragments){
+        if(bullet)bullet(part);
+        else enemyBullet(e,Math.atan2(part.vx,part.vy),part.type,part.damage,230);
+      }
       e.dead=true;
     }
   }else if(e.modelId==='dart'){
     e.x=Math.max(24,Math.min(W-24,e.baseX+e.side*Math.sin(e.age*1.4)*125));
-    if(e.age>=e.shotAt&&e.y<player.y-40){enemyBullet(e,aimEnemy(e),'kinetic',5+danger,200);e.shotAt=Infinity;}
+    if(e.age>=e.shotAt&&e.y<player.y-40){enemyBullet(e,aimEnemy(e),e.type,e.sortieDamage??5+danger,200,0,e.weaponId);e.shotAt=Infinity;}
   }else if(e.modelId==='tender'||e.modelId==='aegis'){
     e.linkId=null;
     if(e.y<0)return;

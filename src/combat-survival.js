@@ -22,8 +22,10 @@ function spiral(ship, tick, tier, scale, emit) {
   const interval = 15 - tier;
   if (tick % interval) return;
   const bend = .24 * Math.sin(TAU * tick / 408);
-  const speed = 244 + 10 * tier;
-  const arms = 10 + tier;
+  // More spokes span the wider field. Moderate the extra flight time without
+  // changing the rhythm, so waves clear before the next pattern fills in.
+  const speed = 270 + 10 * tier;
+  const arms = 12 + tier;
   for (let i = 0; i < arms; i++) {
     const angle = (i - (arms - 1) / 2) * (1.92 / arms) + bend;
     const dx = Math.sin(angle), dy = Math.cos(angle);
@@ -48,8 +50,9 @@ function gates(ship, tick, tier, scale, emit) {
   ship.gateX = W / 2 + 136 * Math.sin(TAU * row / 10);
   ship.gateWidth = 168 - 20 * tier;
   if (time !== row * interval || ship.suppressed) return;
-  const columns = 22 + 4 * tier, pitch = W / columns;
-  const speed = 250 + 12 * tier;
+  // Preserve 33 / 28 / 24 px column spacing and the original safe opening.
+  const columns = 26 + 5 * tier, pitch = W / columns;
+  const speed = 270 + 12 * tier;
   for (let i = 0; i < columns; i++) {
     const x = (i + (row % 2 ? .75 : .25)) * pitch;
     if (Math.abs(x - ship.gateX) < ship.gateWidth / 2) continue;
@@ -65,8 +68,8 @@ function binary(ship, tick, tier, scale, emit) {
   if (tick < 0 || tick % interval) return;
   const side = (tick / interval) % 2 ? 1 : -1;
   const turn = .23 * Math.sin(TAU * tick / 320);
-  const speed = 238 + 18 * tier;
-  const rays = 7 + tier;
+  const speed = 260 + 18 * tier;
+  const rays = 8 + tier;
   for (let i = 0; i < rays; i++) {
     const angle = side * (-.24 + turn + (i - (rays - 1) / 2) * (2 / rays));
     const dx = Math.sin(angle), dy = Math.cos(angle);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from '../src/combat-world.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
 import { createGame, computeStats, setItemMode } from '../src/game.js';
 
@@ -11,13 +12,22 @@ const starter = { maxHull: 120, beam: 21.6, kinetic: 13, missile: 0, energy: 100
 function withBattleEnvironment(run) {
   const previous = new Map(['window', 'document', 'requestAnimationFrame', 'cancelAnimationFrame', 'ResizeObserver', 'performance'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const noop = () => {};
-  const listeners = { window: new Map(), document: new Map(), canvas: new Map() };
+  const listeners = { window: new Map(), document: new Map(), canvas: new Map(), pad: new Map() };
   const events = kind => ({ addEventListener: (key, fn) => listeners[kind].set(key, fn), removeEventListener: key => listeners[kind].delete(key) });
   let scheduled = null;
   let clock = 0;
   const bounds = { width: 600, height: 700, left: 0, top: 0 };
   const context = new Proxy({}, { get: (o, key) => key === 'createRadialGradient' ? () => ({ addColorStop: noop }) : o[key] ?? noop, set: (o, key, value) => { o[key] = value; return true; } });
   const canvas = { ...events('canvas'), style: {}, getContext: () => context, getBoundingClientRect: () => bounds, setAttribute: noop, focus: noop, setPointerCapture: noop };
+  const pad = {
+    ...events('pad'), captured:null, tracking:false,
+    style:{ setProperty(key,value){ this[key]=value; } },
+    classList:{ toggle(name,enabled){ pad[name]=enabled; } },
+    getBoundingClientRect:()=>({left:16,top:132,width:180,height:200}),
+    setPointerCapture(id){ this.captured=id; },
+    hasPointerCapture(id){ return this.captured===id; },
+    releasePointerCapture(){ this.captured=null; },
+  };
   Object.defineProperties(globalThis, {
     window: { configurable: true, writable: true, value: { ...events('window'), devicePixelRatio: 2 } },
     document: { configurable: true, writable: true, value: { ...events('document'), hidden: false } },
@@ -30,8 +40,8 @@ function withBattleEnvironment(run) {
   // Most rule checks address an exact simulation tick. Use wallFrame to test real-time pacing.
   const frame = (milliseconds = 1000 / 60) => wallFrame(milliseconds / DEFAULT_COMBAT_PACE);
   const advance = seconds => { for (let i = 0; i < seconds * 60; i++) frame(); };
-  const fire = (kind, event, data = {}) => listeners[kind].get(event)?.({ preventDefault: noop, target: canvas, ...data });
-  try { return run({ canvas, listeners, frame, wallFrame, advance, fire, bounds, scheduled: () => scheduled }); }
+  const fire = (kind, event, data = {}) => listeners[kind].get(event)?.({ preventDefault: noop, target: canvas, currentTarget:kind==='pad'?pad:canvas, ...data });
+  try { return run({ canvas, pad, listeners, frame, wallFrame, advance, fire, bounds, scheduled: () => scheduled }); }
   finally {
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -249,12 +259,12 @@ test('browser modifier shortcuts and IME composition do not take flight controls
 }));
 
 test('touch flight keeps its first pointer until release and ignores secondary mouse buttons', () => withBattleEnvironment(({canvas,fire,frame,bounds}) => {
-  bounds.width=720;bounds.height=900;
+  bounds.width=W;bounds.height=H;
   const battle=startCombat(canvas,{stats:{...starter,weapons:[]},hull:120,autopilot:true});
-  fire('canvas','pointerdown',{pointerId:9,button:2,clientX:650,clientY:780});
+  fire('canvas','pointerdown',{pointerId:9,button:2,clientX:W-70,clientY:H-120});
   assert.equal(battle.snapshot().autopilot,true,'opening a context menu must not take over flight');
-  fire('canvas','pointerdown',{pointerId:1,isPrimary:true,button:0,clientX:100,clientY:780});
-  fire('canvas','pointerdown',{pointerId:2,isPrimary:false,button:0,clientX:650,clientY:780});
+  fire('canvas','pointerdown',{pointerId:1,isPrimary:true,button:0,clientX:100,clientY:H-120});
+  fire('canvas','pointerdown',{pointerId:2,isPrimary:false,button:0,clientX:W-70,clientY:H-120});
   const before=battle.snapshot().player;frame();
   assert.ok(battle.snapshot().player.x<before.x,'a second finger cannot steal the held flight target');
   fire('canvas','pointerup',{pointerId:2});
@@ -264,16 +274,100 @@ test('touch flight keeps its first pointer until release and ignores secondary m
   battle.destroy();
 }));
 
+test('landscape pad takes over without jumping and scales relative thumb motion against the visible battlefield', () => withBattleEnvironment(({canvas,pad,fire,frame,advance,bounds}) => {
+  Object.assign(bounds,{left:240,width:350,height:360}); // 288 × 360 after letterboxing
+  const battle=startCombat(canvas,{flightPad:pad,stats:starter,hull:120,autopilot:true,simulationSpeed:4});
+  const start=battle.snapshot().player;
+  // A second touch can steer if the first thumb is pressing a weapon button.
+  fire('pad','pointerdown',{pointerId:2,pointerType:'touch',isPrimary:false,clientX:60,clientY:220});
+  frame();
+  assert.deepEqual(battle.snapshot().player,start);
+  assert.equal(battle.snapshot().autopilot,false);
+  assert.equal(battle.snapshot().speedMultiplier,1);
+  assert.equal(pad.captured,2);
+  assert.equal(pad.tracking,true);
+  assert.equal(pad.style['--pad-x'],'44px');
+  assert.equal(pad.style['--pad-y'],'88px');
+  fire('canvas','pointerdown',{pointerId:3,clientX:265,clientY:45});
+  fire('pad','pointermove',{pointerId:2,clientX:80,clientY:210});
+  frame();
+  assert.ok(battle.snapshot().player.x>start.x && battle.snapshot().player.x<start.x+6,'normal flight speed still applies');
+  advance(.5);
+  const moved=battle.snapshot().player;
+  assert.equal(moved.x,start.x+81);
+  assert.equal(moved.y,start.y-40.5);
+  fire('pad','pointerup',{pointerId:2});
+  assert.equal(pad.captured,null);
+  assert.equal(pad.tracking,false);
+  fire('pad','pointerdown',{pointerId:4,clientX:175,clientY:305});
+  frame();
+  assert.deepEqual(battle.snapshot().player,moved,'a fresh touch establishes a new reference');
+  fire('pad','pointerup',{pointerId:4});
+  fire('canvas','pointerdown',{pointerId:5,clientX:268,clientY:88});
+  frame();
+  assert.ok(battle.snapshot().player.x<moved.x,'the canvas keeps its absolute-coordinate control');
+  battle.destroy();
+}));
+
+test('landscape pad reverses immediately when the pilot lags behind a swipe or has reached the edge', () => withBattleEnvironment(({canvas,pad,fire,frame,advance,bounds}) => {
+  Object.assign(bounds,{width:288,height:360});
+  const battle=startCombat(canvas,{flightPad:pad,stats:starter,hull:120});
+  const drag=x=>fire('pad','pointermove',{pointerId:3,clientX:x,clientY:188});
+  fire('pad','pointerdown',{pointerId:3,clientX:70,clientY:188});
+  drag(180);frame();
+  const turning=battle.snapshot().player.x;
+  drag(176);frame();
+  assert.ok(battle.snapshot().player.x<turning);
+  drag(340);advance(2);
+  assert.equal(battle.snapshot().player.x,W-32);
+  assert.equal(pad.style['--pad-x'],'180px');
+  drag(338);frame();
+  assert.ok(battle.snapshot().player.x<W-32,'edge overshoot does not accumulate');
+  battle.destroy();
+}));
+
+test('flight pad capture is cleared on interruptions and cannot unpause, steer through a modal or survive disposal', () => withBattleEnvironment(({canvas,pad,fire,frame,bounds,listeners}) => {
+  let blocked=true;
+  const battle=startCombat(canvas,{flightPad:pad,stats:starter,hull:120,isInputBlocked:()=>blocked});
+  const press=()=>fire('pad','pointerdown',{pointerId:7,clientX:100,clientY:180});
+  const move=()=>fire('pad','pointermove',{pointerId:7,clientX:42,clientY:186});
+  press();assert.equal(pad.captured,null);
+  blocked=false;
+  for(const interrupt of [
+    ()=>fire('pad','pointercancel',{pointerId:7}),
+    ()=>fire('pad','lostpointercapture',{pointerId:7}),
+    ()=>{bounds.height=328;fire('window','resize');},
+    ()=>battle.pause(),
+    ()=>fire('window','blur'),
+    ()=>{battle.setAutopilot(true);battle.setAutopilot(false);},
+  ]){
+    press();move();frame();assert.equal(pad.captured,7);
+    interrupt();
+    assert.equal(pad.captured,null);
+    assert.equal(pad.tracking,false);
+    if (battle.snapshot().paused) {
+      press();assert.equal(battle.snapshot().paused,true);
+      battle.resume();
+    }
+    const stopped=battle.snapshot().player;
+    move();frame();assert.deepEqual(battle.snapshot().player,stopped);
+  }
+  press();battle.destroy();
+  assert.equal(pad.captured,null);
+  assert.equal(pad.tracking,false);
+  assert.equal(listeners.pad.size,0);
+}));
+
 test('lost pointer capture, pause and controller disposal release a held flight command', () => withBattleEnvironment(({canvas,fire,frame,bounds}) => {
-  bounds.width=720;bounds.height=900;
+  bounds.width=W;bounds.height=H;
   const captures=new Set();canvas.setPointerCapture=id=>captures.add(id);canvas.hasPointerCapture=id=>captures.has(id);canvas.releasePointerCapture=id=>captures.delete(id);
   const battle=startCombat(canvas,{stats:{...starter,weapons:[]},hull:120});
-  const press=id=>fire('canvas','pointerdown',{pointerId:id,button:0,clientX:100,clientY:780});
+  const press=id=>fire('canvas','pointerdown',{pointerId:id,button:0,clientX:100,clientY:H-120});
   press(1);frame();fire('canvas','lostpointercapture',{pointerId:1});
   const stopped=battle.snapshot().player;frame();assert.deepEqual(battle.snapshot().player,stopped);
   assert.equal(captures.size,0);
   press(2);battle.pause();assert.equal(captures.size,0);
-  battle.resume();fire('canvas','pointermove',{pointerId:2,clientX:650,clientY:780});
+  battle.resume();fire('canvas','pointermove',{pointerId:2,clientX:W-70,clientY:H-120});
   frame();assert.deepEqual(battle.snapshot().player,stopped,'a stale held pointer cannot resume steering after pause');
   press(3);battle.setAutopilot(true);assert.equal(captures.size,0);
   press(4);battle.destroy();assert.equal(captures.size,0);
@@ -370,9 +464,9 @@ test('aggregate HUD firepower cannot create shots without weapon instances', () 
 }));
 
 test('multiple boss projectiles hitting in the same simulation tick all damage the player', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
-  bounds.width = 720; bounds.height = 900;
+  bounds.width = W; bounds.height = H;
   const battle = startCombat(canvas, { stats: { ...starter, weapons: [], maxHull: 100000, shield: 0 }, hull: 100000, encounter: { seed: 42, danger: 1 } });
-  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 360, clientY: 200 });
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: W/2, clientY: 200 });
   let previous = battle.snapshot(), simultaneous = 0, simultaneousDamage = 0, rawDamage = 0;
   for (let i = 0; i < 26 * 60; i++) {
     if (previous.boss) fire('canvas', 'pointermove', { pointerId: 1, clientX: previous.boss.x, clientY: previous.boss.y + 55 });
@@ -388,10 +482,10 @@ test('multiple boss projectiles hitting in the same simulation tick all damage t
 }));
 
 test('live defense updates protect against the existing battlefield immediately and disabling them restores damage', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
-  bounds.width = 720; bounds.height = 900;
+  bounds.width = W; bounds.height = H;
   const stats = { ...starter, weapons: [], maxHull: 100000, shield: 10000, armorReduction: 0, shieldReduction: 0, antiAirReduction: 0 };
   const battle = startCombat(canvas, { stats, hull: 100000, encounter: { seed: 42, danger: 1 } });
-  fire('canvas', 'pointerdown', { pointerId: 1, clientX: 360, clientY: 200 });
+  fire('canvas', 'pointerdown', { pointerId: 1, clientX: W/2, clientY: 200 });
   function followTo(tick) {
     while (battle.snapshot().simTick < tick) {
       const { boss } = battle.snapshot();
@@ -603,7 +697,7 @@ for (const level of [1, 2, 3]) {
       const next = battle.snapshot();
       const moved = Math.hypot(next.player.x - previous.player.x, next.player.y - previous.player.y);
       assert.ok(moved <= (160 + starter.speed * 24) / 60 + 1e-7, 'AI uses the ordinary movement speed');
-      assert.ok(next.player.x >= 32 && next.player.x <= 688 && next.player.y >= 55 && next.player.y <= 855);
+      assert.ok(next.player.x >= 32 && next.player.x <= W-32 && next.player.y >= 55 && next.player.y <= H-45);
       previous = next;
     }
     assert.equal(result?.victory, true, 'each tier can complete the introductory patrol');
@@ -668,9 +762,9 @@ test('letterboxed pointer input maps to identical world positions in wide and ta
     return withBattleEnvironment(({ canvas, bounds, fire, advance }) => {
       bounds.width = width; bounds.height = height;
       const battle = startCombat(canvas, { stats: starter, hull: 120, encounter: { seed: 42 } });
-      const scale = Math.min(width / 720, height / 900);
-      const clientX = (width - 720 * scale) / 2 + 500 * scale;
-      const clientY = (height - 900 * scale) / 2 + 780 * scale;
+      const scale = Math.min(width / W, height / H);
+      const clientX = (width - W * scale) / 2 + 500 * scale;
+      const clientY = (height - H * scale) / 2 + 780 * scale;
       fire('canvas', 'pointerdown', { pointerId: 1, clientX, clientY });
       advance(1);
       const position = battle.snapshot().player;

@@ -1,5 +1,7 @@
+import { SALVAGE_HULLS } from './fleet-rules.js';
 import { icon } from './art.js';
-import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
+import { ENEMY_HULL_TYPES, ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
+import { HULL_TYPES } from './hull-types.js';
 import { enemyArt, defenseBadgeArt } from './enemy-art.js';
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
@@ -16,9 +18,13 @@ function defenseLabel(type) {
 }
 
 function modelCard(model,rank,embedded=false) {
+  const hull=HULL_TYPES[ENEMY_HULL_TYPES[model.id]];
+  const recovered=HULL_TYPES[SALVAGE_HULLS[model.id]];
+  const drop=recovered?'　可回收 '+recovered.name+'零件':'';
+  const badge=model.major?(model.final?'最终 Boss':'大型 Boss'):hull?.name;
   return `<article class="enemy-guide-card${model.boss?' boss':''}${model.major?' major':''}${model.supply?' supply':''}${model.surface?' surface':''}" data-enemy-model="${model.id}">
-    <div class="enemy-guide-model-art">${enemyArt(model.id,rank,{defenseType:model.defenseType,shieldActive:true})}<span class="enemy-guide-fire-type">${icon(model.supply?'cargo':model.attackType,13)}${model.supply?'战利品运输':ATTACK_NAMES[model.attackType]}</span>${model.major?`<span class="enemy-guide-class">${model.final?'最终 Boss':'大型 Boss'}</span>`:''}</div>
-    <div class="enemy-guide-model-copy"><div class="enemy-guide-model-heading"><h4>${escape(model.name)}</h4><span>${escape(model.role)}</span></div>${embedded?'':`<p>${escape(model.description)}</p>`}<div class="enemy-guide-defense">${defenseLabel(model.defenseType)}</div>${embedded?`<details class="enemy-tactical-details"><summary>${model.major?'攻击阶段':model.surface?'地面行为':model.supply?'掉落规则':'攻击方式'}</summary><p>${escape(model.description)}</p></details>`:''}</div>
+    <div class="enemy-guide-model-art">${enemyArt(model.id,rank,{defenseType:model.defenseType,shieldActive:true})}<span class="enemy-guide-fire-type">${icon(model.supply?'cargo':model.attackType,13)}${model.supply?'战利品运输':ATTACK_NAMES[model.attackType]}</span>${badge?`<span class="enemy-guide-class">${badge}</span>`:''}</div>
+    <div class="enemy-guide-model-copy"><div class="enemy-guide-model-heading"><h4>${escape(model.name)}</h4><span>${escape(model.role)}</span></div>${embedded?'':`<p>${escape(model.description+drop)}</p>`}<div class="enemy-guide-defense">${defenseLabel(model.defenseType)}</div>${embedded?`<details class="enemy-tactical-details"><summary>${model.major?'攻击阶段':model.surface?'地面行为':model.supply?'掉落规则':'攻击方式'}</summary><p>${escape(model.description+drop)}</p></details>`:''}</div>
   </article>`;
 }
 

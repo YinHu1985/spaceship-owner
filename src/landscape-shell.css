@@ -1,0 +1,229 @@
+/* One control strip leaves the short axis for the active workspace.
+   Combat owns its viewport, including its own header and controls. */
+@media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  .game-shell:not(.page-battle) {
+    height:100vh;
+    height:100dvh;
+    min-height:0;
+    overflow:hidden;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .game-shell:not(.page-battle) .main-shell {
+    height:100%;
+    display:grid;
+    grid-template:40px minmax(0,1fr) / minmax(0,1fr) auto;
+    min-height:0;
+    padding:0;
+    max-width:none;
+    overflow:hidden;
+  }
+  .game-shell:not(.page-battle) :is(.topbar,.game-nav) {
+    display:flex;
+    position:static;
+    margin:0;
+    height:40px;
+    min-height:0;
+    width:auto;
+    border-bottom:1px solid #45535b;
+    background:linear-gradient(#1a262f,#101921);
+  }
+  .game-shell:not(.page-battle) .game-nav {
+    grid-area:1/1;
+    padding:2px 3px 0 6px;
+    gap:3px;
+    overflow-x:auto;
+    scrollbar-width:none;
+  }
+  .game-shell:not(.page-battle) .game-nav-item {
+    flex:0 0 clamp(65px,9vw,94px);
+    height:100%;
+    gap:5px;
+    padding:0 4px;
+    font-size:13px;
+    letter-spacing:.03em;
+    white-space:nowrap;
+  }
+  .game-shell:not(.page-battle) .ship-nav { margin:0;gap:1px; }
+  .game-shell .ship-nav::before { margin-inline:4px; }
+  .game-shell .ship-nav-item { padding:0 8px;gap:4px;font-size:13px;flex:none; }
+  .game-shell:not(.page-battle) .topbar { grid-area:1/2;align-items:center;gap:10px;padding:0 6px; }
+  .game-shell:not(.page-battle) :is(.brand,.top-location,.game-nav-status,.statusbar,.resource span,.header-actions .icon-button span) { display:none; }
+  .game-shell:not(.page-battle) .resources { display:flex;gap:10px;align-items:center;margin:0; }
+  .game-shell:not(.page-battle) .resource { padding:0;gap:4px;min-width:0;border:0; }
+  .game-shell:not(.page-battle) .resource strong { font-size:13px;letter-spacing:0;white-space:nowrap; }
+  .game-shell:not(.page-battle) .resource>svg { width:16px;height:16px; }
+  .game-shell:not(.page-battle) .captain { display:flex;font-size:11px;white-space:nowrap;padding:0; }
+  .game-shell:not(.page-battle) :is(.header-actions,.reference-tools) { display:flex;gap:2px;margin:0;padding:0; }
+  .game-shell:not(.page-battle) .header-actions .icon-button { width:35px;height:35px;min-width:0;padding:0;justify-content:center; }
+  .game-shell:not(.page-battle) .content {
+    grid-area:2/1/-1/-1;
+    display:flex;
+    flex-direction:column;
+    min-width:0;
+    min-height:0;
+    height:auto;
+    padding:5px 8px;
+    overflow:auto;
+    overscroll-behavior:contain;
+    scrollbar-width:thin;
+  }
+  .game-shell:not(.page-battle) .page-heading {
+    flex:none;
+    align-items:center;
+    flex-wrap:nowrap;
+    gap:8px;
+    padding:0;
+    height:34px;
+    min-height:0;
+    border-bottom:0;
+    margin:0 0 5px;
+  }
+  .game-shell:not(.page-battle) .page-heading h1 { font-size:16px;letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis; }
+  .game-shell:not(.page-battle) .page-heading .eyebrow { display:none; }
+  .game-shell:not(.page-battle) .page-actions { flex:none;align-items:center;gap:5px;width:auto;flex-wrap:nowrap; }
+  .game-shell:not(.page-battle) .page-actions :is(.btn,.context-help) { padding:0 9px;height:33px;min-height:0;white-space:nowrap;gap:5px; }
+  .game-shell:not(.page-battle) .page-actions .context-help { width:34px;padding:0;justify-content:center; }
+  .game-shell:not(.page-battle) .page-actions .context-help span { display:none; }
+  .game-shell .page-heading .ship-picker { order:0;flex:0 1 clamp(205px,34vw,320px);height:34px;min-height:0; }
+  .ship-picker-current { padding:0 5px;gap:5px; }
+  .ship-picker-current b { font-size:13px; }
+  .ship-picker button { width:36px; }
+  @media (max-width:925px) {
+    .game-shell .ship-nav-item svg { display:none; }
+    .game-shell:not(.page-battle):has(.ship-nav) .captain { display:none; }
+  }
+  @media (max-width:760px) {
+    .game-shell:not(.page-battle) .captain { display:none; }
+    .game-shell:not(.page-battle) .game-nav:has(.ship-nav) .game-nav-item { flex-basis:46px; }
+    .game-shell .game-nav:has(.ship-nav) .game-nav-item svg { display:none; }
+    .game-shell .ship-nav-item { padding:0 6px; }
+    .game-shell .ship-picker-current small { display:none; }
+  }
+  @media (max-width:635px) {
+    .game-shell:not(.page-battle) .game-nav { padding-left:3px;gap:1px; }
+    .game-shell:not(.page-battle) .game-nav:has(.ship-nav) .game-nav-item { flex-basis:38px;font-size:12px; }
+    .game-shell .ship-nav-item { font-size:12px;padding:0 5px; }
+    .game-shell:not(.page-battle) :is(.resources,.topbar) { gap:6px; }
+    .game-shell:not(.page-battle) .topbar { padding:0 3px; }
+    .game-shell:not(.page-battle) .resource strong { font-size:12px; }
+    .game-shell:not(.page-battle) .header-actions .icon-button { width:31px; }
+    .game-shell:not(.page-battle) .page-actions .btn { padding:0 6px; }
+  }
+
+  /* Main menu and the two independent steps of voyage setup. */
+  .title-screen.menu-screen { padding:46px 5vw 10px; }
+  .menu-screen .title-wordmark { inset:5px 5vw auto; }
+  .menu-screen .title-command { width:min(49vw,390px);margin:0; }
+  .menu-screen .title-command h1 { font-size:min(8vw,13dvh);margin:0 0 4dvh;line-height:1.1;letter-spacing:.08em; }
+  .menu-screen .title-command h1 br { display:none; }
+  .menu-screen .title-actions { grid-template-columns:1fr 1fr;width:100%;gap:7px; }
+  .menu-screen .title-actions button { min-height:clamp(37px,11dvh,48px);padding:4px 9px;gap:8px;font-size:14px;letter-spacing:.04em; }
+  .menu-screen :is(.title-save,.title-no-save) { width:100%;margin-top:3dvh;padding-top:2dvh; }
+  .menu-screen .title-save>div b { overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+  .menu-screen .title-save>div span { flex:none; }
+  .menu-screen .title-save p { margin:2px 0; }
+  .menu-screen .title-ship { width:36%;height:72%;top:13%;left:56%;opacity:1; }
+  .title-screen.setup-screen { padding:5px 8px;height:100dvh;min-height:200px; }
+  .setup-screen .title-wordmark { position:absolute;z-index:2;right:10px;top:5px; }
+  .setup-screen .title-wordmark>:not(button) { display:none; }
+  .setup-screen .voyage-setup {
+    display:grid;
+    grid-template:auto minmax(0,1fr) / minmax(0,1fr) auto;
+    width:100%;max-width:none;height:100%;padding:0;margin:0;gap:5px;
+    background:none;border:0;box-shadow:none;
+  }
+  .voyage-setup .voyage-heading { display:flex;align-items:center;gap:10px;margin:0;padding:0 5px;justify-content:flex-start; }
+  .voyage-setup .voyage-heading h1 { font-size:18px;letter-spacing:2px; }
+  .setup-screen .voyage-setup .voyage-buttons { grid-area:1/2;margin:0 45px 0 0;padding:0;gap:7px;border:0; }
+  .voyage-setup .voyage-buttons>.btn { min-width:90px;min-height:36px;padding:0 12px;font-size:13px; }
+  .voyage-setup .voyage-setup-columns { grid-area:2/1/-1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-height:0;gap:7px; }
+  .voyage-setup-columns>section,.voyage-setup-columns>.voyage-world-setup {
+    min-height:0;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;
+    padding:9px;margin:0;border:1px solid #405965;background:#0c1b25f2;
+  }
+  .voyage-setup .voyage-modes { gap:6px;margin:0 0 8px; }
+  .voyage-setup .voyage-modes button { min-height:38px;padding:4px;gap:4px;font-size:13px; }
+  .voyage-setup .voyage-fields { display:grid;grid-template-columns:1fr 1.2fr;gap:8px; }
+  .voyage-setup .voyage-fields label,.voyage-single-stat { min-width:0;font-size:12px;gap:4px; }
+  .voyage-setup .voyage-fields :is(input,select) { padding:4px 6px;font-size:16px;height:36px; }
+  .voyage-setup .voyage-fields small { font-size:11px; }
+  .voyage-setup .voyage-single-stat strong { height:36px;font-size:26px; }
+  .voyage-setup :is(.voyage-preview,.voyage-pressure) { margin-top:8px;padding-top:7px; }
+  .voyage-setup .voyage-preview>div:first-child { margin-bottom:5px; }
+  .voyage-setup .voyage-difficulty { height:40px; }
+  .voyage-setup .voyage-pressure-heading { margin-bottom:5px; }
+  .voyage-setup .voyage-pressure-preset select { height:36px; }
+  .voyage-setup .voyage-pressure-fields { margin-top:7px;gap:7px; }
+  .voyage-setup .voyage-pressure-note { margin-top:6px; }
+  .voyage-setup .hull-bay-diagram { padding-block:3px; }
+  .voyage-setup .hull-bay-diagram .hull-bay-outline { height:45px; }
+  .voyage-setup .voyage-ship-readout,.voyage-setup .voyage-paint-heading { margin:8px 0 5px; }
+  .voyage-setup .voyage-name-field { margin:8px 0 0;display:grid;grid-template-columns:auto 1fr;gap:3px 8px;align-items:center; }
+  .voyage-name-field>div { min-width:0;margin:0; }
+  .voyage-name-field input { font-size:16px;height:36px; }
+  .voyage-name-field small { grid-column:2;margin:0; }
+  .voyage-setup .voyage-paints { gap:5px;margin:3px; }
+  :is(.voyage-setup,.fleet-detail) .hull-preview { min-height:0;padding:4px 6px;margin:6px 0;gap:7px; }
+  :is(.voyage-setup,.fleet-detail) .hull-preview-art { height:90px;min-height:0; }
+  :is(.voyage-setup,.fleet-detail) .hull-preview-art::before { width:min(80%,85px); }
+  :is(.voyage-setup,.fleet-detail) .hull-profile { gap:4px; }
+  :is(.voyage-setup,.fleet-detail) .hull-profile strong { font-size:15px; }
+  :is(.voyage-setup,.fleet-detail) .hull-profile>span { line-height:1.4; }
+
+  /* Keep choices within reach while long exchanges can scroll above them. */
+  :where(body:not(:has(#app:not([hidden]) .page-battle))) .modal-backdrop { padding:8px; }
+  :where(body:not(:has(#app:not([hidden]) .page-battle))) .modal { max-height:calc(100dvh - 16px);padding:14px 16px;scrollbar-width:thin; }
+  .modal.npc-dialogue-modal { padding:0;max-width:800px; }
+  .npc-dialogue-modal .modal-close { top:3px;right:6px;width:32px;height:32px; }
+  .npc-conversation-channel { min-height:38px;padding:3px 46px 3px 12px; }
+  .npc-conversation-layout { grid-template-columns:26% minmax(0,1fr);min-height:0;height:clamp(165px,calc(100dvh - 60px),375px); }
+  .npc-contact { display:flex;flex-direction:column;min-height:0;border-right:1px solid #52616b; }
+  .npc-contact-portrait { min-height:0; }
+  .npc-contact-identity { padding:7px 9px;border-top:1px solid var(--npc-accent); }
+  .npc-contact-identity h2 { font-size:16px;margin-top:2px; }
+  .npc-conversation-body { display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;padding:9px 12px; }
+  .npc-conversation-lines { overflow:auto;scrollbar-width:thin; }
+  .npc-conversation-turn.is-player { padding-bottom:7px;gap:8px; }
+  .npc-conversation-turn.is-contact { padding:7px 11px; }
+  .npc-conversation-turn p,.npc-conversation-turn.is-player p { margin-top:2px;line-height:1.5;font-size:13px; }
+  .npc-conversation-choices { grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-top:6px;max-height:40dvh;overflow:auto; }
+  .npc-conversation-option { min-height:37px;padding:4px 8px;gap:7px; }
+  .npc-conversation-option:last-child:nth-child(odd) { grid-column:1/-1; }
+  .npc-option-label { font-size:12px; }
+
+  /* Before launch, pilot controls and enemy intelligence are peers.
+     Keep the bottom row reachable when expanding an enemy loadout. */
+  .modal.encounter-modal {
+    display:grid;grid-template-columns:minmax(0,1.16fr) minmax(0,1fr);
+    grid-template-areas:"title title" "story story" "intel pilot" "facts pilot" "warning warning" "actions actions";
+    width:min(100%,790px);column-gap:7px;
+    padding:7px 10px 0;scroll-padding-bottom:48px;
+  }
+  .encounter-modal>.modal-close { width:34px;height:34px;top:4px;right:7px; }
+  .encounter-modal>.eyebrow { display:none; }
+  .modal.encounter-modal>h2 { grid-area:title;font-size:17px;margin:0 36px 5px;line-height:30px; }
+  .modal.encounter-modal>p { grid-area:story;margin:0 0 7px;font-size:13px;line-height:1.45; }
+  .encounter-modal>.encounter-intel { grid-area:intel;margin:0;padding:6px 8px; }
+  .encounter-modal .encounter-intel>p { margin:3px 0 0;line-height:1.45; }
+  .encounter-modal .encounter-intel-heading strong { font-size:14px; }
+  .encounter-modal .encounter-boss-list { margin-top:5px;gap:5px; }
+  .encounter-modal .encounter-boss-line { gap:6px; }
+  .encounter-modal .enemy-hull-art { width:39px;height:39px; }
+  .encounter-modal .encounter-boss-order { display:none; }
+  .encounter-modal .encounter-defense { padding:3px; }
+  .encounter-modal>.encounter-facts { grid-area:facts;padding:5px 0;align-items:center; }
+  .encounter-modal .encounter-facts span { font-size:10px;margin-bottom:2px; }
+  .encounter-modal .encounter-facts strong { font-size:13px; }
+  .encounter-modal>.flight-options { grid-area:pilot;margin:0;padding:7px; }
+  .encounter-modal .flight-options-heading { gap:4px; }
+  .encounter-modal .flight-options-heading>svg { display:none; }
+  .encounter-modal .flight-help { order:2;width:100%;margin-top:2px; }
+  .encounter-modal .flight-help .context-help { flex:1;justify-content:center;min-height:30px;padding-inline:2px; }
+  .encounter-modal .mode-controls { margin-top:6px; }
+  .encounter-modal .mode-controls button { padding:3px;gap:4px;min-height:35px;font-size:12px; }
+  .encounter-modal .flight-speed-row { margin-top:6px;gap:5px; }
+  .modal.encounter-modal>.loadout-warning { grid-area:warning; }
+  .encounter-modal .encounter-actions { grid-area:actions;grid-template-columns:1.2fr 1fr 1fr;padding:6px 0; }
+  .encounter-modal .encounter-actions>.btn { grid-column:auto;min-height:36px;font-size:13px;padding:4px; }
+}

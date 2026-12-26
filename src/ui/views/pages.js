@@ -1,3 +1,4 @@
+import { renderFleetPage } from './fleet.js';
 import { renderHangar } from './hangar.js';
 import { renderMapPage, renderSectorPage } from './map.js';
 import { renderCommercialPage } from './port.js';
@@ -7,7 +8,7 @@ import { renderCatalogPage } from './catalog.js';
 
 /** Page selection is data-driven; individual views do not navigate or bind events. */
 const pages = {
-  hangar: renderHangar,
+  hangar: renderHangar, fleet: renderFleetPage,
   map: props => props.ui.mapView === 'sectors' ? renderSectorPage(props) : renderMapPage(props),
   commercial: renderCommercialPage, trade: renderTradePage, refit: renderRefitPage,
   upgrade: renderUpgradePage, catalog: renderCatalogPage, battle: renderBattlePage,

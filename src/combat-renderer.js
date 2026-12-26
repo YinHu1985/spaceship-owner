@@ -1,9 +1,13 @@
 import { drawFlightSignals, drawBarrage, drawHitPoint } from './ui/views/combat-signals.js';
 import { drawArenaCourt, drawArenaRival, drawArenaHitArea } from './ui/views/arena-field.js';
+import { drawEscortMark, drawFlagshipMark } from './ui/views/formation-field.js';
 import { PART_NAMES } from './boss-parts.js';
 import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
-import { drawPlayerShip, drawWingDrone } from './player-art.js';
+import {
+  drawPilot, drawPilotDrone, drawCommanderWake, drawCommanderReactor,
+  drawAxialBeam, drawChargedGuns, drawClusterMissile,
+} from './ui/views/hull-effects.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
@@ -19,10 +23,10 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#ff857b' };
   const hostilePalette = { ...palette, beam: '#eda1ff' };
   let quality = true;
-  let viewport = { scale: 1, x: 0, y: 0 };
+  let viewport = { scale: 1, x: 0, y: 0, markSize: 1, ink: 1 };
   let visualSeed = (((Number(seed) || 1597334677) >>> 0) ^ 0x9e3779b9) >>> 0;
   const visualRandom = () => { visualSeed = (Math.imul(visualSeed, 1664525) + 1013904223) >>> 0; return visualSeed / 4294967296; };
-  const stars = Array.from({ length: 94 }, () => ({ x: visualRandom() * W, y: visualRandom() * 1400, z: .3 + visualRandom() * .7 }));
+  const stars = Array.from({ length: 94 }, () => ({ x: visualRandom() * W, y: visualRandom() * (H+20), z: .3 + visualRandom() * .7 }));
   const particles = [], interceptEffects = [], pulseEffects = [], surfaceWrecks = [], explosions = [];
   // One pulse per ship so crowded salvos never stack flashes on the same hull.
   const defenses = new Map();
@@ -35,7 +39,11 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     const scale = Math.min(canvas.width / W, canvas.height / H);
-    viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2 };
+    const markSize = Math.min(1.55,Math.max(1,.62*dpr/scale));
+    // Small screens lose enemy rounds to subpixel antialiasing. Scale just
+    // their ink and the banner, independently of DPR and collision radii.
+    const ink=Math.min(1.5,Math.max(1,.5*dpr/scale));
+    viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2, markSize, ink };
   }
   function burst(x, y, color, count = 12, force = 1, maxLife = .65) {
     const limit = quality ? 150 : 45;
@@ -84,8 +92,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   }
   function defend(event) {
     if (!(event.blocked > 0 || event.shieldDamage > 0)) return;
-    const id = event.enemyId ?? 'player';
-    const duration = id === 'player' ? .36 : .24;
+    const id = event.type==='enemy-hit' ? event.enemyId : event.escortId ?? 'player';
+    const duration = event.type === 'player-hit' ? .36 : .24;
     defenses.set(id, { ...event, duration, life: duration });
   }
   function acceptEvent(event) {
@@ -114,8 +122,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       case 'player-hit':
         defend(event);
         if (event.hullDamage > 0) {
-          shake = 4;
-          flash = .14;
+          if(event.escortId==null){shake=4;flash=.14;}
           burst(event.x, event.y, '#ff857b', 7, .6);
         }
         break;
@@ -135,27 +142,35 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
   }
-  function drawPlayer({ player, elapsed, maxShield }) {
-    ctx.save(); ctx.translate(player.x, player.y);
-    if (flash > 0) ctx.globalAlpha = .7;
-    drawPlayerShip(ctx,appearance,{detail:quality,thrust:.85+Math.sin(elapsed*38)*.15});
-    if (player.shield > 0) {
-      ctx.globalAlpha = .1 + player.shield / Math.max(1, maxShield) * .25;
-      ctx.strokeStyle = '#83f1eb'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.ellipse(0, -5, 42, 54, 0, 0, Math.PI * 2); ctx.stroke();
+  function drawFriendlyShadow({player,drones}) {
+    ctx.beginPath();ctx.ellipse(player.x+20,player.y+28,26,13,0,0,Math.PI*2);ctx.fill();
+    for(const drone of drones||[]){
+      ctx.beginPath();ctx.ellipse(drone.x+16,drone.y+22,11,5,0,0,Math.PI*2);ctx.fill();
     }
-    ctx.restore();
-    if (defenses.has('player')) drawDefensePulse(ctx, defenses.get('player'), player, quality);
-    ctx.strokeStyle = '#9effe2'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(player.x, player.y, 3.5, 0, Math.PI * 2); ctx.stroke();
+  }
+  function drawSustainedFire({player,ability,weapons},tick) {
+    if(ability?.type==='phase'&&ability.active)return;
+    for(const w of weapons)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>=tick&&w.activeUntil>0){
+      const charging=ability?.charging&&(w.id==='hull-spinal'||w.id?.endsWith('/hull-spinal'));
+      drawAxialBeam(ctx,player,w.width,charging);
+    }
+  }
+  function drawFriendlyShip({player,maxShield,ability,weapons,drones},paint,elapsed,id) {
+    const hit=id==='player'?flash>0:elapsed-player.hitAt<.08;
+    for(const drone of drones||[])drawPilotDrone(ctx,drone,paint,elapsed,quality);
+    drawPilot(ctx,player,paint,{ability,elapsed,quality,maxShield,hit});
+    if(!(ability?.type==='phase'&&ability.active))drawChargedGuns(ctx,player,weapons);
+    if(defenses.has(id))drawDefensePulse(ctx,defenses.get(id),player,quality);
   }
   function drawEnemy(e, elapsed) {
+    if(e.dashPhase==='rush')drawCommanderWake(ctx,e,quality);
     ctx.save();ctx.translate(e.x,e.y);
     if(elapsed-e.hitAt<.08)ctx.globalAlpha=.7;
     // Hulls face their flight tangent, including the upward bank on withdrawal.
     if(!e.boss&&!e.surface&&Number.isFinite(e.heading))ctx.rotate(e.heading);
     drawEnemyHull(ctx,e,{elapsed,quality});
     if(e.boss) {
+      if(e.overload&&!e.suppressed)drawCommanderReactor(ctx,elapsed);
       const color=ENEMY_RANKS[e.rank].color,barY=e.final?-116:e.major?-105:e.modelId==='prism'?-94:-82;
       ctx.fillStyle='#0b1522';ctx.fillRect(-66,barY,132,4);
       ctx.fillStyle=color;ctx.fillRect(-66,barY,132*Math.max(0,e.hp/e.maxHp),4);
@@ -165,7 +180,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if (defenses.has(e.id)) drawDefensePulse(ctx, defenses.get(e.id), e, quality);
   }
   function draw(frame) {
-    const { alive, paused, elapsed, simTick, player, maxShield, maxEnergy, environment,
+    const { alive, paused, elapsed, simTick, player, escorts=[], maxEnergy, environment,
       enemies, bullets, pickups, hazards, aiPlan, autopilot: autoEnabled, weapons: weaponStates } = frame;
     if (!alive) return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -189,10 +204,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       for (const e of enemies) if (!e.surface && !e.dead) {
         ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.beginPath(); ctx.ellipse(player.x + 20, player.y + 28, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
-      for (const drone of frame.drones || []) {
-        ctx.beginPath(); ctx.ellipse(drone.x + 16, drone.y + 22, 11, 5, 0, 0, Math.PI * 2); ctx.fill();
-      }
+      drawFriendlyShadow(frame);
+      for(const escort of escorts)if(!escort.disabled)drawFriendlyShadow(escort);
     }
     ctx.strokeStyle = '#73909d22'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(20, H); ctx.moveTo(W - 20, 0); ctx.lineTo(W - 20, H); ctx.stroke();
@@ -221,28 +234,34 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       }else drawEnemy(e, elapsed);
     }
     for (const effect of explosions) drawExplosion(ctx, effect, quality);
-    for(const w of weaponStates)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>simTick){
-      ctx.fillStyle='#e3647e24';ctx.fillRect(player.x-w.width/2,0,w.width,Math.max(0,player.y-25));
-      ctx.fillStyle='#fa7dabb0';ctx.fillRect(player.x-w.width*.23,0,w.width*.46,Math.max(0,player.y-25));
-      ctx.fillStyle='#fff1eae6';ctx.fillRect(player.x-5,0,10,Math.max(0,player.y-25));
+    if(escorts.length){
+      ctx.globalAlpha=.46;
+      for(const escort of escorts)if(!escort.disabled)drawSustainedFire(escort,simTick);
+      ctx.globalAlpha=1;
     }
-    for(const p of pulseEffects){ctx.globalAlpha=p.life/.65;ctx.strokeStyle='#96eaf5';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x,p.y,25+(1-p.life/.65)*1120,0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
+    drawSustainedFire(frame,simTick);
+    for(const p of pulseEffects){ctx.globalAlpha=p.life/.65;ctx.strokeStyle='#96eaf5';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x,p.y,25+(1-p.life/.65)*Math.hypot(W,H),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
 
     for (const b of bullets) {
       if (!b.friendly) continue;
+      const escort=b.escortId!=null;
+      ctx.globalAlpha=escort?.58:1;
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
-      if (b.projectilePattern === 'ripple') {
+      if (b.clusterCount) {
+        drawClusterMissile(ctx,b,quality&&!escort);
+      } else if (b.projectilePattern === 'ripple') {
         const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance });
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#7cf5ee88'; ctx.lineWidth = shape.thickness; ctx.stroke();
         ctx.strokeStyle = '#d0fff8'; ctx.lineWidth = 1.5; ctx.stroke();
       } else if (b.fromDrone) {
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x, b.y + 12);
-        if (quality) { ctx.strokeStyle = '#74eafa50'; ctx.lineWidth = 6; ctx.stroke(); }
+        if (quality&&!escort) { ctx.strokeStyle = '#74eafa50'; ctx.lineWidth = 6; ctx.stroke(); }
         ctx.strokeStyle = '#adf4ff'; ctx.lineWidth = 2.5; ctx.stroke();
       } else if (b.type === 'beam') {
         ctx.lineWidth = 3;
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .02, b.y - b.vy * .023); ctx.stroke();
+        if(escort)continue;
         if (quality) { ctx.lineWidth = 8; ctx.strokeStyle = '#7cf5ee18'; ctx.stroke(); }
         // Two visible cores remain one logical attack and one reduction check.
         ctx.strokeStyle = '#cffff2'; ctx.lineWidth = 1;
@@ -257,6 +276,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         ctx.fillStyle = '#ffd4a6'; ctx.fillRect(-1.5, 4, 3, 9 + Math.sin(elapsed * 30) * 3); ctx.restore();
       }
     }
+    ctx.globalAlpha=1;
     if (autoEnabled && aiPlan) {
       ctx.save();
       ctx.strokeStyle = '#91e9c46b'; ctx.lineWidth = 1.3; ctx.setLineDash([5, 7]);
@@ -281,36 +301,43 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     ctx.globalAlpha = 1;
     if (!frame.arena && elapsed < banner.until) {
       const alpha = Math.min(1, (banner.until - elapsed) * 2);
+      const bannerScale=W/720*viewport.ink;
+      ctx.save();ctx.translate(W/2,10);ctx.scale(bannerScale,bannerScale);
       ctx.globalAlpha = alpha;
-      polygon([[150, 10], [570, 10], [570, 61], [557, 74], [163, 74], [150, 61]], '#07121dcc', '#5685818c');
+      polygon([[-210,0],[210,0],[210,51],[197,64],[-197,64],[-210,51]], '#07121dcc', '#5685818c');
       ctx.fillStyle = '#99ccc4';
-      ctx.fillRect(316, 73, 88, 2);
-      ctx.textAlign = 'center'; ctx.font = '600 21px system-ui, sans-serif'; ctx.fillStyle = '#dfefe9'; ctx.fillText(banner.title, W / 2, 36);
-      ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#b2cace'; ctx.fillText(banner.subtitle, W / 2, 60);
-      ctx.globalAlpha = 1;
-    }
-    for (const drone of frame.drones || []) {
-      ctx.save(); ctx.translate(drone.x, drone.y);
-      drawWingDrone(ctx, appearance, {
-        detail:quality, bank:drone.bank, flash:drone.flash,
-        thrust:.92 + .08 * Math.sin(elapsed * 34 + drone.x * .05),
-      });
+      ctx.fillRect(-44, 63, 88, 2);
+      ctx.textAlign = 'center'; ctx.font = '600 21px system-ui, sans-serif'; ctx.fillStyle = '#dfefe9'; ctx.fillText(banner.title, 0, 26);
+      ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#b2cace'; ctx.fillText(banner.subtitle, 0, 50);
       ctx.restore();
     }
-    drawPlayer(frame);
-    if(frame.arena)drawArenaHitArea(ctx,player);
+    // A free-moving escort can overlap the controlled ship. Keep the flagship,
+    // its mark and its hit point on top of all friendly craft.
+    for(let i=0;i<escorts.length;i++){
+      const escort=escorts[i];
+      if(escort.disabled)continue;
+      drawFriendlyShip(escort,escort.ship,elapsed,escort.ship.id);
+      drawEscortMark(ctx,escort,i+1,player,viewport.markSize);
+    }
+    drawFriendlyShip(frame,appearance,elapsed,'player');
+    if(escorts.length)drawFlagshipMark(ctx,player,viewport.markSize);
+    ctx.strokeStyle='#9effe2';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.arc(player.x,player.y,3.5,0,Math.PI*2);ctx.stroke();
+    if(frame.arena&&!frame.ability?.precision)drawArenaHitArea(ctx,player);
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.projectilePattern==='ripple'){
+      if(b.clusterCount)drawClusterMissile(ctx,b,quality);
+      else if(b.projectilePattern==='ripple'){
         const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance});
         ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);
         ctx.strokeStyle='#f670c28c';ctx.lineWidth=shape.thickness;ctx.stroke();
         ctx.strokeStyle='#ffe0f8';ctx.lineWidth=2;ctx.stroke();
-      }else if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type]);
-      else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality);
+      }else if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type],viewport.ink);
+      else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality,viewport.ink);
     }
     if(enemies.some(e=>e.survival&&!e.dead))drawHitPoint(ctx,player,simTick);
+    else if(frame.ability?.precision)drawHitPoint(ctx,player,simTick,true);
     const poweredAuto=weaponStates.filter(w=>w.mode==='auto'&&w.damage>0&&w.energyCost>0);
     if (poweredAuto.length&&player.energy+1e-9<Math.min(...poweredAuto.map(w=>w.energyCost))) {
       ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy<1?'未安装电池 · 武器缺少能源':poweredAuto.every(w=>w.energyCost>maxEnergy)?'电池容量不足 · 武器缺少能源':'能源不足 · 等待充能', W / 2, H - 45);

@@ -1,3 +1,4 @@
+import { HULL_TYPES, normalizeHullType } from './hull-types.js';
 import { CATALOG } from './catalog.js';
 import { resolveItem } from './equipment.js';
 import { itemRarityStyle } from './item-presentation.js';
@@ -27,7 +28,11 @@ export function renderWeaponBindings(state,item) {
 
 /** One stable set of DOM buttons; live telemetry updates only labels and fills. */
 export function renderWeaponHotbar(state) {
-  return `<div class="weapon-hotbar" id="weapon-hotbar" role="group" aria-label="快捷武器 Q E R T">${WEAPON_KEYS.map(key=>{
+  const hull=HULL_TYPES[normalizeHullType(state.ship?.hullType)];
+  return `<div class="weapon-hotbar" id="weapon-hotbar" role="group" aria-label="舰型能力与快捷武器 Q E R T">
+    <button type="button" id="hull-ability" class="weapon-hotkey hull-ability" data-action="activate-ability" aria-keyshortcuts="Space" title="${esc(hull.name+' · '+hull.description)}" disabled>
+      <kbd>空格</kbd><strong>${esc(hull.abilityName)}</strong><span class="hotkey-state">就绪</span><i class="hotkey-charge" aria-hidden="true"></i>
+    </button>${WEAPON_KEYS.map(key=>{
     const item=state.items.find(i=>i.id===state.weaponBindings?.[key]),def=item&&resolveItem(item),available=installed(item)&&isWeaponDefinition(def);
     return `<button type="button" class="weapon-hotkey ${available?'bound':'empty'}" data-action="hotkey-fire" data-slot="${key}" data-module-id="${esc(item?.id)}" aria-label="${key.toUpperCase()} ${def?esc(def.name):'未绑定'}" style="${itemRarityStyle(def)}" disabled><kbd>${key.toUpperCase()}</kbd>${def?`<span class="hotkey-art">${moduleArt(item.type)}</span>`:''}<strong>${available?esc(def.name):def?'未安装':'未绑定'}</strong><span class="hotkey-state">${available?'等待遥测':def?'货仓中':'选择武器绑定'}</span><i class="hotkey-charge" aria-hidden="true"></i></button>`;
   }).join('')}</div>`;

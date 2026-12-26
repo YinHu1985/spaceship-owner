@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
+import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from '../src/combat-world.js';
 import { createBattleEnvironment, getSurfacePatch } from '../src/battle-environment.js';
 import { planAutopilot } from '../src/autopilot.js';
 
@@ -85,9 +86,10 @@ test('surface targets take ordinary beam, kinetic and missile fire as well as EM
     const weapon={id:'test-gun',attackType:['emp','sustained'].includes(attack)?'beam':attack,damage:100000,interval:1,energyCost:0,mode:'manual',...(['emp','sustained'].includes(attack)?{behavior:attack,width:200}:{} )};
     const battle=startCombat(canvas,{stats:{...durable,speed:10000,weapons:[weapon]},hull:durable.maxHull,encounter});
     advance(7);const e=battle.snapshot().enemies.find(e=>e.surface);assert.ok(e);
-    const scale=Math.min(bounds.width/720,bounds.height/900),offset=(bounds.width-720*scale)/2;
+    const scale=Math.min(bounds.width/W,bounds.height/H);
+    const offsetX=(bounds.width-W*scale)/2,offsetY=(bounds.height-H*scale)/2;
     // Approach just behind the turret so no aircraft can absorb the test shot.
-    fire('canvas','pointerdown',{pointerId:1,clientX:offset+e.x*scale,clientY:(e.y+65)*scale});advance(.1);
+    fire('canvas','pointerdown',{pointerId:1,clientX:offsetX+e.x*scale,clientY:offsetY+(e.y+65)*scale});advance(.1);
     fire('canvas','pointerup',{pointerId:1});
     assert.ok(battle.snapshot().enemies.some(t=>t.surface),'flying over ground does not ram it');
     assert.equal(battle.manualFire('test-gun').ok,true);advance(.5);
@@ -110,12 +112,12 @@ test('terrain and ground combat are identical at 60/120fps, 1×/4× and low qual
 });
 
 test('all pilots can fly over ground bodies and still react to their projectiles',()=>{
-  const player={x:360,y:750,hull:100,energy:100},ground={x:360,y:778,r:23,hp:100,modelId:'turret',surface:true};
+  const player={x:W/2,y:H-150,hull:100,energy:100},ground={x:W/2,y:H-122,r:23,hp:100,modelId:'turret',surface:true};
   for(const level of [1,2,3]){
-    const args={level,player,speed:300};
+    const args={level,player,speed:300,width:W,height:H};
     const plain=planAutopilot(args),overGround=planAutopilot({...args,enemies:[ground]});
     assert.equal(overGround.x,plain.x);assert.equal(overGround.y,plain.y);
-    const shot=planAutopilot({...args,enemies:[ground],bullets:[{x:360,y:700,vx:0,vy:240,r:4,type:'kinetic'}]});
+    const shot=planAutopilot({...args,enemies:[ground],bullets:[{x:W/2,y:H-200,vx:0,vy:240,r:4,type:'kinetic'}]});
     assert.notEqual(shot.x,overGround.x);
   }
 });

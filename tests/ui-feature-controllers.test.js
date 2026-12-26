@@ -84,14 +84,14 @@ class Control extends EventTarget {
   addEventListener(type,handler,options){this.handlers.add(handler);super.addEventListener(type,handler,options);}
   removeEventListener(type,handler,options){this.handlers.delete(handler);super.removeEventListener(type,handler,options);}
 }
-function mapFixture(animateStep){
+function mapFixture(animateStep,{elements={},window={matchMedia:()=>({matches:false})}}={}){
   const state=createGame(17),ui={node:'n2',mapView:'local',sector:1,modal:null,buy:[],sell:[]};
   const node=new Control({node:'n1'}),sector=new Control({sectorSelect:'2'}),zoom=new Control({mapAction:'zoom-in'});
   const cameras=[],calls={renders:0,notices:[],moves:0,animations:0};
   const controller=createMapController({
     getState:()=>state,getUI:()=>ui,
-    document:{hidden:false,querySelector:()=>null,querySelectorAll:selector=>({'[data-node]':[node],'[data-sector-select]':[sector],'[data-map-action]':[zoom]}[selector]||[])},
-    window:{matchMedia:()=>({matches:false})},preferences:createMapPreferences(null),audio:{play(){}},
+    document:{hidden:false,querySelector:selector=>elements[selector]||null,querySelectorAll:selector=>({'[data-node]':[node],'[data-sector-select]':[sector],'[data-map-action]':[zoom]}[selector]||[])},
+    window,preferences:createMapPreferences(null),audio:{play(){}},
     act:()=>calls.moves++,render:()=>calls.renders++,notify:message=>calls.notices.push(message),showModal(){},
     animateStep(...args){calls.animations++;return animateStep?.(...args)??Promise.resolve(true);},
     createViewport(_view,options){
@@ -101,6 +101,24 @@ function mapFixture(animateStep){
   });
   return {controller,state,ui,node,sector,zoom,cameras,calls};
 }
+
+test('departure keeps the first hop in focus on a fully visible phone landscape chart',async()=>{
+  for(const [width,height,top,bottom,expected] of [[568,260,45,255,0],[568,260,-80,210,1],[568,260,45,530,1],[390,844,100,720,1]]){
+    let jumps=0;
+    const {controller}=mapFixture(undefined,{
+      window:{matchMedia:()=>({matches:true}),innerWidth:width,innerHeight:height},
+      elements:{
+        '.galaxy-panel':{getBoundingClientRect:()=>({top,bottom})},
+        '#galaxy':{scrollIntoView:()=>jumps++},
+      },
+    });
+    const start=controller.begin();
+    assert.ok(start.ok);
+    assert.equal(jumps,expected);
+    controller.destroy();
+    await start.finished;
+  }
+});
 
 test('rebinding a map releases the previous camera and event handlers',()=>{
   const {controller,ui,node,sector,zoom,cameras,calls}=mapFixture();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/voyage.js';
+import { hullDimensions } from '../src/ship-config.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { computeStats } from '../src/ship-stats.js';
 import { createSynergyView, synergyItemDecoration, synergyContactEdges, renderSynergyConnections, renderSynergyDetails } from '../src/synergy-view.js';
@@ -10,6 +11,8 @@ import { renderCargoGrid } from '../src/cargo-ui.js';
 
 function fixture(){
   const state=createGame(438);state.items=[];
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,3).main.height;
   const gun=createOwnedItem(state,'beam',2,2),battery=createOwnedItem(state,'battery',3,2);
   state.items.push(gun,battery);
   return {state,gun,battery};
@@ -84,6 +87,6 @@ test('view projection never invents relations and cargo grids never inherit acti
   const {state,gun,battery}=fixture(),empty=createSynergyView(state,{synergies:[]},gun.id);
   assert.equal(empty.modules.size,0);assert.equal(renderSynergyConnections(empty,8,7),'');
   assert.equal(renderSynergyDetails(empty,gun.id),'');
-  const html=renderCargoGrid({items:[{...battery,x:null,y:null,cargoX:0,cargoY:0}],width:8,height:6});
+  const html=renderCargoGrid({items:[{...battery,x:null,y:null,cargoX:0,cargoY:0}]});
   assert.doesNotMatch(html,/data-synergy-active|slot-synergy-marker/);
 });

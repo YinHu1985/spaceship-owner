@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { updateSurvival, SURVIVAL_TICKS } from '../src/combat-survival.js';
+import { fleetPressure } from '../src/combat-fleet.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from '../src/combat-world.js';
 
 const entrance = 90;
@@ -9,6 +10,7 @@ const ship = () => ({ x:W/2, y:-100, hp:3000, maxHp:3000 });
 
 function simulate(difficulty, options = {}) {
   const boss = ship(), live = [], rows = [], sequence = [], phases = new Set();
+  const pilotY=options.pilotY??H-120;
   let peak = 0;
   for (let tick = 1; tick <= lifetime; tick++) {
     boss.y += (145 - boss.y) * 1.7 * STEP;
@@ -44,7 +46,7 @@ function simulate(difficulty, options = {}) {
       b.y += b.vy * STEP;
       b.life -= STEP;
       if (b.life <= 0) live.splice(i,1);
-      else if (Math.abs(b.y - (H-120)) < 24) near.push({x:b.x,dy:b.y - (H-120)});
+      else if (Math.abs(b.y - pilotY) < 24) near.push({x:b.x,dy:b.y - pilotY});
     }
     rows.push(near);
     if (!boss.hp) break;
@@ -95,14 +97,24 @@ function reachablePositions(rows) {
   return starts;
 }
 
-test('all density tiers leave a steerable route even at base speed without exhausting the 160-shot budget', () => {
-  let previousCount = 0;
+test('all density tiers leave a steerable route at base speed without exhausting the solo projectile budget', () => {
+  const {hostileLimit}=fleetPressure(0,false,0);
+  const minimum={spiral:400,curtain:240,binary:400};
+  let previousPeak=0;
   for (const difficulty of [1,5,10]) {
-    const {rows,sequence,peak} = simulate(difficulty);
-    assert.ok(peak >= 120 && peak <= 160, 'no volley may be clipped');
-    assert.ok(sequence.length > previousCount);
-    previousCount = sequence.length;
-    assert.ok(reachablePositions(rows).size > 0, 'unreachable at difficulty '+difficulty);
-    assert.ok(rows.some(row => row.some(p => Math.hypot(p.x - W / 2,p.dy) < 10)));
+    const {sequence,peak} = simulate(difficulty);
+    // Count before despawn, without subtracting any hits, EMPs or interception.
+    assert.ok(peak >= 160 && peak > previousPeak && peak < hostileLimit, 'no volley may be clipped');
+    previousPeak=peak;
+    for(const pattern of Object.keys(minimum)){
+      const count=sequence.filter(b=>b.pattern===pattern).length;
+      assert.ok(count>minimum[pattern],pattern+' density at difficulty '+difficulty);
+      minimum[pattern]=count;
+    }
+    for(const pilotY of [H-60,H-120,H-200]){
+      const {rows}=simulate(difficulty,{pilotY});
+      assert.ok(reachablePositions(rows).size > 0, 'unreachable at difficulty '+difficulty+' and y='+pilotY);
+      assert.ok(rows.some(row => row.some(p => Math.hypot(p.x - W / 2,p.dy) < 10)));
+    }
   }
 });

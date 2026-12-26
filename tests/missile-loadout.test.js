@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG, createGame, computeStats, resolveItem, setItemMode, placeItem, toCargo, canPlace } from '../src/domain.js';
+import { CATALOG, createGame, computeStats, resolveItem, setItemMode, placeItem, toCargo, canPlace, hullDimensions } from '../src/domain.js';
 import { makeItemInstance } from '../src/item-instances.js';
 import { previewLoadout } from '../src/loadout-preview.js';
 import { effectiveVolleyDamage } from '../src/combat-damage.js';
@@ -16,6 +16,8 @@ const item = (id, type, x, y, source = {}) => makeItemInstance(type, { id, x, y,
 });
 function game(items) {
   const state = createGame(739);
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,3).main.height;
   state.items = items;
   state.pendingLoot = [];
   for (const module of items.filter(module => module.x !== null)) {
@@ -85,7 +87,7 @@ test('only the highest active adjacent salvo tier applies, including duplicate m
   const state = game([
     item('launcher', 'missile', 2, 2),
     item('green-a', tiers[0].type, 4, 2), item('green-b', tiers[0].type, 3, 4),
-    item('blue', tiers[1].type, 2, 0), item('purple', tiers[2].type, 1, 2),
+    item('blue', tiers[1].type, 3, 0), item('purple', tiers[2].type, 1, 2),
   ]);
   for (const [disabled, expected] of [[null, tiers[2]], ['purple', tiers[1]], ['blue', tiers[0]], ['green-a', tiers[0]]]) {
     if (disabled) assert.equal(setItemMode(state, disabled, 'off').ok, true);

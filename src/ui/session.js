@@ -3,7 +3,10 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   let state = initialState, hasSave = initialHasSave;
   const snapshot = () => ({
     credits: state.credits, scrap: state.scrap,
-    ids: new Set([...state.items, ...(state.pendingLoot || [])].map(item => item.id)),
+    // Docking a module or changing flagship moves already-owned items between
+    // two inventories. Neither is an income event.
+    ids: new Set([...state.items, ...(state.pendingLoot || []),
+      ...(state.fleet?.ships || []).flatMap(entry=>entry.items)].map(item => item.id)),
   });
   let baseline = snapshot();
   function persist() {

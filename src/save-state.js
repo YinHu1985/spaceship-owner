@@ -1,7 +1,9 @@
+import { importSingleShip, validateFleet } from './fleet-save.js';
+import { HULL_TYPES } from './hull-types.js';
 /** Platform-independent save validation and normalization, performed in place. */
 import { CATALOG, COMMODITY_TYPES } from './catalog.js';
 import { isWeaponDefinition } from './weapon-profiles.js';
-import { SHIP_CONFIGURATIONS, configurationDimensions } from './ship-config.js';
+import { hullDimensions, FLEET_CARGO } from './ship-config.js';
 import { SHIP_COLORS } from './ship-identity.js';
 import { getCargoItems, getCargoSize, packCargoPartial, validCargoLayout } from './cargo.js';
 import { validNpcState } from './npcs.js';
@@ -97,25 +99,27 @@ function validSave(s) {
   if(!['credits','scrap','hull','fuel','day','sector'].every(k=>Number.isFinite(s[k])&&s[k]>=0))return false;
   if(!['day','sector'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=1)||s.credits>1e12||s.scrap>1e12)return false;
   if(typeof s.ship.name!=='string'||s.ship.name.length>80)return false;
+  if(s.ship.hullType===undefined)s.ship.hullType='spinal';
+  if(typeof s.ship.hullType!=='string'||!Object.hasOwn(HULL_TYPES,s.ship.hullType))return false;
   if(s.ship.color===undefined)s.ship.color='teal';
   if(typeof s.ship.color!=='string'||!Object.hasOwn(SHIP_COLORS,s.ship.color))return false;
-  if(s.ship.configuration===undefined)s.ship.configuration='balanced';
-  if(!Object.hasOwn(SHIP_CONFIGURATIONS,s.ship.configuration)||s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
+  if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
   if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;
-  const dimensions=configurationDimensions(s.ship.configuration,s.ship.upgrades.grid);
+  const dimensions=hullDimensions(s.ship.hullType,s.ship.upgrades.grid);
+  if(s.fleet===undefined&&!importSingleShip(s,dimensions))return false;
   if(s.ship.gridHeight!==dimensions.main.height)return false;
   if(!validCampaign(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
   const legacyCargo=s.cargo===undefined;
-  if(legacyCargo)s.cargo={width:dimensions.cargo.width,height:dimensions.cargo.height,version:1};
-  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==dimensions.cargo.width||s.cargo.height!==dimensions.cargo.height)return false;
+  if(legacyCargo)s.cargo={width:FLEET_CARGO.width,height:FLEET_CARGO.height,version:1};
+  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==FLEET_CARGO.width||s.cargo.height!==FLEET_CARGO.height)return false;
   if(s.pendingLoot===undefined)s.pendingLoot=[];
   if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
   const ids=new Set();
   for(const item of s.items) {
     if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
     ids.add(item.id);
-    if(item.x===null&&item.y===null)continue;
+    if(item.type==='siegebeam'||item.x===null&&item.y===null)continue;
     if(!canPlace(s,item,item.x,item.y,item.rotation,item.id))return false;
   }
   for(const item of s.pendingLoot){
@@ -123,6 +127,11 @@ function validSave(s) {
     if(item.cargoX!=null||item.cargoY!=null)return false;
     item.cargoX=null;item.cargoY=null;ids.add(item.id);
   }
+  // The old starter lance is now built into the spinal hull. The binding
+  // validator below releases only slots that pointed to removed items.
+  s.items=s.items.filter(item=>item.type!=='siegebeam');
+  s.pendingLoot=s.pendingLoot.filter(item=>item.type!=='siegebeam');
+  delete s.siegebeamGrant;
   if(s.weaponBindings===undefined)s.weaponBindings={q:null,e:null,r:null,t:null};
   if(!s.weaponBindings||typeof s.weaponBindings!=='object'||Array.isArray(s.weaponBindings)||Object.keys(s.weaponBindings).some(key=>!WEAPON_SHORTCUTS.includes(key)))return false;
   const bound=new Set();
@@ -131,6 +140,7 @@ function validSave(s) {
     if(id!==null&&(!s.items.some(item=>item.id===id&&isWeaponDefinition(CATALOG[item.type]))||bound.has(id)))s.weaponBindings[key]=null;
     else {s.weaponBindings[key]=id;if(id!==null)bound.add(id);}
   }
+  if(!validateFleet(s,ids,safeId))return false;
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
   if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||(!s.encounter.occupation&&!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type))||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
@@ -191,15 +201,6 @@ function validSave(s) {
       log(s,`舰载系统更新：获得${CATALOG.ai_basic.name}，请在收取窗口装入货仓。`);
     }
     s.aiModuleGrant=hasGift||s.pendingLoot.some(item=>CATALOG[item.type].category==='ai');
-  }
-  // The unique weapon is granted once, through the normal visible collection flow.
-  if(s.siegebeamGrant!==true){
-    const hasGift=[...s.items,...s.pendingLoot].some(item=>item.type==='siegebeam');
-    if(!hasGift&&s.pendingLoot.length<5000){
-      queueLoot(s,createOwnedItem(s,'siegebeam'));
-      log(s,'舰载系统更新：获得专属高能粒子光矛，请在收取窗口装入货仓。');
-    }
-    s.siegebeamGrant=hasGift||s.pendingLoot.some(item=>item.type==='siegebeam');
   }
   normalizeNpcStocks(s);
   if(legacyCargo){

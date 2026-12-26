@@ -1,5 +1,6 @@
 /** The challenger card and its loadout both describe the ship used by the duel. */
 import { ARENA_OPPONENTS, createArenaRival } from '../../arena-roster.js';
+import { HULL_TYPES } from '../../hull-types.js';
 import { ARENA_SECONDS } from '../../arena-combat.js';
 import { icon, moduleArt, shipArt } from '../../art.js';
 import { itemDisplayName } from '../../item-presentation.js';
@@ -47,7 +48,7 @@ function loadout(current, rival, stats) {
   }
   return `<aside class="panel arena-loadout">
     ${panelHead(current.name+'号 · '+current.style)}
-    <p>${esc(current.description)}</p>
+    <p><b>${HULL_TYPES[rival.ship.hullType].name} · ${HULL_TYPES[rival.ship.hullType].abilityName}</b><br>${esc(current.description)}</p>
     <ul aria-label="对手舰装">${Array.from(equipment.values(),({item,count})=>`
       <li style="${rarityStyle(item)}">${moduleArt(item.type)} ${esc(itemDisplayName(item))}
         ${count>1?`<b>× ${count}</b>`:''}</li>`).join('')}

@@ -2,12 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,moveTo} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
+import {createInputController} from '../src/ui/controllers/input-controller.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
 import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {getRefitInfo} from '../src/refit.js';
 import {autoArrangeCargo} from '../src/inventory.js';
+import {buyShip,toggleEscort} from '../src/fleet.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
 function browserFixture(){
@@ -58,6 +60,34 @@ function browserFixture(){
   }
   return {document,window,roots,timers,click};
 }
+
+test('a second thumb fires each hotkey or ability once, with or without a compatibility click',()=>{
+  const browser=browserFixture(),shots=[],ui={screen:'game',modal:null};
+  const input=createInputController({...browser,getUI:()=>ui,battle:{isActive:()=>true},
+    inventory:{hasDrag:()=>false},audio:{unlock(){},play(){}},
+    router:{dispatch:name=>shots.push(name)}});
+  input.mount();
+  for(const action of ['hotkey-fire','activate-ability']){
+    const target={dataset:{action},getAttribute:()=>null,closest:q=>q==='[data-action]'?target:null};
+    const down=()=>browser.document.emit('pointerdown',{target,pointerType:'touch',isPrimary:false});
+    const click=detail=>browser.document.emit('click',{target,detail});
+    down();
+    assert.deepEqual(shots,[action]);
+    click(1);
+    assert.deepEqual(shots,[action]);
+    down();down();
+    assert.equal(shots.length,3);
+    click(0); // keyboard activation
+    browser.document.emit('pointerdown',{target,pointerType:'mouse'});click(1);
+    assert.equal(shots.length,5);
+    target.disabled=true;down();target.disabled=false;click(1);
+    ui.modal='settings';down();ui.modal=null;
+    assert.equal(shots.length,5);
+    shots.length=0;
+  }
+  input.destroy();
+  assert.equal(browser.document.listenerCount(),0);
+});
 
 function serviceFixture(){
   const calls={audioDestroyed:0,filesDestroyed:0,sounds:[],scenes:[],exports:[],saves:0};
@@ -275,7 +305,7 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   browser.click('cargo-arrange');
   assert.equal(browser.roots['modal-root'].innerHTML,'','a loadout render cannot reopen the blocking briefing');
   assert.equal(beam.mode,'manual');
-  for(const page of ['commercial','trade','upgrade','refit']){
+  for(const page of ['commercial','trade','upgrade','refit','fleet']){
     browser.click('nav',{page});
     assert.match(browser.roots.app.innerHTML,/page-hangar/);
     assert.equal(browser.roots['modal-root'].innerHTML,'');
@@ -414,19 +444,24 @@ test('enhancing preserves the workbench scroll only for the selected item',()=>{
   app.destroy();
 });
 
-test('star chart and ship management are primary actions, the reference stays with help',()=>{
+test('star chart, ships and formation are primary actions, the reference stays with help',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const app=createGameApplication({...browser,...services,state,hasSave:true});
   const html=()=>browser.roots.app.innerHTML;
   app.mount();browser.click('continue-game');
   assert.ok(html().includes('page-map'));
   const menu=html().match(/<nav[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar']);
+  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar','fleet']);
   assert.ok(html().includes('aria-label="辅助功能"'));
   assert.ok(html().includes('aria-label="图鉴"'));
   browser.click('nav',{page:'commercial'});
   browser.click('visit-facility',{facility:'yard'});
-  assert.ok(html().includes('舰体升级与构型'));
+  assert.ok(html().includes('编队与购舰'));
+  assert.ok(html().includes('舰体升级'));
+  browser.click('nav',{page:'fleet'});
+  assert.match(html(),/page-fleet/);
+  assert.match(html(),/返回船坞/);
+  assert.doesNotMatch(html(),/aria-label="舰船管理"/);
   assert.ok(!html().includes('npc-talk'));
   for(const page of ['upgrade','hangar','refit']){
     browser.click('nav',{page});
@@ -444,6 +479,159 @@ test('star chart and ship management are primary actions, the reference stays wi
   browser.click('nav',{page:'map'});
   browser.click('nav',{page:'hangar'});
   assert.ok(!html().includes('返回船坞'));
+  app.destroy();
+});
+
+test('registration keeps the chosen flagship and fleet browsing never replaces it',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML,html=()=>browser.roots.app.innerHTML;
+  app.mount();browser.click('new-game');
+  browser.click('new-ship-hull',{hullType:'assault'});
+  assert.doesNotMatch(browser.roots['title-root'].innerHTML,/构型|new-ship-configuration/);
+  browser.click('start-new-game');
+  assert.match(modal(),/突击舰 · .*涂装/);
+  assert.doesNotMatch(modal(),/构型/);
+  browser.click('confirm-new-game');browser.click('close-modal');
+  browser.click('nav',{page:'upgrade'});
+  assert.match(html(),/data-hull-model="assault"/);
+  assert.doesNotMatch(html(),/构型|ship-configuration/);
+  assert.match(html(),/舰队货仓 <b>8 × 8/);
+  assert.doesNotMatch(html(),/data-action="fleet"|data-ship-picker/);
+  browser.click('nav',{page:'fleet'});
+  assert.equal(modal(),'');
+  assert.match(html(),/旗舰<span> · 突击舰/);
+  const saves=services.calls.saves;
+  browser.click('fleet-offer',{hullType:'guardian'});
+  assert.match(html(),/定向防御/);
+  assert.match(html(),/data-action="fleet-buy"[^>]*disabled/);
+  browser.click('fleet');
+  assert.match(html(),/data-hull-model="assault"/);
+  assert.equal(services.calls.saves,saves);
+  browser.click('fleet-outfit',{shipId:'ship-1'});
+  assert.equal(modal(),'');
+  assert.match(html(),/突击舰 · 过载冲撞/);
+  app.destroy();
+});
+
+test('fleet actions buy and manage a specific ship, stay on the formation page and persist every command once',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(43);
+  state.credits=34000;state.scrap=500;state.fleet.parts.phase=12;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML,html=()=>browser.roots.app.innerHTML;
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'upgrade'});
+  const saves=services.calls.saves, former=state.ship.id;
+  browser.click('fleet-buy',{hullType:'phase'});
+  assert.equal(state.fleet.ships.length,0,'commands require the formation page');
+  browser.click('nav',{page:'fleet'});browser.click('fleet-offer',{hullType:'phase'});
+  browser.click('fleet-buy',{hullType:'phase'});
+  const entry=state.fleet.ships[0],shipId=entry.ship.id;
+  assert.equal(modal(),'');
+  assert.ok(html().includes('data-action="fleet-escort" data-ship-id="'+shipId+'"'));
+  browser.click('fleet-escort',{shipId});
+  assert.deepEqual(state.fleet.wingIds,[shipId]);
+  assert.match(html(),/撤下僚舰/);
+  entry.hull=1;
+  browser.click('fleet',{shipId});
+  assert.match(html(),/data-action="fleet-repair"/);
+  browser.click('fleet-repair',{shipId});
+  assert.equal(entry.hull,120);
+  browser.click('fleet-pilot',{shipId});
+  assert.equal(state.ship.id,shipId);
+  assert.match(html(),/旗舰<span> · 相位舰/);
+  assert.deepEqual(state.fleet.wingIds,[former]);
+  browser.click('fleet',{shipId:former});browser.click('fleet-escort',{shipId:former});
+  assert.deepEqual(state.fleet.wingIds,[]);
+  assert.equal(services.calls.saves,saves+5);
+  browser.click('fleet',{shipId});browser.click('fleet-upgrades',{shipId});
+  assert.equal(modal(),'');
+  assert.match(browser.roots.app.innerHTML,/data-hull-model="phase"/);
+  browser.click('upgrade',{key:'grid'});
+  assert.match(modal(),/相位舰零件/);
+  browser.click('buy-upgrade',{key:'grid',shipId});
+  assert.equal(state.ship.upgrades.grid,1);
+  assert.equal(state.fleet.ships[0].ship.upgrades.grid,0);
+  app.destroy();
+});
+
+test('the ship selector targets the correct bay, bindings, repairs and upgrade without changing the formation',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(44);
+  state.credits=45000;state.scrap=500;state.fleet.parts.guardian=12;state.fleet.parts.phase=12;
+  const flagship=state.ship, shipId=buyShip(state,'guardian').shipId, standby=buyShip(state,'phase').shipId;
+  toggleEscort(state,shipId);
+  const [wing,reserve]=state.fleet.ships;
+  wing.hull=58;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'hangar'});
+  const saves=services.calls.saves;
+  assert.ok(html().includes('aria-label="下一艘"')&&html().includes('aria-label="上一艘"'));
+  assert.ok(html().includes('value="'+standby+'"'));
+  browser.document.emit('change',{target:{dataset:{},matches:q=>q==='select[data-ship-picker]',value:shipId}});
+  assert.ok(html().includes('value="'+shipId+'" selected'));
+  assert.match(html(),/data-hull-model="guardian"/);
+  const beam=wing.items.find(i=>i.type==='beam');
+  const inBay=id=>html().includes('data-item="'+id+'"');
+  assert.ok(inBay(beam.id)&&!inBay(state.items.find(i=>i.type==='beam').id));
+  const item={dataset:{item:beam.id},closest:q=>q==='[data-item]'?item:null};
+  browser.document.emit('click',{target:item});
+  assert.equal(services.calls.saves,saves);
+  assert.match(html(),/data-action="store"/);
+  browser.click('module-mode',{moduleId:beam.id,mode:'off'});
+  assert.equal(beam.mode,'off');
+  browser.click('bind-weapon',{moduleId:beam.id,slot:'q'});
+  assert.equal(wing.weaponBindings.q,beam.id);
+  assert.equal(state.weaponBindings.q,null);
+  browser.click('store',{moduleId:beam.id});
+  assert.equal(modal(),'','moving a module between holds is not an income event');
+  assert.ok(!wing.items.includes(beam)&&state.items.includes(beam)&&beam.x===null);
+  browser.click('select-ship',{shipId:standby});
+  assert.match(html(),/data-hull-model="phase"/);
+  assert.ok(html().includes('data-action="refit-open" data-module-id="'+beam.id+'"'),'the shared item stays selected');
+  browser.click('select-ship',{shipId});
+  browser.click('nav',{page:'upgrade'});
+  assert.ok(html().includes('value="'+shipId+'" selected'));
+  browser.click('repair');
+  assert.equal(wing.hull,120);
+  browser.click('upgrade',{key:'grid'});
+  assert.ok(modal().includes(wing.ship.name)&&modal().includes('data-ship-id="'+shipId+'"'));
+  browser.click('buy-upgrade',{key:'grid',shipId:flagship.id});
+  assert.match(modal(),/确认升级/);
+  browser.click('buy-upgrade',{key:'grid',shipId});
+  assert.equal(wing.ship.upgrades.grid,1);
+  assert.equal(flagship.upgrades.grid,0);
+  assert.equal(reserve.ship.upgrades.grid,0);
+  assert.equal(services.calls.saves,saves+5);
+  browser.click('select-ship',{shipId:standby});
+  browser.click('nav',{page:'fleet'});
+  assert.ok(html().includes('data-action="fleet-outfit" data-ship-id="'+standby+'"'));
+  browser.click('fleet-outfit',{shipId:standby});
+  assert.match(html(),/data-hull-model="phase"/);
+  assert.equal(state.ship,flagship);
+  assert.deepEqual(state.fleet.wingIds,[shipId]);
+  browser.click('nav',{page:'map'});browser.click('nav',{page:'hangar'});
+  assert.ok(html().includes('value="'+flagship.id+'" selected'));
+  app.destroy();
+});
+
+test('preflight lists only deployed ships, and the briefing still describes the flagship',()=>{
+  const browser=browserFixture(),state=createGame(42);
+  state.credits=45000;state.scrap=500;state.fleet.parts.guardian=12;state.fleet.parts.phase=12;
+  const wing=buyShip(state,'guardian').shipId,standby=buyShip(state,'phase').shipId;
+  toggleEscort(state,wing);
+  moveTo(state,'n2');
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();browser.click('continue-game');
+  const intro=modal();
+  browser.click('encounter-loadout');
+  assert.match(html(),/data-page="fleet" disabled/);
+  assert.ok(!html().includes('value="'+standby+'"'));
+  browser.click('select-ship',{shipId:wing});
+  browser.click('select-ship',{shipId:standby});
+  assert.ok(html().includes('value="'+wing+'" selected'));
+  browser.click('encounter-open');
+  assert.equal(modal(),intro);
   app.destroy();
 });
 

@@ -2,9 +2,11 @@
 import { CATALOG } from '../../catalog.js';
 import { getCargoItems, getCargoSize, cargoShape as getShape } from '../../cargo.js';
 import { resolveItem } from '../../equipment.js';
-import { SHIP_CONFIGURATIONS } from '../../ship-config.js';
+import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { computeStats } from '../../ship-stats.js';
 import { getUpgradeInfo } from '../../shipyard.js';
+import { renderShipCost } from './fleet.js';
+import { renderBayExpansion } from './hull-selector.js';
 import { icon, moduleArt } from '../../art.js';
 import { itemDisplayName as itemName, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
 import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
@@ -64,8 +66,14 @@ export function renderItemHelp(item) {
 }
 
 export function renderUpgrade({state,key}) {
-const level=state.ship.upgrades[key]||0;const info=getUpgradeInfo?.(state,key);const labels={hull:'结构加固',grid:'舱体扩建',scanner:'导航阵列'};
- return `<div class="eyebrow">SHIPYARD UPGRADE</div><h2>${labels[key]} · 等级 ${level+1}</h2><p>${info?.description||{hull:'增加 35 点最大船体，提高战斗容错。',grid:'永久扩大舰载格仓，安装更多模块。',scanner:'增强导航扫描，提高逃离能力。'}[key]}</p><div class="upgrade-price">${info?`${icon('credits',20)} ${fmt(info.credits??info.cost?.credits)} 信用点 &nbsp; ${icon('scrap',20)} ${fmt(info.scrap??info.cost?.scrap)} 合金`:'点击升级会校验并扣除当前等级所需信用点与合金。'}</div><div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" ${info?.maxed||state.credits<info?.credits||state.scrap<info?.scrap?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`;
+ const info=getUpgradeInfo(state,key),labels={hull:'结构加固',grid:'舱体扩建',scanner:'导航阵列'};
+ if(!info)return '';
+ const unavailable=info.maxed||state.credits<info.credits||state.scrap<info.scrap||info.ownedParts<info.parts;
+ return `<div class="eyebrow">${esc(state.ship.name)}号 · ${HULL_TYPES[state.ship.hullType].name}</div>
+   <h2>${labels[key]} · ${info.maxed?'已达上限':'等级 '+(info.level+1)}</h2><p>${esc(info.description)}</p>
+   ${key==='grid'&&!info.maxed?renderBayExpansion(state):''}
+   ${info.maxed?'':renderShipCost(state,state.ship.hullType,info)}
+   <div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" data-ship-id="${esc(state.ship.id)}" ${unavailable?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`;
 }
 
 export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasSave}) {
@@ -75,5 +83,5 @@ export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasS
 
 export function renderNewGameConfirm({ui,config}) {
 
- return `<div class="eyebrow">NEW VOYAGE</div><h2>开始新的航程？</h2><p>${esc(campaignSummary(config))}</p><p>${esc(ui.newShip.name)}号 · ${esc(SHIP_CONFIGURATIONS[ui.newShip.configuration].name)}构型 · ${SHIP_COLORS[ui.newShip.color].name}涂装</p><p>这会替换当前本地存档。如需保留旧航程，可先导出。</p><div class="modal-actions">${button('confirm-new-game','替换存档并开始','','primary')}${button('export','导出旧存档','download','subtle')}${button('close-modal','取消','','subtle')}</div>`;
+ return `<div class="eyebrow">NEW VOYAGE</div><h2>开始新的航程？</h2><p>${esc(campaignSummary(config))}</p><p>${esc(ui.newShip.name)}号 · ${HULL_TYPES[normalizeHullType(ui.newShip.hullType)].name} · ${SHIP_COLORS[ui.newShip.color].name}涂装</p><p>这会替换当前本地存档。如需保留旧航程，可先导出。</p><div class="modal-actions">${button('confirm-new-game','替换存档并开始','','primary')}${button('export','导出旧存档','download','subtle')}${button('close-modal','取消','','subtle')}</div>`;
 }

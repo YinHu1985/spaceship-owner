@@ -15,7 +15,7 @@ import { renderCampaignStatus } from './campaign-intel.js';
 import { renderNodeMenu, renderSectorMenu } from './map-menu.js';
 
 function mapTabs(state,ui) {
-  const locate = button('map-center','定位舰船','target','subtle');
+  const locate = button('map-center','定位舰船','target','subtle','aria-label="定位舰船"');
   if (getCampaignConfig(state).mode==='single') return `${locate}<span class="tag">单星区远征</span>`;
   const tabs = [['local','本区星图'],['sectors','星区总览']];
   return `${locate}<div class="map-view-tabs" role="group" aria-label="星图层级">${tabs.map(([view,label])=>

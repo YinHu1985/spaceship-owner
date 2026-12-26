@@ -40,7 +40,7 @@ export function itemRarityStyle(item,{includeItemColor=false}={}) {
 export function equipmentEffect(item) {
   const d=definition(item);if(!d)return '';
   if(d.cargoOnly)return d.category==='material'?'改造材料 · 单格存储':'贸易货物 · 货仓专用';
-  if(d.weaponModifier)return d.synergy;
+  if(d.weaponModifier)return attachmentEffect(d);
   const effects=Object.entries(d.stats).map(([key,value])=>key==='aiLevel'?AI_NAMES[value]:key==='aiDamageBonus'?`火控伤害 +${pct(value)}%`:key.endsWith('Reduction')?`${ITEM_STAT_LABELS[key]} ${precise(value)}`:key==='regen'?`能量恢复 +${precise(value)}/秒`:key==='repair'?`胜利后恢复 ${value} 船体`:key==='scanner'?`扫描 +${value}（逃离 +${value*4} 个百分点）`:`${ITEM_STAT_LABELS[key]||key} +${precise(value)}`);
   if(d.weapon?.behavior==='emp')return `清除敌弹与非首领单位 · 首领伤害 ${precise(d.stats.beam)} · ${d.weapon.interval}s 充能 · 独立供能`;
   if(d.weapon?.behavior==='sustained')return `照射 ${d.weapon.duration}s · 每 ${d.weapon.tickInterval}s 伤害 ${precise(d.stats.beam)} · ${d.weapon.interval}s 充能 · 独立供能`;
@@ -49,17 +49,39 @@ export function equipmentEffect(item) {
   return effects.length?effects.join(' · '):'通过邻接增强普通光束炮';
 }
 
+/** Give the catalog's effect and adjacency columns distinct information. */
+function attachmentEffect(def) {
+  const m=def.weaponModifier;
+  const rate=`间隔 ×${m.intervalMultiplier??1} · 耗能 ×${m.energyMultiplier??1}`;
+  switch(m.kind){
+    case 'beam_charge': return `光束蓄能 · 单发 ×${m.damageMultiplier} · ${rate}`;
+    case 'missile_cluster': return `母弹可拦截 · ${m.clusterCount} 枚实弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
+    case 'swing_mount': return `往复扫射 ±${Math.round(m.swingAngle*180/Math.PI)}° · ${rate}`;
+    case 'linked_fire': return `剩余冷却 −${pct(m.linkBoost)}% · 每门每轮限一次 · 仍须耗电`;
+    case 'beam_ripple': return `波宽 ${m.rippleMaxWidth} · 至多 ${m.rippleMaxTargets} 个目标 · ${rate}`;
+    case 'kinetic_spread': return `${m.projectileCount} 枚实弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
+    case 'missile_salvo': return `${m.projectileCount} 枚导弹 × ${pct(m.damageMultiplier)}% · ${rate}`;
+    case 'missile_side': return `侧向发射 · 额外 ${m.additionalProjectiles} 枚导弹 · ${rate}`;
+    default: return def.synergy;
+  }
+}
+
 /** Effective firing-profile labels, used only where a mounted loadout is available. */
 export function weaponVolleyText(weapon) {
-  const count=weapon.projectileCount||1;
+  const count=weapon.clusterCount||weapon.projectileCount||1;
   return count>1?`${precise(weapon.damage)} × ${count} 枚 / 轮`:`${precise(weapon.damage)} / ${weapon.behavior==='sustained'?'段':'次'}`;
 }
 
 export function weaponPatternText(weapon, family=weapon.family) {
   if(family==='drone')return '每舱 1 架僚机 · 独立发射光束';
-  if(weapon.projectilePattern==='ripple')return `扩展波纹 · 每圈最多命中 ${weapon.rippleMaxTargets} 个目标`;
-  if(weapon.projectilePattern==='spread')return `扇形散射 · ${Math.round(weapon.spreadAngle*180/Math.PI)}° · ${weapon.projectileCount} 发 / 轮`;
-  if(weapon.launchMode==='side')return `侧向制导 · ${weapon.projectileCount||1} 枚 / 轮`;
-  if((weapon.projectileCount||1)>1)return `多目标齐射 · ${weapon.projectileCount} 枚 / 轮`;
-  return '';
+  const labels=[];
+  if(weapon.chargeTime)labels.push('蓄能光束');
+  if(weapon.swingAngle)labels.push(`摆动扫射 ±${Math.round(weapon.swingAngle*180/Math.PI)}°`);
+  if(weapon.clusterCount)labels.push(`集束导弹 · 分裂为 ${weapon.clusterCount} 枚实弹`);
+  else if(weapon.projectilePattern==='ripple')labels.push(`扩展波纹 · 每圈最多命中 ${weapon.rippleMaxTargets} 个目标`);
+  else if(weapon.projectilePattern==='spread')labels.push(`扇形散射 · ${Math.round(weapon.spreadAngle*180/Math.PI)}° · ${weapon.projectileCount} 发 / 轮`);
+  else if(weapon.launchMode==='side')labels.push(`侧向制导 · ${weapon.projectileCount||1} 枚 / 轮`);
+  else if((weapon.projectileCount||1)>1)labels.push(`多目标齐射 · ${weapon.projectileCount} 枚 / 轮`);
+  if(weapon.linkId)labels.push(`联动火控 · 剩余冷却 −${pct(weapon.linkBoost)}%`);
+  return labels.join(' · ');
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,computeStats,canPlace,CATALOG,resolveItem} from '../src/game.js';
+import {createGame,computeStats,canPlace,CATALOG,resolveItem,hullDimensions} from '../src/game.js';
 import {getBaseWeaponProfile} from '../src/weapon-profiles.js';
 import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
 
@@ -23,7 +23,11 @@ function withCombat(run){
 function loadout(rarity='white',guns=2,reactors=1){
   const state=createGame(31),suffix=rarity==='white'?'':`_${rarity}`;
   state.items=state.items.filter(i=>['beam','cannon','battery','reactor'].includes(i.type));
-  state.items.find(i=>i.type==='cannon').x=6;
+  // Keep the power and adjacency experiment independent of starter packing.
+  state.ship.upgrades.grid=3;
+  state.ship.gridHeight=hullDimensions(state.ship.hullType,3).main.height;
+  const cells={beam:[1,1],cannon:[6,1],battery:[2,1],reactor:[2,3]};
+  for(const item of state.items)[item.x,item.y,item.rotation]=[...cells[item.type],0];
   const beam=state.items.find(i=>i.type==='beam'),reactor=state.items.find(i=>i.type==='reactor');
   for(let i=2;i<guns;i++)state.items.push({...beam,id:`extra-gun-${i}`,x:5+i-2,y:4});
   if(reactors===0)state.items=state.items.filter(i=>i!==reactor);
@@ -116,7 +120,7 @@ test('every cooldown refit level increases actual fire rate and fractional caden
       const module=resolveItem({id:'beam-test',type:'beam',enhancements:{cooldown:level}}),ticks=[];
       const weapon={...module.weapon,id:'beam-test',family:'beam',damage:.0001,mode:'auto'};
       const stats={...loadout(),maxHull:1e8,energy:100000,regen:0,weapons:[weapon]};
-      const battle=startCombat(canvas,{stats,hull:stats.maxHull,autopilot:true,simulationSpeed:speed,encounter:{seed:42,supplyRun:false},onSound:event=>{if(event.type==='weapon')ticks.push(event.tick);}});
+      const battle=startCombat(canvas,{stats,hull:stats.maxHull,autopilot:true,simulationSpeed:speed,encounter:{seed:42,supplyRun:false},onSound:event=>{if(event.type==='weapon'&&event.weaponId===weapon.id)ticks.push(event.tick);}});
       advance(60/speed);assert.equal(battle.snapshot().simTick,3600);battle.destroy();
       return {ticks,interval:weapon.interval};
     });

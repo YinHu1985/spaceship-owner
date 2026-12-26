@@ -1,3 +1,4 @@
+import { orbitOffset } from './combat-hulls.js';
 import { rng } from './random.js';
 
 export const PART_NAMES = Object.freeze({
@@ -45,7 +46,7 @@ export function recoverPart(parts, difficulty) {
   if(!marked) return null;
   const [family,material]=salvage[marked.kind];
   const grade=difficulty>=9?'purple':difficulty>=6?'blue':difficulty>=3?'green':'white';
-  return marked.dead ? 'refit_'+material : grade==='white'?family:family+'_'+grade;
+  return marked.dead ? 'refit_'+material : marked.itemType??(grade==='white'?family:family+'_'+grade);
 }
 
 export function fitBossParts(ship,encounter,index) {
@@ -61,8 +62,7 @@ export function fitBossParts(ship,encounter,index) {
 export function updatePartPositions(ship) {
   for(const [i,part] of ship.parts.entries()){
     if(ship.modelId==='prism'){
-      const angle=i*Math.PI+ship.age*.92;
-      part.dx=Math.cos(angle)*65;part.dy=Math.sin(angle)*65;
+      Object.assign(part,orbitOffset(ship.age,i,65));
     }
     part.x=ship.x+part.dx;part.y=ship.y+part.dy;
   }
@@ -78,6 +78,7 @@ export function interruptBoss(ship,elapsed,duration) {
     ship.phaseUntil=Math.max(ship.attackPhase==='cooling'?ship.phaseUntil:0,ship.stunnedUntil);
     ship.attackPhase='cooling';
   }
+  if(ship.hullType==='spinal')ship.attackPhase=null;
   if(ship.dashPhase) {
     ship.dashPhase='stagger';
     ship.dashUntil=ship.age+duration;

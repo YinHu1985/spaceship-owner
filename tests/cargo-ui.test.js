@@ -7,11 +7,11 @@ const item=(id,type,cargoX,cargoY,rotation=0)=>({id,type,x:null,y:null,cargoX,ca
 const cargoModule=(html,id)=>html.match(new RegExp(`<div [^>]*data-item="${id}"[^>]*>[\\s\\S]*?</div>`))?.[0];
 
 test('cargo exposes exactly its finite cells and persisted module coordinates',()=>{
-  const stored=item('beam-1','beam',5,2),html=renderCargoGrid({items:[stored],width:8,height:6});
-  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,48);
-  assert.match(html,/data-cols="8" data-rows="6"/);
-  assert.match(html,/data-x="7" data-y="5" data-cargo-x="7" data-cargo-y="5"/);
-  assert.doesNotMatch(html,/data-cargo-y="6"/);
+  const stored=item('beam-1','beam',5,2),html=renderCargoGrid({items:[stored]});
+  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,64);
+  assert.match(html,/data-cols="8" data-rows="8"/);
+  assert.match(html,/data-x="7" data-y="7" data-cargo-x="7" data-cargo-y="7"/);
+  assert.doesNotMatch(html,/data-cargo-y="8"/);
   assert.match(cargoModule(html,'beam-1'),/grid-column:6\/span 1;grid-row:3\/span 3/);
   assert.match(cargoModule(html,'beam-1'),/data-inventory="cargo"/);
   assert.equal(stored.cargoX,5);
@@ -20,8 +20,8 @@ test('cargo exposes exactly its finite cells and persisted module coordinates',(
 
 test('trade shows only unstaged inventory without collapsing gaps or growing its cargo',()=>{
   const items=[item('a','beam',0,0),item('b','armor',4,4)],before=structuredClone(items);
-  const html=renderCargoGrid({id:'own-trade-grid',items,width:8,height:6,interaction:'trade',side:'sell',selectedTradeIds:['a'],prices:{b:96}});
-  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,48);
+  const html=renderCargoGrid({id:'own-trade-grid',items,width:8,height:8,interaction:'trade',side:'sell',selectedTradeIds:['a'],prices:{b:96}});
+  assert.equal((html.match(/class="cargo-cell slot-cell"/g)||[]).length,64);
   assert.equal((html.match(/data-trade-id=/g)||[]).length,1);
   assert.doesNotMatch(html,/data-trade-id="a"/);
   assert.match(html,/data-trade-id="b" data-side="sell"/);
