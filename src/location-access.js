@@ -6,6 +6,7 @@ export const PORT_FACILITIES = Object.freeze({
   shop:   { name:'商店街', icon:'cargo', service:'装备 · 贸易货物' },
   market: { name:'自由集市', icon:'trade', service:'冒险者交易' },
   yard:   { name:'船坞', icon:'ship', service:'维修 · 改装' },
+  arena:  { name:'竞技场', icon:'target', service:'模拟对战 · 奖金' },
 });
 
 export function locationAtShip(state) {

@@ -22,6 +22,7 @@ export const HELP_TOPICS = Object.freeze({
   map: '星图与航行',
   sectors: '星区与星门',
   trade: '地点与交易',
+  arena: '星港竞技场',
   upgrade: '舰体与维修',
   refit: '装备改造',
   catalog: '装备与稀有度',
@@ -226,7 +227,7 @@ const TOPIC_SECTIONS = {
     ['舰桥与当前位置', [
       '星图是航行主界面。点击「舰船」打开舱室，还可切换到「舰体」和「装备改造」。右上角「图鉴」可查阅装备与敌舰资料。',
       '野外有「附近人员」时，点击头像即可交谈。联系人以舰船实际位置为准，选中远处星系只能预览目的地。',
-      '抵达空间站后，点击「进入星港」查看全图。商店街有装备商和货物商，自由集市有冒险者，船坞可维修和整备。「港口委托」可查看当地订单。',
+      '抵达空间站后，点击「进入星港」查看全图。商店街有装备商和货物商，自由集市有冒险者，船坞可维修和整备。「港口委托」可查看当地订单，竞技场提供一对一模拟战。',
       '抵达星门后，点击「进入跃迁站」即可在同一界面查看目标星区、执行跃迁或联系附近人员。',
     ]],
     ['地图显示', [
@@ -271,6 +272,17 @@ const TOPIC_SECTIONS = {
       '第一个星区只有前进门，最后一个只有返程门，中间星区各有两道星门。先在本区星图沿航路抵达对应星门，再执行跃迁。',
       '跃迁消耗 1 航行日，抵达相邻星区中通往出发地的星门。可以直接返航，已探索节点、活动恢复时间与地图布局都会保留。',
       '所有星门保持双向连接。启用主线压力时，外缘会先沦陷；占领不会永久删除航路，最终目标始终可达。',
+    ]],
+  ],
+  arena: [
+    ['挑战对手', [
+      '通过星港全图进入竞技场。选中对手可查看舰装、火力和防护数据。开始对战即扣除门票，胜利后收到标示的全额奖金，净收益为奖金减去门票。',
+      '双方按各自的装备满船体、满护盾出场。对手自动驾驶，你可以手动操纵，也能开启自动驾驶并加速观战。双方各在自己的半场飞行。',
+    ]],
+    ['模拟战规则', [
+      '模拟弹药按每次命中独立结算固定减伤，再将剩余伤害降至三分之一。护盾恢复速度也降至三分之一。脉冲可清除来弹，并对对手造成一次伤害。',
+      '击毁对手即获胜。90 秒后按剩余船体占开赛时船体上限的比例判胜，护盾不计入。比例相同或同时击毁为平局，退还门票。',
+      '战损、模块开关和快捷键调整只在本局生效。比赛不推进航行日、委托和主线，也不产生掉落。认输或重新加载存档会结束比赛，门票不退。返回主菜单后点击继续游戏可回到暂停的比赛。',
     ]],
   ],
   trade: [
@@ -367,7 +379,7 @@ const RELATED = {
   campaign:['map','sectors','battle'],
   'enemy-rules': ['battle', 'defense'],
   hangar: ['cargo', 'upgrade', 'refit', 'modes', 'defense'], cargo: ['hangar', 'refit', 'trade', 'battle'], defense: ['hangar', 'battle'], modes: ['battle', 'hangar'],
-  battle: ['enemies', 'modes', 'defense', 'cargo', 'audio'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['cargo', 'map', 'catalog'],
+  battle: ['enemies', 'modes', 'defense', 'cargo', 'audio'], map: ['sectors', 'trade', 'battle'], sectors: ['map', 'battle'], trade: ['cargo', 'map', 'catalog', 'arena'], arena: ['battle','defense','modes'],
   upgrade: ['hangar', 'cargo', 'defense'], refit: ['cargo', 'hangar', 'catalog'], catalog: ['hangar', 'refit', 'trade'],
 };
 const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));

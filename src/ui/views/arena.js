@@ -1,0 +1,83 @@
+/** The challenger card and its loadout both describe the ship used by the duel. */
+import { ARENA_OPPONENTS, createArenaRival } from '../../arena-roster.js';
+import { ARENA_SECONDS } from '../../arena-combat.js';
+import { icon, moduleArt, shipArt } from '../../art.js';
+import { itemDisplayName } from '../../item-presentation.js';
+import { computeStats } from '../../ship-stats.js';
+import { esc, fmt, precise, button, panelHead, rarityStyle } from '../view-helpers.js';
+
+function roster(current) {
+  return `<aside class="panel arena-roster">
+    ${panelHead('选择对手','','<span>难度</span>')}
+    <div class="arena-list">${ARENA_OPPONENTS.map(opponent=>`
+      <button type="button" data-action="arena-select" data-opponent="${esc(opponent.id)}"
+        aria-pressed="${current.id===opponent.id}">
+        <b aria-label="难度 ${opponent.level}">${String(opponent.level).padStart(2,'0')}</b>
+        <span><strong>${esc(opponent.name)}号</strong><small>${esc(opponent.style)}</small></span>
+        ${icon('chevron',15)}
+      </button>`).join('')}
+    </div>
+  </aside>`;
+}
+
+function contender(ship) {
+  return `<div class="arena-contender">
+    <div class="arena-berth">${shipArt(ship)}</div>
+    <strong title="${esc(ship.name)}号">${esc(ship.name)}号</strong>
+  </div>`;
+}
+
+const attributes=[
+  ['maxHull','船体上限'], ['shield','护盾容量'], ['shieldReduction','护盾减伤'],
+  ['armorReduction','装甲减伤'], ['antiAirReduction','防空减伤'], ['totalDps','账面 DPS'],
+];
+function matchup(player, rival) {
+  return `<dl class="arena-stats">${attributes.map(([key,label])=>{
+    const scale=Math.max(player[key],rival[key])||1;
+    const side=value=>`<dd><span>${precise(value)}</span><i aria-hidden="true" style="--amount:${100*value/scale}%"></i></dd>`;
+    return `<div><dt>${label}</dt>${side(player[key])}${side(rival[key])}</div>`;
+  }).join('')}</dl>`;
+}
+
+function loadout(current, rival, stats) {
+  const equipment=new Map();
+  for (const item of rival.items) {
+    if (!equipment.has(item.type)) equipment.set(item.type,{item,count:0});
+    equipment.get(item.type).count++;
+  }
+  return `<aside class="panel arena-loadout">
+    ${panelHead(current.name+'号 · '+current.style)}
+    <p>${esc(current.description)}</p>
+    <ul aria-label="对手舰装">${Array.from(equipment.values(),({item,count})=>`
+      <li style="${rarityStyle(item)}">${moduleArt(item.type)} ${esc(itemDisplayName(item))}
+        ${count>1?`<b>× ${count}</b>`:''}</li>`).join('')}
+    </ul>
+    <dl class="arena-systems">
+      <div><dt>储能</dt><dd>${precise(stats.energy)}</dd></div>
+      <div><dt>供能 / 秒</dt><dd>${precise(stats.regen)}</dd></div>
+      <div><dt>推进性能</dt><dd>${precise(stats.speed)}</dd></div>
+    </dl>
+  </aside>`;
+}
+
+export function renderArena({state,ui,stats=computeStats(state)}) {
+  const current=ARENA_OPPONENTS.find(opponent=>opponent.id===ui.arenaOpponentId)||ARENA_OPPONENTS[0];
+  const rival=createArenaRival(current.id),rivalStats=computeStats(rival);
+  const funded=state.credits>=current.fee;
+  return `<div class="arena-lobby">
+    ${roster(current)}
+    <section class="panel arena-match" aria-label="模拟对战">
+      <div class="arena-terms"><strong>限时 ${ARENA_SECONDS} 秒</strong><span>满船体开局 · 赛后无损 · 无掉落</span></div>
+      <div class="arena-faceoff">${contender(state.ship)}<em aria-hidden="true">VS</em>${contender(rival.ship)}</div>
+      ${matchup(stats,rivalStats)}
+      <div class="arena-entry">
+        <div>门票 <strong>${icon('credits',15)}${fmt(current.fee)}</strong></div>
+        <div>胜利奖金 <strong>${icon('credits',15)}${fmt(current.prize)}</strong></div>
+        ${button('arena-start',funded?'开始对战':'信用点不足','target','primary',
+          `data-opponent="${esc(current.id)}"${funded?'':' disabled'}`)}
+        <small>超时按剩余船体百分比判胜 · 平局退票 · 奖金含门票</small>
+      </div>
+    </section>
+    ${loadout(current,rival,rivalStats)}
+  </div>`;
+}

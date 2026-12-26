@@ -1,3 +1,4 @@
+import { createArenaCombat, ARENA_DAMAGE_SCALE, ARENA_HIT_RADIUS } from './arena-combat.js';
 import { fitBossParts, disablePart, interruptBoss, recoverPart } from './boss-parts.js';
 import { moveBoss, fireCommander } from './combat-bosses.js';
 import { auxiliaryStats, escortPlan, moveAuxiliary } from './combat-auxiliaries.js';
@@ -23,7 +24,16 @@ import { createDroneWing, DRONE_MUZZLE_Y, isDrone } from './combat-drones.js';
  * Commands accept plain data. snapshot()/frame() return detached data, never live entities.
  * Optional events describe outcomes; rendering/audio failures cannot change the random stream.
  */
-export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onEvent = () => {}, autopilot = false, simulationSpeed = 1, testAutopilot = false }) {
+export function createCombatSimulation(options) {
+  return options.arena ? createArenaCombat(options, createFlight) : createFlight(options);
+}
+
+// An arena runs the same ship, weapon, movement and projectile code in two local
+// coordinate systems. Only campaign flights advance the encounter director.
+function createFlight({ stats, hull, encounter = {}, onUpdate = () => {}, onComplete = () => {}, onEvent = () => {}, autopilot = false, simulationSpeed = 1, testAutopilot = false }, duelConfig = null) {
+  const dueling = !!duelConfig;
+  let opponent = null;
+  const damageScale = dueling ? ARENA_DAMAGE_SCALE : 1;
   const attackTypes = new Set(['beam', 'kinetic', 'missile']);
   const danger = Math.max(1, Math.min(5, Number(encounter.danger) || 1));
   const sectorInfo = Number.isInteger(encounter.difficulty)&&encounter.difficulty>=1&&encounter.difficulty<=10?getDifficultyInfo(encounter.difficulty):getSectorInfo(encounter.sector || 1);
@@ -82,7 +92,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   let maxShield = Math.max(0, Number(stats.shield) || 0);
   let maxEnergy = Math.max(0, Number(stats.energy) || 0);
   let speed = stats.speed > 30 ? stats.speed : 160 + Math.max(0, stats.speed || 0) * 24;
-  const player = { x: W / 2, y: H - 120, hull: clamp(Number(hull) || maxHull, 1, maxHull), shield: maxShield, energy: maxEnergy, hitAt: -20, antiAirAt: 0,
+  const player = { x: duelConfig?.startX ?? W / 2, y: H - 120, hull: clamp(Number(hull) || maxHull, 1, maxHull), shield: maxShield, energy: maxEnergy, hitAt: -20, antiAirAt: 0,
     armorReduction: Math.max(0, stats.armorReduction || 0), shieldReduction: Math.max(0, stats.shieldReduction || 0), antiAirReduction: Math.max(0, stats.antiAirReduction || 0), antiAir: Math.max(0, stats.antiAir || 0) };
   // Keep runtime history by permanent instance ID, including weapons that are
   // switched off or temporarily absent from a loadout update.
@@ -234,11 +244,11 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     clearControls();
     notify();
   }
-  function finish(victory) {
+  function finish(victory, extra = {}) {
     if (done || !alive) return;
     done = true;
     notify();
-    onComplete({ victory, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops], report:telemetry.snapshot(recoveryStartedAt ?? elapsed) });
+    onComplete({ victory, ...extra, hull: Math.max(0, Math.round(player.hull)), kills, bosses, escaped: false, finalBossDefeated, recoveredDrops:[...recoveredDrops], report:telemetry.snapshot(recoveryStartedAt ?? elapsed) });
   }
   function bullet(data) {
     const side = data.friendly ? 'friendly' : 'hostile';
@@ -289,10 +299,12 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
   function emitWeapon(weapon) {
     const {attackType:type,offset} = weapon;
     if (weapon.behavior === 'emp') {
+      if (opponent) telemetry.recordClear(opponent.clearShots());
       for (const b of bullets) if (!b.friendly && !b.dead) { b.dead=true; telemetry.recordClear(); }
       for (const e of enemies) {
         if (e.dead || e.y+e.r<0 || e.y-e.r>H || e.x+e.r<0 || e.x-e.r>W) continue;
-        if (e.boss) { damageEnemy(e,{type,damage:weapon.damage,x:e.x,y:e.y,weaponId:weapon.id}); if(!e.dead)interruptBoss(e,elapsed,2); }
+        if (opponent) damageEnemy(e,{type,damage:weapon.damage,x:e.x,y:e.y,weaponId:weapon.id});
+        else if (e.boss) { damageEnemy(e,{type,damage:weapon.damage,x:e.x,y:e.y,weaponId:weapon.id}); if(!e.dead)interruptBoss(e,elapsed,2); }
         else { telemetry.recordHit(weapon.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:!ENEMY_MODELS[e.modelId].object}); destroyEnemy(e,'emp'); }
       }
       emit({ type: 'emp', x: player.x, y: player.y });
@@ -530,21 +542,22 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     const parent=e.bossId?enemies.find(p=>p.id===e.bossId):null;
     if(e.bossId&&(!parent||parent.dead))return;
     const exposed=e.attackPhase==='cooling'||e.dashPhase==='stagger'||e.stripped;
-    const hit=resolveHit(e,{...attack,damage:attack.damage*(exposed?1.5:1)});
+    const hit=opponent ? opponent.receive(attack) : resolveHit(e,{...attack,damage:attack.damage*(exposed?1.5:1)});
     if(e.survival){
       // Direct fire may save up to a quarter of the pattern, never skip it.
       const floor=e.survivalTicks===SURVIVAL_TICKS?e.maxHp:Math.max(0,e.maxHp*(e.survivalTicks/SURVIVAL_TICKS-.25));
       hit.hull=Math.max(hit.hull,Math.min(e.hp,floor));
       hit.hullDamage=e.hp-hit.hull;
     }
-    if(attack.weaponId)telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0&&!parent&&!ENEMY_MODELS[e.modelId].object});
+    if(attack.weaponId)telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0&&!parent&&(dueling||!ENEMY_MODELS[e.modelId].object)});
     e.hp = hit.hull;
     e.shield = hit.shield;
     if (hit.hullDamage > 0) e.hitAt = elapsed;
     emit({ type: 'enemy-hit', enemyId: e.id, x: attack.x ?? e.x, y: attack.y ?? e.y,
       attackType: attack.type, blocked: hit.blocked, shieldDamage: hit.shieldDamage, hullDamage: hit.hullDamage });
     if(e.hp<=0){
-      if(!parent)destroyEnemy(e);
+      if(dueling){e.dead=true;kills++;}
+      else if(!parent)destroyEnemy(e);
       else {
         disablePart(parent,e,elapsed);
         emit({type:'enemy-destroyed',x:e.x,y:e.y,boss:false,part:e.kind});
@@ -619,7 +632,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       if(simTick<(player.barrageGraceUntil||0))return;
       player.barrageGraceUntil=simTick+27;
     }
-    const hit = resolveHit(player, b);
+    const hit = resolveHit(player, b, damageScale);
     telemetry.recordIncoming(b.type,hit,{source:b.source});
     player.hull = hit.hull;
     player.shield = hit.shield;
@@ -628,7 +641,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     emit({ type: 'player-hit', x: b.x, y: b.y, attackType: b.type, blocked: hit.blocked,
       hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
     if (hit.hullDamage + hit.shieldDamage > 0) sound({ type: 'impact', attackType: b.type, damage: hit.hullDamage + hit.shieldDamage, hullDamage: hit.hullDamage, shieldDamage: hit.shieldDamage });
-    if (player.hull <= 0) finish(false);
+    if (!dueling && player.hull <= 0) finish(false);
+    return hit;
   }
 
   function beginRecovery() {
@@ -679,9 +693,20 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       return;
     }
 
+    movePlayer(dt);
+    fire();
+    updateEncounter(dt);
+    if (done || !alive) return;
+    advanceShots(dt);
+    if (done || !alive) return;
+    for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
+    if (!enemies.length && (finalEncounter ? finalBossDefeated : (survivalActive || elapsed >= duration) && bosses >= bossCount)) beginRecovery();
+    updatePickups(dt);
+  }
+  function movePlayer(dt) {
     if (autoEnabled) {
       if (!aiPlan || simTick % autopilotDecisionTicks(aiLevel,testAutopilot) === 1) {
-        aiPlan = planAutopilot({ level: aiLevel, testAutopilot, player, enemies: enemies.filter(e => !e.dead && e.x + e.r >= 0 && e.x - e.r <= W && e.y + e.r >= 0 && e.y - e.r <= H), bullets: bullets.filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
+        aiPlan = planAutopilot({ level: aiLevel, testAutopilot, player, enemies: enemies.filter(e => !e.dead && e.x + e.r >= 0 && e.x - e.r <= W && e.y + e.r >= 0 && e.y - e.r <= H), bullets: (opponent ? opponent.threats() : bullets).filter(b => !b.dead && !b.friendly && b.y >= 0 && b.y <= H && b.x >= 0 && b.x <= W), hazards:visibleHazards(), pickups: pickups.filter(p => p.life > 0 && p.y >= 0 && p.y <= H), stats, speed, width: W, height: H, tick: simTick, previous: aiPlan });
         // Keep a cleared, locked beam lane as a movement barrier. Without this
         // clamp a fast ship could resume target alignment and cross back into
         // the beam between the planner's observations.
@@ -691,6 +716,7 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
           const safeX=player.x<=left&&aiPlan.x>left?left:player.x>=right&&aiPlan.x<right?right:null;
           if(safeX!==null){aiPlan={...aiPlan,x:safeX,path:[{x:safeX,y:aiPlan.y}],decision:'保持轴炮安全航道'};}
         }
+        if (duelConfig?.steer) aiPlan=duelConfig.steer(aiPlan,elapsed);
         aiDecision = aiPlan.decision;
       }
       target = { x: clamp(aiPlan.x, 32, W - 32), y: clamp(aiPlan.y, 55, H - 45) };
@@ -708,11 +734,12 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       player.y += (target.y - player.y) * fraction;
     }
     player.x = clamp(player.x, 32, W - 32);
-    player.y = clamp(player.y, 55, H - 45);
+    player.y = clamp(player.y, dueling ? H/2 + 48 : 55, H - 45);
     wing.update(player,elapsed);
     player.energy = Math.min(maxEnergy, player.energy + Math.max(0, stats.regen || 0) * dt);
-    if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt);
-    fire();
+    if (elapsed - player.hitAt > 3.6) player.shield = Math.min(maxShield, player.shield + (2 + maxShield * .025) * dt * damageScale);
+  }
+  function updateEncounter(dt) {
     if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
     if(!survivalActive){
       const flagship=enemies.some(e=>e.major&&!e.dead);
@@ -747,6 +774,8 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
         if (!e.boss) { if(e.supply)destroyEnemy(e,'collision');else{e.dead = true; sound({ type: 'explosion', boss: false, modelId: e.modelId, cause: 'collision' }); emit({ type: 'collision', x: e.x, y: e.y });} }
       }
     }
+  }
+  function advanceShots(dt) {
     updateSustainedWeapons();
     const targets=combatTargets();
     for (const b of bullets) {
@@ -779,7 +808,10 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
           }
           continue;
         }
-        if (b.type === 'missile' && enemies.some(e => !e.dead && intercept(e, b))) continue;
+        if (b.type === 'missile' && (opponent ? opponent.interceptShot(b) : enemies.some(e => !e.dead && intercept(e, b)))) {
+          b.dead = true;
+          continue;
+        }
         for (const e of targets) {
           if (e.dead || Math.abs(b.y - e.y) > e.r + 10 || Math.abs(b.x - e.x) > e.r + 8) continue;
           if (Math.hypot(b.x - e.x, b.y - e.y) > (e.coreRadius??e.r) + b.r) continue;
@@ -794,9 +826,6 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
       }
     }
     for (let i = bullets.length - 1; i >= 0; i--) if (bullets[i].dead) { projectileCounts[bullets[i].friendly ? 'friendly' : 'hostile']--; bullets.splice(i, 1); }
-    for (let i = enemies.length - 1; i >= 0; i--) if (enemies[i].dead) enemies.splice(i, 1);
-    if (!enemies.length && (finalEncounter ? finalBossDefeated : (survivalActive || elapsed >= duration) && bosses >= bossCount)) beginRecovery();
-    updatePickups(dt);
   }
 
   function clearControls() {
@@ -835,9 +864,30 @@ export function createCombatSimulation({ stats, hull, encounter = {}, onUpdate =
     return advanced;
   }
 
-  notice('start', { sceneName: environment.name, autopilot: autoEnabled, aiLevel });
+  // Keep both views of the opposing hull detached from its authoritative state.
+  // Projectiles belong to their firing ship until they hit the other pilot.
+  const duel = dueling ? {
+    connect(other) { opponent=other; },
+    sync() { enemies[0]=opponent.target(); },
+    target:()=>({ id:1, modelId:'rival', r:ARENA_HIT_RADIUS, x:player.x, y:H-player.y, hp:player.hull, maxHp:maxHull,
+      dead:player.hull<=0, shield:player.shield, maxShield, hitAt:player.hitAt, armorReduction:player.armorReduction,
+      shieldReduction:player.shieldReduction, antiAirReduction:player.antiAirReduction }),
+    threats:()=>bullets.filter(b=>!b.dead).map(b=>({...b, friendly:false, y:H-b.y, vy:-b.vy,
+      ...(b.rippleHitIds?{rippleHitIds:[...b.rippleHitIds]}:{})})),
+    interceptShot:b=>intercept(player, {...b,y:H-b.y}),
+    receive:b=>damagePlayer({...b,y:H-b.y}),
+    clearShots() {
+      const count=projectileCounts.friendly;
+      bullets.length=0;projectileCounts.friendly=0;
+      return count;
+    },
+    move() { simTick++;elapsed=simTick*STEP;movePlayer(STEP); },
+    fire, advance:()=>advanceShots(STEP), finish,
+    hull:()=>player.hull, drones:()=>wing.snapshot(),
+  } : null;
+  notice('start', { sceneName: dueling?'星港竞技场':environment.name, autopilot: autoEnabled, aiLevel });
   return {
-    step, setControls, snapshot, frame, status, manualFire, updateLoadout,
+    ...(duel?{duel}:{}), step, setControls, snapshot, frame, status, manualFire, updateLoadout,
     setAutopilot, setTestAutopilot, setSpeed,
     pause: () => setPaused(true), resume: () => setPaused(false),
     destroy() { alive = false; clearControls(); },

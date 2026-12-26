@@ -34,6 +34,7 @@ const sites = [
   { key:'market', x:829, y:96,  narrow:[725,44],  anchor:[688,188] },
   { key:'yard',   x:172, y:382, narrow:[275,436], anchor:[415,276] },
   { key:'board',  x:829, y:377, narrow:[725,436], anchor:[681,263] },
+  { key:'arena',  x:500, y:382, narrow:[500,592], anchor:[500,285] },
 ];
 
 function marker({key,x,y,narrow:[nx,ny]}, dispatchHtml) {

@@ -1,5 +1,7 @@
 export function createBattleActions({getUI,battle,dialogs}) {
   return {
+    'arena-select': button => battle.selectOpponent(button.dataset.opponent),
+    'arena-start': button => battle.challenge(button.dataset.opponent),
     'encounter-loadout': () => dialogs.prepareLoadout(),
     'encounter-open': () => dialogs.openEncounter(),
     'battle-module': button => battle.selectModule(button.dataset.moduleId),

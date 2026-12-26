@@ -22,6 +22,7 @@ const label = path => relative(sourceRoot, path).replaceAll('\\', '/');
 // Explicit boundaries make a future renderer/storage import into game rules a
 // failing check, including when it arrives indirectly through a helper module.
 const coreModules = new Set([
+  'arena.js', 'arena-roster.js', 'arena-combat.js',
   'contracts.js', 'routes.js',
   'domain.js', 'catalog.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js',

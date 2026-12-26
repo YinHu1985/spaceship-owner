@@ -1,7 +1,7 @@
 import { CATALOG } from '../../catalog.js';
 import { getTradePrice } from '../../commerce.js';
 import { moduleArt } from '../../art.js';
-import { contactsAt, PORT_FACILITIES } from '../locations.js';
+import { canVisit, contactsAt, PORT_FACILITIES } from '../locations.js';
 import { renderFacility, renderPortOverview } from '../../docking-ui.js';
 import { getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { getSectorInfo, getGateAccess } from '../../campaign.js';
@@ -10,6 +10,7 @@ import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
 import { renderDockDispatch } from './contracts.js';
 import { marketButton } from './market-report.js';
+import { renderArena } from './arena.js';
 import { esc, fmt, currentNode, pageHead, button, rarityStyle } from '../view-helpers.js';
 
 function yardPanel(state, stats) {
@@ -37,9 +38,12 @@ function gatePanel(state,node) {
 export function renderCommercialPage({state,ui,stats}) {
   const node=currentNode(state), available=isLocationServiceAvailable(state);
   const gate=node.type==='gate', place=gate?'gate':ui.facility;
-  const facility=available && (gate || Object.hasOwn(PORT_FACILITIES,place));
+  const facility=!!place && canVisit(state,place);
   const back=facility&&!gate ? button('nav','返回星港','home','subtle','data-page="commercial"') :
     button('nav','返回星图','map','subtle','data-page="map"');
+  if (facility && place==='arena') {
+    return pageHead(ui,'ARENA / 1 VS 1',PORT_FACILITIES.arena.name,'',back)+renderArena({state,ui,stats});
+  }
   const market=available && getStationProfile(node) && place!=='yard' ? marketButton() : '';
   const heading=pageHead(ui,gate?'JUMP RELAY':'LOCAL / DOCKING',node.name,'',market+back);
   if (facility) {

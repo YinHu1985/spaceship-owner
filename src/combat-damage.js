@@ -1,7 +1,7 @@
 const nonnegative = value => Math.max(0, Number(value) || 0);
 
 /** One logical impact, shared by player ships and enemies. Never mutates inputs. */
-export function resolveHit(target, hit) {
+export function resolveHit(target, hit, damageScale = 1) {
   const hull = nonnegative(target.hull ?? target.hp);
   const shield = nonnegative(target.shield);
   const incoming = nonnegative(hit.damage);
@@ -10,7 +10,8 @@ export function resolveHit(target, hit) {
     : type === 'kinetic' ? nonnegative(target.armorReduction)
       : type === 'missile' ? nonnegative(target.antiAirReduction) : 0;
   const blocked = Math.min(incoming, reduction);
-  const remaining = incoming - blocked;
+  // Simulation rounds scale only the damage left after per-projectile protection.
+  const remaining = (incoming - blocked) * damageScale;
   const shieldDamage = Math.min(shield, remaining);
   const hullDamage = Math.min(hull, remaining - shieldDamage);
   return { hull: hull - hullDamage, shield: shield - shieldDamage, blocked, shieldDamage, hullDamage, effectiveDamage: remaining };

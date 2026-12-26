@@ -173,10 +173,11 @@
   .game-shell .chart-contacts + .starmap-viewport { left:0;width:100%;top:64px;height:calc(100% - 64px); }
 }
 @media(max-width:500px) {
-  .port-chart { min-height:340px; }
+  /* Leave room for the fifth facility below the two lower markers. */
+  .port-chart { min-height:max(340px,calc(70vw + 76px)); }
   .port-meta { top:9px;left:10px;right:10px; }
   .port-meta .destination-occupation { padding:0 5px; }
-  .port-diagram { width:125%; }
+  .port-diagram { width:125%;bottom:6vw; }
   .facility-marker { left:var(--nx);top:var(--ny); }
   .leader-narrow { display:inline; }
   .leader-wide { display:none; }

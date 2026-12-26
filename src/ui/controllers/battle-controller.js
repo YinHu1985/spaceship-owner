@@ -8,6 +8,7 @@ import { fmt, pct, precise, installed } from '../view-helpers.js';
 import { renderPauseLabel } from '../views/battle.js';
 import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
 import { renderBattleReport } from '../views/battle-report.js';
+import { renderArenaResult, renderRivalIntel } from '../views/arena-result.js';
 
 /** Owns the browser battle runtime and HUD; it never owns the campaign or modal stack. */
 export function createBattleController({
@@ -18,12 +19,14 @@ export function createBattleController({
   const $ = selector => document.querySelector(selector);
   let combat = null, battleHud = null, combatStats = null, generation = 0;
   let lastResultMarkup = null;
+  let match = null;
+  const combatShip = () => match?.player ?? getState();
 
   function describeReport(report, outcome) {
     if (!report) return null;
     const state = getState();
     return { ...report, outcome,
-      location: state.map.nodes.find(node => node.id === state.map.currentId)?.name || '',
+      location: match ? '竞技场 · '+match.opponent.name+'号' : state.map.nodes.find(node => node.id === state.map.currentId)?.name || '',
       weapons: (report.weapons || []).map(row => {
         const item = state.items.find(item => item.id === row.id);
         return { ...row, name: item ? itemDisplayName(item) : undefined };
@@ -44,17 +47,39 @@ export function createBattleController({
     const previous = combat;combat = null;
     previous?.destroy();
   }
+  function inLobby() {
+    const ui=getUI();
+    return !combat && !match && !ui.modal && ui.screen==='game' && ui.page==='commercial' && ui.facility==='arena';
+  }
+  function selectOpponent(id) {
+    if(!inLobby()||!G.ARENA_OPPONENTS.some(entry=>entry.id===id))return;
+    getUI().arenaOpponentId=id;
+    render();
+  }
+  function challenge(id) {
+    const ui=getUI();
+    const selected=G.ARENA_OPPONENTS.find(entry=>entry.id===ui.arenaOpponentId)||G.ARENA_OPPONENTS[0];
+    if(!inLobby() || id!==selected.id)return false;
+    const entry=G.beginArenaMatch(getState(),id);
+    if(!entry.ok){notify(entry.message,true);return false;}
+    match=entry.match;
+    ui.arenaOpponentId=id;
+    return launch();
+  }
   function launch() {
-    const state=getState(),ui=getUI();
+    const state=combatShip(),ui=getUI();
     if(combat||!state.encounter)return false;
     clearToast();closeModal();
     combatStats=G.computeStats(state);
     state.encounter.phase='combat';ui.preparingEncounter=false;
     ui.battleSelected=(combatStats.weapons.find(w=>w.mode==='manual')||combatStats.weapons[0]||state.items.find(installed))?.id||null;
-    ui.page='battle';render();
+    ui.page='battle';
     const token=++generation;
     let runtime;
-    try {runtime=startCombat($('#combat-canvas'),{
+    try {
+      render();
+      runtime=startCombat($('#combat-canvas'),{
+      ...(match?{arena:match.arena}:{}),
       stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
       shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
       isInputBlocked:()=>!!getUI().modal||getUI().screen!=='game',
@@ -64,6 +89,12 @@ export function createBattleController({
     });} catch {
       if(token===generation){
         generation++;combatStats=null;battleHud=null;
+        if(match){
+          match.settle('cancelled');match=null;
+          ui.page='commercial';ui.battleSelected=null;render();
+          notify('对战启动失败，门票已退还。',true);
+          return false;
+        }
         if(state.encounter)state.encounter.phase='preparation';
         ui.page='hangar';ui.preparingEncounter=false;render();
         notify('战场初始化失败，已返回战斗准备。请重试。',true);
@@ -72,6 +103,7 @@ export function createBattleController({
     }
     if(token!==generation){runtime.destroy();return false;}
     combat=runtime;combat.setQuality(ui.quality);$('#combat-canvas').focus();
+    if(match)persist();
     return true;
   }
   function updateHud(data){
@@ -88,9 +120,9 @@ export function createBattleController({
     battleHud=data;if(!$('#hud-hull'))return;
     const st=data.liveStats||combatStats||G.computeStats(state);
     for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
-    $('#hud-kills').textContent=data.kills;
+    $('#hud-kills').textContent=data.arena?data.arena.seconds+' 秒':data.kills;
     $('#battle-scene').textContent=data.scene?.name||'纵向突围';
-    $('#escape-probability').textContent=pct(st.escapeChance)+'%';
+    if(!match)$('#escape-probability').textContent=pct(st.escapeChance)+'%';
     $('#hud-shield-reduction').textContent=data.shield>0?precise(st.shieldReduction):'失效';
     $('#hud-armor-reduction').textContent=precise(st.armorReduction);$('#hud-antiair-reduction').textContent=precise(st.antiAirReduction);
     $('#hud-ai-level').textContent=st.aiLevel?AI_NAMES[st.aiLevel]:'OFF';
@@ -98,7 +130,7 @@ export function createBattleController({
     $('#battle-wave').textContent=typeof data.wave==='string'?data.wave:`第 ${data.wave||1} 波`;
     $('#bar-progress').style.width=`${Math.min(100,data.progress>1?data.progress:data.progress*100)}%`;
     $('#battle-pause').hidden=!data.paused;
-    $('#boss-intel').innerHTML=renderBossIntel(data);
+    $('#boss-intel').innerHTML=data.arena?renderRivalIntel(data.arena):renderBossIntel(data);
     ui.autoPreferred=!!data.autopilot;ui.battleSpeed=data.speedMultiplier||1;
     const toggle=$('#auto-toggle');toggle.disabled=false;toggle.classList.toggle('primary',!!data.autopilot);toggle.classList.toggle('subtle',!data.autopilot);toggle.setAttribute('aria-pressed',String(!!data.autopilot));toggle.querySelector('span').textContent=data.autopilot?'自动驾驶中 · 手动接管':'开启自动驾驶';
     document.querySelectorAll('[data-action="battle-speed"]').forEach(button=>{button.disabled=!data.autopilot;button.setAttribute('aria-pressed',String(Number(button.dataset.speed)===(data.speedMultiplier||1)));});
@@ -140,19 +172,19 @@ export function createBattleController({
    }
   }
   function fireBoundWeapon(key){
-   const state=getState(),ui=getUI();
+   const state=combatShip(),ui=getUI();
    if(!combat||ui.modal)return;
    const id=state.weaponBindings?.[key];if(!id)return;
    return manualFire(id);
   }
   function changeWeaponBinding(key,id){
-   const state=getState();
+   const state=combatShip();
    const result=G.bindWeapon(state,key,state.weaponBindings?.[key]===id?null:id);if(!result.ok)return notify(result.message,true);
-   if(combat){combatStats=G.computeStats(state);combat.updateLoadout(combatStats);refreshBattleBay();persist();}
+   if(combat){combatStats=G.computeStats(state);combat.updateLoadout(combatStats);refreshBattleBay();if(!match)persist();}
    else{persist();render();}
   }
   function refreshBattleBay(){
-   const state=getState(),ui=getUI();
+   const state=combatShip(),ui=getUI();
    const scroll=$('#battle-bay .slot-grid-scroll')?.scrollLeft||0,scrollTop=$('#battle-bay')?.scrollTop||0;
    const {action,moduleId:id,mode,slot}=document.activeElement?.dataset||{};
    $('#battle-bay').outerHTML=renderBattleBay(state,ui.battleSelected);
@@ -167,11 +199,11 @@ export function createBattleController({
    }
   }
   function changeModuleMode(id,mode){
-   const state=getState(),ui=getUI();
+   const state=combatShip(),ui=getUI();
    if(combat)state.hull=combat.snapshot().hull;
    const result=G.setItemMode(state,id,mode);if(!result.ok)return notify(result.message,true);
    if(combat){
-    combatStats=G.computeStats(state);combat.updateLoadout(combatStats);state.hull=combat.snapshot().hull;ui.battleSelected=id;refreshBattleBay();persist();
+    combatStats=G.computeStats(state);combat.updateLoadout(combatStats);state.hull=combat.snapshot().hull;ui.battleSelected=id;refreshBattleBay();if(!match)persist();
    }else{persist();render();}
   }
 
@@ -180,7 +212,24 @@ export function createBattleController({
     const result=combat.manualFire(id);if(!result.ok)notify(result.message,true);
     updateBattleBayStatus(combat.snapshot());return result;
   }
+  function finishMatch(result){
+    const ui=getUI();
+    const outcome=result.forfeit?'forfeit':result.draw?'draw':result.victory?'victory':'defeat';
+    const report=describeReport(result.report||combat?.snapshot().report,'arena-'+outcome);
+    const {opponent,settle}=match;
+    stopRuntime();
+    match=null;battleHud=null;combatStats=null;
+    const receipt=settle(outcome);
+    ui.page='commercial';ui.facility='arena';ui.battleSelected=null;
+    ui.lastBattleReport=report;
+    persist();render();
+    audio.play(result.victory?'victory':result.draw?'confirm':'defeat');
+    lastResultMarkup=renderArenaResult(opponent,{...result,report},receipt);
+    showModal(lastResultMarkup,'result-modal');
+    return receipt;
+  }
   function finishBattle(result){
+    if(match)return finishMatch(result);
     const state=getState(),ui=getUI();
     const report=describeReport(result.report||combat?.snapshot().report,result.victory?'victory':'defeat');
     stopRuntime();
@@ -201,6 +250,7 @@ export function createBattleController({
     return settlement;
   }
   function escape(){
+    if(match)return;
     const state=getState();
     const result=G.escapeEncounter(state);act(result);persist();closeModal();
     if(state.encounter)launch();else {returnToShipPosition(getUI(),state);render();}
@@ -208,6 +258,7 @@ export function createBattleController({
   }
   function retreat(){
     if(!combat)return;
+    if(match)return finishMatch({forfeit:true,arena:{reason:'forfeit',scores:combat.snapshot().arena?.scores}});
     const state=getState(),ui=getUI();
     const report=describeReport(combat.snapshot().report,'escaped');
     const result=G.escapeEncounter(state);act(result);persist();
@@ -226,7 +277,7 @@ export function createBattleController({
     isActive:()=>!!combat,getHud:()=>battleHud,getStats:()=>combatStats,
     openReport,
     closeReport(){if(!combat&&getUI().lastBattleReport&&lastResultMarkup)showModal(lastResultMarkup,'result-modal');else closeModal();},
-    launch,updateHud,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
+    launch,challenge,selectOpponent,updateHud,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
     refreshBay:refreshBattleBay,
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
     pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},
@@ -237,11 +288,11 @@ export function createBattleController({
       if(!combat)return;audio.setScene('battle');combat.setQuality(getUI().quality);updateHud(combat.snapshot());
     },
     escape,retreat,
-    requestRescue:()=>showModal(renderRescueRequest(getState())),
+    requestRescue:()=>{if(!match)showModal(renderRescueRequest(getState()));},
     confirmRescue(){
-      if(!combat)return;
+      if(!combat||match)return;
       closeModal();return finishBattle({victory:false,hull:0,kills:battleHud?.kills||0,bosses:battleHud?.bosses||0});
     },
-    destroy(){stopRuntime();if(getState().encounter)getState().encounter.phase='preparation';battleHud=null;combatStats=null;},
+    destroy(){stopRuntime();match=null;if(getState().encounter)getState().encounter.phase='preparation';battleHud=null;combatStats=null;},
   };
 }

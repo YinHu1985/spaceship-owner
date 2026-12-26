@@ -36,6 +36,7 @@ flowchart TD
 | 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
 | 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
 | 战斗规则 | `combat-simulation`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、独立伤害、AI、敌舰/地表、世界尺寸 |
+| 竞技场 | `arena`、`arena-roster`、`arena-combat` | 真实配装名册、一次性门票与奖金结算、双方在各自坐标系下同步运行同一套舰船战斗规则 |
 | 存档 | `save-state`、`platform/save-storage` | 平台无关验证，以及宿主提供的存储接口 |
 | 页面视图 | `ui/views/*`、`ui/view-helpers`、`ui/map-display` | 显式接收数据，生成页面、弹窗、地图与通用控件 HTML |
 | 展示组件 | `*-ui`、`*-art`、`item-presentation`、`slot-grid` 等 | 共用图形、中文展示标签、格仓与物品名称 |

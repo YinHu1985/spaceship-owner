@@ -11,15 +11,16 @@ export function renderPauseLabel(paused) {
 }
 
 export function renderBattlePage({state,ui,stats:st}) {
+  const arena=ui.facility==='arena' && !state.encounter;
   return `<div class="battle-layout">
-    <aside class="panel battle-side">
-      <div class="eyebrow">COMBAT</div><h1>${state.encounter?esc(getEncounterPlan(state.encounter).label):'接敌作战'} ${contextHelp('enemies','敌舰识别')}${contextHelp('battle','操作说明')}</h1>
+    <aside class="panel battle-side${arena?' arena-hud':''}">
+      <div class="eyebrow">COMBAT</div><h1>${arena?'竞技对战':state.encounter?esc(getEncounterPlan(state.encounter).label):'接敌作战'} ${arena?contextHelp('arena','赛制'):contextHelp('enemies','敌舰识别')+contextHelp('battle','操作说明')}</h1>
       <p class="muted">${esc(currentNode(state).name)} · <span id="battle-scene">纵向突围</span></p>
       <div id="battle-wave" class="battle-wave">正在接近敌方空域</div>
       <div class="battle-meters">
-        ${[['hull','船体',state.hull,''],['shield','护盾',st.shield,'blue'],['energy','能量',st.energy,'amber']].map(([key,label,value,color])=>`<div><span>${label}</span><b id="hud-${key}">${fmt(value)}</b></div><div class="progress-track ${color}"><i id="bar-${key}"></i></div>`).join('')}
+        ${[['hull','船体',arena?st.maxHull:state.hull,''],['shield','护盾',st.shield,'blue'],['energy','能量',st.energy,'amber']].map(([key,label,value,color])=>`<div><span>${label}</span><b id="hud-${key}">${fmt(value)}</b></div><div class="progress-track ${color}"><i id="bar-${key}"></i></div>`).join('')}
       </div>
-      <div class="battle-defense"><span>护盾减伤<b id="hud-shield-reduction">${precise(st.shieldReduction)}</b></span><span>装甲减伤<b id="hud-armor-reduction">${precise(st.armorReduction)}</b></span><span>防空减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>击毁目标</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
+      <div class="battle-defense"><span>护盾减伤<b id="hud-shield-reduction">${precise(st.shieldReduction)}</b></span><span>装甲减伤<b id="hud-armor-reduction">${precise(st.armorReduction)}</b></span><span>防空减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>${arena?'剩余时间':'击毁目标'}</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
       ${button('pause',renderPauseLabel(false),'','subtle wide','id="battle-pause-control"')}
       <div class="autopilot-panel">
         <div class="ai-panel-heading">${icon('cpu',18)}<h3>驾驶控制</h3><span class="ai-level-badge" id="hud-ai-level">${st.aiLevel?AI_NAMES[st.aiLevel]:'OFF'}</span></div>
@@ -28,7 +29,7 @@ export function renderBattlePage({state,ui,stats:st}) {
         <p class="ai-status" id="ai-status">${st.aiLevel?AI_NAMES[st.aiLevel]:'手动控制'}</p>
         <div class="ai-decision" id="ai-decision">${ui.autoPreferred?'正在扫描战场':'等待手动操纵'}</div>
       </div>
-      <div class="battle-tactical-status"><div id="boss-intel"></div><div class="encounter-progress"><span>航道清理进度</span><div class="progress-track"><i id="bar-progress"></i></div></div></div>
+      <div class="battle-tactical-status"><div id="boss-intel"></div><div class="encounter-progress"><span>${arena?'比赛进度':'航道清理进度'}</span><div class="progress-track"><i id="bar-progress"></i></div></div></div>
 
     </aside>
     <section class="combat-arena"><div class="arena-topline"><span id="arena-mode">FLIGHT CONTROL</span><span id="arena-speed">1× / LIVE</span></div><canvas id="combat-canvas" aria-label="纵版射击战场，方向键或拖动手动接管，Q E R T 快捷开火，P 暂停" tabindex="0"></canvas>${renderWeaponHotbar(state)}<div id="battle-pause" class="pause-cover" hidden>
@@ -36,11 +37,13 @@ export function renderBattlePage({state,ui,stats:st}) {
         <h2>战斗已暂停</h2>
         ${button('resume','继续战斗','play','primary wide')}
         <div class="pause-secondary">${button('battle-report','战斗统计','target','subtle')}${button('main-menu','返回主菜单','home','subtle')}</div>
-        <div class="pause-escape">
+        ${arena?`<div class="pause-escape">
+          <span>认输不退门票</span>${button('retreat','认输退赛','home','subtle')}
+        </div><div class="pause-utility">${contextHelp('arena','竞技场规则')}</div>`:`<div class="pause-escape">
           <span>撤离概率 <b id="escape-probability">${pct(st.escapeChance)}%</b></span>
           ${button('retreat',state.encounter?.escapeAttempted?'航道已锁定':'尝试撤离','engine','subtle',state.encounter?.escapeAttempted?'disabled':'')}
         </div>
-        <div class="pause-utility">${contextHelp('enemies','敌舰识别')}${button('rescue','呼叫救援','','text-button')}</div>
+        <div class="pause-utility">${contextHelp('enemies','敌舰识别')}${button('rescue','呼叫救援','','text-button')}</div>`}
       </div>
     </div></section>
     ${renderBattleBay(state,ui.battleSelected)}

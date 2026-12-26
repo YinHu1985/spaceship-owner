@@ -242,7 +242,7 @@ export function portOverviewArt(node, facilities) {
     <use href="#port-tender" transform="translate(373 353) rotate(-13) scale(1.1)"/>
     <use href="#port-tender" transform="translate(341 372) rotate(-13) scale(.52)"/>
     ${facilities.map(({x,y,narrow:[nx,ny],anchor:[ax,ay]})=>`<g class="facility-leader" fill="none" stroke="#e9cb91">
-      <path class="leader-wide" d="M${ax} ${ay} L${ax+(x<ax?-1:1)*Math.abs(y-ay)} ${y} H${x}" stroke-width="1.4"/>
+      <path class="leader-wide" d="M${ax} ${ay} L${ax+Math.sign(x-ax)*Math.min(Math.abs(y-ay),Math.abs(x-ax))} ${y} H${x}" stroke-width="1.4"/>
       <path class="leader-narrow" d="M${ax} ${ay} L${nx} ${ny}" stroke-width="2"/>
       <circle cx="${ax}" cy="${ay}" r="10" opacity=".66"/><circle cx="${ax}" cy="${ay}" r="5" fill="#14212a" stroke-width="2.5"/>
     </g>`).join('')}

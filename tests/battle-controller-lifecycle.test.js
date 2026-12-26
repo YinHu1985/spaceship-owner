@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, moveTo, escapeEncounter, computeStats } from '../src/domain.js';
+import { createGame, moveTo, escapeEncounter, computeStats, ARENA_OPPONENTS, validateState } from '../src/domain.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { createBattleController } from '../src/ui/controllers/battle-controller.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
@@ -9,10 +9,12 @@ import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js
 
 // Exercise the UI/runtime/domain boundary with real battle rules. Only the
 // browser surface and wall clock are replaced; equipment and settlement are real.
-function fixture({ escaped = null, launch = true, startError = false } = {}) {
+function fixture({ escaped = null, launch = true, startError = false, arena = false } = {}) {
   const state = createGame(42);
-  moveTo(state, 'n2');
-  assert.ok(state.encounter);
+  if (!arena) {
+    moveTo(state, 'n2');
+    assert.ok(state.encounter);
+  }
   if (escaped !== null) {
     for (let seed = 1; ; seed++) {
       state.encounter.seed = seed;
@@ -55,9 +57,87 @@ function fixture({ escaped = null, launch = true, startError = false } = {}) {
     window: { scrollTo() {} }, files: {}, audio, flightSettings: {}, battle: controller,
     map: { stop() {} }, host: { close: closeModal }, persist, render, notify() {},
   });
-  if(launch)controller.launch();
+  if(arena)Object.assign(ui,{page:'commercial',facility:'arena'});
+  else if(launch)controller.launch();
   return { state, ui, calls, controller, runtime: calls.runtimes[0], retreat, menu, app, title, pauseControl, bay, document };
 }
+
+test('a paid duel uses a full simulation ship, resumes from the menu and settles only once', () => {
+  const {state,ui,calls,controller,menu}=fixture({arena:true});
+  const actions=createBattleActions({battle:controller}), entry=ARENA_OPPONENTS[0];
+  const choice={dataset:{opponent:entry.id}};
+  state.hull=13;
+  const before=structuredClone(state);
+  actions['arena-select'](choice);
+  assert.equal(actions['arena-start'](choice),true);
+  assert.equal(actions['arena-start'](choice),false);
+  const runtime=calls.runtimes[0];
+  assert.equal(runtime.snapshot().hull,computeStats(state).maxHull);
+  assert.equal(state.credits,before.credits-entry.fee);
+  assert.equal(calls.saves.length,1);
+  assert.ok(validateState(structuredClone(calls.saves[0])));
+  const html=renderBattlePage({state,ui,stats:computeStats(state)});
+  assert.match(html,/认输退赛/);
+  assert.doesNotMatch(html,/救援|撤离概率|航道清理/);
+  runtime.step(20);
+  menu.actions['main-menu']();
+  assert.equal(runtime.step(20),0);
+  menu.actions['continue-game']();
+  assert.equal(state.credits,before.credits-entry.fee);
+  controller.resume();
+  runtime.step(5400);
+  assert.equal(state.credits,before.credits-entry.fee+entry.prize);
+  assert.deepEqual({...state,log:before.log,credits:before.credits},before);
+  assert.equal(ui.page,'commercial');
+  assert.equal(ui.facility,'arena');
+  assert.equal(ui.arenaOpponentId,entry.id);
+  assert.match(calls.dialogs.at(-1).body,/对战获胜[\s\S]*净收益[\s\S]*实舰未受损/);
+  assert.equal(controller.openReport('result').outcome,'arena-victory');
+  controller.closeReport();
+  assert.equal(calls.dialogs.at(-1).kind,'result-modal');
+  const credits=state.credits;
+  runtime.callbacks.onComplete({victory:true});
+  assert.equal(state.credits,credits);
+  assert.equal(calls.dialogs.filter(d=>d.kind==='result-modal').length,2);
+});
+
+test('arena loss and concession never touch real ship modes, bindings, location, hull or loot', () => {
+  for(const forfeit of [true,false]){
+    const {state,ui,calls,controller}=fixture({arena:true});
+    const entry=ARENA_OPPONENTS.at(-1);
+    state.hull=22;
+    const before=structuredClone(state);
+    controller.selectOpponent(entry.id);
+    assert.equal(controller.challenge(entry.id),true);
+    const runtime=calls.runtimes[0], weapon=state.items.find(item=>item.type==='beam');
+    runtime.step(60);
+    controller.changeModuleMode(state.items.find(item=>item.type==='shield').id,'off');
+    controller.changeWeaponBinding('e',weapon.id);
+    assert.equal(runtime.snapshot().weaponStatus.find(w=>w.id===weapon.id).mode,'manual');
+    assert.equal(runtime.snapshot().maxShield,0);
+    controller.confirmRescue();
+    assert.equal(controller.isActive(),true);
+    if(forfeit){controller.pause();controller.retreat();}
+    else runtime.step(5400);
+    assert.equal(ui.lastBattleReport.outcome,forfeit?'arena-forfeit':'arena-defeat');
+    assert.match(calls.dialogs.at(-1).body,forfeit?/已认输/:/对战失利/);
+    for(const saved of [...calls.saves,state]){
+      assert.equal(saved.credits,before.credits-entry.fee);
+      assert.deepEqual({...saved,credits:before.credits,log:before.log},before);
+      assert.ok(validateState(structuredClone(saved)));
+    }
+  }
+});
+
+test('cancelled arena initialization returns the fee and leaves the lobby usable',()=>{
+  const {state,ui,calls,controller}=fixture({arena:true,startError:true});
+  const before=structuredClone(state);
+  assert.equal(controller.challenge(ARENA_OPPONENTS[0].id),false);
+  assert.deepEqual(state,before);
+  assert.equal(ui.page,'commercial');
+  assert.equal(controller.isActive(),false);
+  assert.match(calls.notices.at(-1).message,/退还/);
+});
 
 test('the same battle side button resumes, including after keyboard pauses, but never through a modal', () => {
   const { state, ui, controller, runtime, pauseControl, calls } = fixture();

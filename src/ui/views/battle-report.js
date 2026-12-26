@@ -3,7 +3,8 @@ import { CATALOG } from '../../domain.js';
 import { esc, fmt, precise, button } from '../view-helpers.js';
 
 const attacks = { beam: '光束', kinetic: '实弹', missile: '导弹', collision: '碰撞', other: '其他' };
-const outcomes = { active: '战斗暂停', victory: '战斗胜利', defeat: '救援撤离', escaped: '成功撤离' };
+const outcomes = { active: '战斗暂停', victory: '战斗胜利', defeat: '救援撤离', escaped: '成功撤离',
+  'arena-victory':'对战获胜', 'arena-defeat':'对战失利', 'arena-draw':'平局', 'arena-forfeit':'已认输' };
 const duration = seconds => `${Math.floor((seconds || 0) / 60)}:${String(Math.floor((seconds || 0) % 60)).padStart(2, '0')}`;
 
 export function renderBattleReport(report, { returnToResult = false } = {}) {
