@@ -40,8 +40,9 @@ export function renderCommercialPage({state,ui,stats}) {
   const node=currentNode(state), available=isLocationServiceAvailable(state);
   const gate=node.type==='gate', place=gate?'gate':ui.facility;
   const facility=!!place && canVisit(state,place);
-  const back=facility&&!gate ? button('nav','返回星港','home','subtle','data-page="commercial"') :
-    button('nav','返回星图','map','subtle','data-page="map"');
+  const back=gate ? button('nav','返回星图','map','subtle','data-page="map"') :
+    facility ? button('nav','返回星港','home','subtle','data-page="commercial"') :
+    button('depart-port','出港','engine','primary');
   if (facility && place==='arena') {
     return pageHead(ui,'ARENA / 1 VS 1',PORT_FACILITIES.arena.name,'',back)+renderArena({state,ui,stats});
   }

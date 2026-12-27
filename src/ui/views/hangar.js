@@ -1,6 +1,6 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { renderShipSelector } from './ship-selector.js';
-import { backToYard } from '../../docking-ui.js';
+import { serviceReturn } from '../../docking-ui.js';
 import { renderShipOverview, powerBudget, formatDps } from './ship-overview.js';
 import { resolveItem } from '../../equipment.js';
 import { computeStats } from '../../ship-stats.js';
@@ -60,7 +60,7 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
  const total=hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable;
  const expanded=ui.hangarInspect===(selected?.id??'ship');
  const inspect=`<button type="button" class="hangar-inspect" hidden data-action="hangar-inspect" aria-expanded="${expanded}">${expanded?'返回舱格':selected?'物品详情':'舰船属性'}</button>`;
- return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',preparing?button('encounter-open','返回战斗准备','target','primary'):backToYard(ui)+button('nav','返回星图','map','primary','data-page="map"'),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
+ return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',serviceReturn(ui)+(preparing?button('encounter-open','返回战斗准备','target','primary'):''),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
  <div class="hangar-layout">${renderShipOverview({state,ui,stats:st,preparing})}
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">

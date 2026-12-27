@@ -12,6 +12,7 @@ export { getShape, placeItem, canPlaceCargo, placeCargoItem, toCargo, autoArrang
 export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationDemandGoods, getCommodityPrice, getCommodityMarkets, getTradePrice, getTradeView, quoteTrade, transact } from './commerce.js';
 export { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getStationProfile, getLootProfile } from './location-profiles.js';
 export { getCampaignPressureInfo, getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
+export { isDocked, setDocked } from './location-access.js';
 export { MAX_ESCORTS, getFleet, getBattleEscorts, getShipOffer, buyShip, getFlagshipInfo, pilotShip, getEscortInfo, toggleEscort, repairShip } from './fleet.js';
 export { getShipLoadout, runShipCommand } from './ship-management.js';
 export { repair, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';

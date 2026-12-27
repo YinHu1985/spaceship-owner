@@ -1,5 +1,20 @@
 /* One uninterrupted camera, with a screen-space instrument strip and a single anchored selection. */
 .game-shell .map-layout.chart-layout { display:flex;min-width:0;gap:0; }
+.game-shell .chart-readonly { white-space:nowrap;font-size:12px; }
+@media(max-width:900px) {
+  .page-heading:has(.chart-readonly) .eyebrow { display:none; }
+}
+@media(min-width:601px) and (max-width:790px) {
+  .chart-readonly>span { display:none; }
+}
+@media(max-width:740px) {
+  .game-shell .chart-readonly+.page-actions [data-action="map-center"] { min-width:33px;font-size:0;gap:0;padding:0; }
+  .game-shell .chart-readonly+.page-actions .map-view-tabs button { padding-inline:4px;white-space:nowrap; }
+  .game-shell .chart-readonly+.page-actions .context-help span { display:none; }
+}
+@media(max-width:380px) {
+  .chart-readonly+.page-actions [data-action="service-return"] svg { display:none; }
+}
 .chart-layout>.galaxy-panel { min-width:0;width:100%;flex:1;isolation:isolate; }
 .chart-tools {
   display:flex;align-items:center;gap:16px;flex:none;min-height:46px;padding:7px 12px;

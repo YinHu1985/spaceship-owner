@@ -108,7 +108,9 @@ test('travel, repairs and rescue leave dormant fuel untouched and out of income'
     assert.equal(Object.hasOwn(result.income||{},'fuel'),false);
   };
   check(G.moveTo(s,'n0'));
-  s.hull=80;check(G.repair(s));
+  s.hull=80;assert.equal(G.repair(s).ok,false);
+  check(G.setDocked(s,true));check(G.repair(s));
+  check(G.setDocked(s,false));
   check(G.moveTo(s,'n2'));
   check(G.completeBattle(s,{victory:false}));
 });

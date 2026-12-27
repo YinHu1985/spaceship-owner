@@ -401,7 +401,8 @@ test('rescue settles once, preserves equipment and prevents the abandoned runtim
   assert.equal(state.encounter, null);
   assert.equal(runtime.destroyed, 1);
   assert.equal(runtime.step(120), 0);
-  assert.equal(ui.page, 'map');
+  assert.equal(ui.page, 'commercial');
+  assert.equal(state.docked, true);
   assert.equal(ui.node, state.map.currentId);
   assert.equal(calls.dialogs.at(-1).kind, 'result-modal');
   const settled = structuredClone(state), saved = calls.saves.length;

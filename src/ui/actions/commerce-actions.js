@@ -31,22 +31,18 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       const comparing=ui.page==='trade';
       if(comparing&&npc.id===ui.npcId)return host.close();
       if(comparing&&(ui.buy.length||ui.sell.length))return notify('请先确认交易或清空交换区。',true);
-      ui.tradeInspection=comparing&&ui.tradeInspection?{...ui.tradeInspection,stockId:null}:null;
+      ui.tradeInspection=comparing&&ui.tradeInspection
+        ? {...ui.tradeInspection,stockId:null}
+        : {shipId:state.ship.id,pinned:null,stockId:null};
       ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
       if(!comparing)scrollTop();
     },
-    'trade-hold'(button) {
-      const ui=getUI(),hold=button.dataset.hold;
-      if(ui.page!=='trade'||!['installed','cargo'].includes(hold))return;
-      const inspecting=hold==='installed';
-      if(inspecting===!!ui.tradeInspection)return;
-      ui.tradeInspection=inspecting?{pinned:null,stockId:null}:null;
-      render();
-    },
     'trade-inspect'(button) {
       const ui=getUI(),id=button.dataset.moduleId;
-      if(ui.page!=='trade'||!ui.tradeInspection||!getState().items.some(item=>item.id===id&&installed(item)))return;
+      if(ui.page!=='trade'||!ui.tradeInspection||ui.modal)return;
       const inspection=ui.tradeInspection;
+      const state=getState(),loadout=G.getShipLoadout(state,inspection.shipId)||state;
+      if(!loadout.items.some(item=>item.id===id&&installed(item)))return;
       inspection.pinned=inspection.pinned===id?null:id;
       render();
     },

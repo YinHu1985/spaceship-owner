@@ -121,6 +121,25 @@
   @container chart (min-width:825px) {
     .game-shell.page-map .campaign-front-status>span { display:block; }
   }
+  /* Keep the docked chart's mode and return destination legible beside the camera controls. */
+  .game-shell.page-map .content:has(.chart-readonly) :is(.page-heading,.chart-layout) { --chart-head:320px; }
+  .game-shell.page-map .chart-readonly { padding:4px; }
+  .game-shell.page-map .chart-readonly>span,
+  .game-shell.page-map .chart-readonly+.page-actions [data-action="service-return"] svg { display:none; }
+  .game-shell.page-map .chart-readonly+.page-actions [data-action="service-return"] {
+    width:auto;padding:0 5px;font-size:12px;letter-spacing:0;
+  }
+  @container chart (min-width:750px) {
+    .game-shell.page-map .content:has(.chart-readonly) :is(.page-heading,.chart-layout) { --chart-head:416px; }
+  }
+  @container chart (min-width:550px) and (max-width:630px) {
+    .game-shell.page-map .content:has(.chart-readonly) .campaign-front-status { display:none; }
+  }
+  @container chart (max-width:549px) {
+    .game-shell.page-map .page-heading:has(.chart-readonly) { width:100%; }
+    .game-shell.page-map .page-heading:has(.chart-readonly)+.chart-layout { padding-top:var(--chart-bar); }
+    .game-shell.page-map .page-heading:has(.chart-readonly)+.chart-layout .chart-tools { padding-left:4px; }
+  }
   @container chart (max-width:580px) {
     .game-shell.page-map .chart-menu:not(.chart-shortcut) { width:218px; }
     .game-shell.page-map .chart-menu .destination-actions:has(> :nth-child(3))>.btn {

@@ -128,6 +128,19 @@ test('shipyard buttons show which work is unaffordable and become available when
   assert.match(missingParts,/主炮舰回收零件<\/small> 0 \/ 1/);
 });
 
+test('single-sector preview exposes one-hop plans and suppresses even stale travel controls',()=>{
+  const state=createGame(42,{mode:'single'});
+  const {currentId,edges}=state.map;
+  const node=edges.find(edge=>edge.includes(currentId)).find(id=>id!==currentId);
+  const ui={page:'map',node,mapView:'local',mapMenu:'expanded',serviceOrigin:{page:'commercial'}};
+  const {mapPreferences}=fixture();
+  const travelState={active:true,hopping:true,fromId:currentId,toId:node,routeIds:[currentId,node]};
+  const html=renderMapPage(freeze({state,ui,mapPreferences,travelState}));
+  assert.match(html,/只读[^]*单星区远征[^]*返回星港/);
+  assert.match(html,/data-action="route-detail"[^]*航线 · 1 跳/);
+  assert.doesNotMatch(html,/data-action="(?:travel|cancel-travel|sector|map-view)"|is-traveling/);
+});
+
 test('map radio uses local contacts only, hides empty and moving rosters, and ignores remote previews',()=>{
   const input=fixture(),{state,ui}=input;
   ui.page='map';

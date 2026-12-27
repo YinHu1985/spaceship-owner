@@ -180,7 +180,9 @@ test('the fleet page defaults to the flagship, shows vacant slots and keeps the 
   assert.match(first,/出战 <b>1 \/ 3<\/b>待命 <b>0<\/b>/);
   assert.match(control(first,'context-help'),/data-topic="hulls"/);
   assert.doesNotMatch(first,/fleet-modal|data-action="visit-facility"|data-action="fleet-pilot"|data-action="fleet-escort"/);
-  assert.match(control(page(state,{facility:'yard'}),'visit-facility'),/data-facility="yard"/);
+  const yard=page(state,{facility:'yard',serviceOrigin:{page:'commercial'}});
+  assert.match(yard,/data-action="service-return"[^]*返回船坞/);
+  assert.doesNotMatch(yard,/返回星图/);
   assert.match(control(first,'fleet-offer'),/data-hull-type="arsenal"/);
   const stale=page(state,{shipId:'gone'});
   for(const action of ['fleet-outfit','fleet-upgrades']) {

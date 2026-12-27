@@ -22,6 +22,7 @@ import { UPGRADES } from './shipyard.js';
 import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { getOccupationInfo } from './campaign-pressure.js';
+import { canVisit } from './location-access.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
@@ -186,6 +187,9 @@ function validSave(s) {
   const clearance=s.campaign.occupationClearance,current=s.map.nodes.find(node=>node.id===s.map.currentId);
   if(clearance!==undefined&&(!clearance||(s.encounter&&!s.encounter.investigation)||clearance.sector!==s.sector||clearance.nodeId!==current.id||clearance.step!==s.npcs.steps||!getOccupationInfo(s,current).occupied))return false;
   if(s.campaign.emergencyShelter!==undefined&&(s.campaign.emergencyShelter!==true||s.encounter||clearance||current.type!=='station'||!getOccupationInfo(s,current).occupied))return false;
+  // Older saves only recorded the current node. Resume at the hub of an open port.
+  if(s.docked!==undefined && typeof s.docked!=='boolean')return false;
+  s.docked=s.docked!==false && canVisit(s);
   if(!s.shops||typeof s.shops!=='object'||Array.isArray(s.shops))s.shops={};
   for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>i&&safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=1e8&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];
   for(const items of Object.values(s.shops))for(const item of items){if(ids.has(item.id))return false;ids.add(item.id);}

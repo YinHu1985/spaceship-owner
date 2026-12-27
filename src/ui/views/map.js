@@ -4,7 +4,8 @@ import { button, currentNode, esc, pageHead } from '../view-helpers.js';
 import { getCampaignConfig, getSectorInfo, getLocationInfo, getSectorCount } from '../../campaign.js';
 import { findRoute } from '../../navigation.js';
 import { contactsAt } from '../locations.js';
-import { renderContacts } from '../../docking-ui.js';
+import { isDocked } from '../../location-access.js';
+import { renderContacts, serviceReturn } from '../../docking-ui.js';
 import { renderStarMap, renderMapLegend } from './star-chart.js';
 import { renderSectorMap } from '../../sector-map.js';
 import { renderMapControls } from '../map-display.js';
@@ -20,6 +21,11 @@ function mapTabs(state,ui) {
   const tabs = [['local','本区星图'],['sectors','星区总览']];
   return `${locate}<div class="map-view-tabs" role="group" aria-label="星图层级">${tabs.map(([view,label])=>
     `<button data-action="map-view" data-view="${view}" aria-pressed="${ui.mapView===view}">${label}</button>`).join('')}</div>`;
+}
+
+function chartHeading(state,ui,eyebrow,title,readOnly) {
+  const badge = readOnly ? '<span class="tag teal chart-readonly" title="在星港点击「出港」后可航行">只读<span> · 出港后可航行</span></span>' : '';
+  return pageHead(ui,eyebrow,title,'',mapTabs(state,ui)+(readOnly?serviceReturn(ui):''),badge);
 }
 
 function chartTools(state,kind,prefs,progress) {
@@ -41,20 +47,22 @@ export function renderMapPage({state,ui,mapPreferences,travelState}) {
   if (ui.mapView==='sectors') return renderSectorPage({state,ui,mapPreferences});
   const here = currentNode(state), sector = getLocationInfo(state,here);
   const selected = state.map.nodes.find(n=>n.id===ui.node) || here;
-  const job = getActiveContract(state), moving = travelState.active;
+  const readOnly = isDocked(state);
+  const job = getActiveContract(state), moving = !readOnly && travelState.active;
   const progress = `<span>${esc(sector.region)} · 难度 ${sector.difficulty}</span>${state.map.nodes.filter(n=>n.visited).length} / ${state.map.nodes.length} 已到访`;
   const chart = renderStarMap(state,selected.id,{
     ...mapPreferences.local,
-    contactsHtml:moving?'':renderContacts(contactsAt(state,null),{compact:true}),
+    readOnly,
+    contactsHtml:readOnly||moving?'':renderContacts(contactsAt(state,null),{compact:true}),
     contractTarget:job?.sector===state.sector?job.target.id:null,
     routeIds:moving?travelState.routeIds:findRoute(state.map,selected.id)||[],
-    travel:travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null,
+    travel:moving&&travelState.hopping?{fromId:travelState.fromId,toId:travelState.toId}:null,
   });
   const heading = `SECTOR ${String(state.sector).padStart(2,'0')} / ${getSectorCount(state)}`;
-  return `${pageHead(ui,heading,sector.name,'',mapTabs(state,ui))}
+  return `${chartHeading(state,ui,heading,sector.name,readOnly)}
     <div class="map-layout chart-layout"><section class="panel galaxy-panel">
       ${chartTools(state,'local',mapPreferences.local,progress)}
-      ${job&&!state.encounter&&!moving?renderContractTracker(job,state):''}
+      ${job&&!state.encounter&&!moving&&!readOnly?renderContractTracker(job,state):''}
       ${chart}
       ${moving?travelOverlay(state,travelState):renderNodeMenu(state,ui,selected,job)}
       ${renderMapLegend()}
@@ -65,7 +73,7 @@ export function renderSectorPage({state,ui,mapPreferences}) {
   const selected = getSectorInfo(ui.sector,state);
   const count = getSectorCount(state);
   const progress = `<span>当前星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span>${Object.keys(state.sectorMaps||{[state.sector]:state.map}).length} / ${count} 星区已抵达`;
-  return `${pageHead(ui,'GALAXY / SPIRAL ARM','星区总览','',mapTabs(state,ui))}
+  return `${chartHeading(state,ui,'GALAXY / SPIRAL ARM','星区总览',isDocked(state))}
     <div class="map-layout chart-layout sector-overview-layout"><section class="panel galaxy-panel">
       ${chartTools(state,'sectors',mapPreferences.sectors,progress)}
       ${renderSectorMap(state,selected.id,mapPreferences.sectors)}

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,moveTo} from '../src/domain.js';
+import {createGame,moveTo,setDocked} from '../src/domain.js';
 import {createMapPreferences} from '../src/map-view.js';
 import {createBattleController} from '../src/ui/controllers/battle-controller.js';
 import {createMapController} from '../src/ui/controllers/map-controller.js';
+import {createMapActions} from '../src/ui/actions/map-actions.js';
 import {getOccupationInfo} from '../src/campaign-pressure.js';
 
 function battleFixture(){
@@ -84,8 +85,9 @@ class Control extends EventTarget {
   addEventListener(type,handler,options){this.handlers.add(handler);super.addEventListener(type,handler,options);}
   removeEventListener(type,handler,options){this.handlers.delete(handler);super.removeEventListener(type,handler,options);}
 }
-function mapFixture(animateStep,{elements={},window={matchMedia:()=>({matches:false})}}={}){
-  const state=createGame(17),ui={node:'n2',mapView:'local',sector:1,modal:null,buy:[],sell:[]};
+function mapFixture(animateStep,{docked=false,elements={},window={matchMedia:()=>({matches:false})}}={}){
+  const state=createGame(17),ui={page:'map',node:'n2',mapView:'local',sector:1,modal:null,buy:[],sell:[]};
+  if(!docked)assert.ok(setDocked(state,false).ok);
   const node=new Control({node:'n1'}),sector=new Control({sectorSelect:'2'}),zoom=new Control({mapAction:'zoom-in'});
   const cameras=[],calls={renders:0,notices:[],moves:0,animations:0};
   const controller=createMapController({
@@ -101,6 +103,58 @@ function mapFixture(animateStep,{elements={},window={matchMedia:()=>({matches:fa
   });
   return {controller,state,ui,node,sector,zoom,cameras,calls};
 }
+
+test('a docked chart allows inspection but rejects stale departure, detail and gate commands',()=>{
+  const {controller,state,ui,node,sector,calls}=mapFixture(undefined,{docked:true});
+  const before=structuredClone(state);
+  const actions=createMapActions({
+    getState:()=>state,getUI:()=>ui,map:controller,
+    host:{close(){ui.modal=null;}},act:()=>assert.fail('unexpected sector action'),render(){},
+  });
+  controller.bind();
+  node.dispatchEvent(new Event('click'));
+  assert.equal(ui.node,'n1');
+  assert.equal(ui.mapMenu,'expanded');
+  controller.begin();
+  for(const modal of [null,'chart-intel-modal','route-detail-modal']){
+    ui.modal=modal;
+    actions.travel();
+    actions.sector();
+    assert.equal(ui.modal,modal);
+  }
+  ui.modal=null;
+  actions['map-view']({dataset:{view:'sectors'}});
+  sector.dispatchEvent(new Event('click'));
+  assert.equal(ui.sector,2);
+  const gate=state.map.nodes.find(n=>n.type==='gate');
+  actions['locate-gate']({dataset:{nodeId:gate.id}});
+  assert.equal(ui.node,gate.id);
+  assert.equal(ui.mapView,'local');
+  actions.travel();
+  assert.equal(controller.isActive(),false);
+  assert.equal(calls.animations,0);
+  assert.equal(calls.moves,0);
+  assert.deepEqual(state,before);
+  controller.destroy();
+});
+
+test('a hop finishing after docking cannot move the ship or clear a pending trade',async()=>{
+  let finish;
+  const {controller,state,ui,calls}=mapFixture(()=>new Promise(resolve=>{finish=resolve;}));
+  const run=controller.begin();
+  assert.ok(run.ok);
+  assert.ok(setDocked(state,true).ok);
+  const before=structuredClone(state);
+  ui.buy=['stock'];ui.sell=['cargo'];
+  finish(true);
+  await run.finished;
+  assert.equal(controller.isActive(),false);
+  assert.equal(calls.moves,0);
+  assert.deepEqual(state,before);
+  assert.deepEqual(ui.buy,['stock']);
+  assert.deepEqual(ui.sell,['cargo']);
+  controller.destroy();
+});
 
 test('departure keeps the first hop in focus on a fully visible phone landscape chart',async()=>{
   for(const [width,height,top,bottom,expected] of [[568,260,45,255,0],[568,260,-80,210,1],[568,260,45,530,1],[390,844,100,720,1]]){

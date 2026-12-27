@@ -11,21 +11,22 @@ import { getTradePrice, getTradeView } from '../../commerce.js';
 import { icon, moduleArt, shipArt, npcPortrait } from '../../art.js';
 import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp, rarityStyle } from '../view-helpers.js';
 import { itemDisplayName as itemName, equipmentEffect } from '../../item-presentation.js';
-import { backToYard } from '../../docking-ui.js';
+import { serviceReturn } from '../../docking-ui.js';
 import { contactsAt, tradeReturn } from '../locations.js';
 import { renderCommercialPage } from './port.js';
-import { tradeHoldHeading, renderTradeLoadout } from './trade-loadout.js';
+import { renderTradeLoadout } from './trade-loadout.js';
 import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
 import { renderShipSelector } from './ship-selector.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
+import { isDocked } from '../../location-access.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 
 export { renderCommercialPage, renderSpecialtyPanel } from './port.js';
 
 export function renderRefitPage({state,ui}){
  const selectedId=getCargoItems(state).some(item=>item.id===ui.refitSelected)?ui.refitSelected:null;
- return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',backToYard(ui)+button('nav','整理舱室','cargo','subtle','data-page="hangar"'))}${renderRefit(state,{selectedId})}`;
+ return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',serviceReturn(ui)+button('nav','整理舱室','cargo','subtle','data-page="hangar"'))}${renderRefit(state,{selectedId})}`;
 }
 
 function renderTradeFooter({side,credits,note,refreshInSteps}){
@@ -95,18 +96,18 @@ function renderExchange(state, ui, quote, staged, sellPrices) {
 export function renderTradePage({state,ui,stats}){
  const {npc,shop,own,quote,cargoSize,shopCargoSize}=getTradeView(state,{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId});
  if(!npc)return renderCommercialPage({state,ui});
- const inspecting=!!ui.tradeInspection;
  const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradePrice(state, item, 'sell', npc.id)]));
  const staged=[...own.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
  const market=shop.concat(own).some(item=>CATALOG[item.type].category==='commodity'&&!item.shipment)?marketButton():'';
  return `${pageHead(ui,'PERSONAL EXCHANGE',`与${npc.name}交易`,'',market+button('leave-trade',tradeReturn(ui.facility),ui.facility?'home':'map','subtle'))}
- <div class="trade-partner panel" style="--npc-accent:${npc.accent}"><span class="trade-partner-portrait">${npcPortrait(npc)}</span><div><strong>${esc(npc.name)} <small>${esc(npc.role)} · 友好</small></strong><p>${esc(currentNode(state).name)} · ${shop.length} 件库存</p></div>${button('trade-hold',inspecting?'看货仓':'看舰装',inspecting?'cargo':'ship','subtle trade-hold-mobile',`data-hold="${inspecting?'cargo':'installed'}"`)}${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}"`)}</div>
- <div class="trade-layout"><section class="panel trader-panel player-panel${inspecting?' inspecting':''}">
-   ${tradeHoldHeading(inspecting)}
-   ${inspecting?renderTradeLoadout({state,stats,shop,ui}):`<div class="exchange-grid-wrap">${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}</div>`}
-   ${renderTradeFooter({side:'player',credits:state.credits,note:inspecting
-     ?`主格仓 · ${hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable} 格`
-     :`出售待选 · ${own.length} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
+ <div class="trade-partner panel" style="--npc-accent:${npc.accent}"><span class="trade-partner-portrait">${npcPortrait(npc)}</span><div><strong>${esc(npc.name)} <small>${esc(npc.role)} · 友好</small></strong><p>${esc(currentNode(state).name)} · ${shop.length} 件库存</p></div>${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}"`)}</div>
+ <div class="trade-layout"><section class="panel trader-panel player-panel">
+   <div class="exchange-grid-wrap">
+     <header class="panel-heading trade-bay-heading"><h2>${icon('cargo',16)}我的货仓</h2><span>主仓在下方 ↓</span></header>
+     ${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}
+     ${renderTradeLoadout({state,stats,shop,ui})}
+   </div>
+   ${renderTradeFooter({side:'player',credits:state.credits,note:`出售待选 · ${own.length} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
  </section>
  ${renderExchange(state,ui,quote,staged,sellPrices)}
  <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.kind==='standard'?npc.stockLabel:'冒险者货舱 · 稀有藏品',renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
@@ -148,13 +149,13 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  const {upgrades,hullType}=state.ship;
  const {main,cargo}=hullDimensions(normalizeHullType(hullType),upgrades.grid);
  const localPort = node.type === 'station';
- const station = localPort && isLocationServiceAvailable(state);
- const status = station ? '维修服务就绪' : localPort ? '港口服务封锁' : '需停靠空间站';
+ const station = isDocked(state);
+ const status = station ? '维修服务就绪' : localPort && !isLocationServiceAvailable(state) ? '港口服务封锁' : '需进入星港';
  const missing = Math.max(0,st.maxHull-state.hull);
  const cost = Math.ceil(missing*1.3);
  const canRepair = station && missing > 0 && state.credits >= cost;
  const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : state.credits < cost ? '信用点不足' : '维修船体';
- return `${pageHead(ui,'','舰体','',backToYard(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`,renderShipSelector(campaign,state.ship))}
+ return `${pageHead(ui,'','舰体','',serviceReturn(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`,renderShipSelector(campaign,state.ship))}
  <div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt(state.ship)}${inspectShip(state.ship)}</div>
  <div class="dock-identity"><h2>${esc(state.ship.name)}号</h2>
  <span class="dock-hull-class">${esc(HULL_TYPES[hullType].name)} · ${esc(HULL_TYPES[hullType].abilityName)}</span>

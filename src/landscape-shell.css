@@ -30,6 +30,7 @@
   }
   .game-shell:not(.page-battle) .game-nav {
     grid-area:1/1;
+    container-type:inline-size;
     padding:2px 3px 0 6px;
     gap:3px;
     overflow-x:auto;
@@ -48,7 +49,19 @@
   .game-shell .ship-nav::before { margin-inline:4px; }
   .game-shell .ship-nav-item { padding:0 8px;gap:4px;font-size:13px;flex:none; }
   .game-shell:not(.page-battle) .topbar { grid-area:1/2;align-items:center;gap:10px;padding:0 6px; }
-  .game-shell:not(.page-battle) :is(.brand,.top-location,.game-nav-status,.statusbar,.resource span,.header-actions .icon-button span) { display:none; }
+  .game-shell:not(.page-battle) :is(.brand,.top-location,.statusbar,.resource span,.header-actions .icon-button span) { display:none; }
+  .game-shell:not(.page-battle) .game-nav .game-nav-status { display:none; }
+  .game-shell .game-nav-status::before { display:none; }
+  @container (max-width:309px) {
+    .game-shell:not(.page-battle) .game-nav-item { flex-basis:46px; }
+    .game-shell .game-nav-item svg { display:none; }
+  }
+  @container (min-width:215px) {
+    .game-shell:not(.page-battle) .game-nav-item + .game-nav-status { display:flex; }
+  }
+  @container (min-width:570px) {
+    .game-shell:not(.page-battle) .ship-nav + .game-nav-status { display:flex; }
+  }
   .game-shell:not(.page-battle) .resources { display:flex;gap:10px;align-items:center;margin:0; }
   .game-shell:not(.page-battle) .resource { padding:0;gap:4px;min-width:0;border:0; }
   .game-shell:not(.page-battle) .resource strong { font-size:13px;letter-spacing:0;white-space:nowrap; }

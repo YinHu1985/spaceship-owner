@@ -143,7 +143,7 @@
     max-height:clamp(205px,30dvh,315px);
     padding-inline:clamp(3px,(100vw - 347px)/2,14px);
   }
-  .page-trade .trade-layout .player-panel:not(.inspecting) .exchange-grid-wrap { max-height:none; }
+  .page-trade .trade-layout .player-panel .exchange-grid-wrap { max-height:none; }
   .page-trade .trade-layout .offer-panel .panel-heading { min-height:39px;padding-block:2px; }
   .page-trade .trade-layout .offer-drop {
     flex:none;
@@ -192,41 +192,37 @@
   .page-trade .trade-feedback p { text-align:center; }
 }
 
-/* The player panel alternates between the sellable hold and the read-only ship.
-   Keep the trader's stock, offer and both balances in their normal slots. */
-.page-trade .trade-hold-switch {
-  display:inline-flex;
-  min-width:0;
-  border:1px solid #405761;
-  background:#0d1820;
+/* Both decks share one vertical scroll position. Each fixed-size grid can
+   still pan horizontally without pushing the ship selector out of reach. */
+.page-trade .trade-layout .player-panel .exchange-grid-wrap {
+  padding:0;
+  scrollbar-width:thin;
+  scrollbar-color:#73918f #101a23;
 }
-.page-trade .trade-hold-switch button {
-  display:flex;
-  align-items:center;
-  justify-content:center;
+@media(min-width:981px) {
+  .page-trade .player-panel .exchange-grid-wrap { max-height:none; }
+}
+.page-trade .player-panel .slot-grid-scroll { padding-block:13px; }
+.page-trade .player-panel .trade-bay-heading {
+  background:linear-gradient(100deg,#2e302a,#1b2429);
   gap:6px;
-  min-height:32px;
-  padding:4px 12px;
-  background:none;
-  color:#a8bbbf;
-  font-size:12px;
-  white-space:nowrap;
 }
-.page-trade .trade-hold-switch button:hover { color:#e1edec;background:#22343e; }
-.page-trade .trade-hold-switch [aria-pressed="true"] {
-  color:#a6e4d5;
-  background:#203938;
-  box-shadow:inset 0 -2px #85cdba;
+.page-trade .trade-bay-heading h2 { display:flex;align-items:center;gap:6px; }
+.page-trade .trade-bay-heading h2 svg { color:#d5b783; }
+.page-trade .trade-bay-heading span { color:#aec2c6;font-size:11px; }
+.page-trade .trade-loadout .trade-bay-heading {
+  border-top:1px solid #405761;
+  background:linear-gradient(100deg,#1e3038,#18232b);
+  min-height:40px;
 }
-.page-trade .trade-hold-heading .inspection-badge { color:#a3b7bc;font-size:11px;white-space:nowrap; }
-.page-trade .trade-partner .trade-hold-mobile { display:none; }
+.page-trade .trade-loadout h2 svg { color:#91cbc5; }
+.page-trade .trade-loadout .ship-picker { margin:8px auto;max-width:340px; }
+.page-trade .exchange-grid-wrap .slot-item,
+.page-trade .exchange-grid-wrap .slot-item-cell { touch-action:pan-x pan-y; }
 .page-trade .trade-comparison {
-  flex:none;
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
-  height:94px;
-  overflow:auto;
-  scrollbar-width:thin;
+  min-height:94px;
   border-block:1px solid #334a54;
   background:#101d26;
 }
@@ -238,26 +234,17 @@
 .page-trade .trade-effects { display:flex;flex-wrap:wrap;column-gap:10px; }
 .page-trade .trade-spec span { display:block;font-size:11px;color:#c3d1d3;line-height:1.5; }
 .page-trade .trade-spec.empty span { color:#899ea6;margin-top:12px; }
-.page-trade .player-panel.inspecting .exchange-grid-wrap { padding:4px 5px; }
 .page-trade .trade-installed-item,
-.page-trade .trade-installed-item .slot-item-cell { touch-action:pan-x pan-y;cursor:pointer; }
+.page-trade .trade-installed-item .slot-item-cell { cursor:pointer; }
 .page-trade .trade-installed-item[data-match] .slot-item-cell {
   outline:2px solid #a1e5d4;
   outline-offset:-2px;
 }
 .page-trade .trade-installed-item[aria-pressed="true"] .slot-item-cell { outline-color:#f0cf89; }
 .page-trade .trade-installed-item:focus-visible { outline:2px solid #f0cf89;outline-offset:1px; }
-@media(min-height:820px) {
-  .page-trade .player-panel.inspecting .exchange-grid-wrap { padding-block:13px; }
-}
 @media(max-width:760px) {
-  .page-trade .trade-comparison { height:115px; }
+  .page-trade .trade-comparison { min-height:115px; }
 }
 @media(max-width:650px) {
-  .page-trade .trade-partner .trade-hold-mobile { display:inline-flex;min-height:34px;padding:3px 7px; }
-  .page-trade .trade-partner .trade-hold-mobile svg { display:none; }
-  .page-trade .trade-layout>.player-panel.inspecting { grid-row:2; }
-  .page-trade .trade-layout>.player-panel.inspecting + .offer-panel { grid-row:3; }
   .page-trade .trade-spec { padding-inline:8px; }
-  .page-trade .trade-hold-switch button { min-height:36px; }
 }

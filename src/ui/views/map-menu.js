@@ -8,7 +8,7 @@ import { getInvestigationInfo } from '../../investigation.js';
 import { COMMODITY_CATEGORIES, getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { findRoute } from '../../navigation.js';
 import { renderSectorRegion } from '../../sector-map.js';
-import { locationAtShip } from '../locations.js';
+import { isDocked, locationAtShip } from '../../location-access.js';
 import { routeActions, travelButton } from './navigation-status.js';
 import { button, contextHelp, currentNode, esc, precise, typeNames } from '../view-helpers.js';
 import { renderLocationEconomy, renderOccupationIntel, renderRouteRisk, renderSectorOccupationIntel } from './campaign-intel.js';
@@ -96,8 +96,9 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   if (ui.mapMenu === 'hidden') return '';
   const info = locationInfo(state,node);
   const {local,route,hops,sector,kind,gate,occupation} = info;
-  const task = local && !state.encounter ? renderContractShortcut(state,job) : '';
-  const entry = local || state.encounter ? localAction(state,node,info,!!task) : '';
+  const readOnly = isDocked(state);
+  const task = !readOnly && local && !state.encounter ? renderContractShortcut(state,job) : '';
+  const entry = !readOnly && (local || state.encounter) ? localAction(state,node,info,!!task) : '';
   // Leave only the arrival action in the field until a location is inspected.
   if (local && ui.mapMenu !== 'expanded' && !gate) {
     return entry || task ? `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作">${task}${entry}</section>` : '';
@@ -106,10 +107,12 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   if (entry) actions.push(entry);
   if (task) actions.push(task);
   if (!state.encounter) {
-    if (local && gate) actions.push(gateAction(state,info));
+    if (local && gate && !readOnly) actions.push(gateAction(state,info));
     else if (!local) {
-      if (hops>1) actions.push(button('route-detail','航线','','subtle','aria-label="查看航线详情" title="查看航线详情"'));
-      actions.push(travelButton(route));
+      if (hops>1 || (readOnly && hops===1)) {
+        actions.push(button('route-detail',readOnly?`航线 · ${hops} 跳`:'航线','',readOnly?'primary':'subtle','aria-label="查看航线详情" title="查看航线详情"'));
+      }
+      if (!readOnly) actions.push(travelButton(route));
     }
   }
   const status = local ? '当前位置' : node.visited ? '已到访' : '';

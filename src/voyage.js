@@ -31,6 +31,7 @@ export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOpt
   const identity=normalizeShipIdentity(shipOptions),dimensions=hullDimensions(identity.hullType);
   const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits:1240,scrap:18,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
   state.ship.id='ship-1';
+  state.docked=true;
   state.fleet=newFleet(identity.hullType);
   state.campaign=campaign;state.sectorMaps={1:state.map};
   for(const args of starterLayout(identity.hullType))state.items.push(createOwnedItem(state,...args));
@@ -52,6 +53,7 @@ export function moveTo(state,nodeId) {
   const retreat={sector:state.sector,nodeId:state.map.currentId};
   const activityReady=!target.visited||state.day+1-(target.lastActivityDay||0)>=3;
   clearVisitAccess(state);
+  state.docked=false;
   state.map.currentId=nodeId; state.day++; target.visited=true;advanceNpcTravel(state);
   let message=`抵达${target.name}。`;
   if (!occupied && target.type==='station') message+='港口开放，可以交易和整备。';
@@ -129,6 +131,7 @@ export function completeBattle(state,result) {
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
   state.hull=Math.ceil(stats.maxHull*.55);
   const recovery=rescueToSafePort(state);state.day++;initializeNpcCommerce(state);
+  state.docked=!recovery.emergency;
   const message=`救援队将本舰拖回${recovery.name}${recovery.emergency?'外围的应急避难锚地（港口仍被封锁，无法交易）':''}，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%。`;
   log(state,message);return good(message,{escorts,defeat:true,credits:-lost,scrap:0,loot:[]});
 }
@@ -148,6 +151,7 @@ export function newSector(state) {
   const retreat={sector:state.sector,nodeId:state.map.currentId};clearVisitAccess(state);
   state.sectorMaps[previousSector]=state.map;
   state.sector=targetSector;state.map=destination;state.sectorMaps[targetSector]=destination;
+  state.docked=false;
   state.map.currentId=arrival.id;arrival.visited=true;state.day++;advanceNpcTravel(state);
   state.encounter=occupationEncounter(state,arrival,encounterSceneContext(state,arrival),retreat);
   initializeNpcCommerce(state);

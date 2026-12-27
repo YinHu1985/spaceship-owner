@@ -78,6 +78,7 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
   const {routeIds=[],travel=null,names='focus',markers=true,difficulty=false,routes:showRoutes=true,regions=false}=options;
   const map=state.map,currentId=map.currentId,selected=map.nodes.some(n=>n.id===selectedId)?selectedId:currentId;
   const expanded=map.nodes.length>16,chartWidth=Math.max(950,Math.ceil(Math.sqrt(map.nodes.length)*135)),chartHeight=Math.round(chartWidth*.72);
+  const chartLabel=options.readOnly?'只读星图，可查看航线，出港后可航行':'自由航行星图，所有航道均可双向往返';
   const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
   const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected,chartWidth,chartHeight);
   const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
@@ -93,7 +94,7 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
     ${options.contactsHtml||''}
     <div class="starmap-viewport${expanded?' expanded-map':''}" data-map-viewport="local" aria-label="星系地图视窗">
     ${renderOccupationFront(map.nodes, occupied)}
-    <div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'focus'}" data-map-markers="${!!markers}" data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="自由航行星图，所有航道均可双向往返">
+    <div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'focus'}" data-map-markers="${!!markers}" data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="${chartLabel}">
     ${regionLabels.map(r=>`<span class="starmap-region" style="left:${r.x}%;top:${r.y}%">${escape(r.name)}</span>`).join('')}
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{

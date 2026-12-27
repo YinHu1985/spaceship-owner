@@ -2,6 +2,7 @@
 import { icon } from '../../art.js';
 import { officerBadge } from './officer.js';
 import { getSectorInfo } from '../../campaign.js';
+import { isDocked } from '../../location-access.js';
 import { esc, fmt, currentNode, typeNames } from '../view-helpers.js';
 
 const shipPages = [
@@ -33,17 +34,17 @@ function navigationItem(page, glyph, label, active, disabled, secondary = false)
   </button>`;
 }
 
-function renderNavigation({page}, node, preparing) {
+function renderNavigation({page}, state) {
   const inBattle = page === 'battle';
   const shipActive = shipPages.some(([id]) => id === page);
-  const mapActive = ['map', 'commercial', 'trade'].includes(page);
-  const status = inBattle ? '交战中' : preparing ? '战前整备' : node.type === 'station' ? '已停靠' : '航行中';
+  const preparing = state.encounter?.phase === 'preparation';
+  const status = inBattle ? '交战中' : preparing ? '战前整备' : isDocked(state) ? '已入港' : '航行中';
   const shipMenu = shipActive ? `
     <div class="ship-nav" role="group" aria-label="舰船管理">
       ${shipPages.map(([id, glyph, label]) => navigationItem(id, glyph, label, page === id, preparing && id !== 'hangar', true)).join('')}
     </div>` : '';
   return `<nav class="game-nav" aria-label="游戏菜单">
-    ${navigationItem('map', 'map', '星图', mapActive, inBattle)}
+    ${navigationItem('map', 'map', '星图', page === 'map', inBattle)}
     ${navigationItem('hangar', 'ship', '舰船', shipActive, inBattle)}
     ${navigationItem('fleet', 'fleet', '编队', page === 'fleet', inBattle || preparing)}
     ${shipMenu}
@@ -65,7 +66,7 @@ export function renderShell({state,ui,content}) {
       ${ui.page==='map'?officerBadge(state.ship.hullType):''}
       ${renderTools(ui.page,!!state.contracts?.active)}
     </header>
-    ${renderNavigation(ui, node, state.encounter?.phase === 'preparation')}
+    ${renderNavigation(ui, state)}
     <main class="content ${inBattle?'combat-content':''}">${content}</main>
     <footer class="statusbar"><span><i class="signal-dot"></i>${state.fleet?.ships.length?'旗舰 · ':''}${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
   </div></div>`;

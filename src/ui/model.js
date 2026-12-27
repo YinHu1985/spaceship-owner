@@ -1,11 +1,13 @@
 import { DEFAULT_CAMPAIGN_CONFIG } from '../campaign.js';
 import { DEFAULT_SHIP_IDENTITY } from '../ship-identity.js';
+import { isDocked } from '../location-access.js';
 
 /** UI-only selections and preferences; never serialized into GameState. */
 export function createUIState(state, quality = 'high') {
   return {
     screen: 'menu', newConfig: { ...DEFAULT_CAMPAIGN_CONFIG }, newShip: { ...DEFAULT_SHIP_IDENTITY },
-    page: 'map', shipId:null, fleetOffer:null, facility: null, contractPort: null, catalogOrigin: null, selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
+    page: isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, facility: null, contractPort: null,
+    serviceOrigin: null, departureTarget: null, selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
     arenaOpponentId: null, refitSelected: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
@@ -22,11 +24,11 @@ export function resetGameSelection(ui, state) {
   });
 }
 
-/** Return to the local chart while keeping session preferences, reports and pending receipts. */
+/** Resume at the port hub or on the local chart, never in a previous visit's subpage. */
 export function returnToShipPosition(ui, state) {
   Object.assign(ui, {
-    page:'map', shipId:null, fleetOffer:null, mapView:'local', mapMenu:'arrival', node:state.map.currentId, sector:state.sector,
-    facility:null, contractPort:null, catalogOrigin:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, grab:null,
-    preparingEncounter:false,
+    page:isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, mapView:'local', mapMenu:'arrival', node:state.map.currentId, sector:state.sector,
+    facility:null, contractPort:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, grab:null, hangarInspect:null,
+    serviceOrigin:null, departureTarget:null, preparingEncounter:false,
   });
 }

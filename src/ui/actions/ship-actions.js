@@ -8,6 +8,13 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
   function select(id) {
     const state=getState(),ui=getUI();
     if(!serviceShips(state).some(ship=>ship.id===id))return false;
+    if(ui.page==='trade'){
+      const inspection=ui.tradeInspection;
+      if(!inspection||inspection.shipId===id)return false;
+      inspection.shipId=id;
+      inspection.pinned=null;
+      return true;
+    }
     // Keep a loose module in hand when switching to its destination ship.
     if(!G.getCargoItems(state).some(i=>i.id===ui.selected)){
       Object.assign(ui,{selected:null,grab:null,rotation:0});
@@ -32,7 +39,7 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
   return {
     'select-ship'(control) {
       const ui=getUI();
-      if(!['hangar','upgrade'].includes(ui.page)||ui.modal)return;
+      if(!['hangar','upgrade','trade'].includes(ui.page)||ui.modal)return;
       const id=control.dataset.shipId||control.value;
       if(!select(id))return;
       const focus=control.dataset.shipId

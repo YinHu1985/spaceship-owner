@@ -8,6 +8,7 @@ import { setupMapViewport, updateMapControls, MAP_DISPLAY_PRESETS, MAP_ZOOM_LIMI
 import { createEventScope } from '../lifecycle.js';
 import { renderRouteDetails, renderTravelStatus } from '../views/navigation-status.js';
 import { getOccupationInfo } from '../../campaign-pressure.js';
+import { isDocked } from '../../location-access.js';
 
 /** Owns map camera and one navigation run. Models are supplied by the application. */
 export function createMapController({
@@ -22,6 +23,7 @@ export function createMapController({
   const navigator = createRouteNavigator({
     getState,
     beforeStep: ({state,toId,step}) => {
+      if(isDocked(state))return {reason:'state-changed'};
       // An explicit departure accepts the first hop. Later threatened hops pause
       // before animation so a long route cannot silently cross the AI front.
       if(step===1)return null;
@@ -33,7 +35,10 @@ export function createMapController({
       return animateStep($('#galaxy'),map,fromId,toId,{duration:700,signal});
     },
     moveStep: id => {
-      const result=moveTo(getState(),id);act(result,{quiet:true});
+      // Docking can change during the animation without replacing the map.
+      const state=getState();
+      if(isDocked(state))return {ok:false,reason:'docked'};
+      const result=moveTo(state,id);act(result,{quiet:true});
       const ui=getUI();ui.buy=[];ui.sell=[];
       return result;
     },
@@ -148,7 +153,7 @@ export function createMapController({
     centerStarMapNode(view,node);refreshAnnotations();
   }
   function begin(){
-    if(destroyed||getUI().modal||isBattleActive()||document.hidden)return;
+    if(destroyed||getUI().modal||isBattleActive()||document.hidden||isDocked(getState()))return;
     const result=navigator.start(getUI().node);
     if(result.ok&&window.matchMedia('(max-width:650px)').matches){
       // A fully visible landscape chart already follows the first hop.

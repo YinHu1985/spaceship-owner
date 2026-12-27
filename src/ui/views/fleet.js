@@ -2,7 +2,7 @@ import { icon, shipArt } from '../../art.js';
 import { getFleet, getShipOffer, getFlagshipInfo, getEscortInfo, MAX_ESCORTS, dockRestriction } from '../../fleet.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { hullDimensions } from '../../ship-config.js';
-import { backToYard } from '../../docking-ui.js';
+import { serviceReturn } from '../../docking-ui.js';
 import { renderPageHeading } from '../../ui-headings.js';
 import { button, contextHelp, esc, fmt, precise } from '../view-helpers.js';
 import { renderHullPreview } from './hull-selector.js';
@@ -138,7 +138,7 @@ export function renderFleetPage({state,ui}) {
   const shop=typeof ui.fleetOffer==='string'&&Object.hasOwn(HULL_TYPES,ui.fleetOffer);
   const key=shop?ui.fleetOffer:selected.ship.hullType;
   const status=`<span class="fleet-count">出战 <b>${deployed.length} / ${1+MAX_ESCORTS}</b>待命 <b>${standby.length}</b></span>`;
-  return `${renderPageHeading('FORMATION','出战编队',status+backToYard(ui)+contextHelp('hulls'))}
+  return `${renderPageHeading('FORMATION','出战编队',status+serviceReturn(ui)+contextHelp('hulls'))}
     ${formation(deployed,shop?null:selected.ship.id)}
     <div class="fleet-body">
       <section class="panel fleet-select" aria-label="舰船选择">

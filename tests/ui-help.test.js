@@ -30,9 +30,27 @@ test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>
   assert.doesNotMatch(hulls+renderHelpContent('campaign')+renderHelpContent('upgrade'),/切换舰型|构型|主仓四角禁用/);
 });
 
+test('help explains how to leave port, mark a destination and return from a service page',()=>{
+  const map=renderHelpContent('map');
+  assert.match(map,/星港全图.*「出港」.*星图.*「进入星港」/);
+  assert.match(map,/顶栏.*「舰船」.*「编队」/);
+  assert.match(map,/顶栏「星图」.*只读星图.*星区总览.*航线详情.*返回/);
+  assert.match(map,/「出港」.*隐藏返回按钮/);
+  assert.match(map,/竞技场.*返回.*Esc/);
+  assert.match(renderHelpContent('trade'),/标记出港目标.*报价.*「出港」.*手动启程/);
+  assert.match(renderHelpContent('battle'),/「返回战斗准备」.*「返回星图」/);
+});
+
+test('trade help covers the shared scroll area and selecting a ship for comparison',()=>{
+  const trade=renderHelpContent('trade');
+  assert.match(trade,/「我的货仓」.*滚动.*只读主仓/);
+  assert.match(trade,/舰名.*旗舰、僚舰或待命舰.*保留交换区/);
+  assert.match(trade,/悬停.*键盘聚焦.*点选.*所选舰船/);
+  assert.doesNotMatch(trade,/切换到「已装备」/);
+});
+
 test('help distinguishes selecting a ship for outfitting from changing the formation',()=>{
   const map=renderHelpContent('map');
-  assert.match(map,/顶栏.*「星图」「舰船」「编队」/);
   assert.match(map,/船坞.*「舰体升级」.*「编队与购舰」/);
   for(const key of ['hulls','hangar','upgrade']){
     const html=renderHelpContent(key);

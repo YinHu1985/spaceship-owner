@@ -3,7 +3,7 @@ import { HULL_TYPES } from '../../hull-types.js';
 import { esc } from '../view-helpers.js';
 import { serviceShips } from '../ship-context.js';
 
-export function renderShipSelector(campaign,current) {
+export function renderShipSelector(campaign,current,groupLabel='整备舰船') {
   const ships=serviceShips(campaign);
   const index=ships.findIndex(ship=>ship.id===current.id);
   const role=ship=>{
@@ -17,7 +17,7 @@ export function renderShipSelector(campaign,current) {
     return `<button type="button" data-action="select-ship" data-ship-id="${esc(target.id)}" aria-label="${title}" title="${title} · ${esc(target.name)}号">${icon('chevron',16)}</button>`;
   };
   const multiple=ships.length>1;
-  return `<div class="ship-picker${multiple?'':' single'}" role="group" aria-label="整备舰船">
+  return `<div class="ship-picker${multiple?'':' single'}" role="group" aria-label="${esc(groupLabel)}">
     ${multiple?step(-1,'上一艘'):''}
     <div class="ship-picker-current" title="${label(current)}">
       <span class="ship-picker-role${index===0?' command':''}">${role(current)}</span>

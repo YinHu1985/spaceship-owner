@@ -1,6 +1,7 @@
 import {findRoute} from '../../navigation.js';
 import {esc,button,typeNames,currentNode} from '../view-helpers.js';
 import { getOccupationInfo } from '../../campaign-pressure.js';
+import { isDocked } from '../../location-access.js';
 import { getStationProfile, getLootProfile } from '../../location-profiles.js';
 
 export function travelButton(route) {
@@ -10,7 +11,7 @@ export function travelButton(route) {
 }
 
 export function routeActions(state,route) {
-  const depart = !state.encounter && route?.length > 1;
+  const depart = !isDocked(state) && !state.encounter && route?.length > 1;
   return '<div class="modal-actions chart-dialog-actions">' +
     button('close-modal','返回星图','',depart?'subtle':'primary') +
     (depart ? travelButton(route) : '') + '</div>';

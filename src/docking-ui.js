@@ -3,7 +3,7 @@ import { icon, npcPortrait } from './art.js';
 import { portSites, portOverviewArt } from './port-art.js';
 import { facilityArt } from './port-interior-art.js';
 import { getStationProfile } from './location-profiles.js';
-import { PORT_FACILITIES } from './ui/locations.js';
+import { PORT_FACILITIES, tradeReturn } from './ui/locations.js';
 import { esc, fmt, button } from './ui/view-helpers.js';
 
 function personCard(npc) {
@@ -71,6 +71,14 @@ export function renderFacility({node,facility,npcs,body='',side='',caption=''}) 
   </div>`;
 }
 
-export function backToYard(ui) {
-  return ui.facility==='yard'?button('visit-facility','返回船坞','home','subtle','data-facility="yard"'):'';
+const returnLabels={
+  hangar:['舱室','cargo'],upgrade:['舰体','shield'],refit:['装备改造','upgrade'],
+  fleet:['编队','fleet'],catalog:['图鉴','catalog'],map:['星图','map'],trade:['交易','trade'],
+};
+
+export function serviceReturn(ui) {
+  const origin=ui.serviceOrigin?.page ?? (ui.page==='map'?'commercial':'map');
+  if(origin==='commercial')return button('service-return',ui.facility?tradeReturn(ui.facility):'返回星港','home','subtle');
+  const [name,glyph]=returnLabels[origin];
+  return button('service-return','返回'+name,glyph,'subtle');
 }

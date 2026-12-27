@@ -9,14 +9,14 @@ import { computeStats } from './ship-stats.js';
 import { getCargoItems } from './cargo.js';
 import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { hasPendingLoot, good, bad, log } from './state-events.js';
-import { isLocationServiceAvailable } from './campaign-pressure.js';
+import { isDocked } from './location-access.js';
 import { MAX_ESCORTS, partSources } from './fleet-rules.js';
 import { rng } from './random.js';
 export { MAX_ESCORTS } from './fleet-rules.js';
 
 export function dockRestriction(state, action) {
   if(state.encounter)return '遭遇期间无法'+action+'，请先完成战斗或逃离。';
-  if(!isLocationServiceAvailable(state)||!state.map.nodes.some(n=>n.id===state.map.currentId&&n.type==='station'))
+  if(!isDocked(state))
     return '请先停靠空间站，再'+action+'。';
   if(hasPendingLoot(state))return '请先处理待收取物品，再'+action+'。';
   return '';

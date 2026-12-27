@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/voyage.js';
+import { setDocked } from '../src/location-access.js';
 import { validateState } from '../src/save-state.js';
 import { SAVE_KEY, createSaveRepository, saveGame, loadGame } from '../src/platform/save-storage.js';
 
@@ -30,6 +31,24 @@ test('an injected memory store round-trips a customized campaign without browser
   restored.items.find(item => item.id === cannon.id).enhancements.power = 4;
   assert.equal(cannon.enhancements.power, 2);
   assert.equal(repository.load().items.find(item => item.id === cannon.id).enhancements.power, 2);
+});
+
+test('saved departure is distinct from docking at the same node, with safe legacy defaults',()=>{
+  const state=createGame(42), repository=createSaveRepository(memoryStorage());
+  assert.equal(state.docked,true);
+  assert.equal(setDocked(state,false).ok,true);
+  repository.save(state);
+  assert.equal(repository.load().docked,false);
+  delete state.docked;
+  repository.save(state);
+  assert.equal(repository.load().docked,true);
+  state.map.currentId='n1';
+  repository.save(state);
+  assert.equal(repository.load().docked,false);
+  assert.equal(setDocked(state,true).ok,false);
+  state.docked=true;
+  repository.save(state);
+  assert.equal(repository.load().docked,false);
 });
 
 test('hosts can isolate multiple save slots using the same storage port', () => {

@@ -2,6 +2,7 @@ import { CATALOG } from '../../catalog.js';
 import { getActiveContract, getContractBoard } from '../../contracts.js';
 import { getOccupationInfo, isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { findRoute } from '../../routes.js';
+import { isDocked } from '../../location-access.js';
 import { icon, moduleArt, npcPortrait } from '../../art.js';
 import { button, currentNode, esc, fmt, typeNames } from '../view-helpers.js';
 
@@ -120,8 +121,9 @@ function renderActive(state, job, readOnly) {
     job.kind === 'escort' ? '勘测完成，护送' + job.passenger + '和数据前往' + job.destination.name + '交付。' :
     job.kind === 'freight' ? '封存货物已装船，送至' + job.destination.name + '签收。' : '货物已备齐，返回委托港交付一件。';
   const blocked = job.present && !getOccupationInfo(state,job.target).servicesAvailable;
+  const locate = isDocked(state) ? '标记出港目标' : local ? '在星图定位' : '定位返程星门';
   const action = blocked ? '<span class="dispatch-full">当地服务已封锁</span>' :
-    localCommand(job) || button('track-contract',local?'在星图定位':'定位返程星门','target','primary');
+    localCommand(job) || button('track-contract',locate,'target','primary');
   return `<article class="dispatch-active ${job.kind}">
     <div class="dispatch-overview"><div class="dispatch-art">${artwork(job)}</div>
       <div><small>${labels[job.kind]} · ${esc(job.origin.name)}</small><h3>${esc(subject(job))}</h3></div>

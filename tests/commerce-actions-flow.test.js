@@ -28,7 +28,7 @@ function fixture(state = G.createGame(42)) {
 }
 const button = dataset => ({ dataset });
 
-test('inspecting the ship keeps both sides of an offer and exposes no trade or placement controls on installed items', () => {
+test('one trade panel holds both cargo and a read-only installed grid without interrupting the offer', () => {
   const { state, ui, actions, saves } = fixture();
   const owner = getCommercialNpcs(state).find(npc => npc.stockRule === 'standard');
   Object.assign(ui, { page: 'commercial', facility: 'shop' });
@@ -38,14 +38,14 @@ test('inspecting the ship keeps both sides of an offer and exposes no trade or p
   const sale = stock.find(item => G.CATALOG[item.type].family === 'beam');
   ui.buy = [stock.find(item => item.type === 'shield').id, sale.id];
   ui.sell = [cargo.id];
-  const original = renderTradePage({ state, ui }), before = structuredClone(state);
+  const before = structuredClone(state);
   const offer = { buy: [...ui.buy], sell: [...ui.sell] };
   const total = html => html.match(/<div class="trade-total">[\s\S]*?<\/div>/)[0];
   const writes = saves.length;
-  assert.match(original, /id="own-trade-grid"/);
-  actions['trade-hold'](button({ hold: 'installed' }));
   const view = renderTradePage({ state, ui });
-  const panel = view.match(/<section class="panel trader-panel player-panel inspecting">[\s\S]*?<\/section>/)[0];
+  assert.doesNotMatch(view, /trade-hold|data-hold=/);
+  assert.match(view, /class="panel trader-panel player-panel">\s*<div class="exchange-grid-wrap">[\s\S]*?id="own-trade-grid"[\s\S]*?id="trade-installed-grid"/);
+  const panel = view.match(/<section class="trade-loadout">[\s\S]*?<\/section>/)[0];
   assert.match(panel, /id="trade-installed-grid"/);
   assert.match(panel, /data-grid="inspection"/);
   assert.match(panel, /同类舰装/);
@@ -61,9 +61,7 @@ test('inspecting the ship keeps both sides of an offer and exposes no trade or p
   assert.equal(ui.tradeInspection.pinned, gun.id);
   actions['trade-inspect'](button({ moduleId: gun.id }));
   assert.equal(ui.tradeInspection.pinned, null);
-  actions['trade-hold'](button({ hold: 'cargo' }));
-  assert.equal(total(view), total(original));
-  assert.match(renderTradePage({ state, ui }), /id="own-trade-grid"/);
+  assert.equal(total(renderTradePage({ state, ui })), total(view));
   assert.deepEqual({ buy: ui.buy, sell: ui.sell }, offer);
   assert.deepEqual(state, before);
   assert.equal(saves.length, writes);

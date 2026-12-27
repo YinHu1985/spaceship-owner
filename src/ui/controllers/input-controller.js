@@ -43,8 +43,11 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(battle.isActive()&&ui.screen==='game'&&!ui.modal){const key=weaponKey(event);if(key){event.preventDefault();event.stopPropagation();battle.fireBoundWeapon(key);return;}}
     if(event.repeat&&(event.key==='Enter'||event.key===' ')&&event.target.closest('[data-action="fire-weapon"]')){event.preventDefault();return;}
     if(host.trapFocus(event))return;
-    if(!ui.modal && ui.screen==='game' && event.key==='Escape' && ui.page==='catalog' && !event.target.matches('input,textarea,select')){
-      event.preventDefault();router.dispatch('catalog-return');return;
+    if(!ui.modal && ui.screen==='game' && event.key==='Escape' && !inventory.hasDrag() && !event.target.matches('input,textarea,select')){
+      // The chart handles its own popovers before leaving the preview.
+      if(ui.page==='map' && (ui.mapMenu==='expanded'||document.querySelector('.map-display-menu[open]')))return;
+      if(ui.page==='catalog'){event.preventDefault();router.dispatch('catalog-return');return;}
+      if(ui.serviceOrigin||ui.page==='hangar'){event.preventDefault();router.dispatch('service-return');return;}
     }
     if(ui.modal&&battle.isActive()){if(event.key==='Escape'){event.preventDefault();host.close();}event.stopPropagation();return;}
     if(event.key.toLowerCase()==='r'&&inventory.inventoryOpen()&&(inventory.selectedItem()||inventory.hasStartedDrag())){event.preventDefault();inventory.rotateSelection();}
