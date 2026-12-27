@@ -1,4 +1,4 @@
-/** The same indexed geometry drives recognition cards, ship previews and live sprites. */
+/** Vector overlays, defense emblems and the fallback for hosts without texture surfaces. */
 function pathCanvas(ctx,shape) {
   ctx.beginPath();
   if(shape.kind==='ellipse')ctx.ellipse(shape.x,shape.y,shape.rx,shape.ry,0,0,Math.PI*2);

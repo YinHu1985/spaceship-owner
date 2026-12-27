@@ -1,3 +1,4 @@
+import { inspectShip } from './hull-inspection.js';
 /** The challenger card and its loadout both describe the ship used by the duel. */
 import { ARENA_OPPONENTS, createArenaRival } from '../../arena-roster.js';
 import { HULL_TYPES } from '../../hull-types.js';
@@ -23,7 +24,7 @@ function roster(current) {
 
 function contender(ship) {
   return `<div class="arena-contender">
-    <div class="arena-berth">${shipArt(ship)}</div>
+    <div class="arena-berth">${shipArt(ship)}${inspectShip(ship)}</div>
     <strong title="${esc(ship.name)}号">${esc(ship.name)}号</strong>
   </div>`;
 }

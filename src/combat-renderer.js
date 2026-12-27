@@ -14,12 +14,15 @@ import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js'
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { getRippleShape } from './combat-ripple.js';
 import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissileTrails, missileFlame } from './combat-effects.js';
+import { enemyHeading } from './ui/views/flight-attitude.js';
+import { createFlightStage } from './ui/views/flight-stage.js';
 
 /** Canvas adapter. Never calls or mutates the simulation; cosmetics have their own RNG. */
 export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const appearance = normalizeShipIdentity(shipAppearance);
+  const stage = createFlightStage(canvas);
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#d5edff' };
   const hostilePalette = { ...palette, beam: '#eda1ff', missile: '#ff857b' };
   let quality = true;
@@ -157,8 +160,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   }
   function drawFriendlyShip({player,maxShield,ability,weapons,drones},paint,elapsed,id) {
     const hit=id==='player'?flash>0:elapsed-player.hitAt<.08;
-    for(const drone of drones||[])drawPilotDrone(ctx,drone,paint,elapsed,quality);
-    drawPilot(ctx,player,paint,{ability,elapsed,quality,maxShield,hit});
+    for(const drone of drones||[])drawPilotDrone(ctx,drone,paint,elapsed,quality,false,stage);
+    drawPilot(ctx,player,paint,{ability,elapsed,quality,maxShield,hit,stage});
     if(!(ability?.type==='phase'&&ability.active))drawChargedGuns(ctx,player,weapons);
     if(defenses.has(id))drawDefensePulse(ctx,defenses.get(id),player,quality);
   }
@@ -167,9 +170,9 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     ctx.save();ctx.translate(e.x,e.y);
     if(elapsed-e.hitAt<.08)ctx.globalAlpha=.7;
     // Hulls face their flight tangent, including the upward bank on withdrawal.
-    if(!e.boss&&!e.surface&&Number.isFinite(e.heading))ctx.rotate(e.heading);
-    else if(e.modelId==='warhead'&&e.speed>0)ctx.rotate(Math.atan2(-(e.vx||0),e.speed));
-    drawEnemyHull(ctx,e,{elapsed,quality});
+    const heading=enemyHeading(e);
+    if(heading)ctx.rotate(heading);
+    drawEnemyHull(ctx,e,{elapsed,quality,stage});
     if(e.boss) {
       if(e.overload&&!e.suppressed)drawCommanderReactor(ctx,elapsed);
       const color=ENEMY_RANKS[e.rank].color,barY=e.final?-116:e.major?-105:e.modelId==='prism'?-94:-82;
@@ -184,6 +187,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const { alive, paused, elapsed, simTick, player, escorts=[], maxEnergy, environment,
       enemies, bullets, pickups, hazards, aiPlan, autopilot: autoEnabled, weapons: weaponStates } = frame;
     if (!alive) return;
+    stage?.begin(frame,quality,viewport.scale);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#040b13'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(viewport.scale, 0, 0, viewport.scale, viewport.x, viewport.y);
@@ -203,10 +207,16 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if (environment.surface) {
       ctx.fillStyle = '#03091138';
       for (const e of enemies) if (!e.surface && !e.dead) {
-        ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();
+        if(stage && frame.arena)stage.friendlyShadow(ctx,{player:e,drones:frame.arena.drones},frame.arena.ship,true);
+        else if(stage)stage.enemyShadow(ctx,e);
+        else {ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();}
       }
-      drawFriendlyShadow(frame);
-      for(const escort of escorts)if(!escort.disabled)drawFriendlyShadow(escort);
+      if(stage)stage.friendlyShadow(ctx,frame,appearance);
+      else drawFriendlyShadow(frame);
+      for(const escort of escorts)if(!escort.disabled){
+        if(stage)stage.friendlyShadow(ctx,escort,escort.ship);
+        else drawFriendlyShadow(escort);
+      }
     }
     ctx.strokeStyle = '#73909d22'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(20, H); ctx.moveTo(W - 20, 0); ctx.lineTo(W - 20, H); ctx.stroke();
@@ -231,7 +241,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     }
     for (const e of enemies) if (!e.surface && !e.dead) {
       if(frame.arena){
-        drawArenaRival(ctx,e,frame,quality);
+        drawArenaRival(ctx,e,frame,quality,stage);
         if(defenses.has(e.id))drawDefensePulse(ctx,defenses.get(e.id),e,quality);
       }else drawEnemy(e, elapsed);
     }
@@ -250,7 +260,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.globalAlpha=escort?.58:1;
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
       if (b.clusterCount) {
-        drawClusterMissile(ctx,b,quality&&!escort,missileFlame(b));
+        drawClusterMissile(ctx,b,quality&&!escort,missileFlame(b),stage);
       } else if (b.projectilePattern === 'ripple') {
         const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance });
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
@@ -329,7 +339,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.clusterCount)drawClusterMissile(ctx,b,quality,missileFlame(b));
+      if(b.clusterCount)drawClusterMissile(ctx,b,quality,missileFlame(b),stage);
       else if(b.projectilePattern==='ripple'){
         const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance});
         ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);
@@ -354,6 +364,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   return {
     draw(frame) { advanceToTick(frame.simTick); draw(frame); },
     acceptEvent, resize,
+    destroy(){stage?.dispose();},
     setQuality(value) { quality = value !== false && value !== 'low'; },
   };
 }

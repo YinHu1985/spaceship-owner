@@ -1,3 +1,4 @@
+import { inspectShip } from './hull-inspection.js';
 import { icon, shipArt } from '../../art.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { HULL_BAYS, hullRows, hullDimensions } from '../../ship-config.js';
@@ -50,7 +51,7 @@ export function renderHullPreview(ship,installed=null) {
   const bay=HULL_BAYS[hull.key];
   const layout=installed || starterLayout(hull.key).map(([type,x,y,rotation])=>({type,x,y,rotation}));
   const caption=installed?'已装配 '+installed.length+' 件':'初始武装 · '+starterWeapons(hull.key);
-  return `<div class="hull-preview-art">${shipArt(ship)}</div>
+  return `<div class="hull-preview-art">${shipArt(ship)}${inspectShip(ship)}</div>
     <div class="hull-profile">
       <strong>${hull.name}</strong>
       <div class="hull-trait"><b>${hull.abilityName}</b><small>${hull.cooldown?'冷却 '+hull.cooldown+' 秒':'自由切换'}</small></div>

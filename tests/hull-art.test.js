@@ -6,18 +6,24 @@ import { renderPlayerShip, drawPlayerShip } from '../src/player-art.js';
 import { enemyArt } from '../src/enemy-art.js';
 import { renderEnemyGuide } from '../src/enemy-guide.js';
 
-const polygons = svg => [...svg.matchAll(/<polygon points="([^"]+)"/g)]
-  .map(([,points])=>points.split(' ').map(p=>p.split(',').map(Number)));
+import { fleetMesh, enemyHullModel, hullFinish } from '../src/ui/views/fleet-models.js';
+import { createRasterizer } from '../src/ui/views/fleet-raster.js';
+
+const render=createRasterizer();
+function outline(id,color){
+  const {pixels}=render(fleetMesh(id),hullFinish(color),{},96,166);
+  return pixels.filter((_,i)=>i%4===3).join('');
+}
 
 test('all eight hull silhouettes are distinct independently of paint',()=>{
   const hulls=new Set();
   for(const [hullType,{name}] of Object.entries(HULL_TYPES)){
     const ship={hullType};
-    const base=renderPlayerShip(ship),geometry=polygons(base);
+    const base=renderPlayerShip(ship),geometry=outline(hullType,"teal");
     assert.ok(base.includes(name)&&base.includes(`data-hull-model="${hullType}"`));
     assert.doesNotMatch(base,/undefined|NaN|Infinity/);
-    assert.deepEqual(geometry,polygons(renderPlayerShip({...ship,color:'amber'})));
-    hulls.add(JSON.stringify(geometry[0]));
+    assert.equal(geometry,outline(hullType,'amber'));
+    hulls.add(geometry);
     const pathCount=detail=>{
       let count=0;
       const ctx=new Proxy({}, {get:(_,key)=>(...args)=>{
@@ -47,20 +53,8 @@ test('all six command ships share the precise pilot chassis beneath their breaka
     const hullType=ENEMY_HULL_TYPES[model.id];
     assert.ok(enemy.includes(`data-hull-model="${hullType}"`),model.id);
     assert.ok(guide.includes(`class="enemy-guide-class">${HULL_TYPES[hullType].name}</span>`));
-    const hostile=polygons(enemy),pilot=polygons(renderPlayerShip({hullType}));
-    // Missile defense uses only circles and lines, so all polygons belong to the ship.
-    const scale=pilot[0][0][1]/-hostile[0][0][1];
-    assert.ok(scale>0&&scale<1);
-    for(const [i,panel] of hostile.entries()){
-      assert.equal(pilot[i].length,panel.length);
-      for(const [j,[x,y]] of panel.entries()){
-        const [px,py]=pilot[i][j];
-        assert.ok(Math.abs(px-x*scale)<.001&&Math.abs(py+y*scale)<.001,model.id);
-      }
-    }
-    // A flipped vertex can accidentally cover one of the engine nozzles.
-    for(const [x,y] of hostile[0]){
-      assert.ok(hostile[0].some(([u,v])=>u===-x&&v===y),model.id);
-    }
+    assert.strictEqual(fleetMesh(enemyHullModel(model.id)),fleetMesh(hullType));
+    assert.ok(enemy.includes('enemy-'+model.id+'-3.png'));
+    assert.ok(!enemy.includes('data-boss-part'));
   }
 });

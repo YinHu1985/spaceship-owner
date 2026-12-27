@@ -136,6 +136,8 @@ const scene = battle.frame(); // 实体画面数据；绘图端不持有可变�
 
 `combat.js` 的 `startCombat(canvas, options)` 保持原浏览器调用方式，负责 RAF、倍速累计、键鼠/触摸、焦点和生命周期。`combat-renderer.js` 负责 Canvas、视口及装饰效果。声音/爆炸等效果经 `onEvent` 输出，画面质量和粒子随机不能参与伤害、掉落或 AI 计算。
 
+战斗模拟只提供平面坐标和固定步长的时钟。视图层的 `flight-attitude` 估算局部速度和姿态，`flight-stage` 通过 `fleet-raster` 将带材质的三角网格按正交相机投影到透明小画布。相近姿态共享缓存，每场战斗最多保留 180 张图和约 300 万像素，结束时由渲染器释放。警示线、命中和碰撞沿用原先的平面坐标。图鉴与列表加载预渲染贴图，单舰查看器由 `hull-inspector` 在打开时创建，拖动或切换视角才重绘。素材生成命令见 [ART.md](ART.md)。
+
 ### 存储端口
 
 ```js

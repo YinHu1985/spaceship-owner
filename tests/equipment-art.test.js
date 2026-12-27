@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { moduleArt } from '../src/art.js';
+import { plates, columns, rows, tile } from '../src/ui/views/industrial-metal.js';
 import { CATALOG, RARITIES } from '../src/catalog.js';
 import { renderSlotItem } from '../src/slot-grid.js';
 import { renderCatalogRows } from '../src/ui/views/catalog.js';
@@ -9,10 +11,21 @@ import { createGame } from '../src/game.js';
 
 const equipment = Object.entries(CATALOG).filter(([, def]) => def.category !== 'commodity');
 
-test('equipment and materials have self-contained art matching their unrotated footprint', () => {
+test('the local miniature atlas has transparent tiles for every model', () => {
+  const webp = readFileSync(new URL('../src/assets/industrial-parts.webp', import.meta.url));
+  assert.equal(webp.toString('ascii', 8, 16), 'WEBPVP8X');
+  assert.ok(webp[20] & 16, 'alpha channel required for irregular items');
+  assert.equal(webp.readUIntLE(24, 3) + 1, tile * columns);
+  assert.equal(webp.readUIntLE(27, 3) + 1, tile * rows);
+  assert.equal(plates.length, new Set(plates).size);
+  for (const { family } of Object.values(CATALOG)) assert.ok(plates.includes(family), family);
+});
+
+test('equipment and materials use local art matching their unrotated footprint', () => {
   for (const [type, { family, shape, color }] of equipment) {
     const svg = moduleArt(type);
-    assert.doesNotMatch(svg, /undefined|NaN|<image|<text|\bid=|url\(/, type);
+    assert.doesNotMatch(svg, /undefined|NaN|<text|\bid=|url\(|href="(?!\.\/src\/assets\/)/, type);
+    assert.match(svg, /<image href="\.\/src\/assets\/industrial-parts\.webp"/, type);
     assert.ok(svg.includes(`data-equipment="${family}"`), type);
     assert.ok(svg.includes(`data-cells="${shape.length}"`), type);
     assert.ok(svg.includes(color), type);
@@ -20,19 +33,23 @@ test('equipment and materials have self-contained art matching their unrotated f
     const cols = Math.max(...shape.map(([x]) => x)) + 1;
     const rows = Math.max(...shape.map(([, y]) => y)) + 1;
     assert.equal(width / height, cols / rows, type);
+    const crop = /class="part-sprite" viewBox="(\d+) (\d+) (\d+) (\d+)"/.exec(svg);
+    const [, x, y, w, h] = crop.map(Number);
+    assert.equal(w / h, cols / rows, type);
+    assert.ok(x + w <= tile * columns && y + h <= tile * Math.ceil(plates.length / columns), type);
   }
 });
 
-test('each equipment and material family has a distinct drawing before tinting', () => {
+test('families use distinct drawings, with a separate emitter spectrum per beam tier', () => {
   const drawings = new Map();
   for (const [type, { family }] of equipment) {
     const svg = moduleArt(type);
     const drawing = svg.slice(svg.indexOf('>') + 1).replace(/#[a-f0-9]{6}/gi, '#');
-    assert.match(drawing, /<path d=/);
-    if (drawings.has(family)) assert.equal(drawing, drawings.get(family), type);
+    const variant = family === 'beam' ? type : family;
+    if (drawings.has(variant)) assert.equal(drawing, drawings.get(variant), type);
     else {
       assert.ok(![...drawings.values()].includes(drawing), type);
-      drawings.set(family, drawing);
+      drawings.set(variant, drawing);
     }
   }
   assert.doesNotMatch(moduleArt('"><script>'), /<script>/);
@@ -46,7 +63,8 @@ test('rotated tiles, battle bay and catalog share the drawing and preserve tier 
   assert.ok(installed.length > 0);
   for (const item of installed) assert.ok(battle.includes(moduleArt(item.type)), item.type);
   const examples = ['refit_core', 'ai_advanced', 'siegebeam', 'reactor', 'drone', 'beam_green',
-    'drone_autonomy_green', 'drone_autonomy_blue', 'drone_autonomy_purple'];
+    'drone_autonomy_green', 'drone_autonomy_blue', 'drone_autonomy_purple',
+    'missile', 'missile_red', 'missile_salvo_blue', 'missile_side_green', 'missile_cluster_purple'];
   const catalog = renderCatalogRows({ items: examples.map(type => [type, CATALOG[type]]) });
   for (const type of examples) {
     const tiles = [0, 1, 2, 3].map(rotation => {

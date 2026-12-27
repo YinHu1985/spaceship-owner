@@ -26,13 +26,14 @@ function defenseMarkCanvas(ctx,type,model,shieldActive) {
   paintCanvas(ctx,DEFENSE_PARTS[type],{marker:DEFENSE_COLORS[type]});ctx.restore();
 }
 
-function drawFitting(ctx,ship,part,colors,elapsed,quality) {
+function drawFitting(ctx,ship,part,colors,elapsed,quality,stage) {
   if(!Object.hasOwn(FITTINGS,part.kind)) return;
   ctx.save();
   ctx.translate(Number.isFinite(part.x-ship.x)?part.x-ship.x:part.dx,Number.isFinite(part.y-ship.y)?part.y-ship.y:part.dy);
   const scale=part.r/16;
   ctx.scale(scale,scale);
-  paintCanvas(ctx,part.dead?FITTINGS.broken:FITTINGS[part.kind],colors);
+  if(stage)stage.enemy(ctx,ship,'part-'+(part.dead?'broken':part.kind));
+  else paintCanvas(ctx,part.dead?FITTINGS.broken:FITTINGS[part.kind],colors);
   const sinceHit=elapsed-part.hitAt;
   if(sinceHit>=0&&sinceHit<.11) {
     ctx.fillStyle=part.dead?'#ff8d48bb':'#ffffff90';
@@ -58,14 +59,18 @@ function drawFitting(ctx,ship,part,colors,elapsed,quality) {
   ctx.restore();
 }
 
+function texture(file,r) {
+  return `<image href="./src/assets/fleet/${file}.png" x="${-r}" y="${-r}" width="${2*r}" height="${2*r}"/>`;
+}
+
 function fittingSvg(part,colors) {
   if(!Object.hasOwn(FITTINGS,part.kind)||![part.dx,part.dy,part.r].every(Number.isFinite))return '';
   const kind=part.dead?'broken':part.kind;
   const tag=part.tagged&&!part.dead?FITTINGS.tag.map(s=>shapeSvg(s,colors)).join(''):'';
-  return `<g data-boss-part="${kind}" transform="translate(${part.dx} ${part.dy}) scale(${part.r/16})">${FITTINGS[kind].map(s=>shapeSvg(s,colors)).join('')}${tag}</g>`;
+  return `<g data-boss-part="${kind}" transform="translate(${part.dx} ${part.dy}) scale(${part.r/16})">${texture('part-'+kind,20)}${tag}</g>`;
 }
 
-function drawArray(ctx,e,hull,colors,elapsed) {
+function drawArray(ctx,e,hull,colors,elapsed,stage) {
   const age=e.age??elapsed;
   ctx.save();
   ctx.rotate(age*.55);
@@ -73,7 +78,8 @@ function drawArray(ctx,e,hull,colors,elapsed) {
     const aperture=.58+.42*Math.min(1,age/1.5);
     ctx.scale(aperture,aperture);
   }
-  paintCanvas(ctx,hull.rotor,colors);
+  if(stage)stage.enemy(ctx,e,'orrery-rotor',age*.55);
+  else paintCanvas(ctx,hull.rotor,colors);
   ctx.restore();
   if(e.survivalPhase!=='双星')return;
   // The two emitters sit inside the spawn arcs, leaving the projectiles clear.
@@ -90,15 +96,15 @@ function drawArray(ctx,e,hull,colors,elapsed) {
   }
 }
 
-/** Local origin, nose down. No RNG, images, gradients, filters, or per-frame geometry. */
-export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
+/** Local origin, nose down. Keep gameplay cues in the unprojected firing plane. */
+export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
   const model=getEnemyModel(e.modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(e.rank)];
   const defense=e.defenseType??(e.special?e.type:model.defenseType);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   const hullScale = e.special && !model.boss ? 1.12 : 1;
   if (hullScale !== 1) ctx.scale(hullScale, hullScale);
   const flame=quality?1+Math.sin(elapsed*23)*.12:1;
-  for(const [x,y,size]of hull.engines){
+  if(!stage)for(const [x,y,size]of hull.engines){
     ctx.beginPath();ctx.moveTo(x-size,y);ctx.lineTo(x,y-size*2.5*flame);ctx.lineTo(x+size,y);ctx.closePath();ctx.fillStyle=colors.color;ctx.fill();
     if(quality){ctx.beginPath();ctx.moveTo(x-size*.45,y);ctx.lineTo(x,y-size*1.65*flame);ctx.lineTo(x+size*.45,y);ctx.closePath();ctx.fillStyle=colors.engine;ctx.fill();}
   }
@@ -116,9 +122,10 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
     ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,length);ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose-muzzle,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
-  if(hull.rotor)drawArray(ctx,e,hull,colors,elapsed);
-  paintCanvas(ctx,hull.parts,colors);
-  if(e.parts)for(const part of e.parts)drawFitting(ctx,e,part,colors,elapsed,quality);
+  if(hull.rotor)drawArray(ctx,e,hull,colors,elapsed,stage);
+  if(stage)stage.enemy(ctx,e);
+  else paintCanvas(ctx,hull.parts,colors);
+  if(e.parts)for(const part of e.parts)drawFitting(ctx,e,part,colors,elapsed,quality,stage);
   if(hull.turret){
     ctx.save();ctx.rotate(-(e.turretAngle??e.aimAngle??0));
     if(e.charge>0){
@@ -127,7 +134,9 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
       ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,nose);ctx.lineTo(0,nose+90);ctx.stroke();ctx.setLineDash([]);
       ctx.fillStyle='#ffe9bb';ctx.beginPath();ctx.arc(0,nose,2+charge*2,0,Math.PI*2);ctx.fill();ctx.restore();
     }
-    paintCanvas(ctx,hull.turret,colors);ctx.restore();
+    if(stage)stage.enemy(ctx,e,model.id+'-head',-(e.turretAngle??e.aimAngle??0));
+    else paintCanvas(ctx,hull.turret,colors);
+    ctx.restore();
   }
   if(model.major&&!model.survival){
     const cooling=e.attackPhase==='cooling',charge=Math.max(0,Math.min(1,e.charge||0));
@@ -143,14 +152,14 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true}={}) {
 /** Recognition cards use exactly the same hull geometry and paint as combat. */
 export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true,turretAngle=0,parts}={}) {
   const model=getEnemyModel(modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(rank)],defense=defenseType??model.defenseType;
-  const engine=hull.engines.map(([x,y,size])=>`<path d="M${x-size} ${y}L${x} ${y-size*2.5}L${x+size} ${y}Z" fill="${colors.color}"/><path d="M${x-size*.45} ${y}L${x} ${y-size*1.65}L${x+size*.45} ${y}Z" fill="${colors.engine}"/>`).join('');
+  const body=texture('enemy-'+model.id+'-'+colors.index,hull.extent);
   const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${shieldWidth(model)}" ry="${shieldHeight(model)}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
   const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${badgeOffset(model).join(' ')})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
   const extent=hull.extent, hullType=ENEMY_HULL_TYPES[model.id];
-  const rotor=hull.rotor?.map(s=>shapeSvg(s,colors)).join('')??'';
+  const rotor=hull.rotor?texture('orrery-rotor-'+colors.index,extent):'';
   const fittings=model.boss?(parts??bossLayout(model.id)).map(p=>fittingSvg(p,colors)).join(''):'';
-  const turret=hull.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${hull.turret.map(p=>shapeSvg(p,colors)).join('')}</g>`:'';
-  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}"${hullType?` data-hull-model="${hullType}"`:''}>${engine}${rotor}${hull.parts.map(p=>shapeSvg(p,colors)).join('')}${fittings}${turret}${shield}${marker}</svg>`;
+  const turret=hull.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${texture(model.id+'-head-'+colors.index,extent)}</g>`:'';
+  return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}"${hullType?` data-hull-model="${hullType}"`:''}>${rotor}${body}${fittings}${turret}${shield}${marker}</svg>`;
 }
 
 export function defenseBadgeArt(type) {

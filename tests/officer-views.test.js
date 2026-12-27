@@ -22,7 +22,7 @@ function checkIllustrations(html) {
   const images = [...html.matchAll(/<img\b[^>]*\bsrc="([^"]+)"/g)];
   assert.ok(images.length);
   for (const [,src] of images) {
-    assert.match(src, /^\.\/src\/assets\/(officers(?:\/thumbs)?|ships|scenes)\/[\w-]+\.webp$/);
+    assert.match(src, /^\.\/src\/assets\/(?:(officers(?:\/thumbs)?|ships|scenes)\/[\w-]+\.webp|fleet\/[\w-]+\.png)$/);
     assert.ok(statSync(new URL('../' + src, import.meta.url)).size > 0, src);
   }
 }

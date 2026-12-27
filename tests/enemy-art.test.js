@@ -4,22 +4,22 @@ import {enemyArt,drawEnemyHull,defenseBadgeArt} from '../src/enemy-art.js';
 import {ENEMY_MODELS,ENEMY_RANKS} from '../src/enemy-types.js';
 import {bossLayout,PART_NAMES} from '../src/boss-parts.js';
 
+import { fleetMesh, enemyHullModel } from '../src/ui/views/fleet-models.js';
 const geometry = svg => [...svg.matchAll(/<(?:polygon|polyline) points="([^"]+)"/g)].map(match=>match[1]).join('|');
 
 test('all hulls have distinct geometry which is unchanged by strength paint',()=>{
   const silhouettes=new Set();
   for(const model of Object.values(ENEMY_MODELS)){
-    const base=enemyArt(model.id,0),signature=geometry(base);silhouettes.add(signature);
+    const base=enemyArt(model.id,0),signature=fleetMesh(enemyHullModel(model.id)).vertices.join();silhouettes.add(signature);
     assert.ok(base.includes(`aria-label="${model.name} · 常规涂装"`));
     assert.ok(base.includes(`data-enemy-model="${model.id}"`));
     for(const rank of ENEMY_RANKS){
       const variant=enemyArt(model.id,rank.index);
-      assert.equal(geometry(variant),signature,'strength must never choose a different hull');
-      assert.ok(variant.includes(`fill="${rank.body}"`),'rank tint must cover actual hull panels');
+      assert.ok(variant.includes(`/fleet/enemy-${model.id}-${rank.index}.png`),'rank and hull must both match the texture');
     }
   }
   assert.equal(silhouettes.size,Object.keys(ENEMY_MODELS).length);
-  assert.equal(geometry(enemyArt('nonexistent',999)),geometry(enemyArt('dart',0)));
+  assert.equal(enemyArt('nonexistent',999),enemyArt('dart',0));
 });
 
 test('ground units have no exhaust and aim their turret independently of the fixed chassis',()=>{
@@ -27,21 +27,22 @@ test('ground units have no exhaust and aim their turret independently of the fix
     const base=enemyArt(modelId),aimed=enemyArt(modelId,0,{turretAngle:Math.PI/2});
     assert.doesNotMatch(base,/<path /,'ground hulls have no engine flame');
     assert.match(aimed,/data-enemy-turret="" transform="rotate\(-90\)"/);
-    assert.equal(geometry(base),geometry(aimed),'aiming rotates the mount, not the chassis geometry');
+    assert.equal(base.replace('rotate(0)','rotate(-90)'),aimed);
+    assert.equal(fleetMesh(modelId).jets.length,0);
     const {ctx,commands,states}=context();
     drawEnemyHull(ctx,{modelId,rank:0,turretAngle:.5,aimAngle:.1,charge:.6},{quality:false});
     assert.deepEqual(commands.filter(c=>c[0]==='rotate'),[['rotate',-.5]]);
     assert.ok(commands.some(c=>c[0]==='setLineDash'&&c[1]?.[0]===3),'ground warning survives low quality');
     assert.equal(states.length,0);
   }
-  assert.match(enemyArt('dart'),/<path /,'flight hulls retain exhaust');
+  assert.ok(fleetMesh('dart').jets.length,'flight hulls retain exhaust');
 });
 
 test('defense badges remain local, use matching shape legends, and do not recolor the hull',()=>{
   for(const [type,color]of [['beam','#7cf5ee'],['kinetic','#ffcb7b'],['missile','#ff857b']]){
     const svg=enemyArt('dart',4,{defenseType:type}),badge=defenseBadgeArt(type);
     assert.ok(svg.includes(`stroke="${color}"`));assert.ok(badge.includes(`stroke="${color}"`));
-    assert.ok(svg.includes(`fill="${ENEMY_RANKS[4].body}"`));
+    assert.ok(svg.includes("enemy-dart-4.png"));
     assert.ok(geometry(svg).endsWith(geometry(badge)));
   }
   const depleted=enemyArt('prism',0,{defenseType:'beam',shieldActive:false});
@@ -80,7 +81,10 @@ test('guide and encounter preview show stock and rolled mounts with distinct fun
     const svg=enemyArt(id);
     const kinds=[...svg.matchAll(/data-boss-part="([^"]+)"/g)].map(m=>m[1]);
     assert.deepEqual(kinds,stock.map(p=>p.kind));
-    for(const part of stock)seen.set(part.kind,geometry(enemyArt('siege',0,{parts:[part]})));
+    for(const part of stock){
+      assert.ok(svg.includes('/fleet/part-'+part.kind+'.png'));
+      seen.set(part.kind,fleetMesh('part-'+part.kind).vertices.join());
+    }
     assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
   }
   assert.deepEqual([...seen.keys()].sort(),Object.keys(PART_NAMES).sort());

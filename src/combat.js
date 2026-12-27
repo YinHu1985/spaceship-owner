@@ -212,6 +212,7 @@ export function startCombat(canvas, { flightPad, ...options }) {
       if (!alive) return;
       alive = false;
       simulation.destroy();
+      renderer.destroy();
       cancelAnimationFrame(raf);
       observer?.disconnect();
       window.removeEventListener('keydown', keyDown);

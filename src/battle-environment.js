@@ -20,23 +20,47 @@ function coastOutline(ctx,w,h){
   curve(.22,.82,.11,.83,.1,.74);curve(.02,.68,.09,.61,.015,.52);
   curve(.06,.42,.005,.32,.07,.25);curve(.045,.14,.16,.17,.15,.06);ctx.closePath();
 }
-function drawStation(ctx,patch,quality){
+// Local to the scrolling deck. The light direction matches the hull renderer.
+function wash(ctx,w,h,lit,mid,shade){
+  const g=ctx.createLinearGradient?.(0,0,w,h);
+  if(!g?.addColorStop)return mid;
+  g.addColorStop(0,lit);g.addColorStop(.48,mid);g.addColorStop(1,shade);
+  return g;
+}
+
+function drawStation(ctx,patch,quality,baked){
   const {width:w,height:h,variant}=patch;
-  ctx.save();ctx.translate(patch.x,patch.y+10);stationOutline(ctx,w,h);ctx.fillStyle='#04080d';ctx.fill();ctx.restore();
+  // A stepped sidewall under the rim, in shadow below the landing deck.
+  ctx.save();ctx.translate(patch.x+5,patch.y+11);stationOutline(ctx,w,h);ctx.fillStyle='#04080de0';ctx.fill();ctx.restore();
+  ctx.save();ctx.translate(patch.x+3,patch.y+7);stationOutline(ctx,w,h);ctx.fillStyle='#111c28';ctx.fill();
+  ctx.strokeStyle='#293746';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
   ctx.save();ctx.translate(patch.x,patch.y);
-  stationOutline(ctx,w,h);ctx.fillStyle='#25313a';ctx.fill();ctx.strokeStyle='#50606a';ctx.lineWidth=2;ctx.stroke();
+  stationOutline(ctx,w,h);ctx.fillStyle=wash(ctx,w,h,'#526069','#283744','#1c2532');ctx.fill();
+  ctx.strokeStyle=wash(ctx,w,h,'#92958b','#415060','#202c3a');ctx.lineWidth=2;ctx.stroke();
   ctx.save();stationOutline(ctx,w,h);ctx.clip();
-  ctx.fillStyle='#1a252e';ctx.fillRect(13,14,w-26,h-28);
+  ctx.fillStyle='#0c151d';ctx.fillRect(11,11,w-22,h-22);
+  ctx.fillStyle=wash(ctx,w,h,'#35414b','#1b2932','#121923');ctx.fillRect(13,14,w-26,h-28);
   // Cargo road is also the guaranteed vehicle movement area.
   const roadY=h*.48;
-  ctx.fillStyle='#26343c';ctx.fillRect(0,roadY-43,w,86);
+  ctx.fillStyle='#0e1822';ctx.fillRect(0,roadY-48,w,97);
+  ctx.fillStyle=wash(ctx,w,h,'#39444b','#26343c','#192430');ctx.fillRect(0,roadY-43,w,86);
+  ctx.fillStyle='#060b1638';ctx.fillRect(0,roadY-43,w,7);
+  for(const dy of [-26,19])ctx.fillRect(0,roadY+dy,w,7);
   ctx.strokeStyle='#71827a44';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,roadY-43);ctx.lineTo(w,roadY-43);ctx.moveTo(0,roadY+43);ctx.lineTo(w,roadY+43);ctx.stroke();
   ctx.fillStyle='#83938a4a';for(let x=25;x<w;x+=50)ctx.fillRect(x,roadY-1,20,2);
   // Panel joints and inset machinery are static and bounded, even at high speed.
   if(quality){
     ctx.strokeStyle='#43525c66';ctx.lineWidth=1;
     for(let x=32;x<w-20;x+=72)for(let y=28;y<h-22;y+=74){
-      if(y<roadY-48||y>roadY+48){ctx.strokeRect(x,y,60,62);ctx.fillStyle='#60707a44';ctx.fillRect(x+5,y+5,3,3);ctx.fillRect(x+49,y+50,3,3);}
+      if(y+62<roadY-48||y>roadY+48){
+        ctx.fillStyle='#060e175c';ctx.fillRect(x+2,y+3,60,62);
+        ctx.fillStyle='#26343f';ctx.fillRect(x,y,60,62);ctx.strokeRect(x,y,60,62);
+        ctx.fillStyle='#8ba3b33e';ctx.fillRect(x+1,y+1,58,1.5);ctx.fillRect(x+5,y+5,3,3);ctx.fillRect(x+49,y+50,3,3);
+        if(baked){
+          ctx.fillStyle='#0c172268';ctx.fillRect(x+6,y+48,30,5);
+          ctx.fillStyle='#7785914a';ctx.fillRect(x+6,y+54,30,1);
+        }
+      }
     }
     ctx.strokeStyle='#66706b66';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(14,90);ctx.lineTo(29,90);ctx.lineTo(29,h-42);ctx.lineTo(w-65,h-42);ctx.stroke();
     ctx.strokeStyle='#171e25';ctx.lineWidth=2;ctx.stroke();
@@ -47,6 +71,19 @@ function drawStation(ctx,patch,quality){
     ctx.fillStyle='#0e1822';ctx.fillRect(w-100,h-105,55,42);ctx.fillStyle='#374750';ctx.fillRect(w-94,h-100,43,31);
     ctx.fillStyle='#779bbd38';ctx.fillRect(w-89,h-94,33,5);
   }
+  if(baked){
+    // Brushed finish and transverse expansion joints are painted once.
+    for(let i=0;i<135;i++){
+      ctx.fillStyle=i%3?'#b7d3da0a':'#000a1112';
+      ctx.fillRect((i*113+variant*43)%w,i*89%h,8+i*17%47,1);
+    }
+    for(let x=47+variant*12;x<w;x+=81){
+      ctx.fillStyle='#07122163';ctx.fillRect(x,roadY-42,2,84);
+      ctx.fillStyle='#9db7c724';ctx.fillRect(x+2,roadY-42,1,84);
+    }
+    ctx.fillStyle=wash(ctx,w,h,'#ffc7840c','#bbcaff00','#0007163a');
+    ctx.fillRect(0,0,w,h);
+  }
   ctx.restore();
   ctx.strokeStyle='#87918c55';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(41,10);ctx.lineTo(w-64,10);ctx.moveTo(72,h-10);ctx.lineTo(w-66,h-10);ctx.stroke();
   ctx.fillStyle='#a0a07888';for(let i=0;i<4;i++){ctx.fillRect(40+i*12,18,5,3);ctx.fillRect(w-55,h-86-i*13,3,5);}
@@ -54,27 +91,96 @@ function drawStation(ctx,patch,quality){
   ctx.restore();
 }
 
-function drawCoast(ctx,patch,quality){
+// A seamless relief tile shared by all coastlines. Build it once, with
+// several scales of variation and a directional slope facing the light.
+const hillTiles=new WeakMap();
+function drawHills(ctx,w,h){
+  const doc=ctx.canvas?.ownerDocument;
+  if(!doc?.createElement||!ctx.createPattern)return;
+  let tile=hillTiles.get(doc);
+  if(!tile){
+    tile=doc.createElement('canvas');
+    const size=256,mask=size-1;
+    tile.width=tile.height=size;
+    const layer=tile.getContext('2d');
+    if(!layer)return;
+    const image=layer.createImageData(size,size),heights=new Float32Array(size*size);
+    const values=new Float32Array(size*size);
+    let seed=127;
+    for(let i=0;i<values.length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      values[i]=seed/4294967296-.5;
+    }
+    for(let step=32;step>=1;step/=2){
+      const weight=Math.sqrt(step);
+      for(let y=0;y<size;y++){
+        const a=y-y%step,b=(a+step)&mask,v=(y-a)/step;
+        for(let x=0;x<size;x++){
+          const c=x-x%step,d=(c+step)&mask,u=(x-c)/step;
+          const top=values[a*size+c]*(1-u)+values[a*size+d]*u;
+          const bottom=values[b*size+c]*(1-u)+values[b*size+d]*u;
+          heights[y*size+x]+=weight*(top*(1-v)+bottom*v);
+        }
+      }
+    }
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+      const i=y*size+x,z=heights[i],slope=z-heights[((y-2)&mask)*size+((x-2)&mask)];
+      const light=z*5+slope*15;
+      image.data[i*4]=light>0?136:4;
+      image.data[i*4+1]=light>0?149:16;
+      image.data[i*4+2]=light>0?102:16;
+      image.data[i*4+3]=Math.min(118,Math.abs(light)*(light>0?1.05:2.8));
+    }
+    layer.putImageData(image,0,0);
+    hillTiles.set(doc,tile);
+  }
+  const pattern=ctx.createPattern(tile,'repeat');
+  if(pattern){ctx.fillStyle=pattern;ctx.fillRect(0,0,w,h);}
+}
+
+function drawCoast(ctx,patch,quality,baked){
   const {width:w,height:h,kind}=patch,ocean=kind==='ocean';
   ctx.save();ctx.translate(patch.x,patch.y);
   // Thin shelves and the coastline communicate an island without bright surf obscuring bullets.
-  ctx.save();ctx.translate(-9,-9);coastOutline(ctx,w+18,h+18);ctx.fillStyle='#31515042';ctx.fill();ctx.restore();
-  coastOutline(ctx,w,h);ctx.fillStyle=ocean?'#455044':'#454837';ctx.fill();
-  ctx.save();ctx.translate(8,7);coastOutline(ctx,w-16,h-14);ctx.fillStyle=ocean?'#263b31':'#303c2c';ctx.fill();ctx.restore();
+  ctx.save();ctx.translate(-9,-9);coastOutline(ctx,w+18,h+18);ctx.fillStyle='#31515056';ctx.fill();
+  ctx.strokeStyle='#76bdb322';ctx.lineWidth=3;ctx.stroke();ctx.restore();
+  ctx.save();ctx.translate(4,7);coastOutline(ctx,w,h);ctx.fillStyle='#101d1bd6';ctx.fill();ctx.restore();
+  coastOutline(ctx,w,h);ctx.fillStyle=wash(ctx,w,h,'#777760',ocean?'#455044':'#454837','#202f2b');ctx.fill();
+  ctx.strokeStyle=wash(ctx,w,h,'#9ea393','#637868','#193132');ctx.lineWidth=1.5;ctx.stroke();
+  ctx.save();ctx.translate(8,7);coastOutline(ctx,w-16,h-14);
+  ctx.fillStyle=wash(ctx,w,h,'#45523b',ocean?'#263b31':'#303c2c','#142d26');ctx.fill();ctx.restore();
   ctx.save();coastOutline(ctx,w,h);ctx.clip();
   ctx.fillStyle=ocean?'#192f2750':'#1c2b2255';
   for(let i=0;i<5;i++){ctx.beginPath();ctx.ellipse(w*(.17+i*.17),h*(.18+(i%3)*.29),w*.2,h*.12,(i-2)*.4,0,Math.PI*2);ctx.fill();}
+  if(baked)drawHills(ctx,w,h);
   const {x,y,width,height}=patch.localSupport;
   // A continuous military hardstand, inset far enough that every supported unit stays ashore.
+  ctx.fillStyle='#081815a8';ctx.fillRect(x-3,y-1,width+17,height+18);
   ctx.fillStyle='#27312e';ctx.fillRect(x-8,y-8,width+16,height+16);
-  ctx.strokeStyle='#53605770';ctx.lineWidth=1;ctx.strokeRect(x-8,y-8,width+16,height+16);
-  ctx.fillStyle='#343e37';ctx.fillRect(x,y,width,height);
+  ctx.strokeStyle=wash(ctx,w,h,'#80816c','#465349','#1a2925');ctx.lineWidth=2;ctx.strokeRect(x-8,y-8,width+16,height+16);
+  ctx.fillStyle=wash(ctx,w,h,'#50564c','#343e37','#222e2d');ctx.fillRect(x,y,width,height);
+  ctx.fillStyle='#09181848';ctx.fillRect(x,y,width,4);ctx.fillRect(x,y,3,height);
   ctx.fillStyle='#67706352';for(let xx=x+12;xx<x+width-5;xx+=34)ctx.fillRect(xx,y+height*.5,13,2);
   if(quality){
     ctx.strokeStyle='#62675a50';for(let yy=y+40;yy<y+height;yy+=46){ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+width,yy);ctx.stroke();}
+    if(baked){
+      for(const side of [x+4,x+width-16]){
+        ctx.fillStyle='#16231e47';ctx.fillRect(side,y+8,12,height-16);
+        ctx.fillStyle='#95947966';
+        for(let i=0;i<5;i++)ctx.fillRect(side+2,y+height/2-18+i*9,8,3);
+      }
+      ctx.fillStyle='#1b252438';for(let i=1;i<4;i++)ctx.fillRect(x+i*width/4,y,1,height);
+      ctx.fillStyle='#b2baaa0b';
+      for(let i=0;i<96;i++)ctx.fillRect(x+i*73%Math.floor(width-16),y+i*113%Math.floor(height),14,1);
+    }
     // Low, non-colliding service buildings frame the clear driveable yard.
     for(let i=0;i<3;i++){
-      const bx=x+12+i*43,by=y-37;ctx.fillStyle='#182621';ctx.fillRect(bx+3,by+5,31,20);ctx.fillStyle='#435048';ctx.fillRect(bx,by,31,20);ctx.fillStyle='#67736670';ctx.fillRect(bx+4,by+4,23,2);
+      const bx=x+12+i*43,by=y-37;
+      ctx.fillStyle='#101d1a8c';ctx.fillRect(bx+6,by+8,31,20);
+      ctx.fillStyle='#182621';ctx.fillRect(bx+3,by+5,31,20);
+      ctx.fillStyle='#435048';ctx.fillRect(bx,by,31,20);
+      ctx.fillStyle='#788471ac';ctx.fillRect(bx,by,31,2);ctx.fillRect(bx,by,1.5,20);
+      ctx.fillStyle='#1e272772';ctx.fillRect(bx+4,by+11,23,4);
     }
     ctx.fillStyle='#71807633';ctx.fillRect(x-19,y+height*.2,5,height*.52);
     ctx.strokeStyle='#7883733d';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(w*.14,h*.26);ctx.lineTo(w*.1,h*.48);ctx.lineTo(w*.17,h*.65);ctx.stroke();
@@ -168,6 +274,30 @@ function drawTrusses(ctx,env,t){
   }
 }
 
+// A patch moves as a single rigid object. Retain at most one viewport of
+// painted scenery per battlefield. No scrolling textures or caches enter the sim.
+const surfaceSheets=new WeakMap();
+function drawSurface(ctx,patch,quality){
+  const paint=patch.kind==='station'?drawStation:drawCoast;
+  const document=ctx.canvas?.ownerDocument;
+  if(!quality||!document?.createElement)return paint(ctx,patch,quality,false);
+  let cache=surfaceSheets.get(ctx);
+  if(!cache){cache=new Map();surfaceSheets.set(ctx,cache);}
+  const {width,height,kind,variant}=patch,pad=14;
+  const key=kind+':'+width+'x'+height+':'+variant;
+  let sheet=cache.get(key);
+  if(!sheet){
+    sheet=document.createElement('canvas');
+    sheet.width=width+2*pad;sheet.height=height+2*pad;
+    const layer=sheet.getContext('2d');
+    if(!layer?.beginPath)return paint(ctx,patch,quality,false);
+    paint(layer,{...patch,x:pad,y:pad},true,true);
+    if(cache.size>=3)cache.delete(cache.keys().next().value);
+    cache.set(key,sheet);
+  }
+  ctx.drawImage(sheet,patch.x-pad,patch.y-pad);
+}
+
 function drawWater(ctx,env,t,quality){
   const ocean=env.surface==='ocean',distance=t*env.scrollSpeed;
   // Deep currents, small wave crests, then the coast at its simulation speed.
@@ -200,7 +330,7 @@ export function drawBattleEnvironment(ctx,environment,elapsed=0,{width=VIEW_WIDT
       else drawDebris(ctx,env,t);
     }
   }
-  for(const patch of getSurfacePatches(env,t))patch.kind==='station'?drawStation(ctx,patch,quality):drawCoast(ctx,patch,quality);
+  for(const patch of getSurfacePatches(env,t))drawSurface(ctx,patch,quality);
   drawFlybyLayers(ctx,env,t,quality,stars);
   ctx.restore();
 }

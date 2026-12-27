@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SHIP_COLORS, SHIP_NAME_POOL, randomShipName, renderPlayerShip, drawPlayerShip, drawWingDrone, renderDockedDrone } from '../src/player-art.js';
+import { SHIP_COLORS, SHIP_NAME_POOL, randomShipName, renderPlayerShip, drawPlayerShip, drawWingDrone } from '../src/player-art.js';
 import { HULL_TYPES } from '../src/hull-types.js';
 import { moduleArt } from '../src/art.js';
 import { renderNewGame } from '../src/main-menu.js';
@@ -9,10 +9,10 @@ test('ship previews escape names and distinguish paint and functional hull silho
   const base={hullType:'spinal',color:'teal',name:'<测试&"舰>'},before=structuredClone(base);
   const html=renderPlayerShip(base);
   assert.match(html,/&lt;测试&amp;&quot;舰&gt;/);assert.doesNotMatch(html,/<测试|NaN|undefined/);
-  assert.match(html,new RegExp(SHIP_COLORS.teal.paint));assert.deepEqual(base,before);
+  assert.match(html,/src="\.\/src\/assets\/fleet\/spinal-teal\.png"/);assert.deepEqual(base,before);
   const variants=Object.keys(HULL_TYPES).map(hullType=>renderPlayerShip({...base,hullType}));
-  assert.equal(new Set(variants.map(svg=>svg.slice(svg.indexOf('<ellipse')))).size,8);
-  for(const color of Object.keys(SHIP_COLORS))assert.match(renderPlayerShip({...base,color}),new RegExp(SHIP_COLORS[color].paint));
+  assert.equal(new Set(variants.map(html=>html.match(/src="([^"]+)"/)[1])).size,8);
+  for(const color of Object.keys(SHIP_COLORS))assert.ok(renderPlayerShip({...base,color}).includes(`spinal-${color}.png`));
   assert.equal(renderPlayerShip(base),html,'repeated rendering is stable and cache data is not mutated');
 });
 
@@ -61,14 +61,15 @@ test('wing drones use the player paint, stay compact, and bank around the beam o
 });
 
 test('every drone launcher tile shows its parked airframe in a T-shaped rack',()=>{
-  const airframe=renderDockedDrone();
-  assert.match(airframe,/<polygon/);
+  const airframe='<image href="./src/assets/fleet/drone.png"';
   for(const rarity of ['','_green','_blue','_purple','_orange','_red']){
     const tile=moduleArt('drone'+rarity);
     assert.match(tile,/viewBox="0 0 180 120"/);
-    assert.ok(tile.includes(airframe));
+    assert.match(tile,/industrial-parts\.webp/);
+    assert.ok(tile.indexOf(airframe)>tile.indexOf('industrial-parts.webp'));
     assert.doesNotMatch(tile,/undefined|NaN/);
   }
+  assert.ok(moduleArt('drone_autonomy_blue').includes(airframe));
 });
 
 test('random ship names are selected from a fixed pool without immediately repeating the current name',()=>{

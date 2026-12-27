@@ -144,7 +144,7 @@ export function drawAxialBeam(ctx,ship,width,charging,hostile=false) {
   ctx.restore();
 }
 
-export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=false,hit=false,maxShield=ship.maxShield}) {
+export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=false,hit=false,maxShield=ship.maxShield,stage}) {
   const active=ability?.active;
   const shifted=ability?.type==='phase'&&active;
   ctx.save();
@@ -158,7 +158,9 @@ export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=f
   if(hostile)ctx.rotate(Math.PI);
   if(active||ability?.exhausted)drawAura(ctx,ability,elapsed,hostile);
   ctx.globalAlpha=shifted?.36:hit?.7:1;
-  drawPlayerShip(ctx,appearance,{detail:quality,thrust:ability?.dashing?1.5:.85+Math.sin(elapsed*38)*.15});
+  const thrust=ability?.dashing?1.5:.85+Math.sin(elapsed*38)*.15;
+  if(stage)stage.pilot(ctx,ship,appearance,hostile,thrust);
+  else drawPlayerShip(ctx,appearance,{detail:quality,thrust});
   if(ship.shield>0&&!shifted){
     ctx.globalAlpha=hostile?.56:.1+ship.shield/Math.max(1,maxShield)*.25;
     ctx.strokeStyle=hostile?'#88eaff':'#83f1eb';ctx.lineWidth=hostile?1.6:1.1;
@@ -168,13 +170,14 @@ export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=f
 }
 
 /** Brackets mark a vulnerable sortie. A single chevron marks independent pursuit. */
-export function drawPilotDrone(ctx,drone,appearance,elapsed,quality,hostile=false) {
+export function drawPilotDrone(ctx,drone,appearance,elapsed,quality,hostile=false,stage) {
   ctx.save();ctx.translate(drone.x,drone.y);
   if(hostile)ctx.rotate(Math.PI);
   // Speed is in the pilot's local frame, even for the mirrored arena rival.
   const thrust = .78 + .25*Math.abs(drone.bank) - (drone.vy||0)*.095;
-  drawWingDrone(ctx,appearance,{detail:quality,bank:hostile?-drone.bank:drone.bank,
-    flash:drone.flash,thrust:drone.deployed?1.2:Math.max(.32,thrust)+.065*Math.sin(elapsed*34+drone.x*.05)});
+  const plume=drone.deployed?1.2:Math.max(.32,thrust)+.065*Math.sin(elapsed*34+drone.x*.05);
+  if(stage)stage.pilot(ctx,drone,appearance,hostile,plume,true);
+  else drawWingDrone(ctx,appearance,{detail:quality,bank:hostile?-drone.bank:drone.bank,flash:drone.flash,thrust:plume});
   if(drone.deployed){
     ctx.strokeStyle=hostile?'#ff9881':'#93fff0';ctx.lineWidth=1.6;
     ctx.beginPath();
@@ -210,10 +213,12 @@ const friendlyPaint={...shell,body:'#4bb8b1',edge:'#b9fcff',optic:'#ffc472'};
 const hostilePaint={...shell,body:'#cf5b4a',edge:'#ffbf95',optic:'#ff6445'};
 
 /** A scaled version of the destructible warhead, distinguishable before it splits. */
-export function drawClusterMissile(ctx,b,quality,flame=1) {
-  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(b.vy,b.vx)-TAU/4);
+export function drawClusterMissile(ctx,b,quality,flame=1,stage) {
+  const heading=Math.atan2(b.vy,b.vx)-TAU/4;
+  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(heading);
   ctx.scale(.57,.57);
   ctx.fillStyle=b.friendly?'#7ef1ef':'#ff826d';ctx.fillRect(-2,-14-14*flame,4,14*flame);
-  paintCanvas(ctx,quality?missile:simpleMissile,b.friendly?friendlyPaint:hostilePaint);
+  if(stage)stage.missile(ctx,b.friendly,heading);
+  else paintCanvas(ctx,quality?missile:simpleMissile,b.friendly?friendlyPaint:hostilePaint);
   ctx.restore();
 }

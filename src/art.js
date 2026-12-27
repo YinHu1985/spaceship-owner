@@ -1,4 +1,4 @@
-/** Lightweight, self-contained vector art. No external assets or fonts. */
+/** UI glyphs and local recognition textures. */
 import { CATALOG } from './catalog.js';
 import { commodityArt } from './ui/views/commodity-art.js';
 import { equipmentArt } from './ui/views/equipment-art.js';

@@ -1,0 +1,66 @@
+/* Recognition art is a single texture. Only the inspection dialog owns a canvas. */
+img.player-ship-art { object-fit:contain;user-select:none;pointer-events:none; }
+.upgrade-ship { position:relative; }
+.upgrade-ship>.ship-art { display:block;width:100%;height:100%; }
+button.inspect-hull {
+  display:grid;place-items:end;position:absolute;inset:0;z-index:2;
+  color:#ebd4a6;padding:4px;background:transparent;cursor:zoom-in;
+}
+.inspect-hull>span {
+  display:flex;align-items:center;gap:4px;padding:4px 6px;
+  font:600 11px/1.2 var(--font);letter-spacing:.05em;
+  border-radius:3px;border:1px solid #c5a26180;background:#091320e6;
+}
+.inspect-hull:is(:hover,:focus-visible)>span { color:#fff4d9;border-color:#f4cf85;background:#392919; }
+.enemy-guide-model-art .inspect-hull { place-items:start end; }
+.hull-inspector {
+  padding:0;margin:auto;overflow:hidden;width:min(940px,94vw);height:min(760px,92dvh);
+  max-width:none;max-height:none;color:#f3e9d5;border:1px solid #af9564;
+  background:#07101c;box-shadow:0 10px 64px #000b;
+}
+.hull-inspector::backdrop { background:#010711c9; }
+.model-framing {
+  position:relative;isolation:isolate;display:grid;place-items:center;width:100%;height:100%;
+  background:radial-gradient(ellipse,#1d3a50b5,#030916ec 83%),url(./assets/scenes/chart.webp) center/cover;
+}
+.model-framing::before,.model-framing::after {
+  content:'';position:absolute;z-index:-1;pointer-events:none;
+  border-radius:50%;aspect-ratio:1;width:min(68dvh,76vw,558px);
+}
+.model-framing::before {
+  border:1px solid #a4c8d32e;box-shadow:0 0 0 26px #90c6ea05,inset 0 0 68px #64dcf209;
+}
+.model-framing::after {
+  background:repeating-conic-gradient(from -.13deg,#ddd1b178 0deg .26deg,transparent .26deg 5deg);
+  mask-image:radial-gradient(closest-side,transparent 97%,#000 97.1%,#000 99%,transparent 99.2%);
+}
+.model-framing header {
+  position:absolute;top:22px;left:24px;display:grid;gap:6px;
+  padding-left:14px;border-left:2px solid #d2b47b;pointer-events:none;
+}
+.model-framing h2 { font:600 clamp(18px,3.5dvh,26px)/1.2 var(--display-font,var(--font));letter-spacing:.08em; }
+.model-framing header span { font-size:13px;color:#b5c5d2; }
+.model-framing canvas {
+  display:block;width:min(79dvh,88vw,642px);height:auto;aspect-ratio:1;
+  touch-action:none;user-select:none;cursor:grab;filter:drop-shadow(0 20px 14px #02060c91);
+}
+.model-framing canvas:active { cursor:grabbing; }
+.model-framing canvas:focus { outline:none; }
+.model-framing footer { position:absolute;bottom:16px;display:flex;gap:6px; }
+.model-framing button {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  min-width:66px;min-height:38px;padding:0 12px;color:#d0dbe2;
+  border-radius:3px;background:#0b1725e6;border:1px solid #7c99af66;
+}
+.model-framing button:hover,.model-framing button:focus-visible { background:#21374b;color:white;border-color:#b8d4e8; }
+.model-framing .inspect-close { position:absolute;top:12px;right:12px;min-width:40px;height:40px;padding:0; }
+.model-framing [data-pose="default"] { color:#efd398;border-color:#cdab6888; }
+@media (max-height:540px) and (orientation:landscape) {
+  .hull-inspector { width:96vw;height:96dvh; }
+  .model-framing header { left:12px;top:14px;padding-left:8px; }
+  .model-framing canvas { width:min(91dvh,68vw); }
+  .model-framing footer { flex-direction:column;right:12px;bottom:12px;gap:4px; }
+  .model-framing footer button { font-size:12px;padding:0 6px;min-height:clamp(28px,11dvh,38px); }
+  .model-framing::before,.model-framing::after { width:min(78dvh,62vw); }
+  .inspect-hull>span { padding:2px 4px;font-size:10px;gap:1px; }
+}

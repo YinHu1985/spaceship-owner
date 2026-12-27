@@ -1,3 +1,4 @@
+import { createHullInspector } from './controllers/hull-inspector.js';
 import { computeStats } from '../ship-stats.js';
 import { canVisit, localContact } from './locations.js';
 import { getCargoItems } from '../cargo.js';
@@ -44,6 +45,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
   const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
+  const inspector=createHullInspector({document,window});
   const router=createActionRouter(
     menu.actions,catalog.actions,events.actions,
     createContractActions({getState,getUI,host,act,render,navigate}),
@@ -54,6 +56,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     {
       nav(button,event){event.preventDefault();navigate(button.dataset.page);},
       'catalog-return':closeCatalog,
+      'inspect-hull':inspector.open,
       officer(button) {
         if(ui.modal || (ui.screen==='game' && ui.page==='battle'))return;
         const preview=button.dataset.officer;
@@ -188,7 +191,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     },
     destroy(){
       if(destroyed)return;destroyed=true;
-      input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
+      inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
       notifications.destroy();host.destroy();audio.destroy();files.destroy();
     },
   };

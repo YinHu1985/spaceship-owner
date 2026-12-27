@@ -1,3 +1,4 @@
+import { inspectShip } from './hull-inspection.js';
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { HULL_BAYS, hullDimensions } from '../../ship-config.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
@@ -154,7 +155,7 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  const canRepair = station && missing > 0 && state.credits >= cost;
  const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : state.credits < cost ? '信用点不足' : '维修船体';
  return `${pageHead(ui,'','舰体','',backToYard(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`,renderShipSelector(campaign,state.ship))}
- <div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt(state.ship)}</div>
+ <div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt(state.ship)}${inspectShip(state.ship)}</div>
  <div class="dock-identity"><h2>${esc(state.ship.name)}号</h2>
  <span class="dock-hull-class">${esc(HULL_TYPES[hullType].name)} · ${esc(HULL_TYPES[hullType].abilityName)}</span>
  <div class="dock-ship-stats">

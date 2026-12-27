@@ -176,3 +176,41 @@ test('cloud texture is baked once and reused across camera movement and quality 
   assert.equal(new Set(sheets).size,1);
   if(typeof OffscreenCanvas!=='function')assert.equal(bakes,1);
 });
+
+test('high-detail ground sheets follow exact patch anchors, reuse paint and expire out of view',()=>{
+  for(const surface of ['station','land','ocean']){
+    const env=findSurface(surface),{ctx,commands}=recordingContext(),textures=new Set();
+    ctx.canvas={ownerDocument:{createElement(){
+      const {ctx:layer,stack}=recordingContext();
+      let lights=0;
+      layer.canvas=ctx.canvas;
+      layer.createImageData=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
+      layer.createPattern=texture=>{textures.add(texture);return {};};
+      layer.createLinearGradient=()=>({addColorStop(){lights++;}});
+      return {getContext:()=>layer,stack,get lights(){return lights;}};
+    }}};
+    function frame(t,quality=true){
+      commands.length=0;
+      drawBattleEnvironment(ctx,env,t,{quality});
+      const sheets=commands.filter(call=>call[0]==='drawImage' && call.length===4);
+      const patches=quality?getSurfacePatches(env,t):[];
+      assert.equal(sheets.length,patches.length);
+      for(const [i,[,sheet,x,y]] of sheets.entries()){
+        const patch=patches[i];
+        assert.equal(x+(sheet.width-patch.width)/2,patch.x);
+        assert.equal(y+(sheet.height-patch.height)/2,patch.y);
+        assert.equal(sheet.stack.length,0);
+        assert.ok(sheet.lights>0);
+      }
+      return sheets.map(([,sheet])=>sheet);
+    }
+    const [first]=frame(12),lights=first.lights;
+    assert.equal(frame(12.5)[0],first);
+    frame(12.5,false);
+    assert.equal(frame(12.5)[0],first);
+    assert.equal(first.lights,lights,'no repaint after scrolling or quality changes');
+    for(let t=30;t<120;t+=10)frame(t);
+    assert.notEqual(frame(12)[0],first,'evict old sheets during long battles');
+    assert.equal(textures.size,surface==='station'?0:1,'one shared relief texture for all islands');
+  }
+});

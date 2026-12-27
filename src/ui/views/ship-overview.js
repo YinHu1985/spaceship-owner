@@ -1,3 +1,4 @@
+import { inspectShip } from './hull-inspection.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { icon, shipArt } from '../../art.js';
 import { AI_NAMES } from '../../item-presentation.js';
@@ -63,7 +64,7 @@ export function renderShipOverview({ state, ui, stats, preparing }) {
       <span class="ship-condition ${seaworthy?'':'damaged'}">${seaworthy?'适航':'船体受损'}</span>
     </div>
     <h2 title="${esc(ship.name)}号">${esc(ship.name)}<span>号</span></h2>
-    <div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt(ship)}</div>
+    <div class="ship-visual"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="ship-axis"></div>${shipArt(ship)}${inspectShip(ship)}</div>
     <div class="hull-label"><span>船体</span><b>${fmt(hull)} <span>/ ${precise(stats.maxHull)}</span></b></div>
     <div class="progress-track"><i style="width:${Math.min(100,hull/stats.maxHull*100)}%"></i></div>
     <div class="ship-overview">

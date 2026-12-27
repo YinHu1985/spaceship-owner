@@ -10,9 +10,10 @@ test('every commodity has a distinct drawing independently of color, size and in
   const shapes = new Set();
   for (const type of COMMODITY_TYPES) {
     const art = moduleArt(type);
-    assert.doesNotMatch(art, /undefined|NaN|<text|<image|\bid=|url\(/, type);
-    assert.match(art, /<path d=/, type);
-    const drawing = art.slice(art.indexOf('>') + 1).replace(/#[a-f0-9]{6}/gi, '#');
+    assert.doesNotMatch(art, /undefined|NaN|<text|\bid=|url\(|href="(?!\.\/src\/assets\/industrial-parts\.webp")/, type);
+    assert.match(art, /<image href="\.\/src\/assets\/industrial-parts\.webp"/, type);
+    // Last tile is the actual product, without any retaining jaws.
+    const drawing = [...art.matchAll(/class="part-sprite" viewBox="([^"]+)"/g)].at(-1)[1];
     assert.ok(!shapes.has(drawing), type);
     shapes.add(drawing);
   }
