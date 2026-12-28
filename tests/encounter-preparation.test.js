@@ -44,7 +44,7 @@ test('preparation permits cargo, rotation and installation while preserving the 
   assert.deepEqual([state.credits,state.scrap,state.fuel,state.day,state.map.currentId],resources);
 });
 
-test('preparation can free space but cannot discard protected gear or bypass travel, commerce and workshop restrictions',()=>{
+test('preparation cannot discard gear or bypass travel, commerce and workshop restrictions',()=>{
   const state=fixture(),armor=state.items.find(item=>item.type==='armor');
   const gift=createOwnedItem(state,'emp',6,1,0,{protected:true});
   state.items.push(gift);
@@ -57,9 +57,9 @@ test('preparation can free space but cannot discard protected gear or bypass tra
   assert.equal(G.repair(state).ok,false);
   assert.equal(getRefitInfo(state,armor.id).dismantle.ok,false);
   assert.equal(G.discardItem(state,gift.id).ok,false);
+  assert.equal(G.discardItem(state,armor.id).ok,false);
+  assert.equal(G.moveToLootBuffer(state,armor.id).ok,false);
   assert.deepEqual(state,before);
-  assert.equal(G.discardItem(state,armor.id).ok,true);
-  assert.ok(!state.items.some(item=>item.id===armor.id));
   assert.equal(state.encounter.phase,'preparation');
 });
 

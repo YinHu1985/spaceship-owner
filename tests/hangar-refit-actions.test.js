@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, computeStats, toCargo } from '../src/domain.js';
+import { createGame, computeStats, toCargo, collectLoot } from '../src/domain.js';
 import { getRefitInfo } from '../src/refit.js';
 import { renderRefit } from '../src/refit-ui.js';
 import { createInventoryController } from '../src/ui/controllers/inventory-controller.js';
 import { createInventoryActions } from '../src/ui/actions/inventory-actions.js';
 import { createCommerceActions } from '../src/ui/actions/commerce-actions.js';
 import { renderHangar } from '../src/ui/views/hangar.js';
+import { renderDismantle } from '../src/ui/views/dialogs.js';
 import { createOwnedItem } from '../src/item-instances.js';
 
 function fixture() {
@@ -16,7 +17,7 @@ function fixture() {
   const confirmations = [];
   const services = {
     getState:() => state, getUI:() => ui, act:result => result.ok, render() {},
-    dialogs:{confirmDiscard:id => confirmations.push(id), confirmDismantle:id => confirmations.push(id)},
+    dialogs:{confirmDismantle:id => confirmations.push(id)},
     navigate:page => { ui.page = page; ui.selected = null; },
   };
   const inventory = createInventoryController({...services, document:{querySelector:() => null}});
@@ -46,7 +47,7 @@ test('landscape inspection keeps both grids and the selected item while exposing
   assert.equal(ui.hangarInspect,null);
   toggle();
   assert.match(buttons(hangar(),'hangar-inspect')[0], /aria-expanded="true"/);
-  assert.match(hangar(), /class="panel stats-panel"/);
+  assert.match(hangar(), /class="ship-overview" aria-label="舰船属性"/);
   assert.deepEqual(state,before);
 });
 
@@ -85,8 +86,10 @@ test('stale, blocked and protected selections never silently transfer or discard
   actions.store({dataset:{moduleId:item.id}});
   assert.notEqual(item.x,null);
   assert.deepEqual(ui,original);
-  actions.discard({dataset:{moduleId:item.id}});
-  assert.deepEqual(confirmations,[item.id]);
+  assert.equal(buttons(hangar(),'discard').length,0);
+  assert.equal(actions.discard,undefined);
+  assert.equal(actions['discard-confirm'],undefined);
+  assert.deepEqual(confirmations,[]);
   assert.ok(state.items.includes(item));
   const unique = createOwnedItem(state,'emp',6,1,0,{protected:true});
   state.items.push(unique);
@@ -105,22 +108,40 @@ test('return to a port contract is local to the cargo controls and never bypasse
   const briefing = hangar();
   assert.equal(buttons(briefing,'contracts').length,0);
   assert.equal(buttons(briefing,'refit-open').length,0);
+  assert.equal(buttons(briefing,'discard').length,0);
   const exits = buttons(briefing,'service-return');
   assert.equal(exits.length,1);
   assert.match(exits[0],/aria-label="关闭，返回战斗准备"/);
   assert.equal(buttons(briefing,'encounter-open').length,0);
 });
 
-test('the workshop keeps one confirmed salvage action by cargo, with a preview and controls for every track', () => {
+test('one material ledger precedes both workshop panels regardless of the selection', () => {
+  const {state,item} = fixture();
+  assert.ok(toCargo(state,item.id).ok);
+  const material = createOwnedItem(state,'refit_optics',null,null,0,{quantity:5});
+  state.pendingLoot.push(material);
+  assert.ok(collectLoot(state,material.id).ok);
+  for (const selectedId of [null,material.id,item.id]) {
+    const html = renderRefit(state,{selectedId});
+    const ledger = html.indexOf('class="refit-material-ledger"');
+    assert.equal((html.match(/class="refit-material-ledger"/g)||[]).length,1);
+    assert.ok(ledger < html.indexOf('class="panel refit-cargo-panel"'));
+    assert.ok(ledger < html.indexOf(selectedId?'class="panel refit-selected"':'class="panel refit-empty"'));
+    if (selectedId!==item.id) assert.equal(buttons(html,'refit-dismantle').length,0);
+  }
+});
+
+test('only the selected equipment header offers dismantling and the confirmation previews recovery', () => {
   const {state, item, actions, confirmations} = fixture();
   assert.ok(toCargo(state,item.id).ok);
   const info = getRefitInfo(state,item.id);
   const html = renderRefit(state,{selectedId:item.id});
-  const cargo = html.slice(0, html.indexOf('</aside>'));
-  assert.equal(buttons(cargo,'refit-dismantle').length,1);
+  const header = html.match(/<header class="refit-selected-header"[^]*?<\/header>/)?.[0] || '';
   assert.equal(buttons(html,'refit-dismantle').length,1);
+  assert.ok(buttons(header,'refit-dismantle')[0]?.includes('data-module-id="'+item.id+'"'));
+  assert.match(header,/拆解装备/);
   assert.equal(buttons(html,'refit-dismantle-confirm').length,0);
-  assert.match(cargo,/可能回收的材料/);
+  assert.ok(!html.includes('refit-salvage-preview'));
   assert.equal(buttons(html,'refit-enhance').length,info.tracks.length);
   for (const track of info.tracks) {
     assert.ok(html.includes('data-track="' + track.id + '"'));
@@ -130,6 +151,10 @@ test('the workshop keeps one confirmed salvage action by cargo, with a preview a
   actions['refit-dismantle']({dataset:{moduleId:item.id}});
   assert.deepEqual(confirmations,[item.id]);
   assert.ok(state.items.includes(item));
+  const confirmation = renderDismantle({info,id:item.id,item});
+  assert.match(confirmation,/class="refit-salvage-preview"[^]*回收率/);
+  for (const drop of info.dismantle.yields) assert.ok(confirmation.includes(drop.name));
+  assert.ok(buttons(confirmation,'refit-dismantle-confirm')[0]?.includes('data-module-id="'+item.id+'"'));
   const protectedItem = createOwnedItem(state,'emp',6,1,0,{protected:true});
   state.items.push(protectedItem);
   assert.ok(toCargo(state,protectedItem.id).ok);

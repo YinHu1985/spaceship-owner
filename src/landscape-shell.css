@@ -188,14 +188,12 @@
   .game-shell.tool-open .main-shell { height:100%;grid-template:40px minmax(0,1fr) / minmax(0,1fr); }
   .game-shell.tool-open .topbar { grid-area:1/1;justify-content:space-between; }
   .game-shell.tool-open .page-actions .window-close { width:33px;height:33px; }
-  .game-shell.tool-open .ship-tools { gap:4px; }
-  .game-shell.tool-open .ship-tools .btn { padding-inline:7px;font-size:12px; }
-  @media(max-width:860px) {
-    .game-shell.page-upgrade .page-actions>.tag { display:none; }
-  }
+  .game-shell.tool-open .ship-tools button { min-height:28px;padding-inline:10px;font-size:12px; }
+  .tool-launcher .refit-prefix { display:none; }
+  .tool-launcher[data-page="refit"] { width:clamp(58px,9vw,88px); }
   @media(max-width:630px) {
     .tool-launchers { padding-inline:4px;gap:4px; }
-    .tool-launcher { width:53px;gap:2px; }
+    .tool-launcher,.tool-launcher[data-page="refit"] { width:53px;gap:2px; }
     .tool-launcher svg { width:15px;height:15px; }
     .game-shell .page-heading .ship-picker { flex-basis:170px; }
   }

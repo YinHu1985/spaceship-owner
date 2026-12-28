@@ -7,11 +7,12 @@ import { isPage } from '../views/pages.js';
 import { isShipPage, windowName } from '../tool-windows.js';
 import { isReadonlyChart } from '../chart-mode.js';
 
-const shipTool = page => isShipPage(page) || page==='fleet';
+const shipTool = page => isShipPage(page) || page==='fleet' || page==='refit';
 
 /** Full-screen tools remember the scene beneath them. A shortcut within
  * a tool replaces it, while the top-bar catalog can cover any scene. */
 export function createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll}) {
+  let shipTabScroll={};
   function rememberPage() {
     const ui=getUI(),{page,serviceOrigin,node,mapView,mapMenu,sector}=ui;
     // A radio trade or relay can itself cover the flight map. Keep its
@@ -60,6 +61,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     map.stop('navigation');
     ui.serviceOrigin=origin;
     if(shipTool(page)){
+      shipTabScroll={};
       const contractPort=fromContracts && canVisit(state,'shop') ? state.map.currentId : null;
       Object.assign(ui,{contractPort,fleetOffer:null,selected:null,clickSwapId:null,grab:null,hangarInspect:null});
     }else if(page==='map'){
@@ -87,6 +89,19 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     if(!isPage(page)||['battle','trade'].includes(page))return;
     const state=getState(),ui=getUI();
     if(state.encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
+    // The two views share the ship, held module and return destination.
+    if(isShipPage(page)&&isShipPage(ui.page)){
+      if(ui.page===page)return;
+      const current=readScroll(true);
+      shipTabScroll[ui.page]={shipId:ui.shipId,scroll:current};
+      const saved=shipTabScroll[page];
+      const scroll=saved&&saved.shipId===ui.shipId?{...saved.scroll}:{};
+      // Both tabs show the same left panel unless item inspection is active.
+      if(!ui.selected)scroll['.ship-inspector']=current['.ship-inspector'];
+      ui.page=page;
+      render({scroll,left:window.scrollX,top:window.scrollY});
+      return;
+    }
     if(page==='commercial'&&ui.page==='map'&&isReadonlyChart(state,ui))return;
     if(page==='commercial'&&(!canVisit(state,destinationId)||map.isActive()))return notify('当前无法进入该地点。',true);
     if(page==='map'&&ui.page==='map'&&!destinationId&&!preview)return;
@@ -137,10 +152,13 @@ export function createPageController({getState,getUI,window,act,map,battle,event
         event.preventDefault();
         const ui=getUI(),state=getState(),page=button.dataset.page;
         if(ui.modal)return;
-        // Only ship-local controls and the top-bar catalog remain in a tool.
-        // Fleet shortcuts use navigate directly after selecting their ship.
+        // Explicit shortcuts replace the current window. Launchers can't bypass it.
         if(windowName(state,ui)&&page!=='catalog'&&!(isShipPage(ui.page)&&isShipPage(page)))return;
         navigate(page,undefined,{preview:page==='map'});
+      },
+      'refit-hangar'(){
+        const ui=getUI();
+        if(ui.page==='refit'&&!ui.modal)navigate('hangar');
       },
       'catalog-return':()=>{if(getUI().page==='catalog')closeService();},
       'service-return':closeService,

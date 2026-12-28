@@ -81,6 +81,7 @@ test('buffer preserves full stacks, custom gear and dormant bindings until expli
   assert.ok(G.toCargo(state,gun.id).ok);
   const stored=renderLoot({state,ui:{selected:stack.id},selected:stack});
   assert.match(stored,/data-action="loot-buffer"/);
+  assert.doesNotMatch(stored,/data-action="discard(?:-confirm)?"/);
   assert.match(stored,/data-loot-buffer/);
   for(const id of [gun.id,stack.id])assert.ok(G.moveToLootBuffer(state,id).ok);
   assert.equal(G.moveToLootBuffer(state,stack.id).ok,false);

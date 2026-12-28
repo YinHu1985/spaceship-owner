@@ -90,23 +90,35 @@ export function createGameApplication({document,window,state,hasSave,repository,
     return result.ok;
   }
   const scrollAreas={
-    commercial:['.page-commercial .content','.contact-list','.arena-list','.price-group>div','.yard-services','.arena-loadout','.arena-match'],
+    commercial:['.page-commercial .content','.contact-list','.price-group>div','.yard-services','.arena-loadout','.arena-match'],
     trade:['.page-trade .content','.page-trade .offer-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll'],
     map:['.starmap-viewport','.sector-map-viewport','.contact-list'],
     catalog:['.catalog-table-wrap','.catalog-categories','#enemy-catalog'],
     fleet:['.fleet-roster','.page-fleet .content','.fleet-detail'],
     hangar:['.equipment-panel','.slot-grid-scroll'],
+    upgrade:['.ship-inspector','.hull-services'],
     refit:['.refit-cargo-panel','.slot-grid-scroll','.refit-equipped-list'],
   };
   const detailItem=()=>ui.page==='hangar'?ui.selected:ui.page==='refit'?ui.refitSelected:null;
+  // Scroll only the roster, including when a phone rotates to a horizontal list.
+  function revealRosterSelection() {
+    if(ui.screen!=='game')return;
+    const list=ui.page==='fleet'?$('.fleet-roster'):
+      ui.page==='commercial'&&ui.facility==='arena'?$('.arena-lobby .contact-list'):null;
+    const active=list?.querySelector('button[aria-pressed="true"]');
+    if(!active)return;
+    const box=list.getBoundingClientRect(),row=active.getBoundingClientRect();
+    list.scrollTop+=Math.min(0,row.top-box.top)+Math.max(0,row.bottom-box.bottom);
+    list.scrollLeft+=Math.min(0,row.left-box.left)+Math.max(0,row.right-box.right);
+  }
   function readScroll(returning=false) {
     const areas=new Set(scrollAreas[ui.page]);
     if(returning)areas.add('.page-'+ui.page+' .content');
     // Preserve repeated actions on one module, but start a new detail view at its heading.
     const id=detailItem();
     if(returning || (id && lastDetail?.page===ui.page && lastDetail.id===id)){
-      if(ui.page==='hangar')areas.add('.hangar-layout>.right-stack');
-      if(ui.page==='refit'){areas.add('.page-refit .content');areas.add('.refit-selected');}
+      if(ui.page==='hangar')areas.add('.ship-inspector');
+      if(ui.page==='refit'){areas.add('.refit-layout');areas.add('.refit-selected');}
     }
     const positions={};
     for(const selector of areas){
@@ -156,14 +168,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
         node.scrollLeft=positions[index]?.left||0;
       });
     }
-    if(ui.page==='fleet'){
-      const list=$('.fleet-roster'),active=list?.querySelector('button[aria-pressed="true"]');
-      if(active){
-        const box=list.getBoundingClientRect(),row=active.getBoundingClientRect();
-        list.scrollTop+=Math.min(0,row.top-box.top)+Math.max(0,row.bottom-box.bottom);
-        list.scrollLeft+=Math.min(0,row.left-box.left)+Math.max(0,row.right-box.right);
-      }
-    }
+    if(ui.page==='fleet'||!scrollPositions['.contact-list']?.length)revealRosterSelection();
     if(ui.page==='map') {
       const local=ui.mapView==='local';
       const viewport=local?'.starmap-viewport':'.sector-map-viewport';
@@ -188,10 +193,12 @@ export function createGameApplication({document,window,state,hasSave,repository,
     mount(){
       if(destroyed)throw new Error('Create a new application after destroy.');
       if(mounted)return;mounted=true;
+      window.addEventListener('resize',revealRosterSelection);
       inventory.mount();menu.mount();input.mount();render();
     },
     destroy(){
       if(destroyed)return;destroyed=true;
+      window.removeEventListener('resize',revealRosterSelection);
       inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
       notifications.destroy();host.destroy();audio.destroy();files.destroy();
     },

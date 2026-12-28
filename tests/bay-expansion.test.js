@@ -36,6 +36,52 @@ test('one arbitrary hull cell unlocks only that coordinate, allows fitting there
   }
 });
 
+test('a cell batch costs exactly as much as buying each cell in turn, even across multiple rows',()=>{
+  const state=G.createGame(12);
+  state.credits=5000;
+  assert.ok(G.upgrade(state,'grid',32).ok);
+  const individual=copy(state),cells=[59,33,38];
+  for(const index of cells)assert.ok(G.upgrade(individual,'grid',index).ok);
+  const before=state.credits;
+  assert.ok(G.upgrade(state,'grid',cells).ok);
+  assert.equal(state.credits,before-70-80-90);
+  assert.equal(state.credits,individual.credits);
+  assert.deepEqual(state.ship,individual.ship);
+  assert.equal(state.ship.gridHeight,8);
+  assert.equal(G.getUpgradeInfo(state,'grid').credits,100);
+  assert.ok(G.validateState(copy(state)));
+});
+
+test('a batch with duplicate, missing, unavailable or unaffordable cells never opens a partial set',()=>{
+  const state=G.createGame(12);
+  assert.ok(G.upgrade(state,'grid',32).ok);
+  for(const cells of [[],[59,59],[59,,33],[59,32],[59,3],[59,0],[59,64],[59,'33']])denied(state,'grid',cells);
+  state.credits=149;
+  denied(state,'grid',[59,33]);
+  const preview=renderUpgrade({state,key:'grid',index:[59,33]});
+  assert.match(preview,/已选 2 格 · 单价 70 → 80/);
+  assert.match(preview,/本次费用 [^]*?150<\/b>/);
+  assert.match(preview,/data-action="buy-upgrade"[^>]*disabled/);
+  state.credits=150;
+  assert.ok(G.upgrade(state,'grid',[59,33]).ok);
+  assert.equal(state.credits,0);
+});
+
+test('batch purchases on a reserve account for legacy hull cells and leave the flagship unchanged',()=>{
+  const state=G.createGame(26);
+  state.credits=50000;state.scrap=500;state.fleet.parts.guardian=10;
+  const id=G.buyShip(state,'guardian').shipId,ship=state.fleet.ships[0].ship;
+  ship.upgrades.grid=1;
+  ship.gridHeight=G.hullDimensions(ship.hullType,1).main.height;
+  const cells=Array.from({length:80},(_,i)=>i).filter(i=>G.canExpandCell(ship,i));
+  const credits=state.credits;
+  assert.ok(G.runShipCommand(state,id,G.upgrade,'grid',cells).ok);
+  assert.equal(state.credits,credits-16*(140+290)/2);
+  assert.equal(G.shipBaySize(state.ship).usable,28);
+  assert.equal(G.shipBaySize(ship).usable,52);
+  assert.ok(G.validateState(copy(state)));
+});
+
 test('partial and complete legacy hull tiers keep every paid cell, even on a reserve',()=>{
   const state=G.createGame(26);
   state.credits=50000;state.scrap=500;state.fleet.parts.guardian=10;

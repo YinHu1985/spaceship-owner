@@ -6,7 +6,7 @@ import { getLocationInfo } from '../../campaign.js';
 import { renderHelpContent } from '../../ui-help.js';
 import { renderNpcDialogue } from '../../npc-dialogue.js';
 import { selectedLoadout } from '../ship-context.js';
-import { renderIncome, renderLoot, renderLootDiscard, renderDiscard, renderDismantle, renderEncounter, renderItemHelp, renderUpgrade } from '../views/dialogs.js';
+import { renderIncome, renderLoot, renderLootDiscard, renderDismantle, renderEncounter, renderItemHelp, renderUpgrade } from '../views/dialogs.js';
 
 /** Dialog workflows; the injected host alone owns focus/inert and modal DOM. */
 export function createDialogController({ events, getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render }) {
@@ -56,6 +56,7 @@ export function createDialogController({ events, getState, getUI, document, host
   }
   function finishLootCollection() {
     const state = getState(), ui = getUI();
+    if (ui.modal !== 'loot-modal') return;
     if (state.pendingLoot?.some(item => G.resolveItem(item).protected)) return notify('特殊赠品不能丢弃，请先腾出货仓空间并收取。', true);
     if (state.pendingLoot?.length) return host.show(renderLootDiscard(state), 'loot-discard-modal');
     ui.lootSelected = null; ui.selected = null;
@@ -66,15 +67,7 @@ export function createDialogController({ events, getState, getUI, document, host
     if (ui.modal === 'encounter-modal' && getState().encounter?.phase === 'preparation') return prepareLoadout();
     if (ui.modal === 'loot-modal') return finishLootCollection();
     if (ui.modal === 'loot-discard-modal') return openLootDialog();
-    if (ui.modal === 'discard-modal' && ui.discardReturn) { ui.discardId = null; return openLootDialog(); }
     host.close(); render();
-  }
-  function confirmDiscard(id) {
-    const ui = getUI(), state = selectedLoadout(getState(),ui), item = state.items.find(item => item.id === id);
-    if (G.resolveItem(item)?.protected) return notify('特殊赠品不能丢弃，可以卸下保存在货仓。', true);
-    if (!item) return;
-    ui.discardId = id; ui.discardReturn = ui.modal === 'loot-modal';
-    host.show(renderDiscard(item), 'discard-modal');
   }
   function confirmDismantle(id) {
     const state = getState(), info = getRefitInfo(state,id);
@@ -123,19 +116,21 @@ export function createDialogController({ events, getState, getUI, document, host
     if (item) host.show(renderItemHelp(item), 'context-help-modal');
   }
   return {
-    openIncome, openLootDialog, finishLootCollection, requestClose, confirmDiscard,
+    openIncome, openLootDialog, finishLootCollection, requestClose,
     confirmDismantle, openEncounter, prepareLoadout, openNpcDialogue, help, itemHelp,
-    showUpgrade(key,index){
+    showUpgrade(key,selection,focusIndex){
       const previous=$('.expansion-map .slot-grid-scroll');
       const left=previous?.scrollLeft,top=previous?.scrollTop;
+      const modalTop=$('.expansion-modal')?.scrollTop;
       const state=selectedLoadout(getState(),getUI());
-      host.show(renderUpgrade({state,key,index}),key==='grid'||key==='cargo'?'expansion-modal':'upgrade-modal');
+      host.show(renderUpgrade({state,key,index:selection}),key==='grid'||key==='cargo'?'expansion-modal':'upgrade-modal');
       const next=$('.expansion-map .slot-grid-scroll');
       if(next&&previous){
         next.scrollLeft=left;
         next.scrollTop=top;
       }
-      if(index!=null)$('.bay-cell[aria-pressed="true"]')?.focus({preventScroll:true});
+      if(modalTop)$('.expansion-modal').scrollTop=modalTop;
+      if(focusIndex!=null)$(`.bay-cell[data-index="${focusIndex}"]`)?.focus({preventScroll:true});
     },
   };
 }

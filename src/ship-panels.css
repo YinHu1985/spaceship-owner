@@ -1,12 +1,34 @@
-/* The compartment panel can sit between two sidebars or fill a phone screen.
-   Its own width determines whether both full-size holds fit beside each other. */
+/* Keep ship inspection and both bays in stable positions while selecting items. */
+.game-shell .hangar-layout {
+  display:grid;grid-template-columns:clamp(252px,24vw,364px) minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr);align-items:stretch;gap:14px;min-height:0;
+}
+.ship-inspector,.hull-services {
+  display:flex;flex-direction:column;min-height:0;min-width:0;gap:10px;
+  overflow:auto;scrollbar-width:thin;scrollbar-color:#576b6c #0e1920;
+}
+.ship-inspector>.ship-panel { flex:1 0 auto;min-width:0; }
+.item-inspector { display:grid;order:-1;gap:10px;flex:none;grid-template-columns:minmax(0,1fr);align-content:start; }
+.item-inspector:has(>[hidden]:only-child) { display:none; }
+.game-shell .hangar-layout>.equipment-panel { min-width:0; }
+@media(max-width:980px) {
+  .game-shell .hangar-layout { grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;gap:10px; }
+  .ship-inspector { max-height:min(40dvh,330px); }
+  .item-inspector:has(.detail-panel) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .ship-inspector>.ship-panel { grid-template-columns:146px minmax(0,1fr) auto; }
+}
+@media(max-width:600px) {
+  .item-inspector:has(.detail-panel) { grid-template-columns:minmax(0,1fr); }
+  .ship-inspector>.ship-panel { grid-template-columns:95px minmax(0,1fr); }
+  .game-shell .ship-inspector .ship-panel>.btn { grid-column:1/-1;grid-row:auto; }
+}
 .hangar-layout .equipment-panel {
   container: equipment / inline-size;
 }
 .bay-decks {
   display: grid;
-  align-content: start;
-  flex: none;
+  align-content: stretch;
+  flex: 1 0 auto;
   min-width: 0;
 }
 .bay-deck {
@@ -78,8 +100,7 @@
 .game-shell .deck-actions>.btn {
   gap:5px;min-height:36px;padding:0 8px;white-space:nowrap;font-size:12px;letter-spacing:0;
 }
-.game-shell .deck-actions>.danger { margin-left:4px; }
-@container equipment (max-width:405px) or ((min-width:714px) and (max-width:810px)) {
+@container equipment (max-width:405px) or ((min-width:660px) and (max-width:810px)) {
   .game-shell .deck-toolbar:has(.deck-actions)>svg,
   .deck-actions>[data-action=rotate]>span { display:none; }
   .game-shell .deck-actions>.btn { padding:0 6px; }
@@ -91,24 +112,33 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 15px;
-  border-top: 1px solid #34434a;
+  min-height:56px;
+  padding:8px 12px;
+  border-block:1px solid #34434a;
 }
-.cargo-deck-controls .btn { min-height: 32px; font-size: 12px; }
+.game-shell .cargo-deck-controls .btn { min-height:36px;font-size:12px; }
+.game-shell .bay-deck .context-help { height:30px;min-height:30px; }
 .game-shell .cargo-deck-controls:has([data-action=contracts]) { gap:6px; }
 .game-shell .cargo-deck-controls:has([data-action=contracts]) .btn { padding:0 9px; }
-@container equipment (min-width: 714px) {
-  .bay-decks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .bay-deck { display: flex; flex-direction: column; }
-  .cargo-deck { border-block-start: 0; border-inline-start: 1px solid #4d5a60; }
-  .game-shell .bay-deck .grid-surround, .game-shell .bay-deck .cargo-grid-wrap { flex: 1; }
+/* Both titles, both scroll surfaces and both footers use the same three rows.
+   The two holds may have different heights or a second line of controls. */
+@container equipment (min-width:660px) {
+  .bay-decks { grid-template: auto minmax(min-content,1fr) auto / repeat(2,minmax(0,1fr)); }
+  .bay-deck { display:grid;grid-row:1/4;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr); }
+  .cargo-deck { border-block-start:0;border-inline-start:1px solid #4d5a60; }
+  .game-shell .bay-deck :is(.grid-surround,.cargo-grid-wrap) { padding-inline:0; }
+  .game-shell .bay-deck :is(.deck-toolbar,.cargo-deck-controls) { margin:0; }
+}
+@container equipment (min-width:660px) and (max-width:735px) {
+  .deck-heading { gap:5px;padding-inline:9px; }
+  .game-shell .deck-heading .cancel-swap span { display:none; }
 }
 .game-shell .page-heading .catalog-count { font-variant-numeric: tabular-nums; }
 .game-shell .catalog-table .catalog-name strong { font-size: 14px; }
 .game-shell .catalog-panel .catalog-effect { line-height: 1.65; }
 .game-shell .catalog-panel .catalog-synergy { color: #aabfb9; line-height: 1.65; }
 .game-shell .catalog-panel .catalog-table-wrap { scrollbar-width: thin; scrollbar-color: #52636a #0f1a22; }
-.game-shell .upgrade-cost .cost-short, .game-shell .repair-block .cost-short { color: #f2ad93; }
+.game-shell .upgrade-cost .cost-short { color: #f2ad93; }
 .game-shell .upgrade-cost > span:first-child { margin-left: 0; }
 .game-shell .upgrade-cost { flex-wrap: wrap; }
 .game-shell .upgrade-cost small { font: 11px var(--font); color: #b7c4c5; }
@@ -177,7 +207,45 @@
   }
 }
 
-/* Current loadout stays visible when the opposite panel switches to item detail. */
+/* Maintenance shares the ship summary and replaces just the two decks. */
+.hull-services { gap:14px; }
+.hull-services>* { flex:none; }
+.hull-maintenance {
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:clamp(14px,1.7vw,26px);
+}
+.maintenance-info { display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px; }
+.maintenance-info h2 { display:flex;align-items:center;gap:9px;margin:0;font-size:17px;color:#e8d7b6; }
+.maintenance-info .tag { white-space:nowrap; }
+.game-shell .maintenance-info .dock-ship-stats {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:1 0 100%;gap:8px 24px;margin:5px 0 0;
+}
+.game-shell .maintenance-info .dock-ship-stats span { align-items:center;font-size:12px;gap:8px; }
+.maintenance-action {
+  display:grid;gap:9px;flex:none;min-width:clamp(148px,17vw,235px);
+  text-align:center;font-size:12px;color:#acc2ce;
+}
+.game-shell .hull-services .upgrade-cards {
+  grid-template-columns:repeat(3,minmax(0,1fr));margin:0;min-height:0;
+}
+.hull-services .upgrade-card { min-width:0;display:flex;flex-direction:column; }
+.hull-services .upgrade-card>.btn { margin-top:auto; }
+.game-shell .hull-services .upgrade-cost { gap:8px; }
+.hull-services .bay-price .btn { flex:none; }
+@media(max-width:1150px) {
+  .game-shell .hull-services .upgrade-card { padding:13px; }
+  .game-shell .hull-services .bay-price .btn { padding:0 7px; }
+  .hull-services .bay-price .btn svg { display:none; }
+}
+@media(max-width:720px) {
+  .hull-maintenance { align-items:stretch;flex-direction:column; }
+  .game-shell .maintenance-info .dock-ship-stats { gap:8px 12px; }
+  .game-shell .hull-services .upgrade-cards { grid-template-columns:minmax(0,1fr); }
+  .game-shell .hull-services .upgrade-icon { display:none; }
+  .game-shell .hull-services .upgrade-card h2 { margin:6px 0; }
+}
+
+/* One ship readout for both tabs. */
 .ship-condition { color:#97d5c0;font-size:11px; }
 .ship-condition.damaged { color:#efb582; }
 .ship-overview {
@@ -210,26 +278,32 @@
 .ship-flow .flow-gain dd { color:#8dddc2; }
 .ship-power-warning { padding:6px 8px;margin-top:7px;border-left:2px solid #d59b5f;background:#d5964912;color:#d8bfa0;font-size:11px;line-height:1.55; }
 .ship-power-warning b { color:#f0c28e;margin-bottom:1px; }
-.ship-reserves { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 11px;padding:8px 0;border-block:1px solid #31434a; }
-.ship-reserves>div { display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 3px; }
-.ship-reserves dt { font-size:11px; }
-.ship-reserves dt svg { display:none; }
-.ship-reserves dd { font-size:13px; }
+.ship-overview :is(.ship-systems,.ship-defenses,.ship-volley) {
+  display:grid;align-content:start;gap:4px;padding-top:8px;border-top:1px solid #324450;
+}
+.ship-overview :is(.ship-systems,.ship-volley)>div {
+  display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+}
+.ship-defenses>div { display:grid;grid-template-columns:4em 1fr auto;gap:6px;align-items:baseline; }
+.ship-defenses dd+dd { font-size:11px;color:#91a8b1; }
+.ship-defenses b { margin-left:4px; }
+.ship-volley strong { font-weight:500;color:#efce95; }
+.ship-overview .weapon-list summary { cursor:pointer;color:var(--teal); }
+.ship-overview .weapon-list ul { list-style:none;padding:0; }
+.ship-overview .weapon-list li { display:grid;gap:3px;padding:5px 0; }
 .game-shell .ship-panel>h2 { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 @media(min-width:981px){
-  .game-shell .hangar-layout>.ship-panel { padding-block:12px; }
+  .game-shell .ship-inspector>.ship-panel { padding-block:12px; }
   .game-shell .ship-panel .ship-identity { margin-bottom:5px; }
   .game-shell .ship-panel .ship-visual { height:clamp(120px,calc(100dvh - 790px),229px);margin-block:6px; }
   .game-shell .ship-panel .hull-label { margin:8px 0 5px; }
-  .game-shell .ship-panel .ship-info { margin:8px 0; }
 }
 @media(min-width:981px) and (max-width:1200px){
   .output-total strong { font-size:17px; }
   .output-channels dd { font-size:12px; }
-  .ship-reserves { column-gap:7px; }
 }
 @media(min-width:981px) and (max-height:909px) {
-  .game-shell .hangar-layout>.ship-panel {
+  .game-shell .ship-inspector>.ship-panel {
     display:grid;grid-template-columns:38% minmax(0,1fr);column-gap:8px;
     align-content:start;align-items:center;
   }
@@ -242,38 +316,32 @@
   .game-shell .ship-panel>.hull-label { font-size:10px;gap:2px; }
   .ship-condition { font-size:10px; }
   .ship-panel>.ship-identity .tag { font-size:9px;padding:3px 4px; }
-  .ship-overview,.game-shell .ship-panel>.btn,.game-shell .ship-panel>.ship-info { grid-column:1/-1; }
+  .ship-overview,.game-shell .ship-panel>.btn { grid-column:1/-1; }
   .ship-overview { gap:7px;margin:9px 0 5px; }
-  .game-shell .ship-panel>.ship-info { margin:3px 0; }
   .game-shell .ship-panel>.btn { margin-top:6px;min-height:32px; }
 }
 @media(min-width:981px) and (max-height:760px) {
-  .game-shell .hangar-layout>.ship-panel { padding-block:8px; }
+  .game-shell .ship-inspector>.ship-panel { padding-block:8px; }
   .ship-overview { gap:5px;margin:6px 0 2px; }
   .ship-flow { gap:2px;padding-top:5px; }
   .ship-power-warning { margin-top:4px;padding-block:4px; }
-  .ship-reserves { padding:5px 0;row-gap:3px; }
   .output-auto { margin-top:3px; }
 }
 @media(max-width:980px) {
-  .ship-overview { grid-column:1/-1;grid-row:6;grid-template-columns:1.1fr 1fr .85fr;align-items:start;gap:16px;
-    margin:8px 0 0;padding-top:9px;border-top:1px solid #324450; }
-  .ship-reserves { padding:0;grid-template-columns:1fr;border:none; }
-  .ship-reserves dt svg { display:block; }
+  .ship-overview { grid-column:1/-1;grid-row:6;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;
+    gap:12px 18px;margin:8px 0 0;padding-top:9px;border-top:1px solid #324450; }
+  .ship-overview .ship-defenses { border:0;padding:0; }
   .ship-flow { padding:0;border:0; }
 }
-@media(max-width:650px) {
-  .ship-overview { grid-template-columns:1.15fr 1fr;gap:8px 14px;font-size:11px; }
+@media(max-width:720px) {
+  .ship-overview { grid-template-columns:1.1fr 1fr;gap:8px 14px;font-size:11px; }
+  .ship-overview .ship-defenses { grid-column:1/-1; }
   .output-total strong { font-size:17px; }
   .output-channels dd { font-size:12px; }
   .ship-power-warning { padding:4px 6px;font-size:10px; }
-  .ship-reserves { grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:6px;border-top:1px solid #324450; }
-  .ship-reserves dt svg { display:none; }
-  .ship-reserves>div { display:grid;justify-content:center;text-align:center; }
   .ship-condition { display:none; }
 }
 @media(max-width:720px) {
-  .game-shell .ship-panel>.ship-info { display:flex;align-items:center;gap:2px; }
   .game-shell .ship-panel>.btn { display:flex; }
   .game-shell .ship-panel>.ship-visual { position:relative;inset:auto; }
 }
@@ -281,6 +349,6 @@
   .output-channels dt svg { display:none; }
   .ship-overview { column-gap:9px; }
   .ship-flow small { min-width:auto; }
-  .output-total h3,.ship-reserves dt { font-size:10px; }
+  .output-total h3 { font-size:10px; }
   .output-total strong { font-size:15px; }
 }

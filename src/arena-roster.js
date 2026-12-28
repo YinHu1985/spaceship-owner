@@ -73,7 +73,9 @@ const roster = [
   },
 ];
 
-export const ARENA_OPPONENTS = Object.freeze(roster.map(({ ship, layout, ...entry }) => Object.freeze(entry)));
+// The lobby can show every hull without constructing six combat loadouts.
+export const ARENA_OPPONENTS = Object.freeze(roster.map(({ ship, layout, ...entry }) =>
+  Object.freeze({...entry,hullType:ship.hullType,color:ship.color})));
 
 /** Build a fresh challenger without consuming campaign resources or IDs. */
 export function createArenaRival(id) {

@@ -52,12 +52,15 @@ export function toCargo(state,id) {
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件模块。');
   if(item.x===null&&item.y===null&&canPlaceCargo(state,item,item.cargoX,item.cargoY,item.rotation))return good('物品已在货仓中。');
   const position=findCargoPlacement(getCargoItems(state),getCargoSize(state),item);
-  if(!position)return bad('货仓没有足够空间，请先整理或丢弃物品。');
+  if(!position)return bad('货仓没有足够空间，请先整理货仓或出售物品。');
   return placeCargoItem(state,id,position.cargoX,position.cargoY,position.rotation);
 }
-export function autoArrangeCargo(state) {
+export function autoArrangeCargo(state,separateIds=[]) {
   if(isLoadoutLocked(state))return bad('战斗期间无法整理货仓。');
-  const {slots,quantities,merged}=planMaterialStacks(getCargoItems(state));
+  // Repack staged sales with the rest, but never merge into or out of a quoted stack.
+  const cargo=getCargoItems(state),separate=new Set(separateIds);
+  const {quantities,merged}=planMaterialStacks(cargo.filter(item=>!separate.has(item.id)));
+  const slots=cargo.filter(item=>!merged.has(item.id));
   const placements=packCargo(slots,getCargoSize(state));
   if(!placements)return bad('没有找到可容纳所有物品的布局，请手动整理货仓。');
   if(merged.size)state.items=state.items.filter(item=>!merged.has(item.id));
@@ -68,21 +71,18 @@ export function autoArrangeCargo(state) {
   }
   return good('货仓整理完成。');
 }
-export function discardItem(state,id) {
-  if(isLoadoutLocked(state))return bad('战斗期间无法丢弃装备。');
-  const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
-  if(resolveItem(item).protected)return bad('这件专属物品不可丢弃，可以卸入货仓。');
-  clearWeaponBinding(state,id);state.items=state.items.filter(i=>i.id!==id);state.hull=Math.min(state.hull,computeStats(state).maxHull);
-  const message=`已丢弃${CATALOG[item.type].name}。`;log(state,message);return good(message,{discarded:[id]});
+// Legacy callers must not remove stored cargo or installed equipment.
+export function discardItem() {
+  return bad('只能在战利品整理时确认丢弃暂存区的物品。');
 }
 export function collectLoot(state,id,placement) {
   if(state.encounter)return bad('请先处理当前遭遇。');
   const item=state.pendingLoot?.find(i=>i.id===id);if(!item)return bad('这件待收取物品已不存在。');
   const cargo=getCargoItems(state);
   const stack=placement ? stackAt(cargo,item,placement.x,placement.y) : cargo.find(other=>canStackMaterial(other,item));
-  if(!stack&&state.items.length>=5000)return bad('存档物品容量已满，请先丢弃部分物品。');
+  if(!stack&&state.items.length>=5000)return bad('存档物品容量已满，请先将货仓中的物品移回暂存区。');
   const position=placement?{cargoX:placement.x,cargoY:placement.y,rotation:placement.rotation??item.rotation}:stack||findCargoPlacement(cargo,getCargoSize(state),item);
-  if(!position||!canPlaceCargo(state,item,position.cargoX,position.cargoY,position.rotation))return bad('货仓没有足够空间，请整理货仓或丢弃不需要的物品。');
+  if(!position||!canPlaceCargo(state,item,position.cargoX,position.cargoY,position.rotation))return bad('货仓没有足够空间，请整理货仓或将物品移回暂存区。');
   state.pendingLoot=state.pendingLoot.filter(i=>i.id!==id);
   if(stack)return mergeMaterial(stack,item);
   Object.assign(item,{x:null,y:null,cargoX:position.cargoX,cargoY:position.cargoY,rotation:position.rotation});

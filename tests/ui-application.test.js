@@ -8,7 +8,8 @@ import {getShop, getTradePrice} from '../src/commerce.js';
 import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {getRefitInfo} from '../src/refit.js';
-import {autoArrangeCargo} from '../src/inventory.js';
+import {autoArrangeCargo,placeItem} from '../src/inventory.js';
+import {suggestedPlacement} from '../src/loadout-preview.js';
 import {buyShip,toggleEscort} from '../src/fleet.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
@@ -294,6 +295,38 @@ test('the trade ship picker switches only the inspected loadout and keeps cargo,
   app.destroy();
 });
 
+test('arranging cargo in trade preserves quoted stacks, bids and the inspected ship',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click}=browser;
+  state.credits=20000;state.scrap=500;state.fleet.parts.guardian=10;
+  const shipId=buyShip(state,'guardian').shipId,gun=state.fleet.ships[0].items[0];
+  const stacks=[1,3,6].map((quantity,index)=>({
+    ...createOwnedItem(state,'refit_conductor',null,null,0,{quantity}),cargoX:5+index,cargoY:7,
+  }));
+  state.items.push(...stacks);
+  const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id)[0],sale=stacks[1];
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');
+  click('visit-facility',{facility:'shop'});click('npc-trade',{npc:npc.id});
+  stageTrade(browser,offer.id,'buy');stageTrade(browser,sale.id,'sell');
+  click('select-ship',{shipId});click('trade-inspect',{moduleId:gun.id});
+  const saves=services.calls.saves,credits=state.credits,ships=structuredClone(state.fleet.ships);
+  const salePrice=getTradePrice(state,sale,'sell',npc.id);
+  assert.match(html(),/我的货仓[^]*?data-action="cargo-arrange"[^]*?id="own-trade-grid"/);
+  assert.equal(html().match(/data-action="cargo-arrange"/g).length,1);
+  click('cargo-arrange');
+  assert.equal(services.calls.saves,saves+1);
+  assert.notEqual(sale.cargoY,7);
+  assert.deepEqual(state.items.filter(i=>i.type==='refit_conductor').map(i=>[i.id,i.quantity]),[[stacks[0].id,7],[sale.id,3]]);
+  assert.deepEqual(state.fleet.ships,ships);
+  assert.ok(html().includes(`data-action="unload-equipped" data-ship-id="${shipId}" data-module-id="${gun.id}"`));
+  assert.match(html(),/购入 1[^]*出售 3/);
+  click('confirm-trade');
+  assert.equal(state.credits,credits+salePrice-offer.price);
+  assert.equal(state.items.find(i=>i.type==='refit_conductor').quantity,7);
+  app.destroy();
+});
+
 test('completed purchases and sales update balances without interrupting the trade screen',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id).find(item=>item.type==='beam');
@@ -548,13 +581,17 @@ test('enhancing preserves the workbench scroll only for the selected item',()=>{
   assert.ok(autoArrangeCargo(state).ok);
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
   let html='';
-  browser.document.querySelectorAll=selector=>selector==='.page-refit .content' && html.includes('page-refit')?[content]:[];
+  browser.document.querySelectorAll=selector=>selector==='.refit-layout' && html.includes('page-refit')?[content]:[];
   Object.defineProperty(browser.roots.app,'innerHTML',{get(){return html;},set(value){html=value;content.scrollTop=0;}});
   app.mount();browser.click('continue-game');browser.click('nav',{page:'refit'});
   browser.click('refit-select',{moduleId:first.id});
+  const totals=()=>[...html.matchAll(/class="refit-material-row[^]*?<b>([\d,]+)<\/b>/g)]
+    .map(match=>Number(match[1].replaceAll(',',''))).reduce((sum,count)=>sum+count,0);
+  assert.equal(totals(),costs.reduce((sum,cost)=>sum+cost.count,0));
   content.scrollTop=215;
   browser.click('refit-enhance',{moduleId:first.id,track:'power'});
   assert.equal(first.enhancements.power,1);
+  assert.equal(totals(),0);
   assert.equal(content.scrollTop,215);
   browser.click('refit-select',{moduleId:second.id});
   assert.equal(content.scrollTop,0);
@@ -571,8 +608,8 @@ test('independent launchers open one full-screen tool and shortcuts keep the ori
   assert.match(html(),/class="world-backdrop" data-scene="overview"/);
   assert.doesNotMatch(html(),/class="statusbar"/);
   const menu=html().match(/<nav[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar','fleet']);
-  assert.equal((menu.match(/aria-haspopup="dialog"/g)||[]).length,3);
+  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar','fleet','refit']);
+  assert.equal((menu.match(/aria-haspopup="dialog"/g)||[]).length,4);
   assert.doesNotMatch(menu,/aria-current|game-nav|星港/);
   assert.ok(html().includes('aria-label="辅助功能"'));
   assert.ok(html().includes('aria-label="图鉴"'));
@@ -590,13 +627,25 @@ test('independent launchers open one full-screen tool and shortcuts keep the ori
   browser.click('nav',{page:'hangar'});
   assert.match(html(),/page-fleet/);
   browser.click('fleet-upgrades',{shipId:state.ship.id});
-  for(const page of ['upgrade','hangar','refit']){
+  for(const page of ['upgrade','hangar']){
     browser.click('nav',{page});
     assert.ok(html().includes('page-'+page));
     assert.ok(html().includes('aria-label="舰船管理"'));
+    assert.ok(html().includes('data-page="'+page+'" aria-pressed="true"'));
+    assert.match(html(),/role="dialog" aria-label="舰船"/);
+    assert.doesNotMatch(html(),/data-page="refit"/);
     assert.ok(html().includes('返回船坞'));
     assert.doesNotMatch(html(),/返回星图/);
   }
+  browser.click('nav',{page:'refit'});
+  assert.match(html(),/page-hangar/);
+  browser.click('service-return');
+  assert.match(html(),/scene-yard/);
+  browser.click('nav',{page:'refit'});
+  assert.match(html(),/role="dialog" aria-label="装备改造"/);
+  assert.doesNotMatch(html(),/ship-tools|tool-launchers/);
+  browser.click('refit-hangar');
+  assert.match(html(),/page-hangar[^]*返回船坞/);
   browser.click('service-return');
   assert.match(html(),/scene-yard/);
   browser.click('nav',{page:'commercial'});
@@ -774,12 +823,14 @@ test('arena opponent and scroll survive a round trip through fleet, ship shortcu
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
   const list={scrollTop:0,scrollLeft:0};
   let html='';
-  browser.document.querySelectorAll=selector=>selector==='.arena-list'&&html.includes('arena-list')?[list]:[];
-  Object.defineProperty(browser.roots.app,'innerHTML',{get:()=>html,set(value){html=value;list.scrollTop=0;}});
+  browser.document.querySelectorAll=selector=>selector==='.contact-list'&&html.includes('contact-list')?[list]:[];
+  Object.defineProperty(browser.roots.app,'innerHTML',{get:()=>html,set(value){html=value;list.scrollTop=0;list.scrollLeft=0;}});
   app.mount();click('continue-game');
   click('visit-facility',{facility:'arena'});click('arena-select',{opponent:'prism'});
-  list.scrollTop=132;
-  click('nav',{page:'fleet'});click('fleet-outfit',{shipId:state.ship.id});click('nav',{page:'refit'});
+  list.scrollTop=132;list.scrollLeft=320;
+  click('nav',{page:'fleet'});click('fleet-outfit',{shipId:state.ship.id});
+  const moduleId=state.items.find(item=>item.x===null).id;
+  click('refit-open',{moduleId});
   click('nav',{page:'map'});
   assert.match(html,/page-refit/);
   click('nav',{page:'catalog'});
@@ -790,7 +841,34 @@ test('arena opponent and scroll survive a round trip through fleet, ship shortcu
   escape();
   assert.match(html,/data-action="arena-start" data-opponent="prism"/);
   assert.equal(list.scrollTop,132);
+  assert.equal(list.scrollLeft,320);
   assert.equal(browser.roots['modal-root'].innerHTML,'');
+  app.destroy();
+});
+
+test('reopening the arena and rotating the screen reveal the selected challenger within the list',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const find=browser.document.querySelector;
+  let horizontal=false;
+  const list={
+    scrollTop:0,scrollLeft:0,
+    getBoundingClientRect:()=>({top:100,bottom:300,left:10,right:350}),
+    querySelector:selector=>selector==='button[aria-pressed="true"]'?{
+      getBoundingClientRect:()=>horizontal
+        ?{top:100,bottom:160,left:500,right:666}
+        :{top:420,bottom:480,left:10,right:210},
+    }:null,
+  };
+  browser.document.querySelector=selector=>selector==='.arena-lobby .contact-list'&&
+    browser.roots.app.innerHTML.includes('data-opponent="sovereign" aria-pressed="true"')?list:find(selector);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  app.mount();click('continue-game');click('visit-facility',{facility:'arena'});
+  click('arena-select',{opponent:'sovereign'});click('nav',{page:'commercial'});
+  list.scrollTop=0;
+  click('visit-facility',{facility:'arena'});
+  assert.equal(list.scrollTop,180);
+  horizontal=true;browser.window.emit('resize',{});
+  assert.equal(list.scrollLeft,316);
   app.destroy();
 });
 
@@ -799,7 +877,9 @@ test('return to the same trade keeps bids and inspection, dropping only unavaila
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
   const html=()=>browser.roots.app.innerHTML;
   const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id)[0];
-  const [cargo,other]=state.items.filter(item=>item.x===null);
+  const loose=state.items.filter(item=>item.x===null);
+  const cargo=loose.find(item=>suggestedPlacement(state,item.id,item.rotation));
+  const other=loose.find(item=>item!==cargo);
   app.mount();click('continue-game');
   click('visit-facility',{facility:'shop'});click('npc-trade',{npc:npc.id});
   stageTrade(browser,offer.id,'buy');stageTrade(browser,cargo.id,'sell');stageTrade(browser,other.id,'sell');
@@ -811,6 +891,10 @@ test('return to the same trade keeps bids and inspection, dropping only unavaila
   click('nav',{page:'catalog'});click('catalog-return');click('nav',{page:'hangar'});
   assert.match(html(),/返回交易/);
   click('discard',{moduleId:cargo.id});click('discard-confirm');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.ok(state.items.includes(cargo),'obsolete discard actions must do nothing');
+  const {x,y,rotation}=suggestedPlacement(state,cargo.id,cargo.rotation);
+  assert.ok(placeItem(state,cargo.id,x,y,rotation).ok);
   click('service-return');
   assert.ok(html().includes('与'+npc.name+'交易'));
   assert.match(html(),/已锁定/);
@@ -894,6 +978,37 @@ test('fleet actions buy and manage a specific ship, stay on the formation page a
   assert.deepEqual(state.ship.expandedCells,[2]);
   assert.match(modal(),/29 格/);
   assert.equal(state.fleet.ships[0].ship.upgrades.grid,0);
+  app.destroy();
+});
+
+test('main bay toggles a set of cells, reprices cancellations and commits only the current selection once',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML;
+  const toggle=index=>browser.click('select-expansion',{index:String(index)});
+  const confirm=index=>browser.click('buy-upgrade',{key:'grid',shipId:state.ship.id,index,level:'0'});
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'hangar'});
+  const saves=services.calls.saves,credits=state.credits;
+  browser.click('upgrade',{key:'grid'});
+  toggle(32);toggle(32);
+  assert.match(modal(),/已选 0 格/);
+  assert.match(modal(),/data-action="buy-upgrade"[^>]*disabled/);
+  toggle(32);toggle(33);toggle(59);
+  assert.match(modal(),/已选 3 格 · 单价 60 → 80/);
+  assert.match(modal(),/本次费用 [^]*?210<\/b>/);
+  toggle(33);
+  assert.equal(modal().match(/aria-pressed="true"/g).length,2);
+  assert.match(modal(),/已选 2 格 · 单价 60 → 70/);
+  assert.match(modal(),/本次费用 [^]*?130<\/b>/);
+  assert.match(modal(),/data-action="buy-upgrade"[^>]*data-index="32,59"/);
+  confirm('32,33,59');confirm('32,33');
+  assert.equal(state.credits,credits);
+  assert.equal(services.calls.saves,saves);
+  confirm('32,59');confirm('32,59');
+  assert.deepEqual(state.ship.expandedCells,[32,59]);
+  assert.equal(state.credits,credits-130);
+  assert.equal(services.calls.saves,saves+1);
+  assert.match(modal(),/已选 0 格 · 下一格 80/);
   app.destroy();
 });
 
@@ -985,6 +1100,9 @@ test('the ship selector targets the correct bay, bindings, repairs and upgrade w
   browser.click('select-ship',{shipId});
   browser.click('nav',{page:'upgrade'});
   assert.ok(html().includes('value="'+shipId+'" selected'));
+  browser.click('nav',{page:'hangar'});
+  assert.ok(html().includes('data-action="refit-open" data-module-id="'+beam.id+'"'),'changing tabs keeps the selected cargo module');
+  browser.click('nav',{page:'upgrade'});
   browser.click('repair');
   assert.equal(wing.hull,120);
   browser.click('upgrade',{key:'grid'});
@@ -1199,6 +1317,40 @@ test('choosing a fight from an event leads directly into preparation, with no pr
   browser.click('event-choice',{choice:'answer'});
   assert.ok(modal().includes('主动迎战') && modal().includes('encounter-loadout'));
   assert.equal(state.pendingLoot.length,0);
+  app.destroy();
+});
+
+test('only confirmed leftovers in the loot buffer can be discarded, even after continuing a save',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const keep=createOwnedItem(state,'refit_core',null,null,0,{quantity:3});
+  const leave=createOwnedItem(state,'refit_conductor',null,null,0,{quantity:2});
+  state.pendingLoot=[keep,leave];
+  const find=browser.document.querySelector;
+  const grid={parentElement:{},dataset:{},addEventListener(){},removeEventListener(){},
+    querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,right:32,bottom:32,width:32,height:32})})};
+  const elements={'.loot-layout':{},'.loot-choices':{},'#loot-cargo-grid':grid};
+  browser.document.querySelector=selector=>elements[selector]||find(selector);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();click('continue-game');
+  assert.match(modal(),/装入货仓/);
+  assert.doesNotMatch(modal(),/data-action="(?:discard|loot-discard-rest)"/);
+  click('loot-discard-rest');
+  assert.deepEqual(state.pendingLoot,[keep,leave]);
+  click('loot-finish');
+  assert.match(modal(),/丢弃暂存区的 5 件物品/);
+  click('loot-open');
+  assert.deepEqual(state.pendingLoot,[keep,leave]);
+  click('loot-collect',{moduleId:keep.id});
+  assert.ok(state.items.some(item=>item.id===keep.id&&item.quantity===3));
+  const stored=structuredClone(state.items);
+  click('loot-finish');
+  assert.match(modal(),/丢弃暂存区的 2 件物品/);
+  click('loot-discard-rest');
+  assert.deepEqual(state.pendingLoot,[]);
+  assert.deepEqual(state.items,stored);
+  click('loot-open');
+  assert.equal(modal(),'');
   app.destroy();
 });
 

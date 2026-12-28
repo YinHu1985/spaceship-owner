@@ -4,23 +4,27 @@ import { ARENA_OPPONENTS, createArenaRival } from '../../arena-roster.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { ARENA_SECONDS } from '../../arena-combat.js';
 import { icon, moduleArt, shipArt } from '../../art.js';
+import { renderContactRail } from '../../docking-ui.js';
 import { itemDisplayName } from '../../item-presentation.js';
 import { computeStats } from '../../ship-stats.js';
 import { renderFlightControls } from './battle.js';
 import { esc, fmt, precise, button, panelHead, rarityStyle } from '../view-helpers.js';
 
 function roster(current) {
-  return `<aside class="panel arena-roster">
-    ${panelHead('选择对手','','<span>难度</span>')}
-    <div class="arena-list">${ARENA_OPPONENTS.map(opponent=>`
-      <button type="button" data-action="arena-select" data-opponent="${esc(opponent.id)}"
-        aria-pressed="${current.id===opponent.id}">
-        <b aria-label="难度 ${opponent.level}">${String(opponent.level).padStart(2,'0')}</b>
-        <span><strong>${esc(opponent.name)}号</strong><small>${esc(opponent.style)}</small></span>
-        ${icon('chevron',15)}
-      </button>`).join('')}
-    </div>
-  </aside>`;
+  const cards=ARENA_OPPONENTS.map(opponent=>{
+    const selected=current.id===opponent.id;
+    return `<button type="button" class="contact-person" data-action="arena-select"
+      data-opponent="${esc(opponent.id)}" aria-pressed="${selected}">
+      <span class="contact-face" aria-hidden="true">${shipArt(opponent)}</span>
+      <span class="contact-copy">
+        <strong>${esc(opponent.name)}号</strong>
+        <span class="contact-role">${esc(opponent.style)}</span>
+        <span class="arena-level">难度 ${opponent.level}</span>
+      </span>
+      <span class="contact-open" aria-hidden="true">${selected?'已选':'选择'} ${icon(selected?'check':'chevron',12)}</span>
+    </button>`;
+  });
+  return renderContactRail(cards,{title:'选择对手'});
 }
 
 function contender(ship) {

@@ -89,7 +89,9 @@ test('untradeable markers reject atomic sales and protected unique gifts cannot 
   gift.untradeable=false;gift.protected=false;assert.equal(G.resolveItem(gift).untradeable,true);assert.equal(G.resolveItem(gift).protected,true);
   const normal=s.items.find(i=>i.type==='armor');normal.untradeable=true;const marked=snapshot(s);
   assert.equal(G.quoteTrade(s,{sellIds:[normal.id]}).ok,false);assert.equal(snapshot(s),marked);
-  assert.equal(G.discardItem(s,normal.id).ok,true,'unsellable and protected are separate flags');
+  assert.equal(G.discardItem(s,normal.id).ok,false);assert.equal(snapshot(s),marked);
+  assert.ok(G.moveToLootBuffer(s,normal.id).ok);
+  assert.ok(G.discardPendingLoot(s,[normal.id]).ok,'an untradeable item without protection can be discarded from the loot buffer');
   const old=G.createGame(96);old.pendingLoot.push(createOwnedItem(old,'emp',null,null,0,{protected:true}));
   assert.equal(G.validateState(old),true);
   const pending=snapshot(old.pendingLoot);assert.equal(G.discardPendingLoot(old).ok,false);assert.equal(snapshot(old.pendingLoot),pending);
@@ -103,7 +105,11 @@ test('shortcut rebinding uses physical IDs, toggles manual mode, persists, and r
   assert.equal(G.toCargo(s,beam.id).ok,true);assert.equal(s.weaponBindings.q,beam.id,'unloading preserves identity but runtime has no installed weapon');assert.ok(!G.computeStats(s).weapons.some(w=>w.id===beam.id));
   const imported=JSON.parse(snapshot(s));assert.equal(G.validateState(imported),true);assert.deepEqual(imported.weaponBindings,s.weaponBindings);
   assert.equal(G.transact(s,{sellIds:[beam.id]}).ok,true);assert.equal(s.weaponBindings.q,null);
-  assert.equal(G.bindWeapon(s,'r',cannon.id).ok,true);assert.equal(G.discardItem(s,cannon.id).ok,true);assert.equal(s.weaponBindings.r,null);
+  assert.equal(G.bindWeapon(s,'r',cannon.id).ok,true);
+  assert.equal(G.discardItem(s,cannon.id).ok,false);assert.equal(s.weaponBindings.r,cannon.id);
+  assert.ok(G.toCargo(s,cannon.id).ok);assert.ok(G.moveToLootBuffer(s,cannon.id).ok);
+  assert.equal(s.weaponBindings.r,cannon.id);
+  assert.ok(G.discardPendingLoot(s,[cannon.id]).ok);assert.equal(s.weaponBindings.r,null);
   assert.equal(G.bindWeapon(s,'t',null).ok,true);
 });
 

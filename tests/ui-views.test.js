@@ -46,7 +46,7 @@ test('all game pages render from frozen data without any browser services',()=>w
 
 test('hangar keeps full and automatic DPS, resource totals and supply warnings beside a selection',()=>{
   const input=fixture(),beam=input.state.items.find(i=>i.type==='beam');
-  const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="panel equipment-panel"')[0];
+  const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="item-inspector"')[0];
   const start=overview();
   assert.match(start,/总预期 DPS.*<strong>137\.19<\/strong>/);
   assert.match(start,/仅自动 DPS<\/span><b>137\.19/);
@@ -68,6 +68,23 @@ test('hangar keeps full and automatic DPS, resource totals and supply warnings b
   input.state.items.find(i=>i.type==='battery').mode='off';
   assert.match(overview(),/储能容量不足.*无法开火/);
   assert.doesNotMatch(overview(),/满电约|持续供电/);
+});
+
+test('hull and bays share the same ship readout with no second attribute panel',()=>{
+  const input=fixture();
+  const bays=renderHangar(input);
+  const hull=renderUpgradePage({...input,ui:{...input.ui,page:'upgrade'}});
+  for(const html of [bays,hull]){
+    assert.match(html,/<h1>舰船<\/h1>[^]*舰船管理[^]*整备舰船/);
+    for(const item of ['class="panel ship-panel"','class="ship-overview"','总预期 DPS','基础逃离概率','单轮合计火力','总护盾','data-action="inspect-hull"']){
+      assert.equal(html.split(item).length-1,1,item);
+    }
+    assert.doesNotMatch(html,/stats-panel|upgrade-hero|data-page="refit"/);
+  }
+  const summary=html=>html.split('class="ship-inspector">')[1].split(/<div class="item-inspector">|<\/aside>/)[0];
+  assert.equal(summary(bays),summary(hull));
+  assert.match(bays,/data-page="hangar" aria-pressed="true"[^]*id="ship-grid"/);
+  assert.match(hull,/data-page="upgrade" aria-pressed="true"[^]*data-action="repair"/);
 });
 
 test('selected equipment views keep placement and live customized values read-only',()=>{

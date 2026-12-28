@@ -1,7 +1,6 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
-import { renderShipSelector } from './ship-selector.js';
-import { serviceReturn } from '../../docking-ui.js';
-import { renderShipOverview, powerBudget, formatDps } from './ship-overview.js';
+import { renderShipWindow, formatDps } from './ship-overview.js';
+export { renderStatsPanel } from './ship-overview.js';
 import { resolveItem } from '../../equipment.js';
 import { computeStats } from '../../ship-stats.js';
 import { cargoShape as getShape, getCargoSize } from '../../cargo.js';
@@ -10,7 +9,7 @@ import { expansionButton } from './bay-expansion.js';
 import { getTradePrice, getCommodityMarkets } from '../../commerce.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { icon, moduleArt } from '../../art.js';
-import { esc, fmt, pct, precise, currentNode, installed, pageHead, panelHead, button, contextHelp, rarityStyle, rarityBadge, MODE_NAMES, statIcons } from '../view-helpers.js';
+import { esc, fmt, pct, precise, currentNode, installed, panelHead, button, contextHelp, rarityStyle, rarityBadge, MODE_NAMES, statIcons } from '../view-helpers.js';
 import { itemDisplayName as itemName, itemStorageLabel, ITEM_CATEGORY_LABELS as categoryNames, ITEM_STAT_LABELS as statNames, AI_NAMES, weaponVolleyText, weaponPatternText } from '../../item-presentation.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
 import { renderInstalledGrid } from './installed-grid.js';
@@ -19,7 +18,6 @@ import { isWeaponDefinition } from '../../weapon-profiles.js';
 import { previewLoadout, suggestedPlacement } from '../../loadout-preview.js';
 import { getActiveContract } from '../../contracts.js';
 import { renderContractTracker } from './contracts.js';
-import { renderEncounterIntel } from './encounter-intel.js';
 import { createSynergyView, renderSynergyDetails } from '../../synergy-view.js';
 
 function deckHeading(title, glyph, used, total, action='') {
@@ -43,7 +41,6 @@ function deckToolbar(state, stats, selected) {
    controls = `<div class="deck-actions" role="group" aria-label="${esc(itemName(selected))}">
      ${button('rotate','<span>旋转</span>','rotate','subtle','aria-label="旋转"')}
      ${transfer}
-     ${definition.protected ? '' : button('discard','丢弃','close','danger',id)}
    </div>`;
  }
  return `<div class="synergy-strip deck-toolbar">
@@ -63,8 +60,7 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
  const cancelSwap=selected&&ui.clickSwapId===selected.id
    ?button('deselect','取消<span>替换</span>','','subtle cancel-swap','aria-label="取消替换"'):'';
  const inspect=`<button type="button" class="hangar-inspect" hidden data-action="hangar-inspect" aria-expanded="${expanded}">${expanded?'返回舱格':selected?'物品详情':'舰船属性'}</button>`;
- return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',serviceReturn(ui),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
- <div class="hangar-layout">${renderShipOverview({state,ui,stats:st,preparing})}
+ const decks=`
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">
      ${deckHeading('主格仓','ship',used,total,expansionButton(state,'grid')+inspect)}
@@ -79,22 +75,17 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
        ${button('cargo-arrange','整理货仓','cargo','subtle')}${ui.contractPort===state.map.currentId&&!preparing?button('contracts','返回委托','trade','primary'):''}${contextHelp('cargo','货仓说明')}
      </div>
    </section>
- </div></section>
- <aside class="right-stack">${selected?renderItemDetail({state,ui,item:selected,stats:st}):renderStatsPanel({state,stats:st})}<section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?renderInitialPreview({state,ui,item:selected}):''}</section></aside></div>`;
+ </div></section>`;
+ const details=`<div class="item-inspector">
+   ${selected?renderItemDetail({state,ui,item:selected,stats:st}):''}
+   <section id="loadout-preview" class="panel loadout-preview" ${selected?'':'hidden'}>${selected?renderInitialPreview({state,ui,item:selected}):''}</section>
+ </div>`;
+ return renderShipWindow({state,campaign,ui,stats:st},decks,details);
 }
 
 export function renderInventoryGrid({state,ui,stats}){
  return renderInstalledGrid({state,stats,selectedId:ui.selected});
 }
-
-function energyBalanceMarkup(st){
- const {balance,endurance,warning}=powerBudget(st,true);
- return `<div class="energy-budget ${warning?'deficit':''}"><span>自动火力收支</span><b>${balance>=0?'+':''}${precise(balance)} / 秒</b><small>${endurance}</small></div>`;
-}
-
-export function renderStatsPanel({state,stats:st}){
- const beams=st.droneCount?`光束火力 · 含 ${st.droneCount} 架僚机`:statNames.beam;
- return `<section class="panel stats-panel">${panelHead('舰船属性','',contextHelp('defense','属性说明'))}<div class="power-summary"><span>单轮合计火力</span><strong>${fmt(st.beam+st.kinetic+st.missile)}<small>FP</small></strong></div><div class="weapon-summary"><span>启用 ${st.weaponCount} / ${st.installedWeaponCount}</span><b>自动耗能 ${precise(st.fireEnergyPerSecond)} / 秒</b></div><div class="stat-group"><h3>火力输出</h3>${statLine('beam',st.beam,'cyan',beams)}${statLine('kinetic',st.kinetic,'amber')}${statLine('missile',st.missile,'coral')}</div><div class="defense-summary">${[['shield','shieldReduction','护盾尚存时抵御光束'],['armor','armorReduction','耐久增加船体上限 · 抵御实弹'],['antiAir','antiAirReduction','处理量决定拦截频率 · 抵御制导']].map(([scale,reduction,note])=>`<div class="defense-readout"><div><span>${statNames[scale]}</span><b>${precise(st[scale])}</b></div><div><span>每次固定减伤</span><b>${precise(st[reduction])}</b></div></div>`).join('')}</div><div class="stat-group">${statLine('speed',st.speed)}</div><div class="energy-row">${icon('bolt',18)}<span>能量续航</span><strong>${precise(st.energy)}<small> +${precise(st.regen)}/s</small></strong></div>${energyBalanceMarkup(st)}<div class="ai-overview">${icon('cpu',18)}<span>驾驶智能</span><b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]} · 火控 +${pct(st.aiDamageBonus)}%</b></div><div class="escape-row"><span>基础逃离概率</span><b>${pct(st.escapeChance)}%</b></div>${st.weapons?.length?`<details class="weapon-list"><summary>查看武器明细</summary><ul>${st.weapons.map(w=>`<li><b>${esc(itemName(state.items.find(i=>i.id===w.id)||{type:w.type}))}</b><span>${MODE_NAMES[w.mode]} · ${weaponVolleyText(w)} · ${precise(w.interval)}s</span></li>`).join('')}</ul></details>`:''}</section>`;}
 
 function statLine(key,value,color='',label=statNames[key]||key){return `<div class="stat-line ${color}">${icon(statIcons[key]||'bolt',16)}<span>${label}</span><strong>${typeof value==='number'?(key==='aiDamageBonus'?pct(value)+'%':precise(value)):value}</strong></div>`;}
 

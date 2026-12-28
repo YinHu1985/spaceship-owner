@@ -205,6 +205,11 @@
   background:linear-gradient(100deg,#2e302a,#1b2429);
   gap:6px;
 }
+.page-trade .exchange-grid-wrap>.trade-bay-heading { container:trade-cargo / inline-size; }
+.page-trade .trade-bay-heading>.btn { flex:none;min-height:32px;padding:0 12px;margin-left:auto; }
+@container trade-cargo (max-width:215px) {
+  .trade-bay-heading>span { display:none; }
+}
 .page-trade .trade-bay-heading h2 { display:flex;align-items:center;gap:6px; }
 .page-trade .trade-bay-heading h2 svg { color:#d5b783; }
 .page-trade .trade-bay-heading span { color:#aec2c6;font-size:11px; }

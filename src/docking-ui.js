@@ -2,9 +2,9 @@
 import { icon, npcPortrait } from './art.js';
 import { portSites, portOverviewArt } from './port-art.js';
 import { getStationProfile } from './location-profiles.js';
-import { shipPages, isShipPage } from './ui/tool-windows.js';
+import { shipPages } from './ui/tool-windows.js';
 import { PORT_FACILITIES, tradeReturn } from './ui/locations.js';
-import { esc, fmt, button } from './ui/view-helpers.js';
+import { esc, fmt } from './ui/view-helpers.js';
 
 function personCard(npc) {
   const shop = npc.kind === 'standard';
@@ -21,12 +21,16 @@ function personCard(npc) {
   </button>`;
 }
 
-export function renderContacts(npcs, { title='附近人员', onChart=false }={}) {
-  if (onChart && !npcs.length) return '';
+export function renderContactRail(cards, { title='附近人员', onChart=false }={}) {
+  if (onChart && !cards.length) return '';
   return `<aside class="contact-rail${onChart?' chart-contacts':''}" aria-label="${esc(title)}">
-    <div class="contact-heading">${icon('scan',15)}<strong>${esc(title)}</strong><span>${npcs.length}</span></div>
-    <div class="contact-list">${npcs.map(personCard).join('')||'<span class="contact-none">暂无联系人</span>'}</div>
+    <div class="contact-heading">${icon('scan',15)}<strong>${esc(title)}</strong><span>${cards.length}</span></div>
+    <div class="contact-list">${cards.join('')||'<span class="contact-none">暂无联系人</span>'}</div>
   </aside>`;
+}
+
+export function renderContacts(npcs, options) {
+  return renderContactRail(npcs.map(personCard), options);
 }
 
 function marker({key,x,y,narrow:[nx,ny]}, dispatchHtml) {
@@ -72,7 +76,7 @@ export function renderFacility({node,facility,npcs,back='',body='',side=''}) {
   </div>`;
 }
 
-const returnLabels={...shipPages,fleet:'编队',catalog:'图鉴',map:'航行地图',trade:'交易'};
+const returnLabels={...shipPages,refit:'装备改造',fleet:'编队',catalog:'图鉴',map:'航行地图',trade:'交易'};
 
 export function closeButton(action,destination) {
   const label=esc('关闭，'+destination);
@@ -84,10 +88,6 @@ export function serviceReturn(ui) {
   const destination=ui.preparingEncounter&&ui.page==='hangar'?'返回战斗准备'
     :origin==='commercial'?(ui.facility?tradeReturn(ui.facility):'返回星港')
     :origin==='map'&&ui.serviceOrigin?.previous?'返回只读星图':'返回'+returnLabels[origin];
-  const shortcuts=isShipPage(ui.page)&&!ui.preparingEncounter
-    ?`<div class="ship-tools" role="group" aria-label="舰船管理">${Object.entries(shipPages)
-      .filter(([page])=>page!==ui.page)
-      .map(([page,label])=>button('nav',label,'','subtle',`data-page="${page}"`)).join('')}</div>`:'';
   const action=ui.page==='catalog'?'catalog-return':'service-return';
-  return shortcuts+closeButton(action,destination);
+  return closeButton(action,destination);
 }

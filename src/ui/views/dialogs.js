@@ -41,10 +41,9 @@ function lootSelection(item,pending,rotation) {
   const rotate=d.shape.length>1?button('rotate','旋转','rotate','subtle'):'';
   const transfer=pending?button('loot-collect','装入货仓','cargo','primary',id)
     :item.shipment?'':button('loot-buffer','移回暂存','trade','subtle',id);
-  const discard=!pending&&!d.protected?button('discard','丢弃','close','danger',id):'';
   const angle=pending&&rotate?` · ${rotation*90}°`:'';
   return `<div class="loot-selection"><span>${esc(itemName(item))}${angle}</span>
-    <div class="loot-actions">${rotate}${transfer}${discard}</div></div>`;
+    <div class="loot-actions">${rotate}${transfer}</div></div>`;
 }
 
 export function renderLoot({state,ui,selected}) {
@@ -67,7 +66,7 @@ export function renderLoot({state,ui,selected}) {
     </div>
     <div class="loot-footer">
       ${button('loot-collect-all','全部自动放入','cargo','primary',loot.length?'':'disabled')}
-      ${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理',loot.length?'':'check',loot.length?'subtle':'primary')}
+      ${button('loot-finish','完成整理','check',loot.length?'subtle':'primary')}
     </div>`;
 }
 
@@ -76,11 +75,6 @@ export function renderLootDiscard(state) {
     <p>包括从货仓移回的物品。丢弃后无法找回。</p>
     <ul class="loot-discard-list">${state.pendingLoot.map(item=>`<li>${esc(itemName(item))}</li>`).join('')}</ul>
     <div class="modal-actions">${button('loot-open','继续整理','','subtle')}${button('loot-discard-rest','丢弃并完成','','danger')}</div>`;
-}
-
-export function renderDiscard(item) {
-
- return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃${esc(itemName(item))}？</h2><p>这件物品将从舰船移除。</p><div class="modal-actions">${button('discard-confirm','确认丢弃','','danger')}${button('close-modal','取消','','subtle')}</div>`;
 }
 
 export function renderDismantle({info,id,item}) {

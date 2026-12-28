@@ -137,37 +137,46 @@ test('two ships of one class share salvage but keep independent guns, upgrades a
   assert.equal(state.fleet.parts.guardian,parts-1);
   assert.ok(run(twin,G.bindWeapon,'q',gun.id).ok);
   assert.equal(target.weaponBindings.q,gun.id);
-  assert.equal(run(wing,G.discardItem,gun.id).ok,false);
+  assert.equal(run(wing,G.toCargo,gun.id).ok,false);
   assert.deepEqual(record(wing),escortBefore);
   assert.deepEqual(state.fleet.wingIds,[wing]);
   checkSave(state);
 });
 
-test('discarding, selling or dismantling a stored gun clears its original ship shortcut immediately',()=>{
-  for(const action of ['discard','sell','dismantle','discard-from-flagship']){
-    const {state,wing,reserve,record,run}=setup();
+test('a sale, dismantling or loot buffer discard clears the gun shortcut on its original ship',()=>{
+  for(const action of ['buffer','sell','dismantle']){
+    const {state,wing,record,run}=setup();
     const gun=record(wing).items.find(i=>i.type==='beam');
     assert.ok(run(wing,G.bindWeapon,'r',gun.id).ok);
     assert.ok(run(wing,G.toCargo,gun.id).ok);
     assert.equal(record(wing).weaponBindings.r,gun.id);
     if(action==='sell')assert.ok(G.transact(state,{sellIds:[gun.id]}).ok);
     else if(action==='dismantle')assert.ok(dismantleItem(state,gun.id).ok);
-    else assert.ok(run(action==='discard'?reserve:null,G.discardItem,gun.id).ok);
+    else {
+      assert.ok(G.moveToLootBuffer(state,gun.id).ok);
+      assert.equal(record(wing).weaponBindings.r,gun.id);
+      assert.ok(G.discardPendingLoot(state,[gun.id]).ok);
+    }
     assert.equal(record(wing).weaponBindings.r,null);
     assert.ok(!state.items.includes(gun));
     checkSave(state);
   }
-  const {state,active,wing,record,run}=setup();
+});
+
+test('rejected ship discards preserve installed and shared equipment and their bindings',()=>{
+  const {state,active,wing,reserve,record,run}=setup();
   const gun=state.items.find(i=>i.type==='beam');
   assert.ok(run(active,G.bindWeapon,'r',gun.id).ok);
   assert.ok(run(active,G.toCargo,gun.id).ok);
-  assert.ok(run(wing,G.discardItem,gun.id).ok);
-  assert.equal(state.weaponBindings.r,null);
   const drone=record(wing).items.find(i=>i.type==='drone');
   assert.ok(run(wing,G.bindWeapon,'t',drone.id).ok);
-  assert.ok(run(wing,G.discardItem,drone.id).ok);
-  assert.ok(!record(wing).items.includes(drone));
-  assert.equal(record(wing).weaponBindings.t,null);
+  const before=structuredClone(state);
+  for(const shipId of [active,wing,reserve]){
+    for(const item of [gun,drone]){
+      assert.equal(run(shipId,G.discardItem,item.id).ok,false);
+      assert.deepEqual(state,before);
+    }
+  }
   checkSave(state);
 });
 
@@ -184,7 +193,7 @@ test('an invalid target, unsupported command, failed payment and full hold leave
   }
   const before=structuredClone(state);
   for(const args of [
-    ['missing',G.discardItem,gun.id],[wing,G.placeItem,gun.id,-1,0],[reserve,G.discardItem,gun.id],
+    ['missing',G.toCargo,gun.id],[wing,G.placeItem,gun.id,-1,0],[reserve,G.toCargo,gun.id],
     [wing,G.bindWeapon,'q',state.items[0].id],[wing,G.upgrade,'hull'],[wing,G.toCargo,gun.id],
     [wing,G.placeCargoItem,gun.id,0,0],[active,G.pilotShip,reserve],[wing,G.toggleEscort,reserve],
     [wing,()=>assert.fail('arbitrary callbacks must never execute')],

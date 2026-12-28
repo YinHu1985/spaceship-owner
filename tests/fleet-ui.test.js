@@ -94,8 +94,9 @@ test('all bay captions and previews count usable cells and every expansion prese
       assert.equal([...preview.matchAll(/data-action="select-expansion"/g)].length,52-count);
       assert.match(control(preview,'buy-upgrade'),/disabled/);
       if(count===52){assert.match(preview,/已达上限/);break;}
-      assert.ok(preview.includes('<strong>'+(count+1)+' 格'));
+      assert.ok(preview.includes('已选 0 格'));
       const selected=renderUpgrade({state,key:'grid',index:cells[0]});
+      assert.ok(selected.includes('<strong>'+(count+1)+' 格'));
       assert.doesNotMatch(control(selected,'buy-upgrade'),/disabled/);
     }
   }

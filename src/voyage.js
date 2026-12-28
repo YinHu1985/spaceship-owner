@@ -44,7 +44,7 @@ export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOpt
 }
 export { encounterSceneContext } from './encounter-state.js';
 export function moveTo(state,nodeId) {
-  if(hasPendingLoot(state))return bad('请先将待收取物品装入货仓，或丢弃后再出发。');
+  if(hasPendingLoot(state))return bad('请先整理暂存区的待收取物品再出发。');
   if(state.encounter) return bad('需要先处理当前遭遇。');
   const target=state.map.nodes.find(n=>n.id===nodeId);
   if(!target) return bad('未知的星区坐标。');

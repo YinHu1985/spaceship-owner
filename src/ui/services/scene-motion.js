@@ -40,6 +40,11 @@ export function presentScene(root,html,window,entering=false) {
     sky.animate([{scale:'1.023'},{scale:'1'}],{duration:340,easing});
   }
   if(levelChanged)return reveal(next.querySelector('.chart-layout'),window,140);
+  if(changed&&!moved&&previous?.querySelector('.ship-inspector')&&next.querySelector('.ship-inspector')){
+    const weapons=next.querySelector('.weapon-list');
+    if(weapons)weapons.open=!!previous.querySelector('.weapon-list')?.open;
+    return reveal(next.querySelector('.hangar-layout>.equipment-panel,.hangar-layout>.hull-services'),window,140);
+  }
   const opening=next.classList.contains('tool-open')||next.classList.contains('page-trade');
   if(previous?.classList.contains('tool-open')!==next.classList.contains('tool-open')){
     reveal(next.querySelector('.bridge-position'),window,180);

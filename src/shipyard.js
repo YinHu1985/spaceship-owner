@@ -13,12 +13,14 @@ export const UPGRADES={
   scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,baseScrap:10,max:5},
 };
 
+const GRID_PRICE_STEP=10;
+
 export function upgradeCost(state,key) {
   if(key==='grid'){
     const initial=hullDimensions(state.ship.hullType).main.usable;
     const level=shipBaySize(state.ship).usable-initial;
     const max=hullDimensions(state.ship.hullType,MAX_GRID_LEVEL).main.usable-initial;
-    return {credits:60+level*10,level,max,description:'选择一个可扩容的主仓格，每多开一格，下一格增加 10 信用点。'};
+    return {credits:60+level*GRID_PRICE_STEP,level,max,description:`点 ＋ 可多选，再点取消。每多开一格，下一格增加 ${GRID_PRICE_STEP} 信用点。`};
   }
   if(key==='cargo'){
     const level=state.cargo.height-FLEET_CARGO.height;
@@ -38,32 +40,45 @@ export function getUpgradeInfo(state,key) {
   return cost?{...cost,maxed:cost.level>=cost.max,description:cost.description??UPGRADES[key].description}:null;
 }
 
-function expand(state,key,index,cost) {
+// Quote every selected cell at its successive price. The command recomputes
+// the same quote against the live ship before changing credits or the hull.
+export function quoteExpansion(state,key,selection) {
+  const info=getUpgradeInfo(state,key);
+  if(key==='cargo')return {...info,total:info.credits,valid:selection===state.cargo.height};
+  const cells=Array.isArray(selection)?Array.from(selection):selection==null?[]:[selection];
+  const count=cells.length;
+  const valid=count>0&&count<=info.max-info.level&&new Set(cells).size===count&&
+    cells.every(index=>canExpandCell(state.ship,index));
+  const last=info.credits+Math.max(0,count-1)*GRID_PRICE_STEP;
+  return {...info,cells,valid,last,total:count*(info.credits+last)/2};
+}
+
+function expand(state,key,selection) {
   const main=key==='grid';
-  if(main&&!canExpandCell(state.ship,index))return bad('请选择一个可扩容的主仓格。');
-  if(!main&&index!==state.cargo.height)return bad('货仓容量已变化，请重新确认。');
-  if(cost.level>=cost.max)return bad('仓位已达上限。');
-  if(state.credits<cost.credits)return bad(`需要 ${cost.credits} 信用点。`);
-  state.credits-=cost.credits;
+  const {maxed,valid,cells,total}=quoteExpansion(state,key,selection);
+  if(maxed)return bad('仓位已达上限。');
+  if(!valid)return bad(main?'请选择可扩容的主仓格。':'货仓容量已变化，请重新确认。');
+  if(state.credits<total)return bad(`需要 ${total} 信用点。`);
+  state.credits-=total;
   if(main){
-    (state.ship.expandedCells??=[]).push(index);
-    state.ship.gridHeight=Math.max(state.ship.gridHeight,Math.floor(index/8)+1);
+    (state.ship.expandedCells??=[]).push(...cells);
+    state.ship.gridHeight=Math.max(state.ship.gridHeight,Math.floor(Math.max(...cells)/8)+1);
   }else{
     state.cargo.version=2;
     state.cargo.height++;
   }
-  const target=main?`${state.ship.name}号主格仓增加 1 格`:'舰队货仓增加 1 排';
-  const message=`${target}，花费 ${cost.credits} 信用点。`;
+  const target=main?`${state.ship.name}号主格仓增加 ${cells.length} 格`:'舰队货仓增加 1 排';
+  const message=`${target}，花费 ${total} 信用点。`;
   log(state,message);
   return good(message);
 }
 
-export function upgrade(state,key,index) {
+export function upgrade(state,key,selection) {
   const reason=dockRestriction(state,'升级舰船');
   if(reason)return bad(reason);
+  if(key==='grid'||key==='cargo')return expand(state,key,selection);
   const cost=upgradeCost(state,key);
   if(!cost)return bad('未知升级项目。');
-  if(key==='grid'||key==='cargo')return expand(state,key,index,cost);
   if(cost.level>=cost.max)return bad('这项升级已达到最高等级。');
   if(state.credits<cost.credits||state.scrap<cost.scrap)return bad(`需要 ${cost.credits} 信用点与 ${cost.scrap} 合金。`);
   const type=state.ship.hullType;

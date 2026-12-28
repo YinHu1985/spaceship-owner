@@ -103,21 +103,13 @@
     .fleet-detail .fleet-caption { display:inline-block;margin-right:6px; }
   }
   /* The hull summary and all three upgrade offers stay in the same order. */
-  .game-shell.page-upgrade .upgrade-hero {
-    display:grid;grid-template-columns:clamp(52px,9vw,90px) minmax(0,1fr) auto;align-items:center;
-    padding:5px 12px;gap:12px;min-height:0;
-  }
-  .game-shell.page-upgrade .upgrade-ship { width:100%;height:clamp(60px,18dvh,112px); }
-  .page-upgrade .dock-identity { display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px; }
-  .page-upgrade .dock-identity h2 { font-size:16px;margin:0;max-width:100%; }
-  .page-upgrade .dock-identity .dock-ship-stats { grid-template-columns:1fr 1fr;gap:3px 14px;margin:2px 0 0;width:100%; }
-  .page-upgrade .dock-identity .dock-ship-stats span { gap:5px; }
-  .page-upgrade .dock-identity .dock-ship-stats b { font-size:12px; }
-  .page-upgrade .upgrade-hero .repair-block { display:grid;grid-template-columns:minmax(97px,1fr) auto;min-width:0;grid-column:auto;width:auto;gap:3px 10px;margin:0;align-items:center; }
-  .page-upgrade .repair-block>* { grid-column:1;margin:0; }
-  .page-upgrade .repair-block>strong { font-size:17px;margin:0; }
-  .page-upgrade .repair-block .btn { grid-column:2;grid-row:1/4;padding:5px 8px;font-size:12px;min-height:37px; }
-  .page-upgrade .repair-block>small { grid-column:1/-1; }
+  .game-shell.page-upgrade .hangar-layout { flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto; }
+  .page-upgrade .ship-inspector { max-height:48dvh; }
+  .page-upgrade .hull-maintenance { flex-direction:row;align-items:center;padding:10px; }
+  .page-upgrade .hull-services { gap:6px; }
+  .page-upgrade .maintenance-info { gap:5px; }
+  .page-upgrade .maintenance-info h2 { font-size:14px; }
+  .page-upgrade .maintenance-action .btn { font-size:12px;min-height:34px; }
   .game-shell.page-upgrade .upgrade-cards { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;min-height:0; }
   .page-upgrade .upgrade-cards .upgrade-card { padding:9px;display:flex;flex-direction:column;min-width:0;min-height:0; }
   .page-upgrade .upgrade-card .upgrade-icon { display:none; }
@@ -129,38 +121,28 @@
   .page-upgrade .upgrade-card .upgrade-cost span { font-size:12px;gap:3px;margin:0; }
   .page-upgrade .upgrade-card .btn { font-size:13px;min-height:35px;margin-top:auto;padding:4px; }
   @media (max-width:675px) {
-    .page-upgrade .repair-block .btn svg,.page-upgrade .upgrade-cost span:not(.upgrade-parts) small { display:none; }
-    .page-upgrade .dock-identity .dock-ship-stats { gap:3px 6px; }
+    .page-upgrade .upgrade-cost span:not(.upgrade-parts) small { display:none; }
     .page-upgrade .upgrade-cards .upgrade-card { padding:6px; }
     .page-upgrade .upgrade-card h2 { font-size:13px; }
     .page-upgrade .upgrade-card .tag { padding:2px 4px;font-size:10px; }
   }
   @media (max-height:345px) {
-    .game-shell.page-upgrade .upgrade-hero { padding-block:2px; }
     .page-upgrade .upgrade-card .upgrade-effect { margin:2px 0; }
     .page-upgrade .upgrade-card .upgrade-cost { margin-bottom:3px;padding:0; }
     .page-upgrade .upgrade-card .upgrade-levels { margin:1px 0 4px; }
   }
 
   .page-commercial .arena-lobby {
-    min-height:0;flex:1 1 0;gap:6px;
-    grid-template:minmax(0,1fr) / clamp(127px,22%,225px) minmax(0,1fr) clamp(145px,24%,260px);
+    min-height:0;flex:1 1 0;
+    grid-template:minmax(0,1fr) / var(--contact-width) minmax(0,1fr) clamp(145px,24%,260px);
   }
-  .arena-lobby .panel { min-height:0; }
   .arena-lobby .panel-heading { padding:6px 9px;min-height:32px; }
   .arena-lobby .panel-heading h2 { font-size:13px; }
-  .arena-lobby .arena-list { grid-template-columns:1fr;padding:4px;gap:4px; }
-  .arena-list button { gap:5px;padding:5px; }
-  .arena-list strong { font-size:13px; }
-  .arena-list b { font-size:12px; }
-  .arena-list small { font-size:11px;margin-top:2px; }
-  .arena-list button>svg { display:none; }
   .arena-lobby .arena-loadout { grid-column:auto;overflow:auto;scrollbar-width:thin; }
   .arena-loadout>* { flex:none; }
   .arena-loadout p { padding:6px;font-size:11px;line-height:1.5; }
   .arena-loadout ul { overflow:visible;grid-template-columns:1fr;grid-auto-rows:minmax(29px,auto);padding:2px 7px; }
   .arena-loadout li { gap:5px;font-size:12px; }
-  .arena-match { overflow:auto;scrollbar-width:thin; }
   .arena-terms { padding:4px 7px;font-size:11px;min-height:27px;gap:4px; }
   .arena-terms strong { flex:none; }
   .arena-faceoff { flex:1 0 84px;gap:4px; }
@@ -178,4 +160,8 @@
   .arena-entry strong { margin-top:2px;font-size:13px;gap:3px; }
   .arena-entry .arena-flight { padding-bottom:5px;margin-bottom:0; }
   .game-shell .arena-entry .btn { min-height:36px;font-size:12px;padding:4px;gap:4px; }
+  @media(max-width:610px) {
+    .arena-terms { padding-inline:4px;gap:2px;font-size:10px; }
+    .arena-entry small { font-size:10px; }
+  }
 }

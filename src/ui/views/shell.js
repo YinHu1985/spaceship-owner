@@ -33,10 +33,10 @@ function renderBackdrop(state,ui) {
 }
 
 function renderLaunchers() {
-  const tools=[['map','map','星图'],['hangar','ship','舰船'],['fleet','fleet','编队']];
+  const tools=[['map','map','星图'],['hangar','ship','舰船'],['fleet','fleet','编队'],['refit','upgrade','装备改造']];
   return `<nav class="tool-launchers" aria-label="快捷工具">
-    ${tools.map(([page,glyph,name])=>`<button type="button" class="tool-launcher" data-action="nav" data-page="${page}" aria-haspopup="dialog" title="${page==='map'?'打开只读星图':name}">
-      ${icon(glyph,25)}<span>${name}</span>
+    ${tools.map(([page,glyph,name])=>`<button type="button" class="tool-launcher" data-action="nav" data-page="${page}" aria-haspopup="dialog" aria-label="${name}" title="${page==='map'?'打开只读星图':name}">
+      ${icon(glyph,25)}<span>${page==='refit'?'<span class="refit-prefix">装备</span>改造':name}</span>
     </button>`).join('')}
   </nav>`;
 }

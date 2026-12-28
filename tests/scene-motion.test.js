@@ -21,17 +21,22 @@ function sceneHost({reduced=false,animation=true}={}){
     set innerHTML(shell){current=shell;},
   };
   return (scene,page='commercial',{tool=false,overview=false,sector=1}={})=>{
-    const sky=element(),content=element(),chart=element();
+    const sky=element(),content=element(),chart=element(),workArea=element(),weapons=element();
     sky.dataset={scene,sector:String(sector)};
     sky.after=node=>{sky.outgoing=node;};
     const nodes={'.world-backdrop':sky,'.content':content,'.chart-layout':chart,
       '.sector-overview-layout':overview?chart:null};
+    if(page==='hangar'||page==='upgrade'){
+      nodes['.ship-inspector']=element();
+      nodes['.weapon-list']=weapons;
+      nodes['.hangar-layout>.equipment-panel,.hangar-layout>.hull-services']=workArea;
+    }
     const className='game-shell page-'+page+(tool?' tool-open':' has-launchers');
     const shell={className,classList:{contains:name=>className.split(' ').includes(name)},
       querySelector:selector=>nodes[selector]??null};
     presentScene(root,shell,window);
     assert.equal(current,shell,'the new screen is immediately usable');
-    return {sky,content,chart};
+    return {sky,content,chart,workArea,weapons};
   };
 }
 
@@ -60,6 +65,18 @@ test('opening and closing a tool animate the foreground while inventory redraws 
   assert.ok(open.content.animations.length && close.content.animations.length);
   assert.equal(redraw.content.animations.length,0);
   for(const {sky} of [open,redraw,close])assert.equal(sky.animations.length,0);
+});
+
+test('switching ship tabs keeps weapon details open and only fades the changing controls',()=>{
+  const show=sceneHost();
+  const bays=show('yard','hangar',{tool:true});
+  bays.weapons.open=true;
+  for(const page of ['upgrade','hangar']){
+    const tab=show('yard',page,{tool:true});
+    assert.equal(tab.weapons.open,true);
+    assert.equal(tab.content.animations.length,0);
+    assert.equal(tab.workArea.animations.length,1);
+  }
 });
 
 test('chart level switches animate the chart only, while sector travel changes the sky',()=>{

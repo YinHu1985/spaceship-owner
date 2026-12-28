@@ -6,12 +6,12 @@ import { serviceShips, serviceShipId } from '../ship-context.js';
 export function createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}) {
   const onRoster=()=>getUI().page==='fleet'&&!getUI().modal;
   let expansion=null;
-  function showExpansion(key,index=null) {
+  function showExpansion(key,cells=[],focusIndex) {
     const state=getState(),shipId=serviceShipId(state,getUI()),view=G.getShipLoadout(state,shipId);
     if(!view||!G.isDocked(state))return;
     const {level}=G.getUpgradeInfo(view,key);
-    expansion={key,shipId,level,index:key==='cargo'?state.cargo.height:index};
-    dialogs.showUpgrade(key,index);
+    expansion={key,shipId,level,selection:key==='cargo'?state.cargo.height:cells};
+    dialogs.showUpgrade(key,expansion.selection,focusIndex);
   }
   function select(id) {
     const state=getState(),ui=getUI();
@@ -87,18 +87,20 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
       const state=getState(),ui=getUI(),index=Number(button.dataset.index);
       if(ui.modal!=='expansion-modal'||expansion?.key!=='grid'||expansion.shipId!==serviceShipId(state,ui))return;
       const view=G.getShipLoadout(state,expansion.shipId);
-      if(view&&G.canExpandCell(view.ship,index))showExpansion('grid',index);
+      if(!view||!G.canExpandCell(view.ship,index))return;
+      const cells=expansion.selection;
+      showExpansion('grid',cells.includes(index)?cells.filter(cell=>cell!==index):[...cells,index],index);
     },
     'buy-upgrade'(button) {
       const state=getState(),ui=getUI();
       const {key,shipId}=button.dataset;
       if(shipId!==serviceShipId(state,ui))return;
       if(ui.modal==='expansion-modal'){
-        if(!expansion||expansion.key!==key||expansion.shipId!==shipId||expansion.index===null||
-          expansion.index!==Number(button.dataset.index)||expansion.level!==Number(button.dataset.level))return;
+        if(!expansion||expansion.key!==key||expansion.shipId!==shipId||!button.dataset.index||
+          String(expansion.selection)!==button.dataset.index||expansion.level!==Number(button.dataset.level))return;
         const view=G.getShipLoadout(state,shipId);
         if(!view||G.getUpgradeInfo(view,key).level!==expansion.level)return;
-        if(!act(G.runShipCommand(state,shipId,G.upgrade,key,expansion.index),{quiet:true}))return;
+        if(!act(G.runShipCommand(state,shipId,G.upgrade,key,expansion.selection),{quiet:true}))return;
         render();
         return showExpansion(key);
       }

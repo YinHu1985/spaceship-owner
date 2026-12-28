@@ -142,6 +142,3 @@
 .page-commercial .arena-faceoff em { color:var(--port-light);border-color:#c79a57ba;background:#101522ed; }
 .page-commercial .arena-stats { background:#0c1420;border-color:#8799a133; }
 .page-commercial .arena-terms,.page-commercial .arena-entry { background:#121f2e; }
-.page-commercial .arena-list button:not([aria-pressed=true],:hover,:focus-visible) {
-  border-color:transparent;border-bottom-color:#809eb42b;background:#20364d40;
-}

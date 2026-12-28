@@ -26,14 +26,19 @@ test('cargo footprints use real irregular cells, preserve holes, and rotate with
   assert.deepEqual(reactor,module('reactor','reactor'),'planning leaves original instances untouched');
 });
 
-test('cargo is finite and manual moves, unloading, rotation and discard are atomic',()=>{
+test('a full hold rejects direct discard and allows unloading into space freed by a sale',()=>{
   const s=G.createGame(41),weapon=s.items.find(i=>i.type==='beam');fillOwned(s);
   const before=snapshot(s);assert.equal(G.toCargo(s,weapon.id).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.placeCargoItem(s,'single-0',1,0,0).ok,false);assert.equal(snapshot(s),before);
-  assert.equal(G.discardItem(s,'single-0').ok,true);assert.equal(G.discardItem(s,'single-8').ok,true);assert.equal(G.discardItem(s,'single-16').ok,true);
+  for(const id of ['single-0',weapon.id]){
+    assert.equal(G.discardItem(s,id).ok,false);
+    assert.equal(snapshot(s),before);
+  }
+  assert.ok(G.transact(s,{sellIds:['single-0','single-8','single-16']}).ok);
   assert.equal(G.placeCargoItem(s,weapon.id,0,0,0).ok,true);assert.equal(weapon.x,null);assert.equal(weapon.cargoX,0);assert.ok(G.computeStats(s).weapons.every(w=>w.id!==weapon.id));
   assert.equal(G.placeCargoItem(s,weapon.id,0,0,1).ok,false);assert.equal(weapon.rotation,0);
-  const credits=s.credits;assert.equal(G.discardItem(s,weapon.id).ok,true);assert.equal(s.credits,credits);assert.ok(!s.items.some(i=>i.id===weapon.id));
+  const unloaded=snapshot(s);
+  assert.equal(G.discardItem(s,weapon.id).ok,false);assert.equal(snapshot(s),unloaded);
   assert.equal(G.validateState(s),true);
 });
 
@@ -79,6 +84,9 @@ test('a full reward window never force-adds items, and discarded pending goods c
   const before=snapshot(s);assert.equal(G.collectLoot(s,reward.id).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.collectLoot(s,reward.id,{x:0,y:0,rotation:0}).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.discardPendingLoot(s,['unknown']).ok,false);assert.equal(snapshot(s),before);
+  assert.equal(G.discardPendingLoot(s,[reward.id,'single-0']).ok,false);assert.equal(snapshot(s),before);
+  assert.equal(G.discardItem(s,'single-0').ok,false);assert.equal(snapshot(s),before);
+  assert.equal(G.discardItem(s,reward.id).ok,false);assert.equal(snapshot(s),before);
   assert.equal(G.discardPendingLoot(s).ok,true);assert.equal(s.pendingLoot.length,0);assert.equal(G.collectLoot(s,reward.id).ok,false);assert.equal(G.validateState(s),true);
 });
 

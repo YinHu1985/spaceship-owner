@@ -1,4 +1,3 @@
-import { inspectShip } from './hull-inspection.js';
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { HULL_BAYS, shipBaySize } from '../../ship-config.js';
 import { HULL_TYPES } from '../../hull-types.js';
@@ -10,7 +9,7 @@ import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { getCargoItems, getCargoSize } from '../../cargo.js';
 import { getUpgradeInfo } from '../../shipyard.js';
 import { getTradePrice, getTradeView } from '../../commerce.js';
-import { icon, moduleArt, shipArt, npcPortrait } from '../../art.js';
+import { icon, moduleArt, npcPortrait } from '../../art.js';
 import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp, rarityStyle } from '../view-helpers.js';
 import { itemDisplayName as itemName, equipmentEffect } from '../../item-presentation.js';
 import { closeButton, serviceReturn } from '../../docking-ui.js';
@@ -19,7 +18,7 @@ import { renderCommercialPage } from './port.js';
 import { renderTradeLoadout } from './trade-loadout.js';
 import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
-import { renderShipSelector } from './ship-selector.js';
+import { renderShipWindow } from './ship-overview.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
 import { isDocked } from '../../location-access.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
@@ -112,7 +111,10 @@ export function renderTradePage({state,ui,stats}){
  </header>
  <div class="trade-layout"><section class="panel trader-panel player-panel">
    <div class="exchange-grid-wrap">
-     <header class="panel-heading trade-bay-heading"><h2>${icon('cargo',16)}我的货仓</h2><span>主仓在下方 ↓</span></header>
+     <header class="panel-heading trade-bay-heading">
+       <h2>${icon('cargo',16)}我的货仓</h2><span>主仓在下方 ↓</span>
+       ${button('cargo-arrange','整理','','subtle','aria-label="整理货仓"')}
+     </header>
      ${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}
      ${renderTradeLoadout({state,stats,shop,ui})}
    </div>
@@ -154,22 +156,26 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  const cost = Math.ceil(missing*1.3);
  const canRepair = station && missing > 0 && state.credits >= cost;
  const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : state.credits < cost ? '信用点不足' : '维修船体';
- return `${pageHead(ui,'','舰体','',serviceReturn(ui)+`<span class="tag ${station?'teal':''}">${status}</span>`,renderShipSelector(campaign,state.ship))}
- <div class="upgrade-hero panel"><div class="upgrade-ship">${shipArt(state.ship)}${inspectShip(state.ship)}</div>
- <div class="dock-identity"><h2>${esc(state.ship.name)}号</h2>
- <span class="dock-hull-class">${esc(HULL_TYPES[hullType].name)} · ${esc(HULL_TYPES[hullType].abilityName)}</span>
- <div class="dock-ship-stats">
-   <span>仓型 <b>${esc(HULL_BAYS[hullType].name)}</b></span>
-   <span>主格仓 <b>${main.usable} 格</b></span>
-   <span>舰队货仓 <b>${cargo.width} × ${cargo.height}</b></span><span>导航等级 <b>${state.ship.upgrades.scanner||0}</b></span>
- </div></div>
- <div class="repair-block"><span>船体完整度</span><strong>${fmt(state.hull)}<small> / ${precise(st.maxHull)}</small></strong>
- <div class="progress-track"><i style="width:${Math.min(100,state.hull/st.maxHull*100)}%"></i></div>
- ${button('repair',repairLabel,'upgrade','primary',canRepair?'':'disabled')}
- ${missing?`<small class="${state.credits<cost?'cost-short':''}">费用 ${fmt(cost)} 信用点</small>`:''}</div></div>
+ const hull=`<section class="hull-services">
+ <div class="panel hull-maintenance">
+   <div class="maintenance-info">
+     <h2>${icon('upgrade',20)}舰体维修</h2><span class="tag ${station?'teal':''}">${status}</span>
+     <div class="dock-ship-stats">
+       <span>仓型 <b>${esc(HULL_BAYS[hullType].name)}</b></span>
+       <span>主格仓 <b>${main.usable} 格</b></span>
+       <span>舰队货仓 <b>${cargo.width} × ${cargo.height}</b></span>
+       <span>导航等级 <b>${state.ship.upgrades.scanner||0}</b></span>
+     </div>
+   </div>
+   <div class="maintenance-action">
+     <span>${missing?'待修复 '+precise(missing)+' 点 · '+fmt(cost)+' 信用点':'无需维修'}</span>
+     ${button('repair',repairLabel,'upgrade','primary',canRepair?'':'disabled')}
+   </div>
+ </div>
  <div class="upgrade-cards">
    ${renderUpgradeCard(state,station,'hull','shield','结构加固','船体上限 +35')}
    ${renderCapacityCard(state)}
    ${renderUpgradeCard(state,station,'scanner','scan','导航阵列','逃离概率 +4%')}
- </div>`;
+ </div></section>`;
+ return renderShipWindow({state,campaign,ui,stats:st},hull);
 }

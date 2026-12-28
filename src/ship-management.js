@@ -2,7 +2,7 @@
 import { getCargoItems } from './cargo.js';
 import { isLoadoutLocked } from './encounter-state.js';
 import {
-  placeItem, placeCargoItem, toCargo, autoArrangeCargo, discardItem, setItemMode, bindWeapon,
+  placeItem, placeCargoItem, toCargo, autoArrangeCargo, setItemMode, bindWeapon,
 } from './inventory.js';
 import { upgrade } from './shipyard.js';
 import { bad } from './state-events.js';
@@ -11,7 +11,7 @@ import { dropEquipment } from './equipment-swap.js';
 
 // Transfers validate before writing. A replacement also returns the
 // displaced instance to shared cargo, without changing unrelated owners.
-const transfers=new Set([placeItem,dropEquipment,placeCargoItem,toCargo,discardItem]);
+const transfers=new Set([placeItem,dropEquipment,placeCargoItem,toCargo]);
 const commands=new Set([...transfers,autoArrangeCargo,setItemMode,bindWeapon,upgrade]);
 
 function selectedRecord(state,id) {
@@ -70,8 +70,7 @@ export function runShipCommand(state,shipId,command,...args) {
     state.log=view.log;
   }
   // Unloading keeps the shortcut dormant. Installing elsewhere transfers
-  // ownership, while discarding removes the last possible owner.
+  // ownership to the new ship.
   if(command===placeItem||command===dropEquipment)clearWeaponBinding(state,args[0],record.ship.id);
-  if(command===discardItem&&record!==state)clearWeaponBinding(state,args[0]);
   return result;
 }

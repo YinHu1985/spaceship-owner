@@ -26,7 +26,7 @@ test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>
   assert.match(hulls,/僚舰始终由 AI 驾驶/);
   assert.match(hulls,/被击毁后保留 1 点船体/);
   assert.match(renderHelpContent('upgrade'),/本型回收零件/);
-  assert.match(renderHelpContent('upgrade'),/28 个可用格.*选择一格购买.*52 格/);
+  assert.match(renderHelpContent('upgrade'),/28 个可用格.*一次选多格.*取消.*52 格.*3 格共需 210 信用点/);
   assert.match(renderHelpContent('upgrade'),/8×8.*每排增加 8 格.*16 排/);
   assert.match(renderHelpContent('hangar'),/直接替换.*旧件.*空位/);
   assert.doesNotMatch(hulls+renderHelpContent('campaign')+renderHelpContent('upgrade'),/切换舰型|构型|主仓四角禁用/);
@@ -34,7 +34,7 @@ test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>
 
 test('help explains floating tools, shortcut returns and the read-only itinerary',()=>{
   const map=renderHelpContent('map');
-  assert.match(map,/「星图」「舰船」「编队」.*悬浮按钮.*×.*Esc.*原界面/);
+  assert.match(map,/「星图」「舰船」「编队」「装备改造」.*悬浮按钮.*×.*Esc.*原界面/);
   assert.match(map,/竞技场.*「编队」.*「舱室配装」.*回到竞技场/);
   assert.match(map,/顶栏.*「图鉴」/);
   assert.match(map,/在港还是航行中.*只读星图.*星区总览.*目的地.*航线详情.*同一个窗口/);

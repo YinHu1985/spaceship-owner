@@ -208,7 +208,7 @@ export function initializeNpcCommerce(state) {
 function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   const rejectEmpty = message => ({ ...fail(message), buyTotal: 0, sellTotal: 0, net: 0 });
   if (!npc) return rejectEmpty('这位交易对象当前不在此区域，或尚未处理遭遇，无法交易。');
-  if (state.pendingLoot?.length) return rejectEmpty('请先将待收取物品装入货仓，或丢弃后再交易。');
+  if (state.pendingLoot?.length) return rejectEmpty('请先整理暂存区的待收取物品再交易。');
   if (!Array.isArray(buyIds) || !Array.isArray(sellIds)) return rejectEmpty('交易清单格式无效。');
   const buySet = new Set(buyIds), sellSet = new Set(sellIds);
   if (buySet.size !== buyIds.length || sellSet.size !== sellIds.length) return rejectEmpty('交易中不能重复选择同一件物品。');
@@ -223,7 +223,7 @@ function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   const cargoRemaining = getCargoItems(state).filter(i => !sellSet.has(i.id));
   const {slots,merged} = planMaterialStacks(buys,cargoRemaining);
   const cargoPlacements = packCargo(slots, getCargoSize(state), cargoRemaining);
-  if (!cargoPlacements) return reject('我方货仓没有足够空间，无法完成交易。请整理货仓、出售或丢弃部分物品。');
+  if (!cargoPlacements) return reject('我方货仓没有足够空间，无法完成交易。请整理货仓或出售部分物品。');
   for(const [id,mergeInto] of merged)cargoPlacements.push({id,mergeInto});
   const remaining = shop.filter(i => !buySet.has(i.id)), eligible = sells.filter(i => allowedStock(i.type, npc.stockRule));
   let shopPlacements;

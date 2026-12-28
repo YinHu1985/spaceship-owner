@@ -8,7 +8,7 @@ export function createUIState(state, quality = 'high') {
     screen: 'menu', newConfig: { ...DEFAULT_CAMPAIGN_CONFIG }, newShip: { ...DEFAULT_SHIP_IDENTITY },
     page: isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, facility: null, contractPort: null,
     serviceOrigin: null, departureTarget: null, selected: null, clickSwapId: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
-    discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
+    battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
     arenaOpponentId: null, refitSelected: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
     autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all',
@@ -19,8 +19,8 @@ export function createUIState(state, quality = 'high') {
 export function resetGameSelection(ui, state) {
   returnToShipPosition(ui, state);
   Object.assign(ui, {
-    screen: 'game', arenaOpponentId: null, lootSelected: null, income: null, campaignNotice: null, discardId: null,
-    discardReturn: false, battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null,
+    screen: 'game', arenaOpponentId: null, lootSelected: null, income: null, campaignNotice: null,
+    battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null,
   });
 }
 
