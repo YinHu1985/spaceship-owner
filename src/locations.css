@@ -133,7 +133,7 @@
   grid-template:minmax(0,1fr) / var(--contact-width) minmax(0,1fr);
   gap:var(--scene-gap);
 }
-.scene-yard { grid-template-columns:clamp(270px,24vw,365px) minmax(0,1fr); }
+.scene-yard { grid-template-columns:clamp(302px,25vw,365px) minmax(0,1fr); }
 .scene-shop,.scene-market { grid-template-columns:var(--contact-width) minmax(0,1fr) var(--quote-width); }
 .facility-layout>.port-prices { grid-column:-2; }
 .facility-column {
@@ -141,12 +141,22 @@
 }
 .facility-column>.port-return { flex:none;align-self:flex-start; }
 .facility-column>.contact-rail { flex:0 1 auto; }
-.gate-terminal small,.yard-services .eyebrow { color:#afded8;letter-spacing:.13em;font-size:12px; }
-.yard-services { display:flex;flex-direction:column;gap:13px;padding:21px;overflow:auto; }
-.yard-services h2,.gate-terminal h3 { margin:0;font-size:20px;font-weight:500; }
-.yard-services .hull-label { display:flex;justify-content:space-between;color:#bfd1d1;font-size:13px; }
-.yard-services .progress-track { height:6px;background:#303d47; }
+.yard-services { display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:12px;padding:16px; }
+.yard-services .ship-picker-current { gap:6px;padding:0 6px; }
+.yard-integrity { display:flex;justify-content:space-between;gap:4px;color:#bfd1d1;font-size:13px; }
+.yard-integrity b { color:#ebf6f1;font:13px var(--mono); }
+.yard-services .progress-track { height:5px;margin-top:-5px;background:#303d47; }
 .yard-services .progress-track i { display:block;height:100%;background:#81c6b7; }
+.yard-repairs,.yard-links { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+.yard-links { border-top:1px solid #c8b38842;padding-top:12px; }
+.yard-services .btn { min-width:0;font-size:13px;gap:5px;padding:4px;letter-spacing:0; }
+.yard-repairs .btn { flex-direction:column;gap:3px;min-height:56px;font-size:14px; }
+.yard-repairs small { font-size:12px;color:#efd49b; }
+.yard-repairs .btn:disabled { opacity:.76; }
+.yard-repairs :disabled small { color:#b5c8c6; }
+.yard-repairs .cost-short small { color:#ffa48d; }
+.gate-terminal small { color:#afded8;letter-spacing:.13em;font-size:12px; }
+.gate-terminal h3 { margin:0;font-size:20px;font-weight:500; }
 .gate-terminal { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px; }
 .gate-terminal h3 { margin-top:6px; }
 .gate-terminal p { margin:7px 0 0;font-size:12px;color:var(--amber); }

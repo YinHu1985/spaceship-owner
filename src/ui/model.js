@@ -10,7 +10,7 @@ export function createUIState(state, quality = 'high') {
     serviceOrigin: null, departureTarget: null, selected: null, clickSwapId: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
-    arenaOpponentId: null, refitSelected: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
+    arenaOpponentId: null, refitSelected: null, refitBatch: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
     autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all',
     catalogRarity: 'all', catalogQuery: '', enemyRank: 0,
   };
@@ -20,7 +20,7 @@ export function resetGameSelection(ui, state) {
   returnToShipPosition(ui, state);
   Object.assign(ui, {
     screen: 'game', arenaOpponentId: null, lootSelected: null, income: null, campaignNotice: null,
-    battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null,
+    battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null, refitBatch: null,
   });
 }
 

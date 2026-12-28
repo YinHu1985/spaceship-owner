@@ -1,11 +1,23 @@
 import * as G from '../../domain.js';
 import { installed } from '../view-helpers.js';
 import { localContact } from '../locations.js';
-import { enhanceItem, dismantleItem } from '../../refit.js';
+import { enhanceItem, dismantleItem, canDismantle, getBatchDismantleInfo, dismantleItems } from '../../refit.js';
+import { renderBatchReview } from '../../refit-ui.js';
 import { renderMarketReport } from '../views/market-report.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop}) {
+  // Every toggle replaces the selection. Only the reviewed selection can be committed.
+  let reviewedBatch=null;
+  const editingBatch=ui=>ui.page==='refit'&&!ui.modal&&Array.isArray(ui.refitBatch);
+  function finishDismantle(result) {
+    const ui=getUI();
+    if(act(result,{showIncome:false})){
+      ui.refitBatch=null;
+      ui.refitSelected=null;
+    }
+    host.close();render();
+  }
   return {
     'market-report'() {
       const state = getState(), ui = getUI();
@@ -43,7 +55,7 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     },
     'unload-equipped'(button) {
       const state=getState(),ui=getUI(),{shipId,moduleId}=button.dataset;
-      if(ui.modal||state.encounter||!['trade','refit'].includes(ui.page))return;
+      if(ui.modal||state.encounter||ui.refitBatch||!['trade','refit'].includes(ui.page))return;
       const trading=ui.page==='trade';
       const current=trading?ui.tradeInspection?.shipId:ui.shipId||state.ship.id;
       if(!shipId||current!==shipId||(trading&&ui.tradeInspection?.pinned!==moduleId))return;
@@ -59,9 +71,59 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}),{showIncome:false})){ui.buy=[];ui.sell=[];}render();
     },
     'refit-open'(button) { getUI().refitSelected=button.dataset.moduleId;navigate('refit'); },
-    'refit-select'(button) { getUI().refitSelected=button.dataset.moduleId;render(); },
-    'refit-enhance'(button) { act(enhanceItem(getState(),button.dataset.moduleId,button.dataset.track));render(); },
-    'refit-dismantle': button => dialogs.confirmDismantle(button.dataset.moduleId),
-    'refit-dismantle-confirm'(button) { if(act(dismantleItem(getState(),button.dataset.moduleId))){getUI().refitSelected=null;host.close();render();} },
+    'refit-select'(button) {
+      const ui=getUI();
+      if(ui.refitBatch||ui.modal)return;
+      ui.refitSelected=button.dataset.moduleId;render();
+    },
+    'refit-enhance'(button) {
+      if(getUI().refitBatch||getUI().modal)return;
+      act(enhanceItem(getState(),button.dataset.moduleId,button.dataset.track));render();
+    },
+    'refit-dismantle'(button) {
+      if(!getUI().refitBatch&&!getUI().modal)dialogs.confirmDismantle(button.dataset.moduleId);
+    },
+    'refit-dismantle-confirm'(button) {
+      const ui=getUI();
+      if(ui.refitBatch||ui.modal!=='refit-dismantle-modal'||ui.refitSelected!==button.dataset.moduleId)return;
+      finishDismantle(dismantleItem(getState(),ui.refitSelected));
+    },
+    'refit-batch-start'() {
+      const ui=getUI(),state=getState();
+      if(ui.page!=='refit'||ui.modal||ui.refitBatch||state.encounter||state.pendingLoot?.length)return;
+      ui.refitBatch=[];render();
+    },
+    'refit-batch-cancel'() {
+      const ui=getUI();
+      if(!editingBatch(ui))return;
+      reviewedBatch=null;ui.refitBatch=null;render();
+    },
+    'refit-batch-toggle'(button) {
+      const ui=getUI(),state=getState(),id=button.dataset.moduleId;
+      if(!editingBatch(ui))return;
+      const ids=ui.refitBatch;
+      if(ids.includes(id))ui.refitBatch=ids.filter(other=>other!==id);
+      else {
+        const item=state.items.find(entry=>entry.id===id);
+        if(!item||!canDismantle(state,item))return;
+        ui.refitBatch=[...ids,id];
+      }
+      render();
+    },
+    'refit-batch-review'() {
+      const ui=getUI();
+      if(!editingBatch(ui)||!ui.refitBatch.length)return;
+      const info=getBatchDismantleInfo(getState(),ui.refitBatch);
+      if(!info.ok)return notify(info.reason,true);
+      reviewedBatch=ui.refitBatch;
+      host.show(renderBatchReview(info),'refit-batch-modal');
+    },
+    'refit-batch-confirm'() {
+      const ui=getUI();
+      if(ui.page!=='refit'||ui.modal!=='refit-batch-modal'||!reviewedBatch||ui.refitBatch!==reviewedBatch)return;
+      const result=dismantleItems(getState(),reviewedBatch);
+      reviewedBatch=null;
+      finishDismantle(result);
+    },
   };
 }

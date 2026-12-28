@@ -5,7 +5,7 @@
     --scene-gap:7px;--contact-width:clamp(163px,25vw,235px);--quote-width:clamp(144px,23vw,226px);
   }
   .page-commercial :is(.port-hub,.facility-layout) { min-height:0;flex:1 1 0; }
-  .page-commercial .scene-yard { grid-template-columns:clamp(225px,34vw,350px) minmax(0,1fr); }
+  .page-commercial .scene-yard { grid-template-columns:clamp(246px,34vw,350px) minmax(0,1fr); }
   .game-shell .contact-rail { max-height:100%; }
   .port-meta { padding:3px 7px 0;gap:6px; }
   .port-identity h1 { font-size:14px; }
@@ -29,16 +29,26 @@
   .port-price>div { min-width:0;gap:1px; }
   .page-commercial .port-price>svg { height:32px;width:32px; }
   .port-price :is(strong,b) { font-size:12px; }
-  .yard-services { gap:5px;padding:8px 12px; }
-  .yard-services :is(.eyebrow,.progress-track) { display:none; }
-  .yard-services h2,.gate-terminal h3 { font-size:16px; }
-  .yard-services .btn,.gate-terminal .btn { min-height:35px;font-size:13px;padding:4px 8px; }
+  .yard-services { gap:6px;padding:8px 10px; }
+  .yard-services .progress-track { display:none; }
+  .yard-services .ship-picker-current small { display:none; }
+  .yard-services .ship-picker button { width:34px; }
+  .yard-repairs,.yard-links { gap:5px; }
+  .yard-links { padding-top:6px; }
+  .yard-repairs .btn { min-height:43px;gap:1px;font-size:13px;padding:2px; }
+  .gate-terminal h3 { font-size:16px; }
+  .gate-terminal .btn { min-height:35px;font-size:13px;padding:4px 8px; }
   .gate-terminal { padding:9px;gap:8px;max-height:60%;overflow:auto; }
   @media (max-width:680px) {
     .facility-layout .price-group { padding:5px; }
     .facility-layout .port-price small { font-size:10px; }
   }
   @media (max-height:335px) {
+    .yard-services { padding:5px 8px;gap:4px; }
+    .yard-services .ship-picker { min-height:32px; }
+    .yard-integrity { font-size:12px; }
+    .yard-links { padding:0;border:0;gap:4px; }
+    .yard-links .btn { min-height:32px; }
     .contact-face { height:58px; }
     .contact-list { gap:4px;padding:4px; }
     .contact-heading { padding:4px 8px; }

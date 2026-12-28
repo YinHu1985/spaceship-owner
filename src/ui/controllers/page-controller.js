@@ -6,6 +6,7 @@ import { returnToShipPosition } from '../model.js';
 import { isPage } from '../views/pages.js';
 import { isShipPage, windowName } from '../tool-windows.js';
 import { isReadonlyChart } from '../chart-mode.js';
+import { inShipyard } from '../ship-context.js';
 
 const shipTool = page => isShipPage(page) || page==='fleet' || page==='refit';
 
@@ -19,6 +20,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     // selection intact even if a second chart opens over that scene.
     const origin={page,previous:serviceOrigin,left:window.scrollX,top:window.scrollY,scroll:readScroll(true),
       chart:{node,mapView,mapMenu,sector}};
+    if(inShipyard(ui))origin.shipId=ui.shipId;
     if(page==='trade'){
       const staged=new Set(getUI().sell);
       origin.sellUnits=new Map(getCargoItems(getState()).filter(item=>staged.has(item.id)).map(item=>[item.id,itemQuantity(item)]));
@@ -28,8 +30,10 @@ export function createPageController({getState,getUI,window,act,map,battle,event
 
   function restorePage(origin) {
     const ui=getUI();
+    if(ui.page==='refit')ui.refitBatch=null;
     if(shipTool(ui.page))Object.assign(ui,{shipId:null,fleetOffer:null,contractPort:null,selected:null,clickSwapId:null,grab:null,hangarInspect:null});
     Object.assign(ui,{page:origin.page,serviceOrigin:origin.previous},origin.chart);
+    if(inShipyard(ui))ui.shipId=origin.shipId;
     if(ui.page==='trade'){
       // A merge can keep the selected ID but change how many units would be sold.
       const cargo=getCargoItems(getState()), stock=readShop(getState(),ui.npcId);
@@ -61,6 +65,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     map.stop('navigation');
     ui.serviceOrigin=origin;
     if(shipTool(page)){
+      ui.refitBatch=null;
       shipTabScroll={};
       const contractPort=fromContracts && canVisit(state,'shop') ? state.map.currentId : null;
       Object.assign(ui,{contractPort,fleetOffer:null,selected:null,clickSwapId:null,grab:null,hangarInspect:null});

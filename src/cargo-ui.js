@@ -12,29 +12,43 @@ const upperRight=shape=>[...shape].sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0];
 const lowerRight=shape=>[...shape].sort((a,b)=>b[1]-a[1]||b[0]-a[0])[0];
 const priceFor=(prices,item)=>prices instanceof Map?prices.get(item.id)??item.price:prices[item.id]??item.price;
 
-/** Render real, persisted cargo coordinates; hiding offered goods never repacks them. */
-export function renderCargoGrid({id='cargo-grid',items=[],width=FLEET_CARGO.width,height=FLEET_CARGO.height,selectedId=null,interaction='cargo',selectAction='refit-select',side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true}={}) {
+/** Render persisted cargo coordinates. In select mode, supplying selectableIds
+ * enables multiple selection and keeps ineligible items in their slots. */
+export function renderCargoGrid({
+  id='cargo-grid',items=[],width=FLEET_CARGO.width,height=FLEET_CARGO.height,
+  selectedId=null,interaction='cargo',selectAction='refit-select',selectedIds=[],selectableIds=null,
+  side='sell',selectedTradeIds=[],prices={},label='货仓',rotate=true,
+}={}) {
   const trade=interaction==='trade',selection=interaction==='select',hidden=new Set(selectedTradeIds);
+  const selectable=selection&&selectableIds!=null?new Set(selectableIds):null;
+  const picked=selectable?new Set(selectedIds):null;
   const columns=Number.isInteger(width)&&width>0?width:FLEET_CARGO.width,rows=Number.isInteger(height)&&height>0?height:FLEET_CARGO.height;
   const visible=items.filter(item=>!hidden.has(item.id)&&resolveItem(item)&&Number.isInteger(item.cargoX)&&Number.isInteger(item.cargoY));
   const modules=visible.map(item=>{
+    const disabled=selectable!==null&&!selectable.has(item.id);
+    const pressed=picked ? !disabled&&picked.has(item.id) : selectedId===item.id;
     const unsellable=trade&&side==='sell'&&resolveItem(item).untradeable;
     const shape=getShape(item.type,item.rotation),title=`${itemName(item)} · ${rarity(item).label} · ${shape.length} 格`;
     const shapeBounds=bounds(shape),solidSelection=selection&&shape.length===shapeBounds.width*shapeBounds.height;
     const amount=trade?priceFor(prices,item):null,price=Number.isFinite(amount)?Math.round(amount).toLocaleString('zh-CN'):null;
     const [px,py]=lowerRight(shape);
-    const [sealX,sealY]=upperRight(shape);
-    const seal=item.shipment?`<small class="shipment-seal" style="grid-column:${sealX+1};grid-row:${sealY+1}" aria-hidden="true">${icon('cargo',12)}</small>`:'';
+    const [cornerX,cornerY]=upperRight(shape);
+    const cornerStyle=`grid-column:${cornerX+1};grid-row:${cornerY+1}`;
+    const seal=item.shipment?`<small class="shipment-seal" style="${cornerStyle}" aria-hidden="true">${icon('cargo',12)}</small>`:'';
+    const check=picked&&pressed?`<span class="cargo-batch-check" style="${cornerStyle}" aria-hidden="true">${icon('check',12)}</span>`:'';
     const quantity=item.quantity>1?`<small class="cargo-quantity" aria-hidden="true">×${esc(item.quantity)}</small>`:'';
-    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} ${solidSelection?'cargo-selection-solid':''} rarity-surface`,tag:trade||selection?'button':'div',selected:selectedId===item.id,
-      attributes:{...(selection?{'data-action':selectAction,'data-module-id':item.id,'aria-pressed':selectedId===item.id}:trade?{'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}:{'data-item':item.id,'data-inventory':'cargo'}),'data-grid-id':id,...(unsellable?{'aria-disabled':'true'}:{})},
+    const action=selection ? {'data-action':selectAction,'data-module-id':item.id,'aria-pressed':pressed}
+      : trade ? {'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}
+      : {'data-item':item.id,'data-inventory':'cargo'};
+    return renderSlotItem({item,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} ${solidSelection?'cargo-selection-solid':''} rarity-surface`,tag:trade||selection?'button':'div',selected:pressed,
+      attributes:{...action,'data-grid-id':id,...(disabled?{disabled:'',tabindex:-1}:{}),...(unsellable||disabled?{'aria-disabled':'true'}:{})},
       label:`${itemName(item)}，${rarity(item).label}，${unsellable?'不可出售':trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}`,title:`${title}${price!==null?' · '+price+' 信用点':''}`,
-      before:seal+quantity,after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
+      before:seal+quantity+check,after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
   }).join('');
   const selected=rotate&&!trade&&!selection?visible.find(item=>item.id===selectedId):null;
   const corner=selected&&!resolveItem(selected).material?upperRight(getShape(selected.type,selected.rotation)):null;
   const control=corner?`<button type="button" class="component-rotate cargo-rotate" data-action="rotate" data-module-id="${esc(selected.id)}" data-grid-id="${esc(id)}" style="grid-column:${selected.cargoX+corner[0]+1};grid-row:${selected.cargoY+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" title="旋转 90°">${icon('rotate',17)}</button>`:'';
-  return renderSlotGrid({id,columns,rows,label,className:`cargo-grid${trade?' cargo-trade-grid':''}`,kind:trade?'trade':selection?'selection':'cargo',cellClass:'cargo-cell',cellTag:trade||selection?'span':'button',cellLabel:label,attributes:trade?{'data-side':side==='buy'?'buy':'sell'}:{},items:modules,overlays:control});
+  return renderSlotGrid({id,columns,rows,label,className:`cargo-grid${trade?' cargo-trade-grid':selectable?' cargo-batch-grid':''}`,kind:trade?'trade':selection?'selection':'cargo',cellClass:'cargo-cell',cellTag:trade||selection?'span':'button',cellLabel:label,attributes:trade?{'data-side':side==='buy'?'buy':'sell'}:{},items:modules,overlays:control});
 }
 
 function footprint(shape){

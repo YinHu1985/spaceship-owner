@@ -3,7 +3,7 @@ import { HULL_TYPES } from '../../hull-types.js';
 import { esc } from '../view-helpers.js';
 import { serviceShips } from '../ship-context.js';
 
-export function renderShipSelector(campaign,current,groupLabel='整备舰船') {
+export function renderShipSelector(campaign,current,groupLabel='整备舰船',optionNote) {
   const ships=serviceShips(campaign);
   const index=ships.findIndex(ship=>ship.id===current.id);
   const role=ship=>{
@@ -23,7 +23,7 @@ export function renderShipSelector(campaign,current,groupLabel='整备舰船') {
       <span class="ship-picker-role${index===0?' command':''}">${role(current)}</span>
       <b>${esc(current.name)}号</b><small>${HULL_TYPES[current.hullType].name}</small>
       ${multiple?`${icon('chevron',14)}<select aria-label="选择舰船" data-ship-picker>
-        ${ships.map(ship=>`<option value="${esc(ship.id)}"${ship.id===current.id?' selected':''}>${label(ship)}</option>`).join('')}
+        ${ships.map(ship=>`<option value="${esc(ship.id)}"${ship.id===current.id?' selected':''}>${label(ship)}${optionNote?' · '+esc(optionNote(ship)):''}</option>`).join('')}
       </select>`:''}
     </div>
     ${multiple?step(1,'下一艘'):''}

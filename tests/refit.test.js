@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
 import {normalizeItemInstance} from '../src/equipment.js';
-import {getRefitInfo,enhanceItem,dismantleItem,materialCounts,MATERIAL_TYPES} from '../src/refit.js';
+import {MAX_MATERIAL_QUANTITY} from '../src/material-stacks.js';
+import {getRefitInfo,getBatchDismantleInfo,enhanceItem,dismantleItem,materialCounts,MATERIAL_TYPES} from '../src/refit.js';
 
 function addItem(state,type,enhancements={}){
   const item={id:`i-${state.seed}-${state.nextId++}`,type,x:null,y:null,cargoX:null,cargoY:null,rotation:0,upgradeLevel:0,statBonuses:{},enhancements:{...enhancements},mode:G.defaultItemMode(type)};
@@ -13,6 +14,11 @@ function fixture(type='beam',seed=42){
   const item=addItem(state,type);G.autoArrangeCargo(state);return {state,item};
 }
 function supply(state,costs){for(const cost of costs)for(let i=0;i<cost.count;i++)addItem(state,cost.type);assert.equal(G.autoArrangeCargo(state).ok,true);}
+function fillCargo(state){
+  const used=G.getCargoItems(state).reduce((sum,item)=>sum+G.getShape(item.type).length,0);
+  for(let i=used;i<G.FLEET_CARGO.usable;i++)addItem(state,'ai_basic');
+  assert.ok(G.autoArrangeCargo(state).ok);
+}
 
 test('all 78 numeric variants have bounded recipes; five distinct raw materials each occupy one cargo cell',()=>{
   assert.equal(MATERIAL_TYPES.length,5);
@@ -85,35 +91,102 @@ test('defense and propulsion refinements alter the intended instance stats and p
   }
 });
 
-test('dismantle rolls are reproducible, visible even on zero recovery, and never silently insert or drop materials',()=>{
+test('single dismantling deposits the exact seeded yield directly in cargo, including zero recovery',()=>{
   let zero=false,full=false;
   for(let seed=0;seed<60&&(!zero||!full);seed++){
     const {state,item}=fixture('beam',seed),copy=structuredClone(state),possible=getRefitInfo(state,item.id).dismantle.yields;
-    const a=dismantleItem(state,item.id),b=dismantleItem(copy,item.id);assert.deepEqual(a,b);assert.equal(a.ok,true);assert.equal(a.receipt,true);
-    assert.equal(state.items.length,0);assert.deepEqual(state.pendingLoot,a.materials);assert.deepEqual(materialCounts(state),Object.fromEntries(MATERIAL_TYPES.map(t=>[t,0])));
-    for(const row of a.yields){const rule=possible.find(p=>p.type===row.type);assert.ok(row.count>=rule.min&&row.count<=rule.max);}
-    if(!a.materials.length){zero=true;assert.match(a.message,/未回收/);}else {full=true;assert.match(a.message,/请选择装入货仓/);}
+    const a=dismantleItem(state,item.id),b=dismantleItem(copy,item.id);
+    assert.deepEqual(a,b);assert.ok(a.ok);assert.equal(a.receipt,undefined);
+    assert.deepEqual(state.pendingLoot,[]);
+    assert.deepEqual(G.getCargoItems(state),a.materials);
+    assert.deepEqual(a.materials.map(({type,quantity})=>({type,count:quantity})),a.yields);
+    const counts=materialCounts(state);
+    for(const row of a.yields){
+      const rule=possible.find(p=>p.type===row.type);
+      assert.ok(row.count>=rule.min&&row.count<=rule.max);
+      assert.equal(counts[row.type],row.count);
+    }
+    if(!a.materials.length){zero=true;assert.match(a.message,/未回收/);}
+    else{full=true;assert.match(a.message,/已自动放入货仓/);}
     assert.equal(G.validateState(state),true);assert.equal(dismantleItem(state,item.id).ok,false);
   }
   assert.ok(zero);assert.ok(full);
 });
 
-test('freed cells accept stacks of dismantled materials, with overflow preserved for later',()=>{
-  let checked=false;
-  for(let seed=0;seed<30&&!checked;seed++){
-    const {state,item}=fixture('beam_orange',seed);for(let i=0;i<G.FLEET_CARGO.usable-3;i++)addItem(state,'ai_basic');assert.equal(G.autoArrangeCargo(state).ok,true);
-    const result=dismantleItem(state,item.id);assert.equal(result.ok,true);
-    if(result.yields.length<2||result.yields[0].count<2)continue;
-    assert.deepEqual(result.materials.map(({type,quantity})=>({type,count:quantity})),result.yields);
-    for(let i=0;i<2;i++)addItem(state,'ai_basic');
-    assert.ok(G.autoArrangeCargo(state).ok);
-    for(const [i,material] of result.materials.entries())assert.equal(G.collectLoot(state,material.id).ok,i===0);
-    assert.equal(materialCounts(state)[result.yields[0].type],result.yields[0].count);
-    assert.deepEqual(state.pendingLoot,result.materials.slice(1));
-    assert.equal(G.validateState(state),true);
-    checked=true;
+test('a full hold reuses the dismantled module footprint without moving other cargo',()=>{
+  const {state,item}=fixture('beam_red');
+  fillCargo(state);
+  const others=structuredClone(state.items.filter(i=>i!==item));
+  const result=dismantleItem(state,item.id);
+  assert.ok(result.ok);
+  assert.equal(result.materials.length,3);
+  assert.deepEqual(state.items.filter(i=>!result.materials.includes(i)),others);
+  assert.deepEqual(state.pendingLoot,[]);
+  assert.ok(G.validateState(state));
+});
+
+test('compact modules prioritize cores then primary material and preserve the preview even in a full hold',()=>{
+  // For this seed all candidate material rolls succeed on the first item.
+  for(const [type,expected] of [
+    ['ai_basic',['refit_conductor']],
+    ['prism',['refit_core']],
+    ['capacitor_red',['refit_core','refit_conductor']],
+  ]){
+    const {state,item}=fixture(type,1);
+    const preview=getBatchDismantleInfo(state,[item.id]);
+    assert.deepEqual(preview.yields.map(row=>row.type),expected);
+    fillCargo(state);
+    const result=dismantleItem(state,item.id);
+    assert.ok(result.ok);
+    assert.deepEqual(result.yields,preview.yields);
+    const cells=G.getShape(item.type,item.rotation).map(([x,y])=>[item.cargoX+x,item.cargoY+y]);
+    for(const material of result.materials)assert.ok(cells.some(([x,y])=>x===material.cargoX&&y===material.cargoY));
+    assert.deepEqual(state.pendingLoot,[]);
+    assert.ok(G.validateState(state));
   }
-  assert.ok(checked);
+});
+
+test('single dismantling prefers compatible stacks and preserves protected or full stacks',()=>{
+  for(const props of [{},{protected:true},{quantity:MAX_MATERIAL_QUANTITY}]){
+    const {state,item}=fixture('scanner');
+    const stack=Object.assign(addItem(state,'refit_conductor'),props);
+    fillCargo(state);
+    const nextId=state.nextId,original=structuredClone(stack);
+    const result=dismantleItem(state,item.id);
+    assert.ok(result.ok);
+    assert.deepEqual(result.yields,[{type:'refit_conductor',count:3},{type:'refit_actuator',count:1}]);
+    const compatible=!props.protected&&props.quantity!==MAX_MATERIAL_QUANTITY;
+    assert.equal(result.materials.includes(stack),compatible);
+    assert.deepEqual(stack,compatible?{...original,quantity:4}:original);
+    assert.equal(state.nextId,nextId+(compatible?1:2));
+    assert.deepEqual(state.pendingLoot,[]);
+    assert.ok(G.validateState(state));
+  }
+});
+
+test('partial merges fill a near-limit stack and allocate only the remainder, atomically',()=>{
+  const {state,item}=fixture('scanner');
+  const stack=addItem(state,'refit_conductor');
+  stack.quantity=MAX_MATERIAL_QUANTITY-1;
+  fillCargo(state);
+  const nextId=state.nextId;
+  state.nextId=Number.MAX_SAFE_INTEGER-1;
+  const before=structuredClone(state);
+  assert.equal(dismantleItem(state,item.id).ok,false);
+  assert.deepEqual(state,before);
+
+  state.nextId=nextId;
+  const result=dismantleItem(state,item.id);
+  assert.ok(result.ok);
+  assert.equal(stack.quantity,MAX_MATERIAL_QUANTITY);
+  assert.equal(state.nextId,nextId+2);
+  assert.equal(result.yields.find(row=>row.type===stack.type).count,3);
+  assert.ok(result.materials.includes(stack));
+  const overflow=result.materials.find(i=>i!==stack&&i.type===stack.type);
+  assert.equal(overflow.quantity,2);
+  assert.ok(state.items.includes(overflow));
+  assert.deepEqual(state.pendingLoot,[]);
+  assert.ok(G.validateState(state));
 });
 
 test('workshop refuses installed equipment, encounters, pending loot and protected items without consuming anything',()=>{

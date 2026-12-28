@@ -122,20 +122,41 @@ export function toggleEscort(state,id) {
   return good(message,{deployed:!info.deployed});
 }
 
-export function repairShip(state,id) {
-  const reason=dockRestriction(state,'维修舰船');
-  if(reason)return bad(reason);
-  const target=id===state.ship.id?state:reserve(state,id);
-  if(!target)return bad('未找到这艘舰船。');
-  const maxHull=computeStats(target).maxHull;
-  const cost=Math.ceil((maxHull-target.hull)*1.3);
-  if(cost<=0)return bad('舰体状态完好，无需维修。');
-  if(cost>state.credits)return bad('信用点不足。');
+// Round each ship's bill before summing, just as for separate repairs.
+function repairQuote(state,targets) {
+  const ships=targets.map(target=>{
+    const maxHull=computeStats(target).maxHull;
+    return {ship:target.ship,hull:target.hull,maxHull,cost:Math.ceil(Math.max(0,maxHull-target.hull)*1.3)};
+  });
+  const cost=ships.reduce((sum,entry)=>sum+entry.cost,0);
+  const count=ships.filter(entry=>entry.cost>0).length;
+  const blocked=dockRestriction(state,'维修舰船');
+  const reason=blocked||(!count?'舰体状态完好，无需维修。':cost>state.credits?'信用点不足。':'');
+  return {ships,count,cost,blocked,reason,ok:!reason};
+}
+
+export function getFleetRepairInfo(state) {
+  return repairQuote(state,[state,...state.fleet.ships]);
+}
+
+function applyRepairs(state,targets) {
+  const {ok,reason,ships,cost,count}=repairQuote(state,targets);
+  if(!ok)return bad(reason);
   state.credits-=cost;
-  target.hull=maxHull;
-  const message=`${target.ship.name}号维修完成，支付 ${cost} 信用点。`;
+  ships.forEach((entry,index)=>{if(entry.cost)targets[index].hull=entry.maxHull;});
+  const subject=targets.length===1?ships[0].ship.name+'号':`舰队 ${count} 艘舰船`;
+  const message=`${subject}维修完成，支付 ${cost} 信用点。`;
   log(state,message);
-  return good(message,{cost});
+  return good(message,{cost,count});
+}
+
+export function repairShip(state,id) {
+  const target=id===state.ship.id?state:reserve(state,id);
+  return target?applyRepairs(state,[target]):bad('未找到这艘舰船。');
+}
+
+export function repairAllShips(state) {
+  return applyRepairs(state,[state,...state.fleet.ships]);
 }
 
 // Apply damage only after the parent encounter has committed its settlement.

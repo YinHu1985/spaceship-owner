@@ -104,7 +104,7 @@
 @media(max-width:1050px),(max-height:620px) {
   .page-commercial .port-return { min-height:35px;padding-inline:9px;font-size:13px;gap:5px; }
 }
-.facility-layout :is(.yard-services h2,.gate-terminal h3) {
+.facility-layout .gate-terminal h3 {
   font-family:var(--display-font,serif);color:var(--port-label);font-weight:600;
 }
 .page-commercial .facility-layout .yard-services {
@@ -113,8 +113,6 @@
 .page-commercial .facility-layout>.gate-terminal { max-width:580px;width:100%;place-self:end center; }
 .page-commercial .facility-layout :is(.yard-services,.gate-terminal)::before,
 .page-commercial .facility-layout :is(.yard-services,.gate-terminal)::after { content:none; }
-.yard-services h2 { overflow-wrap:anywhere; }
-.yard-services>.btn { flex:none; }
 .page-commercial .yard-services .subtle:not(:disabled,:hover) {
   background:linear-gradient(95deg,#1c3143b0,#15203077);border-color:#adc6d04f;
 }

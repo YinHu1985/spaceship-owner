@@ -99,7 +99,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     upgrade:['.ship-inspector','.hull-services'],
     refit:['.refit-cargo-panel','.slot-grid-scroll','.refit-equipped-list'],
   };
-  const detailItem=()=>ui.page==='hangar'?ui.selected:ui.page==='refit'?ui.refitSelected:null;
+  const detailItem=()=>ui.page==='hangar'?ui.selected:ui.page==='refit'&&!ui.refitBatch?ui.refitSelected:null;
   // Scroll only the roster, including when a phone rotates to a horizontal list.
   function revealRosterSelection() {
     if(ui.screen!=='game')return;
@@ -114,6 +114,10 @@ export function createGameApplication({document,window,state,hasSave,repository,
   function readScroll(returning=false) {
     const areas=new Set(scrollAreas[ui.page]);
     if(returning)areas.add('.page-'+ui.page+' .content');
+    if(ui.page==='refit'&&ui.refitBatch){
+      areas.add('.refit-layout');
+      areas.add('.refit-batch-summary');
+    }
     // Preserve repeated actions on one module, but start a new detail view at its heading.
     const id=detailItem();
     if(returning || (id && lastDetail?.page===ui.page && lastDetail.id===id)){

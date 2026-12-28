@@ -83,6 +83,21 @@
 .cargo-grid>.cargo-grid-item>.item-art { position:absolute;inset:auto;pointer-events:none;z-index:2; }
 .cargo-grid>.cargo-grid-item>.item-art>svg { width:100%;height:100%;max-height:none; }
 .cargo-grid>.cargo-grid-item:focus-visible { outline:2px solid #e7c98b;outline-offset:2px;z-index:4; }
+/* Highlight occupied cells only. The badge shares the uppermost occupied
+   row with its tile, leaving holes and neighbouring modules clickable. */
+.cargo-batch-grid>.cargo-grid-item:disabled { filter:grayscale(1);opacity:.44; }
+.cargo-grid.cargo-batch-grid>button.cargo-grid-item:disabled>.item-tile { cursor:not-allowed;outline:none; }
+.cargo-grid.cargo-batch-grid>.cargo-grid-item.selected>.item-tile {
+  border-color:#ffdb87;outline:1px solid #e4ae55;outline-offset:-3px;
+  background:linear-gradient(145deg,#74552d,#332819);
+  box-shadow:inset 0 0 10px #ffcd6b42;
+}
+.cargo-batch-grid .cargo-batch-check {
+  place-self:start end;display:grid;place-items:center;z-index:5;pointer-events:none;
+  width:15px;height:15px;border-radius:0 1px 0 5px;
+  background:#ffdb87;color:#211a10;box-shadow:-1px 1px 3px #070c14a3;
+}
+.cargo-batch-grid .cargo-batch-check svg { stroke-width:3; }
 .cargo-grid .cargo-price {
   align-self:end;
   justify-self:end;

@@ -6,9 +6,9 @@ import { icon, moduleArt } from './art.js';
 import { renderCargoGrid } from './cargo-ui.js';
 import { getShipLoadout } from './ship-management.js';
 import { renderShipSelector } from './ui/views/ship-selector.js';
-import { getRefitInfo, materialCounts } from './refit.js';
+import { canDismantle, getRefitInfo, materialCounts } from './refit.js';
+import { button, esc } from './ui/view-helpers.js';
 
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Number((Number(value)||0).toFixed(4)).toLocaleString('zh-CN',{maximumFractionDigits:4});
 const statNames={beam:'单次光束伤害',kinetic:'单次实弹伤害',missile:'单次制导伤害',energy:'储能容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'拦截处理量',speed:'推进性能',armorReduction:'实弹固定减伤',shieldReduction:'光束固定减伤',antiAirReduction:'制导固定减伤'};
 
@@ -96,20 +96,74 @@ function installedModules(state,shipId) {
   </section>`;
 }
 
-export function renderRefit(state,{selectedId=null,shipId=null}={}){
+function batchList(items,editable){
+  return `<ul class="refit-batch-list" aria-label="待拆解装备">${items.map(item=>{
+    const name=esc(itemDisplayName(item)),position=`第 ${item.cargoY+1} 行 · 第 ${item.cargoX+1} 列`;
+    return `<li style="${qualityStyle(item)}">
+      ${moduleArt(item.type)}<div><strong>${name}</strong><small>${esc(itemRarity(item).label)} · ${position}</small></div>
+      ${editable?button('refit-batch-toggle','取消选择','minus','subtle',`data-module-id="${esc(item.id)}" aria-label="取消选择${name}，${position}"`):''}
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+function batchSummary(items,available){
+  return `<section class="panel refit-batch-summary">
+    <header><h2>${icon('scrap',18)}批量拆解</h2><span>已选 ${items.length} 件</span></header>
+    <p>${available?'点选货仓中的装备，再点一次取消。灰色物品不可拆解。':'货仓中没有可拆解的装备。'}</p>
+    ${items.length?batchList(items,true):`<div class="refit-batch-empty">${icon('cargo',40)}${available?'从货仓选择要拆解的装备':'已安装的装备需先卸入货仓'}</div>`}
+  </section>`;
+}
+
+export function renderBatchReview({items,yields}){
+  const units=yields.reduce((sum,row)=>sum+row.count,0);
+  return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解 ${items.length} 件装备？</h2>
+    ${batchList(items,false)}
+    <h3>回收材料 · ${number(units)} 件</h3>
+    ${units?`<ul class="refit-batch-yields">${yields.map(({type,count})=>`<li>${moduleArt(type)}<span>${esc(CATALOG[type].name)}</span><b>×${number(count)}</b></li>`).join('')}</ul>`:''}
+    <p>${units?'材料将自动放入货仓，优先合并同类材料。':'本次拆解不会回收任何材料。'}装备拆解后无法找回。</p>
+    <div class="modal-actions">${button('close-modal','继续选择','','subtle')}${button('refit-batch-confirm','确认拆解','scrap','danger')}</div>`;
+}
+
+export function renderRefit(state,{selectedId=null,shipId=null,batch=null}={}){
   const items=getCargoItems(state),size=getCargoSize(state),counts=materialCounts(state);
-  const selected=items.find(item=>item.id===selectedId),info=getRefitInfo(state,selected?.id||null);
+  const selected=items.find(item=>item.id===selectedId);
+  const grid={id:'refit-cargo-grid',items,...size,interaction:'select',label:'改造货仓',rotate:false};
+  const arrange=button('cargo-arrange','整理','','subtle','aria-label="整理货仓"');
+  if(batch){
+    const selectableIds=items.filter(item=>canDismantle(state,item)).map(item=>item.id);
+    const byId=new Map(items.map(item=>[item.id,item]));
+    const chosen=batch.map(id=>byId.get(id)).filter(Boolean);
+    return `${materialLedger(counts)}
+      <div class="refit-layout is-batch">
+        <aside class="panel refit-cargo-panel">
+          <header class="refit-cargo-heading">
+            <strong aria-live="polite">已选 ${chosen.length} 件</strong>
+            ${arrange}
+            ${button('refit-batch-cancel','取消','','subtle')}
+            ${button('refit-batch-review','核对回收','scrap','primary',`aria-haspopup="dialog" ${chosen.length?'':'disabled'}`)}
+          </header>
+          <div class="refit-cargo-grid">
+            ${renderCargoGrid({...grid,selectAction:'refit-batch-toggle',selectedIds:batch,selectableIds})}
+          </div>
+        </aside>
+        ${batchSummary(chosen,selectableIds.length)}
+      </div>`;
+  }
   const used=items.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0);
   return `${materialLedger(counts)}
   <div class="refit-layout">
     <aside class="panel refit-cargo-panel">
-      <header class="refit-cargo-heading"><h2>${icon('cargo',18)}货仓</h2><span>${used} / ${size.width*size.height} 格</span></header>
+      <header class="refit-cargo-heading">
+        <h2>${icon('cargo',18)}货仓</h2><span>${used} / ${size.width*size.height} 格</span>
+        ${arrange}
+        ${button('refit-batch-start','批量拆解','scrap','subtle',state.encounter||state.pendingLoot?.length?'disabled':'')}
+      </header>
       <div class="refit-cargo-grid">
-        ${renderCargoGrid({id:'refit-cargo-grid',items,...size,selectedId:selected?.id||null,interaction:'select',selectAction:'refit-select',label:'改造货仓',rotate:false})}
+        ${renderCargoGrid({...grid,selectedId:selected?.id||null})}
         ${installedModules(state,shipId)}
       </div>
       <button type="button" class="btn text-button refit-cargo-link" data-action="refit-hangar">${icon('cargo',15)}前往舱室整理</button>
     </aside>
-    ${selectionDetail(info,counts)}
+    ${selectionDetail(getRefitInfo(state,selected?.id||null),counts)}
   </div>`;
 }

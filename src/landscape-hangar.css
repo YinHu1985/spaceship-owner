@@ -171,7 +171,12 @@
     overflow:hidden;
   }
   .game-shell.page-refit .refit-layout>.panel { overflow:auto; }
-  .game-shell.page-refit .refit-cargo-heading { padding:0 8px;min-height:34px; }
+  .game-shell.page-refit .refit-cargo-heading { padding:2px 6px;min-height:34px;gap:5px; }
+  .game-shell.page-refit .refit-cargo-heading>.btn { padding-inline:6px;min-height:31px;font-size:11px; }
+  .game-shell.page-refit .refit-batch-summary>header { padding:8px 10px; }
+  .game-shell.page-refit .refit-batch-summary>p { padding:7px 9px;font-size:11px; }
+  .game-shell.page-refit .refit-batch-list li { padding:5px 7px;gap:6px; }
+  .game-shell.page-refit .refit-batch-list .btn { padding:0 5px;gap:0;font-size:0; }
   .game-shell.page-refit .refit-cargo-heading h2 { gap:4px;font-size:12px; }
   .game-shell.page-refit .refit-cargo-grid { min-width:0;padding:3px 0; }
   .game-shell.page-refit .refit-cargo-grid .slot-grid * { touch-action:manipulation; }

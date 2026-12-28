@@ -174,7 +174,7 @@ test('failed trade actions preserve the staged selection and do not persist a pa
   assert.equal(JSON.stringify(state), before);
 });
 
-test('workshop actions persist the upgraded instance, then expose recovery once across collection and reload', () => {
+test('workshop actions save the upgrade, then deposit recovery without a second prompt or command', () => {
   const state = G.createGame(42);
   state.items = [];
   const item = createOwnedItem(state, 'cannon');
@@ -197,16 +197,17 @@ test('workshop actions persist the upgraded instance, then expose recovery once 
   const recovery = f.accepted.at(-1);
   assert.equal(recovery.result.ok, true);
   assert.equal(f.ui.modal, null); assert.equal(f.ui.refitSelected, null);
-  assert.equal(recovery.receipt.title, '拆解结果');
-  assert.deepEqual(recovery.receipt.items.map(material => material.id), state.pendingLoot.map(material => material.id));
-  assert.equal(G.validateState(f.saves.at(-1)), true);
-  for (const material of [...state.pendingLoot]) {
-    const result = G.collectLoot(state, material.id);
-    assert.equal(result.ok, true);
-    assert.equal(f.session.accept(result).receipt, null, 'moving already-reported recovery into cargo cannot count it twice');
-  }
-  const before = JSON.stringify(state), writes = f.saves.length;
+  assert.equal(f.ui.income, null);
+  assert.deepEqual(state.pendingLoot, []);
+  assert.ok(recovery.result.yields.length);
+  assert.deepEqual(G.getCargoItems(state).map(({type,quantity})=>({type,count:quantity})), recovery.result.yields);
+  const saved = f.saves.at(-1);
+  assert.equal(G.validateState(saved), true);
+  assert.deepEqual(saved.items, state.items);
+  assert.deepEqual(saved.pendingLoot, []);
+  assert.equal(f.session.accept({ ok:true }).receipt, null, 'the next action cannot report the same materials again');
+  const before = JSON.stringify(state), writes = f.saves.length, accepted = f.accepted.length;
   f.actions['refit-dismantle-confirm'](button({ moduleId: item.id }));
-  assert.equal(f.accepted.at(-1).result.ok, false);
+  assert.equal(f.accepted.length, accepted, 'a closed confirmation cannot issue another dismantle command');
   assert.equal(JSON.stringify(state), before); assert.equal(f.saves.length, writes);
 });

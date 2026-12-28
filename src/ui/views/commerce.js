@@ -27,7 +27,7 @@ export { renderCommercialPage, renderSpecialtyPanel } from './port.js';
 
 export function renderRefitPage({state,ui}){
  const selectedId=getCargoItems(state).some(item=>item.id===ui.refitSelected)?ui.refitSelected:null;
- return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',serviceReturn(ui))}${renderRefit(state,{selectedId,shipId:ui.shipId})}`;
+ return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',serviceReturn(ui))}${renderRefit(state,{selectedId,shipId:ui.shipId,batch:ui.refitBatch})}`;
 }
 
 function renderTradeFooter({side,credits,note,refreshInSteps}){

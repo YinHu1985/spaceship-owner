@@ -78,8 +78,10 @@ export function renderLootDiscard(state) {
 }
 
 export function renderDismantle({info,id,item}) {
- const yields=info.dismantle.yields.map(y=>`<li>${esc(CATALOG[y.type].name)} <b>${y.min===y.max?y.min:`${y.min}–${y.max}`} 件</b> · ${pct(y.chance)}% 回收率</li>`).join('');
- return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2><p>装备将被消耗，回收材料需另行装入货仓。</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
+ const cells=info.item.shape.length,limited=cells<info.dismantle.yields.length;
+ const limit=limited?`这件装备最多回收 ${cells} 种材料，按下列顺序优先保留。`:'';
+ const yields=info.dismantle.yields.map(y=>`<li>${esc(CATALOG[y.type].name)} <b>${y.min===y.max?y.min:`${y.min}–${y.max}`} 件</b> · ${pct(y.chance)}% ${limited?'判定概率':'回收率'}</li>`).join('');
+ return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2><p>装备将被消耗，回收材料自动放入货仓，优先合并同类材料。${limit}</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
 }
 
 export function renderEncounter({state,ui,testAutopilot=false}) {

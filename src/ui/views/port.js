@@ -5,25 +5,44 @@ import { canVisit, contactsAt } from '../locations.js';
 import { renderFacility, renderPortHeading, renderPortOverview } from '../../docking-ui.js';
 import { getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { getSectorInfo, getGateAccess } from '../../campaign.js';
-import { computeStats } from '../../ship-stats.js';
+import { getFleetRepairInfo } from '../../fleet.js';
+import { renderShipSelector } from './ship-selector.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
 import { renderDockDispatch } from './contracts.js';
 import { marketButton } from './market-report.js';
 import { renderArena } from './arena.js';
-import { esc, fmt, currentNode, sceneTools, button, rarityStyle } from '../view-helpers.js';
+import { esc, fmt, precise, currentNode, sceneTools, button, rarityStyle } from '../view-helpers.js';
 
-function yardPanel(state, stats) {
-  const cost = Math.ceil(Math.max(0, stats.maxHull-state.hull)*1.3);
-  return `<aside class="panel yard-services">
-    <span class="eyebrow">SHIPYARD</span><h2>${esc(state.ship.name)}号</h2>
-    <div class="hull-label"><span>舰体</span><b>${fmt(state.hull)} / ${fmt(stats.maxHull)}</b></div>
-    <div class="progress-track"><i style="width:${Math.min(100,state.hull/stats.maxHull*100)}%"></i></div>
-    ${button('repair',cost?'维修 · '+fmt(cost)+' 信用点':'船体完好','shield','subtle wide',cost&&state.credits>=cost?'':'disabled')}
-    ${button('nav','编队与购舰','fleet','primary wide','data-page="fleet"')}
-    ${button('nav','舰体升级','ship','subtle wide','data-page="upgrade"')}
-    ${button('nav','装备改造','upgrade','subtle wide','data-page="refit"')}
-    ${button('nav','整理舱室','cargo','subtle wide','data-page="hangar"')}
+function yardPanel(state, ui) {
+  const fleet=getFleetRepairInfo(state);
+  const byId=new Map(fleet.ships.map(entry=>[entry.ship.id,entry]));
+  const {ship,hull,maxHull,cost}=byId.get(ui.shipId)||fleet.ships[0];
+  const optionNote=ship=>{
+    const entry=byId.get(ship.id);
+    return entry.cost?`舰体 ${precise(entry.hull)} / ${precise(entry.maxHull)}`:'完好';
+  };
+  const repairButton=(all,price)=>{
+    const action=all?'repair-all':'repair',label=all?'一键全修':'维修本舰';
+    const short=price>state.credits;
+    const desc=price?`${fmt(price)} 信用点`:all?'全舰完好':'船体完好';
+    const target=all?`维修全队 ${fleet.count} 艘受损舰船，含待命舰`:`维修${ship.name}号`;
+    const hint=fleet.blocked||`${target}，${desc}${short?'，信用点不足':''}`;
+    const attrs=all?'':`data-ship-id="${esc(ship.id)}" `;
+    return button(action,`${label}<small>${desc}</small>`,'',`subtle${short?' cost-short':''}`,
+      `${attrs}title="${esc(hint)}" ${!price||short||fleet.blocked?'disabled':''}`);
+  };
+  return `<aside class="panel yard-services" aria-label="船坞服务">
+    ${renderShipSelector(state,ship,'选择维修舰船',optionNote)}
+    <div class="yard-integrity"><span>舰体 <b>${precise(hull)} / ${precise(maxHull)}</b></span><span>全队待修 ${fleet.count} 艘</span></div>
+    <div class="progress-track"><i style="width:${Math.min(100,hull/maxHull*100)}%"></i></div>
+    <div class="yard-repairs">${repairButton(false,cost)}${repairButton(true,fleet.cost)}</div>
+    <div class="yard-links">
+      ${button('nav','编队与购舰','fleet','primary','data-page="fleet"')}
+      ${button('nav','舰体升级','ship','subtle','data-page="upgrade"')}
+      ${button('nav','装备改造','upgrade','subtle','data-page="refit"')}
+      ${button('nav','整理舱室','cargo','subtle','data-page="hangar"')}
+    </div>
   </aside>`;
 }
 
@@ -51,7 +70,7 @@ export function renderCommercialPage({state,ui,stats}) {
     return heading+renderFacility({
       node,facility:place,back,npcs:contactsAt(state,place),
       body:gate?gatePanel(state,node):yard?'':renderSpecialtyPanel({state}),
-      side:yard?yardPanel(state,stats||computeStats(state)):'',
+      side:yard?yardPanel(state,ui):'',
     });
   }
   const blockedReason=available?'':state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁';

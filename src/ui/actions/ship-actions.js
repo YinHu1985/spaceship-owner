@@ -1,5 +1,5 @@
 import * as G from '../../domain.js';
-import { serviceShips, serviceShipId } from '../ship-context.js';
+import { inShipyard, serviceShips, serviceShipId } from '../ship-context.js';
 
 /** An inspection target is local UI state. Only explicit formation commands
  * change who flies, and an upgrade always goes to the ship in its quote. */
@@ -47,7 +47,7 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
   return {
     'select-ship'(control) {
       const ui=getUI();
-      if(!['hangar','upgrade','trade','refit'].includes(ui.page)||ui.modal)return;
+      if(ui.modal||(!inShipyard(ui)&&!['hangar','upgrade','trade','refit'].includes(ui.page)))return;
       const id=control.dataset.shipId||control.value;
       if(!select(id))return;
       const focus=control.dataset.shipId
@@ -73,9 +73,16 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
     'fleet-repair':button=>rosterCommand(G.repairShip,button.dataset.shipId),
     'fleet-outfit':button=>openService(button,'hangar'),
     'fleet-upgrades':button=>openService(button,'upgrade'),
-    repair() {
-      const state=getState();
-      act(G.repairShip(state,serviceShipId(state,getUI())));render();
+    repair(button) {
+      const state=getState(),ui=getUI(),id=serviceShipId(state,ui);
+      if(ui.modal||(!inShipyard(ui)&&ui.page!=='upgrade'))return;
+      if(button.dataset.shipId&&button.dataset.shipId!==id)return;
+      act(G.repairShip(state,id));render();
+    },
+    'repair-all'() {
+      const ui=getUI();
+      if(ui.modal||!inShipyard(ui))return;
+      act(G.repairAllShips(getState()));render();
     },
     upgrade(button) {
       const ui=getUI(),key=button.dataset.key;

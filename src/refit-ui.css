@@ -9,9 +9,16 @@
   min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;
   scrollbar-width:thin;scrollbar-color:#576b6c #0e1920;
 }
-.game-shell .refit-cargo-heading { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 17px;border-bottom:1px solid #435a62;background:#1a2a30; }
+.game-shell .refit-cargo-heading { position:sticky;top:0;z-index:4;display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:9px 12px;border-bottom:1px solid #435a62;background:#1a2a30; }
 .game-shell .refit-cargo-heading h2 { display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:#d3ded8; }
 .game-shell .refit-cargo-heading>span { color:#9cafb2;font:11px var(--mono,monospace);white-space:nowrap; }
+.game-shell .refit-cargo-heading>.btn { min-height:34px;padding:0 9px;gap:5px;font-size:12px;white-space:nowrap; }
+.game-shell .refit-cargo-heading>.btn:first-of-type { margin-left:auto; }
+.game-shell .refit-cargo-heading>strong { color:#f4d39b;font-size:13px;font-weight:500;white-space:nowrap; }
+@media(max-width:360px),(max-width:635px) and (orientation:landscape) {
+  .game-shell .refit-cargo-heading svg { display:none; }
+}
+.game-shell.page-refit .refit-cargo-panel .refit-cargo-heading { background-color:#101c29; }
 .game-shell .refit-cargo-grid { padding:12px 10px; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item>.item-tile { cursor:pointer;touch-action:manipulation; }
 .game-shell .refit-cargo-grid .cargo-grid>.cargo-grid-item { touch-action:manipulation; }
@@ -59,6 +66,33 @@
 }
 .game-shell .refit-dismantle:is(:hover,:focus-visible):enabled { background:#443327;color:#ffdda0;border-color:#d1a56d; }
 .game-shell .refit-selected>.refit-blocked { padding:7px 14px;margin:0;background:#2c2926;font-size:11px; }
+/* Batch selection stays on the physical grid. The right panel identifies
+   duplicate modules by the coordinates of their individual instances. */
+.refit-batch-summary>header {
+  display:flex;align-items:center;justify-content:space-between;padding:15px;
+  background:linear-gradient(110deg,#3b3127,#172631);border-bottom:1px solid #806a4a;color:#eacb96;
+}
+.refit-batch-summary h2 { display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500; }
+.refit-batch-summary>header>span { font-size:13px; }
+.refit-batch-summary>p { padding:12px 15px;color:#a9bec8;line-height:1.6;font-size:13px;margin:0; }
+.refit-batch-empty { display:grid;justify-items:center;gap:14px;padding:clamp(16px,10dvh,95px) 8px;color:#8ca1ac;font-size:13px; }
+.refit-batch-list,.refit-batch-yields { margin:0;list-style:none;padding:0; }
+.refit-batch-list li,.refit-batch-yields li { display:flex;align-items:center;gap:10px;min-width:0;padding:8px 13px;font-size:13px; }
+.refit-batch-list li { background:linear-gradient(95deg,var(--rarity-bg),#13212c);border-block-start:1px solid #7695a23d; }
+.refit-batch-list li>div { flex:1;min-width:0;overflow-wrap:anywhere; }
+.refit-batch-list strong { font-weight:500;color:var(--rarity-color); }
+.refit-batch-list small { display:block;margin-top:4px;color:#9cb1bd;font-size:11px; }
+.refit-batch-list li>svg { width:36px;height:36px;flex:none; }
+.game-shell .refit-batch-list .btn { flex:none;min-height:34px;padding-inline:8px;gap:4px;font-size:12px; }
+.modal.refit-batch-modal { width:min(100%,560px);padding:25px; }
+.modal.refit-batch-modal h2 { font-size:20px;margin:10px 0 14px; }
+.modal.refit-batch-modal h3 { margin:14px 0 8px;color:#eed6a5;font-size:14px;font-weight:500; }
+.modal.refit-batch-modal>p { margin:12px 0;color:#c3b69f;font-size:12px; }
+.refit-batch-modal .refit-batch-list { max-height:32dvh;overflow:auto;scrollbar-width:thin;border:1px solid #435764; }
+.refit-batch-yields { display:grid;grid-template-columns:repeat(auto-fit,minmax(156px,1fr));gap:4px; }
+.refit-batch-yields li { gap:7px;padding:6px 8px;color:#d1dedf;background:#0c1925aa; }
+.refit-batch-yields svg { width:25px;height:25px; }
+.refit-batch-yields b { margin-left:auto;color:#efd398;font:13px var(--mono); }
 .game-shell .refit-current-stats { display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:1px;background:#334952;margin:0;border-bottom:1px solid #3a5059; }
 .game-shell .refit-current-stats>div { min-width:0;padding:10px 13px;background:#14232c; }
 .game-shell .refit-current-stats dt { font-size:10px;line-height:1.5;color:#8fa7b0;margin-bottom:7px; }
@@ -133,7 +167,7 @@
   }
   .game-shell .refit-layout>.panel { overflow:clip; }
   .game-shell .refit-empty { min-height:200px; }
-  .game-shell .refit-cargo-heading { padding:13px 12px; }
+  .game-shell .refit-cargo-heading { padding:8px;gap:6px; }
   .game-shell .refit-cargo-grid { padding:13px 8px; }
   .game-shell .refit-material-ledger { padding-block:5px;margin-bottom:8px; }
   .game-shell .refit-material-row { flex-wrap:wrap;justify-content:center;padding-inline:2px;gap:3px 5px;font-size:10px; }
@@ -151,6 +185,28 @@
   .game-shell .refit-tracks { grid-template-columns:minmax(0,1fr); }
   .game-shell .refit-track { padding:14px; }
   .game-shell .refit-cargo-info { padding:18px 14px; }
+}
+@media(max-width:760px) and (orientation:portrait) {
+  .game-shell .refit-layout.is-batch { grid-template-rows:repeat(3,max-content); }
+  .game-shell .refit-layout.is-batch .refit-cargo-panel { display:contents; }
+  .game-shell .refit-layout.is-batch .refit-cargo-panel::before,
+  .game-shell .refit-layout.is-batch .refit-cargo-panel::after { display:none; }
+  .game-shell .is-batch .refit-cargo-grid { margin-top:-10px;background:#101b24; }
+  .modal.refit-batch-modal { padding:18px 14px; }
+}
+@media(max-height:540px) and (orientation:landscape) {
+  .modal.refit-batch-modal {
+    display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;
+    width:min(100%,720px);padding:12px;
+  }
+  .modal.refit-batch-modal>.eyebrow { display:none; }
+  .modal.refit-batch-modal h2 { grid-column:1/-1;margin:0 38px 0 0;font-size:17px;line-height:32px; }
+  .modal.refit-batch-modal h3,.modal.refit-batch-modal>p,.modal.refit-batch-modal .modal-actions { margin:0; }
+  .modal.refit-batch-modal .refit-batch-list { grid-row:2/6;max-height:60dvh; }
+  .modal.refit-batch-modal .refit-batch-yields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .refit-batch-yields li { gap:3px;padding:4px;font-size:11px; }
+  .refit-batch-yields svg { width:18px;height:18px; }
+  .refit-batch-modal .modal-actions>.btn { min-height:34px;padding-inline:4px;font-size:12px; }
 }
 
 .game-shell .unload-bar {

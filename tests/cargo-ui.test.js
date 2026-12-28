@@ -42,6 +42,36 @@ test('rotated irregular cargo draws only occupied tiles and retains the empty co
   assert.match(html,/grid-column:3\/span 2;grid-row:2\/span 2/);
 });
 
+test('batch selection marks only eligible equipment on occupied cells and keeps blocked items visible',()=>{
+  const items=[item('corner','reactor',0,0),item('chip','refit_optics',1,0),
+    item('rotated','reactor',3,0,1),item('spare','beam',5,0)];
+  const before=structuredClone(items);
+  const html=renderCargoGrid({items,interaction:'select',selectAction:'refit-batch-toggle',
+    selectableIds:['corner','rotated','spare'],selectedIds:['corner','rotated','chip','missing']});
+  assert.match(html,/cargo-batch-grid/);
+  const cards=html.match(/<button [^>]*data-action="refit-batch-toggle"[^]*?<\/button>/g);
+  assert.equal(cards.length,items.length);
+  const card=id=>cards.find(row=>row.includes(`data-module-id="${id}"`));
+  assert.equal((html.match(/aria-pressed="true"/g)||[]).length,2);
+  assert.equal((html.match(/class="cargo-batch-check"/g)||[]).length,2);
+  assert.match(card('corner'),/aria-pressed="true"[^]*cargo-batch-check" style="grid-column:1;grid-row:1"/);
+  assert.match(card('rotated'),/aria-pressed="true"[^]*cargo-batch-check" style="grid-column:2;grid-row:1"/);
+  assert.match(card('chip'),/aria-pressed="false"[^>]* disabled[^>]*aria-disabled="true"[^>]*grid-column:2\/span 1;grid-row:1\/span 1/);
+  assert.match(card('spare'),/aria-pressed="false"/);
+  assert.doesNotMatch(card('spare'),/disabled|cargo-batch-check/);
+  assert.deepEqual(items,before);
+});
+
+test('an empty batch allowlist disables every item while single selection remains unchanged',()=>{
+  const args={items:[item('a','beam',0,0)],interaction:'select',selectedId:'a'};
+  const batch=renderCargoGrid({...args,selectableIds:[]});
+  assert.match(batch,/aria-pressed="false"[^>]* disabled/);
+  assert.doesNotMatch(batch,/cargo-batch-check/);
+  const single=renderCargoGrid(args);
+  assert.match(single,/data-action="refit-select" data-module-id="a" aria-pressed="true"/);
+  assert.doesNotMatch(single,/cargo-batch-| disabled/);
+});
+
 test('cargo labels and instance identifiers cannot inject markup or attributes',()=>{
   const malicious='x"><img src=x onerror="alert(1)">';
   const html=renderCargoGrid({id:malicious,label:malicious,items:[item(malicious,'armor',0,0)],selectedId:malicious});

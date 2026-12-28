@@ -101,7 +101,7 @@ function ordinaryWeaponTable(){
   }).join('\n');
 }
 function refitDocumentation(){
-  let result=`\n\n## 装备改造与拆解\n\n「舰船 → 装备改造」显示共享货仓。选择一件货仓装备即可查看方向、当前等级、材料库存、逐项属性变化及拆解产物概率。在「已装备」列表内切换到对应舰船，点击「卸入货仓」会自动选中该件进行改造。遭遇期间或尚有待收取物品时不能操作。${NUMERIC_FAMILIES.length} 个常规数值系列、共 **${refittable.length} 件六档装备** 支持改造，每个方向独立为 **0–${MAX_ENHANCEMENT_LEVEL} 级**，一次升一级；不同方向可同时发展。扫描仪、AI、棱镜、维修机器人、武器挂件和 EMP 等特殊功能装备不支持强化。\n\n| 系列 | 可强化方向与每级效果 | 默认主材 | 默认辅材 |\n| --- | --- | --- | --- |\n`;
+  let result=`\n\n## 装备改造与拆解\n\n「装备改造」显示共享货仓。选择一件货仓装备即可查看方向、当前等级、材料库存、逐项属性变化及拆解产物概率。在「已装备」列表内切换到对应舰船，点击「卸入货仓」会自动选中该件进行改造。遭遇期间或尚有待收取物品时不能操作。${NUMERIC_FAMILIES.length} 个常规数值系列、共 **${refittable.length} 件六档装备** 支持改造，每个方向独立为 **0–${MAX_ENHANCEMENT_LEVEL} 级**，一次升一级；不同方向可同时发展。扫描仪、AI、棱镜、维修机器人、武器挂件和 EMP 等特殊功能装备不支持强化。\n\n| 系列 | 可强化方向与每级效果 | 默认主材 | 默认辅材 |\n| --- | --- | --- | --- |\n`;
   for(const [index,family]of NUMERIC_FAMILIES.entries()){
     const [primary,secondary]=REFIT_FAMILY_MATERIALS[family];
     result+=`| ${familyLabels[index]} | ${enhancementTracks(family).map(track=>`${track.label}：${track.description.replace(/。$/,'')}`).join('；')} | ${CATALOG[primary].name} | ${CATALOG[secondary].name} |\n`;
@@ -124,7 +124,7 @@ function refitDocumentation(){
     const values=yields.map(row=>`${percent(row.chance)} / ${range(row.min,row.max)}`);
     result+=`| ${definition.label} | ${values[0]} | ${values[1]} | ${values[2]||'—'} |\n`;
   }
-  result+=`\n回收结果由航程种子与装备实例确定，反复开关窗口或重载同一存档不会重掷。同一件装备可能没有产出，白、绿装备全部回收失败的概率为 7.5%。无论有无产出都会弹出拆解结果；回收原料进入暂存区。整理时可在货仓与暂存区之间来回移动物品，货仓满格时仍能合并同类原料。`;
+  result+=`\n回收结果由航程种子与装备实例确定，反复开关窗口或重载同一存档不会重掷。同一件装备可能没有产出，白、绿装备全部回收失败的概率为 7.5%。每件装备的回收种类上限等于装备占格数。若判定成功的种类超出上限，依次优先保留稳态晶核、主材、辅材。单件与批量拆解均直接将材料放入货仓，优先合并同类材料。点击「整理」可重排货仓，批量拆解时保留已选装备。`;
   return result;
 }
 function locationDocumentation(){

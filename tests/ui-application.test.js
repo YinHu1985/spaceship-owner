@@ -7,7 +7,7 @@ import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
 import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
-import {getRefitInfo} from '../src/refit.js';
+import {getRefitInfo,getBatchDismantleInfo} from '../src/refit.js';
 import {autoArrangeCargo,placeItem} from '../src/inventory.js';
 import {suggestedPlacement} from '../src/loadout-preview.js';
 import {buyShip,toggleEscort} from '../src/fleet.js';
@@ -1320,16 +1320,121 @@ test('choosing a fight from an event leads directly into preparation, with no pr
   app.destroy();
 });
 
-test('only confirmed leftovers in the loot buffer can be discarded, even after continuing a save',()=>{
-  const browser=browserFixture(),state=createGame(42),{click}=browser;
-  const keep=createOwnedItem(state,'refit_core',null,null,0,{quantity:3});
-  const leave=createOwnedItem(state,'refit_conductor',null,null,0,{quantity:2});
-  state.pendingLoot=[keep,leave];
+function mockLootLayout(browser){
   const find=browser.document.querySelector;
   const grid={parentElement:{},dataset:{},addEventListener(){},removeEventListener(){},
     querySelector:()=>({getBoundingClientRect:()=>({left:0,top:0,right:32,bottom:32,width:32,height:32})})};
   const elements={'.loot-layout':{},'.loot-choices':{},'#loot-cargo-grid':grid};
   browser.document.querySelector=selector=>elements[selector]||find(selector);
+}
+
+test('single recovery deposits new stacks, merges matching stacks and returns directly to the workshop',()=>{
+  for(const initial of [0,4]){
+    const browser=browserFixture(),state=createGame(42),{click}=browser,services=serviceFixture();
+    const [first,second]=state.items.filter(item=>item.x===null);
+    if(initial){
+      state.items.push(createOwnedItem(state,'refit_weave',null,null,0,{quantity:initial}));
+      assert.ok(autoArrangeCargo(state).ok);
+    }
+    const app=createGameApplication({...browser,...services,state,hasSave:true});
+    const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+    app.mount();click('continue-game');click('nav',{page:'refit'});
+    const writes=services.calls.saves,serial=state.nextId;
+    for(const item of [first,second]){
+      const action={moduleId:item.id};
+      click('refit-select',action);click('refit-dismantle',action);
+      assert.match(modal(),/回收材料自动放入货仓/);
+      click('refit-dismantle-confirm',action);
+      assert.equal(modal(),'');
+      assert.match(html(),/id="refit-cargo-grid"/);
+      assert.deepEqual(state.pendingLoot,[]);
+      assert.ok(!state.items.includes(item));
+      assert.deepEqual(state.items.filter(i=>i.type==='refit_weave').map(i=>i.quantity),[initial+2]);
+      assert.equal(state.nextId,serial+(initial?0:1));
+    }
+    assert.equal(services.calls.saves,writes+2);
+    assert.match(state.log[0].message,/未回收/);
+    app.destroy();
+  }
+});
+
+test('batch recovery toggles physical cargo, reviews one combined yield, and deposits it only once',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser,services=serviceFixture();
+  const [first,second]=state.items.filter(item=>item.x===null);
+  const installed=state.items.find(item=>item.x!==null);
+  const protectedItem=createOwnedItem(state,'cannon',null,null,0,{protected:true});
+  const material=createOwnedItem(state,'refit_core',null,null,0,{quantity:3});
+  state.items.push(protectedItem,material);
+  assert.ok(autoArrangeCargo(state).ok);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+  const toggle=item=>click('refit-batch-toggle',{moduleId:item.id});
+  const selected=()=>html().match(/class="cargo-batch-check"/g)?.length||0;
+  app.mount();click('continue-game');click('nav',{page:'refit'});
+  click('refit-select',{moduleId:first.id});
+  const before=structuredClone(state),writes=services.calls.saves;
+  click('refit-batch-start');
+  assert.match(html(),/id="refit-cargo-grid"[^>]*cargo-batch-grid/);
+  assert.match(html(),/data-action="cargo-arrange"/);
+  assert.doesNotMatch(html(),/data-action="(?:refit-enhance|refit-dismantle|unload-equipped)"/);
+  assert.match(html(),/data-action="refit-batch-review"[^>]*disabled/);
+  for(const item of [installed,protectedItem,material])toggle(item);
+  assert.equal(selected(),0);
+  toggle(first);toggle(second);toggle(first);
+  assert.equal(selected(),1);
+  click('refit-batch-cancel');
+  assert.match(html(),/refit-selected-header/);
+  click('refit-batch-start');toggle(first);toggle(second);
+  assert.equal(selected(),2);
+  const expected=getBatchDismantleInfo(state,[first.id,second.id]).yields;
+  click('refit-batch-confirm');
+  assert.equal(modal(),'');
+  click('refit-batch-review');
+  assert.match(modal(),/拆解 2 件装备？[^]*钢质装甲板[^]*高爆导弹发射器[^]*回收材料[^]*复合纤维[^]*×2/);
+  assert.match(modal(),/自动放入货仓/);
+  toggle(second);
+  click('close-modal');
+  assert.equal(selected(),2);
+  assert.deepEqual(state,before);
+  assert.equal(services.calls.saves,writes);
+  click('cargo-arrange');
+  assert.equal(selected(),2);
+  click('refit-batch-review');click('refit-batch-confirm');
+  assert.equal(modal(),'');
+  assert.equal(state.pendingLoot.length,0);
+  assert.deepEqual(state.items.filter(i=>i.type==='refit_weave').map(({type,quantity:count})=>({type,count})),expected);
+  assert.ok(!state.items.some(i=>[first.id,second.id].includes(i.id)));
+  assert.match(html(),/复合纤维<\/span><b>2<\/b>/);
+  assert.match(html(),/data-action="cargo-arrange"/);
+  assert.doesNotMatch(html(),/cargo-batch-grid/);
+  const after=structuredClone(state);
+  click('refit-batch-confirm');
+  assert.equal(services.calls.saves,writes+2);
+  assert.deepEqual(state,after);
+  app.destroy();
+});
+
+test('closing the workshop abandons its batch without consuming cargo',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();click('continue-game');click('nav',{page:'refit'});
+  const before=structuredClone(state);
+  click('refit-batch-start');
+  click('refit-batch-toggle',{moduleId:state.items.find(item=>item.x===null).id});
+  click('nav',{page:'catalog'});click('catalog-return');
+  assert.match(browser.roots.app.innerHTML,/已选 1 件/);
+  click('service-return');click('nav',{page:'refit'});
+  assert.doesNotMatch(browser.roots.app.innerHTML,/cargo-batch-grid/);
+  assert.deepEqual(state,before);
+  app.destroy();
+});
+
+test('only confirmed leftovers in the loot buffer can be discarded, even after continuing a save',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const keep=createOwnedItem(state,'refit_core',null,null,0,{quantity:3});
+  const leave=createOwnedItem(state,'refit_conductor',null,null,0,{quantity:2});
+  state.pendingLoot=[keep,leave];
+  mockLootLayout(browser);
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
   const modal=()=>browser.roots['modal-root'].innerHTML;
   app.mount();click('continue-game');
@@ -1429,5 +1534,45 @@ test('merging material stacks in the hangar never increases a staged sale on ret
   assert.equal(state.items.find(i=>i.id===one.id).quantity,7);
   stageTrade(browser,one.id,'sell');
   assert.match(html(),/出售 7/);
+  app.destroy();
+});
+
+test('the yard repairs the selected ship or the entire fleet without changing the pilot',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click}=browser;
+  state.credits=20000;state.scrap=500;
+  state.fleet.parts.guardian=3;state.fleet.parts.phase=3;
+  const flagship=state.ship,wing=buyShip(state,'guardian').shipId,standby=buyShip(state,'phase').shipId;
+  toggleEscort(state,wing);
+  state.hull=119;
+  state.fleet.ships[0].hull=118;
+  state.fleet.ships[1].hull=117;
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');click('visit-facility',{facility:'yard'});
+  const credits=state.credits,saves=services.calls.saves;
+  click('select-ship',{shipId:wing});
+  assert.match(html(),/维修本舰<small>3 信用点/);
+  browser.document.emit('change',{target:{matches:q=>q==='select[data-ship-picker]',dataset:{},value:standby}});
+  assert.match(html(),/维修本舰<small>4 信用点/);
+  assert.match(html(),/一键全修<small>9 信用点/);
+  click('nav',{page:'upgrade'});
+  assert.ok(html().includes(`value="${standby}" selected`));
+  click('select-ship',{shipId:wing});click('service-return');
+  assert.ok(html().includes(`value="${standby}" selected`));
+  click('repair',{shipId:wing});
+  assert.equal(state.credits,credits);
+  click('repair',{shipId:standby});
+  assert.equal(state.fleet.ships[1].hull,120);
+  assert.equal(state.fleet.ships[0].hull,118);
+  assert.equal(state.hull,119);
+  assert.match(html(),/一键全修<small>5 信用点/);
+  click('repair-all');click('repair-all');
+  assert.equal(state.hull,120);
+  assert.equal(state.fleet.ships[0].hull,120);
+  assert.match(html(),/data-action="repair-all"[^>]*disabled/);
+  assert.equal(state.credits,credits-9);
+  assert.equal(state.ship,flagship);
+  assert.deepEqual(state.fleet.wingIds,[wing]);
+  assert.equal(services.calls.saves,saves+2);
   app.destroy();
 });

@@ -2,7 +2,8 @@
 import {CATALOG,RARITIES} from './catalog.js';
 import {resolveItem} from './equipment.js';
 import {createOwnedItem,canAllocateItems} from './item-instances.js';
-import {itemQuantity} from './material-stacks.js';
+import {getCargoItems,getCargoSize,packCargo} from './cargo.js';
+import {canStackMaterial,itemQuantity,MAX_MATERIAL_QUANTITY} from './material-stacks.js';
 import {rng} from './random.js';
 import {clearWeaponBinding} from './weapon-bindings.js';
 import {MATERIAL_TYPES,MATERIAL_DEFINITIONS,MAX_ENHANCEMENT_LEVEL,REFIT_FAMILY_MATERIALS,enhancementTracks} from './refit-data.js';
@@ -53,6 +54,24 @@ function salvageYields(def){
   return rows.map(row=>({...row,name:CATALOG[row.type].name}));
 }
 
+// Keep seeded draws in their original order. Compact modules can recover at
+// most one material type per cell, with cores first, then primary, then secondary.
+function recoveryOrder(item,rows){
+  if(rows.length<=item.shape.length)return rows;
+  return rows.sort((a,b)=>Number(b.type==='refit_core')-Number(a.type==='refit_core'));
+}
+
+function dismantleBlock(commonReason,item){
+  if(commonReason)return commonReason;
+  if(!item)return '没有找到这件装备。';
+  if(item.protected||item.untradeable)return '这件专属或受保护物品不能拆解。';
+  return item.cargoOnly?'货物和改造原料不能拆解。':'';
+}
+
+export function canDismantle(state,instance){
+  return !!instance&&state.items.includes(instance)&&!dismantleBlock(operationReason(state,instance),resolveItem(instance));
+}
+
 export function getRefitInfo(state,id){
   const instance=state.items?.find(item=>item.id===id)||null,item=instance?resolveItem(instance):null;
   const commonReason=operationReason(state,instance),definitions=item?enhancementTracks(item.family):[],counts=materialCounts(state);
@@ -64,8 +83,9 @@ export function getRefitInfo(state,id){
     const trackReason=reason||(maxed?'该方向已达到改造上限。':costs.some(cost=>cost.owned<cost.count)?'货仓内的改造原料不足。':'');
     return {...definition,level,maxLevel:MAX_ENHANCEMENT_LEVEL,ok:!trackReason,reason:trackReason,costs,before:item,after,changes:changesBetween(item,after)};
   });
-  const dismantleReason=commonReason||(!item?'没有找到这件装备。':item.protected||item.untradeable?'这件专属或受保护物品不能拆解。':item.cargoOnly?'货物和改造原料不能拆解。':'');
-  return {item,instance,eligible:!reason,reason,tracks,dismantle:{ok:!dismantleReason,reason:dismantleReason,yields:item?salvageYields(item):[]}};
+  const dismantleReason=dismantleBlock(commonReason,item);
+  const yields=item?recoveryOrder(item,salvageYields(item)):[];
+  return {item,instance,eligible:!reason,reason,tracks,dismantle:{ok:!dismantleReason,reason:dismantleReason,yields}};
 }
 
 export function enhanceItem(state,id,track){
@@ -95,20 +115,93 @@ export function enhanceItem(state,id,track){
   return {ok:true,message,id,track,level:option.level+1,before:option.before,after:option.after,consumed};
 }
 
-export function dismantleItem(state,id){
-  const info=getRefitInfo(state,id);if(!info.dismantle.ok)return fail(info.dismantle.reason);
-  const random=rng(`${state.seed}:${id}:dismantle-v1`),yields=[];
-  for(const possible of info.dismantle.yields){
+// Roll each physical instance independently. Reordering the batch or opening
+// another preview must never change what an individual module returns.
+function addSalvage(seed,item,totals){
+  const random=rng(`${seed}:${item.id}:dismantle-v1`),rolled=[];
+  for(const possible of salvageYields(item)){
     if(random()>=possible.chance)continue;
-    yields.push({type:possible.type,count:possible.min+Math.floor(random()*(possible.max-possible.min+1))});
+    const count=possible.min+Math.floor(random()*(possible.max-possible.min+1));
+    rolled.push({type:possible.type,count});
   }
-  if(!canAllocateItems(state,yields.length))return fail('无法创建原料实例，请重新载入存档。');
-  const materials=yields.map(({type,count})=>createOwnedItem(state,type,null,null,0,{quantity:count}));
-  state.items=state.items.filter(item=>item.id!==id);
-  clearWeaponBinding(state,id);
-  state.pendingLoot=[...(state.pendingLoot||[]),...materials];
+  for(const {type,count} of recoveryOrder(item,rolled).slice(0,item.shape.length)){
+    totals.set(type,(totals.get(type)||0)+count);
+  }
+}
+
+// Plan the entire deposit against the cargo left after removing the selection.
+// Nothing moves, and even a partial merge consumes no new instance ID.
+function planRecovery(state,selected,yields){
+  const fixed=getCargoItems(state).filter(item=>!selected.has(item.id));
+  const merges=[],slots=[];
+  for(const {type,count} of yields){
+    let remaining=count;
+    for(const target of fixed){
+      if(!canStackMaterial(target,{type}))continue;
+      const current=itemQuantity(target),added=Math.min(remaining,MAX_MATERIAL_QUANTITY-current);
+      merges.push({target,quantity:current+added});
+      remaining-=added;
+      if(!remaining)break;
+    }
+    if(remaining)slots.push({id:type,type,quantity:remaining});
+  }
+  if(!canAllocateItems(state,slots.length))return {reason:'无法创建原料实例，请重新载入存档。'};
+  const placements=slots.length?packCargo(slots,getCargoSize(state),fixed):[];
+  if(!placements)return {reason:'货仓空间不足，无法放入全部回收材料。'};
+  return {merges,slots,placements};
+}
+
+function planDismantle(state,ids){
+  const reject=reason=>({ok:false,reason,items:[],yields:[]});
+  if(!Array.isArray(ids)||!ids.length)return reject('请选择要拆解的装备。');
+  const selected=new Set(ids),owned=new Map(),totals=new Map();
+  if(selected.size!==ids.length)return reject('同一件装备不能重复拆解。');
+  for(const instance of state.items){
+    if(!selected.has(instance.id))continue;
+    if(owned.has(instance.id))return reject('装备编号重复，请重新载入存档。');
+    const item=resolveItem(instance);
+    const reason=dismantleBlock(operationReason(state,instance),item);
+    if(reason)return reject(reason);
+    owned.set(instance.id,instance);
+    addSalvage(state.seed,item,totals);
+  }
+  if(owned.size!==ids.length)return reject(ids.length===1?operationReason(state,null):'所选装备已变化，请重新选择。');
+  const yields=Array.from(totals,([type,count])=>({type,count}));
+  const storage=planRecovery(state,selected,yields);
+  if(storage.reason)return reject(storage.reason);
+  return {ok:true,reason:'',items:ids.map(id=>owned.get(id)),yields,storage};
+}
+
+export function getBatchDismantleInfo(state,ids){
+  const {ok,reason,items,yields}=planDismantle(state,ids);
+  return {ok,reason,items,yields};
+}
+
+function commitDismantle(state,ids,single){
+  const {ok,reason,items,yields,storage}=planDismantle(state,ids);
+  if(!ok)return fail(reason);
+  const selected=new Set(ids);
+  const {merges,slots,placements}=storage;
+  const created=slots.map(({type,quantity},index)=>{
+    const {cargoX,cargoY}=placements[index];
+    return {...createOwnedItem(state,type,null,null,0,{quantity}),cargoX,cargoY};
+  });
+  state.items=state.items.filter(item=>!selected.has(item.id));
+  for(const {target,quantity} of merges)target.quantity=quantity;
+  state.items.push(...created);
+  for(const id of selected)clearWeaponBinding(state,id);
+  const materials=[...merges.map(({target})=>target),...created];
   const recovered=yields.map(({type,count})=>`${MATERIAL_DEFINITIONS[type].name} ×${count}`).join('、');
-  const message=`已拆解${info.item.name}。${materials.length?`回收${recovered}，请选择装入货仓或暂存。`:'未回收到可用原料。'}`;
+  const subject=single?CATALOG[items[0].type].name:` ${items.length} 件装备`;
+  const message=`已拆解${subject}。${materials.length?`回收${recovered}，已自动放入货仓。`:'未回收到可用原料。'}`;
   log(state,message);
-  return {ok:true,message,dismantled:id,materials,yields,receipt:true,income:{credits:0,scrap:0}};
+  return {ok:true,message,dismantled:single?ids[0]:[...ids],materials,yields};
+}
+
+export function dismantleItems(state,ids){
+  return commitDismantle(state,ids,false);
+}
+
+export function dismantleItem(state,id){
+  return commitDismantle(state,[id],true);
 }

@@ -131,6 +131,35 @@ test('one material ledger precedes both workshop panels regardless of the select
   }
 });
 
+test('workbench sorting repacks cargo and keeps single and batch selections attached to their modules', () => {
+  const {state,ui,actions}=fixture();
+  const modules=state.items.filter(item=>item.x===null);
+  const installed=structuredClone(state.items.filter(item=>item.x!==null));
+  const chosen=modules[0];
+  ui.page='refit';
+  actions['refit-select']({dataset:{moduleId:chosen.id}});
+  const view=()=>renderRefit(state,{selectedId:ui.refitSelected,batch:ui.refitBatch});
+  const sort=()=>{
+    const header=view().match(/<header class="refit-cargo-heading">[^]*?<\/header>/)?.[0]||'';
+    assert.match(header,/data-action="cargo-arrange"[^>]*aria-label="整理货仓"[^>]*>整理</);
+    chosen.cargoY=5;
+    actions['cargo-arrange']();
+    assert.ok(chosen.cargoY<5);
+    assert.deepEqual(state.items.filter(item=>item.x!==null),installed);
+  };
+  sort();
+  assert.equal(ui.refitSelected,chosen.id);
+  assert.match(view(),/refit-selected-header/);
+  actions['refit-batch-start']();
+  for(const item of modules)actions['refit-batch-toggle']({dataset:{moduleId:item.id}});
+  sort();
+  assert.deepEqual(ui.refitBatch,modules.map(item=>item.id));
+  const html=view();
+  assert.equal(html.match(/class="cargo-batch-check"/g)?.length,modules.length);
+  for(const item of modules)assert.ok(html.includes(`第 ${item.cargoY+1} 行 · 第 ${item.cargoX+1} 列`));
+  assert.doesNotMatch(buttons(html,'refit-batch-review')[0],/disabled/);
+});
+
 test('only the selected equipment header offers dismantling and the confirmation previews recovery', () => {
   const {state, item, actions, confirmations} = fixture();
   assert.ok(toCargo(state,item.id).ok);
