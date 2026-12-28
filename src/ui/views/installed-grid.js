@@ -38,7 +38,7 @@ export function renderInstalledGrid({state,stats=computeStats(state),selectedId,
   const selected=!preview&&!inspection&&modules.find(item=>item.id===selectedId);
   return renderSlotGrid({
     id:preview?undefined:inspection?'trade-installed-grid':'ship-grid',columns,rows,
-    label:preview?preview:inspection?'已装备 · 主格仓只读':'主格仓',className:'ship-grid',kind:preview?'scan':inspection?'inspection':'ship',
+    label:preview?preview:inspection?'已装备 · 选择模块查看或卸下':'主格仓',className:'ship-grid',kind:preview?'scan':inspection?'inspection':'ship',
     cellClass:'grid-cell',cellTag:preview||inspection?'span':'button',cellLabel:'装配格',
     unavailable:(x,y)=>!isCellAvailable(state,x,y),items,
     overlays:renderSynergyConnections(synergy,columns,rows)+(selected?rotationControl(selected):''),

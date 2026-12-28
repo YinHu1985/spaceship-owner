@@ -112,7 +112,10 @@ test('expanding each real ship retains all equipment and cargo in place',()=>{
     const before=structuredClone(state.items);
     state.credits=100000;state.scrap=1000;state.fleet.parts[hullType]=20;
     for(let level=1;level<=3;level++){
-      assert.ok(upgrade(state,'grid').ok);
+      const previous=hullRows(hullType,level-1);
+      for(const [y,row] of hullRows(hullType,level).entries())for(let x=0;x<8;x++){
+        if(row[x]==='#'&&previous[y]?.[x]!=='#')assert.ok(upgrade(state,'grid',y*8+x).ok);
+      }
       assert.equal(state.ship.gridHeight,hullRows(hullType,level).length);
       assert.deepEqual(state.items,before);
       assert.ok(validateState(structuredClone(state)));

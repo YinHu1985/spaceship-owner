@@ -52,6 +52,7 @@
   }
   .game-shell.page-hangar .deck-heading h2 { gap:4px;font-size:12px;letter-spacing:0;white-space:nowrap; }
   .game-shell.page-hangar .deck-heading svg { width:15px; }
+  .game-shell.page-hangar .deck-expand svg { display:none; }
   .game-shell.page-hangar .deck-capacity { font-size:10px; }
   .game-shell.page-hangar .deck-capacity b { font-size:12px; }
   .game-shell.page-hangar .bay-deck :is(.deck-toolbar,.cargo-deck-controls) {
@@ -89,6 +90,7 @@
     gap:3px;
   }
   .game-shell.page-hangar .bay-deck .context-help { padding:0; }
+  .game-shell.page-hangar .bay-deck .cancel-swap { gap:0; }
   .game-shell.page-hangar .bay-deck :is(.hangar-inspect,.hangar-pan) {
     background:#14242b;
     color:#a6d6cc;
@@ -111,16 +113,25 @@
   .game-shell.page-hangar .bay-decks:has(.hangar-pan input:checked) .slot-grid-scroll {
     box-shadow:inset 0 0 0 2px #8fc7be;
   }
+  @container equipment (max-width:910px) {
+    .game-shell.page-hangar .main-deck:has(.deck-actions) .deck-capacity,
+    .game-shell.page-hangar .deck-heading:has(.cancel-swap) .deck-capacity { display:none; }
+  }
   @container equipment (max-width:830px) {
     .game-shell.page-hangar .bay-deck .btn:not([data-action=rotate]) svg,
     .game-shell.page-hangar .deck-actions [data-action=rotate] span,
     .game-shell.page-hangar .deck-toolbar:has(.deck-actions) .context-help { display:none; }
   }
   @container equipment (max-width:690px) {
+    .game-shell.page-hangar .deck-heading { gap:2px;padding:0 2px; }
     .game-shell.page-hangar .deck-heading svg,
-    .game-shell.page-hangar .main-deck:has(.deck-actions) .deck-capacity,
-    .game-shell.page-hangar .cargo-deck:has([data-action=contracts]) .deck-capacity { display:none; }
+    .game-shell.page-hangar .bay-deck .deck-capacity,
+    .game-shell.page-hangar .cancel-swap span { display:none; }
     .game-shell.page-hangar .bay-deck :is(.btn,.hangar-inspect,.hangar-pan) { padding:0 4px; }
+  }
+  @container equipment (max-width:544px) {
+    .game-shell.page-hangar .main-deck:has(.deck-actions) h2,
+    .game-shell.page-hangar .deck-heading:has(.cancel-swap) h2 { display:none; }
   }
 
   /* Keep the toolbar and both scroll positions while comparing a module.

@@ -103,6 +103,35 @@ test('arena excludes the campaign formation from the runtime and HUD',()=>{
   controller.destroy();
 });
 
+test('arena flight choices survive changing opponents and apply when the paid duel starts', () => {
+  for(const auto of [true,false]){
+    const {state,ui,calls,controller}=fixture({arena:true});
+    const actions=createBattleActions({battle:controller,getUI:()=>ui});
+    const entry=ARENA_OPPONENTS[1], choice={dataset:{opponent:entry.id}};
+    const credits=state.credits;
+    actions['flight-mode']({dataset:{mode:'manual'}});
+    actions['flight-mode']({dataset:{mode:'auto'}});
+    actions['flight-speed']({dataset:{speed:'4'}});
+    assert.equal(ui.battleSpeed,4);
+    if(!auto){
+      actions['flight-mode']({dataset:{mode:'manual'}});
+      assert.equal(ui.battleSpeed,1);
+      actions['flight-speed']({dataset:{speed:'4'}});
+      assert.equal(ui.battleSpeed,1,'manual flight ignores speed changes');
+    }
+    actions['arena-select'](choice);
+    assert.equal(ui.arenaOpponentId,entry.id);
+    assert.equal(state.credits,credits);
+    assert.equal(calls.runtimes.length,0);
+    assert.equal(actions['arena-start'](choice),true);
+    assert.equal(state.credits,credits-entry.fee);
+    const snapshot=calls.runtimes[0].snapshot();
+    assert.equal(snapshot.autopilot,auto);
+    assert.equal(snapshot.speedMultiplier,auto?4:1);
+    controller.destroy();
+  }
+});
+
 test('a paid duel uses a full simulation ship, resumes from the menu and settles only once', () => {
   const {state,ui,calls,controller,menu}=fixture({arena:true});
   const actions=createBattleActions({battle:controller}), entry=ARENA_OPPONENTS[0];

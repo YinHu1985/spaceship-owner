@@ -10,7 +10,7 @@ function chartButtons(state, options) {
     .map(([button, id]) => [id, button]));
 }
 
-test('only eligible destinations have a survey lens and each retains one functional marker', () => {
+test('only eligible destinations have a survey lens and each category has its own anchor', () => {
   const state = createGame(92, {mode:'single', sectorSize:80, pressure:{preset:'off'}});
   const before = structuredClone(state);
   const buttons = chartButtons(state);
@@ -19,10 +19,13 @@ test('only eligible destinations have a survey lens and each retains one functio
   assert.equal(buttons.size, state.map.nodes.length);
   for (const node of state.map.nodes) {
     const button = buttons.get(node.id);
-    assert.equal((button.match(/class="starmap-marker"/g) || []).length, 1);
+    const anchors=[...button.matchAll(/data-chart-signal="(\w+)"/g)].map(match=>match[1]);
+    assert.equal(anchors.length,new Set(anchors).size);
+    assert.equal(anchors.includes('fleet'),node.id===state.map.currentId);
+    assert.equal(anchors.includes('landmark'),['station','gate'].includes(node.type));
     if (locations.includes(node)) {
       assert.match(button, /investigation-site/);
-      assert.match(button, /class="starmap-marker" data-investigation="ready"/);
+      assert.match(button, /data-chart-signal="survey" data-investigation="ready"/);
       assert.match(button, /aria-label="[^"]*可调查/);
     } else {
       assert.doesNotMatch(button, /调查|investigation-site|data-investigation=/);
@@ -51,9 +54,46 @@ test('a survey site keeps the ship, contract and occupation indicators on separa
   state.day = 51;
   state.npcs.steps = 50;
   const button = chartButtons(state, {contractTarget:site.id}).get(site.id);
-  assert.match(button, /class="starmap-player-pip"/);
+  assert.match(button, /class="starmap-player-pip" data-chart-signal="fleet"/);
   assert.match(button, /class="contract-pin"/);
   assert.match(button, /class="starmap-occupation occupied"/);
   assert.match(button, /data-investigation="blocked"/);
   assert.doesNotMatch(button, /，可调查/);
+});
+
+test('a port, gate, hostile patrol and survey use distinct signals that clear independently',()=>{
+  const state=createGame(42,{pressure:{preset:'off'}});
+  const site=state.map.nodes.find(node=>node.type==='combat');
+  Object.assign(site,{patrolMode:'once',investigationMode:'once'});
+  const buttons=chartButtons(state,{readOnly:true});
+  for(const [type,signal] of [['station','signal-port'],['gate','signal-gate']]){
+    const node=state.map.nodes.find(n=>n.type===type);
+    assert.ok(buttons.get(node.id).includes(signal));
+  }
+  assert.match(buttons.get(site.id),/signal-enemy[^]*signal-survey/);
+  Object.assign(site,{cleared:true,lastActivityDay:state.day});
+  const surveyed=chartButtons(state).get(site.id);
+  assert.match(surveyed,/signal-survey/);
+  assert.doesNotMatch(surveyed,/signal-enemy|有敌舰/);
+  site.lastInvestigationDay=state.day;
+  assert.doesNotMatch(chartButtons(state).get(site.id),/signal-enemy|signal-survey|可调查/);
+  site.cleared=false;
+  const guard=chartButtons(state).get(site.id);
+  assert.match(guard,/signal-enemy/);
+  assert.doesNotMatch(guard,/signal-survey/);
+});
+
+test('friendly and enemy fleets can share a star with a survey or a blockaded port',()=>{
+  const state=createGame(42,{pressure:{preset:'custom',graceSteps:1,intervalSteps:1}});
+  const home=state.map.currentId;
+  const mixed=state.map.nodes.find(n=>n.patrolMode==='once'&&n.investigationMode==='repeat');
+  state.map.currentId=mixed.id;
+  const layers=id=>[...chartButtons(state).get(id).matchAll(/data-chart-signal="(\w+)"/g)].map(m=>m[1]).sort();
+  assert.deepEqual(layers(mixed.id),['fleet','hostile','survey']);
+  const flight=chartButtons(state,{travel:{fromId:mixed.id,toId:home}});
+  assert.doesNotMatch(flight.get(mixed.id),/signal-fleet/);
+  assert.match(flight.get(mixed.id),/signal-enemy[^]*signal-survey/);
+  state.map.currentId=home;state.day=41;state.npcs.steps=40;
+  assert.deepEqual(layers(home),['fleet','hostile','landmark']);
+  assert.match(renderMapLegend(),/我方舰队.*敌方舰队/s);
 });

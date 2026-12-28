@@ -63,15 +63,72 @@
 .hull-bay-diagram .hull-bay-outline { height:65px; }
 .hull-bay-diagram b { color:#c8d9d5;font-size:13px; }
 .hull-bay-diagram span { display:block;margin-top:4px;color:#e6c483;font-size:11px;line-height:1.5; }
-.bay-expansion {
-  display:flex;justify-content:space-evenly;align-items:flex-start;
-  margin-top:15px;padding:14px 0;background:#0f202b;color:#a8bfc1;
+/* The yard and the bay headers open the same single-purchase quote. */
+.game-shell .btn.deck-expand {
+  min-height:32px;padding:0 10px;gap:5px;color:#eac988;font-size:13px;letter-spacing:0;
 }
-.bay-expansion figure { margin:0;display:grid;gap:9px;justify-items:center; }
-.bay-expansion figcaption { font-size:12px; }
-.bay-expansion strong { margin-left:4px;font-size:14px;color:#e8d2a2; }
-.bay-expansion .hull-bay-outline { width:80px;height:auto; }
-.bay-expansion>svg { align-self:center; }
+.game-shell .deck-expand svg { color:inherit; }
+.capacity-card .bay-price {
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:13px 0;border-top:1px solid #485960;
+}
+.capacity-card h2+.bay-price { margin-top:15px; }
+.bay-price>div { display:grid;gap:5px; }
+.bay-price strong { color:#d1dcdb;font-size:13px;font-weight:500; }
+.bay-price small { color:#eac988;font-size:12px; }
+.modal.expansion-modal { width:360px;padding:23px; }
+.modal.expansion-modal:has(.expansion-map) { width:630px; }
+.expansion-layout:has(.expansion-map) {
+  display:grid;grid-template-columns:minmax(0,327px) minmax(0,1fr);gap:22px;align-items:center;
+}
+.expansion-map { min-width:0; }
+.expansion-map .slot-grid-scroll { max-height:calc(100dvh - 104px);overflow:auto;overscroll-behavior:contain; }
+.expansion-map .slot-grid>.slot-cell.unavailable { background:#0d151d;border:0; }
+.expansion-map .slot-grid>.slot-cell::after { display:none; }
+.expansion-map .slot-item,.expansion-map .slot-item * { pointer-events:none!important; }
+.bay-cell {
+  display:grid;place-items:center;z-index:1;padding:0;
+  background:#183c3f;color:#a0e8d9;border:1px dashed #77bdad;
+}
+.bay-cell:hover { background:#275253;border-style:solid; }
+.bay-cell:focus-visible { outline-offset:-3px; }
+.bay-cell[aria-pressed=true] { border:2px solid #ffebba;color:#281f11;background:#e8c284; }
+.expansion-info { min-width:0;display:grid;gap:10px; }
+.expansion-info .eyebrow { color:#8abeb9;margin:0 32px 0 0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis; }
+.expansion-info h2 { font-size:19px; }
+.expansion-total { display:flex;align-items:center;gap:8px;font-size:16px;color:#bbcdce; }
+.expansion-total strong { color:#a2e4ce; }
+.expansion-info p { color:#aabac3;font-size:13px;line-height:1.6; }
+.expansion-quote { display:grid;gap:8px;border-block:1px solid #485960;padding:12px 0;font-size:13px; }
+.expansion-quote strong { font-weight:500;color:#efd097; }
+.expansion-quote span { display:flex;align-items:center;justify-content:space-between;color:#b6c6c9; }
+.expansion-quote b { font-family:var(--mono,monospace); }
+@media(max-width:610px) and (orientation:portrait) {
+  .modal.expansion-modal { padding:16px 10px; }
+  .modal.expansion-modal .modal-close { top:6px;right:6px; }
+  .modal.expansion-modal:has(.expansion-map) { width:350px; }
+  .expansion-layout:has(.expansion-map) { grid-template-columns:minmax(0,1fr);gap:10px; }
+  .expansion-info { gap:7px;grid-template-columns:1fr 1fr; }
+  .expansion-info .eyebrow,.expansion-info p,.expansion-quote { grid-column:1/-1; }
+  .expansion-info h2 { grid-column:1;font-size:16px; }
+  .expansion-total { grid-column:2;justify-content:flex-end;font-size:14px; }
+  .expansion-map { grid-row:2; }
+  .expansion-map .slot-grid-scroll { max-height:calc(100dvh - 332px); }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  .modal.expansion-modal { padding:12px; }
+  .expansion-layout:has(.expansion-map) { grid-template-columns:minmax(0,327px) minmax(185px,1fr);gap:12px; }
+  .expansion-info { gap:7px; }
+  .expansion-info .btn { min-height:34px; }
+  .expansion-map .slot-grid-scroll { max-height:calc(100dvh - 48px); }
+  .expansion-quote { gap:5px;padding:7px 0; }
+  .expansion-info p { font-size:12px;line-height:1.4; }
+  .game-shell .capacity-card .bay-price { padding:6px 0; }
+  .game-shell .capacity-card h2+.bay-price { margin-top:5px; }
+  .game-shell .capacity-card .bay-price .btn { margin:auto 0;min-height:32px;padding:0 5px; }
+  .game-shell .capacity-card .bay-price .btn svg { display:none; }
+  .bay-price strong { font-size:12px; }
+}
 .game-shell .upgrade-cost .upgrade-parts { width:100%;padding-top:5px; }
 .game-shell .upgrade-cost .cost-short small { color:inherit; }
 

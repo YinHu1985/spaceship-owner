@@ -4,7 +4,7 @@ import { investigate } from '../src/investigation.js';
 import {
   createGame,CATALOG,getShape,getCargoSize,isCellAvailable,canPlace,placeItem,toCargo,computeStats,
   moveTo,completeBattle,escapeEncounter,getShop,transact,quoteTrade,upgrade,newSector,saveGame,loadGame,
-  SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot,discardPendingLoot,
+  SAVE_KEY,validateState,getUpgradeInfo,generateMap,collectLoot,discardPendingLoot,canExpandCell,
 } from '../src/game.js';
 
 test('starter modules fit and cargo provides no active attributes',()=>{
@@ -84,19 +84,20 @@ test('failed escape cannot be retried indefinitely',()=>{
 test('global upgrades consume resources and sector transition requires gate',()=>{
   const s=createGame(42);s.credits=10000;s.scrap=1000;
   const type=s.ship.hullType;
-  s.fleet.parts[type]=5; // Three bay expansions and a structural upgrade.
-  for(const usable of [28,36,44,52]){
-    if(usable!==28){
-      const cost=getUpgradeInfo(s,'grid');
-      const credits=s.credits,scrap=s.scrap,parts=s.fleet.parts[type];
-      assert.equal(upgrade(s,'grid').ok,true);
-      assert.equal(s.credits,credits-cost.credits);
-      assert.equal(s.scrap,scrap-cost.scrap);
-      assert.equal(s.fleet.parts[type],parts-cost.parts);
-    }
+  s.fleet.parts[type]=1;
+  let usable=28;
+  for(let index=0;index<64;index++){
+    if(!canExpandCell(s.ship,index))continue;
+    const cost=getUpgradeInfo(s,'grid');
+    const credits=s.credits,scrap=s.scrap,parts=s.fleet.parts[type];
+    assert.equal(cost.credits,60+(usable-28)*10);
+    assert.equal(upgrade(s,'grid',index).ok,true);
+    assert.equal(s.credits,credits-cost.credits);
+    assert.equal(s.scrap,scrap);
+    assert.equal(s.fleet.parts[type],parts);
     let count=0;
     for(let y=0;y<s.ship.gridHeight;y++)for(let x=0;x<s.ship.gridWidth;x++)if(isCellAvailable(s,x,y))count++;
-    assert.equal(count,usable);
+    assert.equal(count,++usable);
     assert.deepEqual(getCargoSize(s),{width:8,height:8});
     assert.ok(s.items.filter(i=>i.x!==null).every(i=>canPlace(s,i,i.x,i.y)));
   }

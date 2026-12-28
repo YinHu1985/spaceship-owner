@@ -2,6 +2,7 @@
 import { getCampaignConfig, getSectorCount, getSectorInfo } from './campaign.js';
 import { hash, rng } from './random.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
+import { chartDistances } from './routes.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
 export { COMMODITY_TYPES as SPECIALTY_GOODS } from './commodity-data.js';
@@ -65,11 +66,15 @@ export function ensureWorldMetadata(map, seed = 0, sector = 1, source) {
   return map;
 }
 
-// Keep one site of each available kind, then leave a third of the other
-// wrecks and signals inactive. Layout, routes and quest locations stay intact.
+// Rebuild the original survey distribution for charts without activity data.
+// A saved patrol or survey never rerolls on load or on return to the sector.
 function assignInvestigationSites(map,seed,sector) {
   const kinds=new Set(), extras=[];
   for(const node of map.nodes) {
+    if(node.investigationMode!==undefined) {
+      node.investigationSite=node.investigationMode!=='none';
+      continue;
+    }
     if(!['salvage','anomaly'].includes(node.type))continue;
     if(node.lastInvestigationDay===undefined)node.lastInvestigationDay=0;
     node.investigationSite=true;
@@ -78,6 +83,38 @@ function assignInvestigationSites(map,seed,sector) {
   }
   extras.sort((a,b)=>a.rank-b.rank);
   for(const {node} of extras.slice(0,Math.ceil(extras.length/3)))node.investigationSite=false;
+}
+
+/** Apply only to newly generated charts. Keep the compact starter loop intact.
+ * Patrols and searches have independent schedules, even on the same star. */
+function populateActivities(map,seed,sector) {
+  const patrols=[],quiet=[];
+  for(const node of map.nodes) {
+    if(node.finalBoss||!['salvage','anomaly','combat'].includes(node.type))continue;
+    if(!map.expanded&&['n1','n2','n3','n13'].includes(node.id)){
+      assign(node,node.type==='combat'?'repeat':'none',node.investigationSite?'repeat':'none');
+      continue;
+    }
+    const random=rng(`${seed}:${sector}:${node.id}:activities`);
+    const hostile=node.type==='combat'||(node.type==='anomaly'&&random()<.3);
+    (hostile?patrols:quiet).push({node,rank:random()});
+  }
+  // Distribute the combinations rather than letting a small chart roll only
+  // repeat patrols or only empty sites. Wrecks are normally safe to salvage.
+  const byRank=(a,b)=>a.rank-b.rank;
+  patrols.sort(byRank);quiet.sort(byRank);
+  while(patrols.length<2&&quiet.length)patrols.push(quiet.pop());
+  const guarded=[['once','repeat'],['repeat','once'],['once','none'],['repeat','none'],
+    ['once','once'],['repeat','repeat'],['repeat','none'],['repeat','none']];
+  function assign(node,patrolMode,investigationMode) {
+    node.patrolMode=patrolMode;
+    node.investigationMode=investigationMode;
+    node.investigationSite=investigationMode!=='none';
+    node.lastInvestigationDay=0;
+  }
+  patrols.forEach(({node},i)=>assign(node,...guarded[i%guarded.length]));
+  quiet.forEach(({node},i)=>assign(node,'none',node.investigationSite?(i%3===0?'once':'repeat'):'none'));
+  return map;
 }
 
 /** Nearby ports offer consecutive links in the production chain, independent of node IDs. */
@@ -117,7 +154,8 @@ export function generateWorld(seed = Date.now(), sector = 1, source) {
     return{id:`n${i}`,name:NAMES[i],type,x:+nx.toFixed(2),y:+ny.toFixed(2),danger:risk,visited:i===0,cleared:false,lastActivityDay:0};
   });
   // Short cross-links turn the outer circuit into several returnable trade loops.
-  return ensureWorldMetadata({nodes,edges:routes(seed,sector),currentId:'n0',hotspot,worldVersion:WORLD_VERSION},seed,sector,config);
+  const map=ensureWorldMetadata({nodes,edges:routes(seed,sector),currentId:'n0',hotspot,worldVersion:WORLD_VERSION},seed,sector,config);
+  return populateActivities(map,seed,sector);
 }
 
 /** Compact maps retain the original extra return gate; expanded sizes include every node. */
@@ -142,7 +180,10 @@ function ensureCampaignObjectives(map,sector,config) {
     if(config.mode==='single'||sector===config.sectorCount) {
       const eligible=map.nodes.filter(node=>node.id!==origin.id&&node.type!=='station'&&node.type!=='gate');
       const target=eligible.sort((a,b)=>Math.hypot(b.x-origin.x,b.y-origin.y)-Math.hypot(a.x-origin.x,a.y-origin.y)||a.id.localeCompare(b.id))[0];
-      if(target){target.type='combat';target.finalBoss=true;target.name='静默中枢';target.danger=5;target.difficulty=10;target.specialties=[];}
+      if(target){
+        target.type='combat';target.finalBoss=true;target.name='静默中枢';target.danger=5;target.difficulty=10;target.specialties=[];
+        delete target.patrolMode;delete target.investigationMode;delete target.investigationSite;
+      }
     }
     map.finalBossVersion=1;
   }
@@ -195,6 +236,43 @@ function expandedRoutes(layout) {
   }
   return edges;
 }
+
+// The ship enters later sectors at the outward gate, not at the home port.
+// Pick gates by actual travel cost so a winding chain of short edges cannot
+// consume most of the grace period. Preserve all local routes and trade loops.
+function expandedGates(layout,edges,stations,farthest,sector,config) {
+  const gates=new Map();
+  if(config.mode==='single')return gates;
+  const chart={nodes:layout.map((point,i)=>({...point,id:`n${i}`,i})),edges};
+  const choices=chart.nodes.filter(n=>!stations.includes(n.i)&&n.i!==farthest);
+  const home=chartDistances(chart,'n0');
+  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const best=cost=>choices.reduce((a,b)=>cost(b)<cost(a)?b:a);
+  // 4 / 5 / 6 hops on 30 / 50 / 80 node charts, independently of a player's
+  // custom occupation schedule. A port is close to each entry gate.
+  const hops=Math.round(Math.sqrt(layout.length)*.7);
+  let entry=chart.nodes[0];
+  if(sector>1) {
+    const final=sector===config.sectorCount;
+    const boss=final?chartDistances(chart,`n${farthest}`):null;
+    entry=best(node=>final
+      ? Math.abs(boss.get(node.id)-hops)*10+home.get(node.id)
+      : Math.abs(home.get(node.id)-2)*100-distance(node,chart.nodes[0]));
+    gates.set(entry.i,sector-1);
+  }
+  if(sector<config.sectorCount) {
+    const arrival=chartDistances(chart,entry.id);
+    const exit=best(node=>{
+      if(node===entry)return Infinity;
+      const fromEntry=arrival.get(node.id),fromHome=home.get(node.id);
+      const excess=Math.max(0,fromEntry-hops,fromHome-hops);
+      return excess*1000+Math.abs(fromEntry-hops)*100-distance(node,entry);
+    });
+    gates.set(exit.i,sector+1);
+  }
+  return gates;
+}
+
 function generateExpandedWorld(seed,sector,config) {
   const random=rng(`${seed}:${sector}:${config.mode}:${config.sectorSize}:expanded-world`),layout=expandedPositions(seed,sector,config),origin=layout[0];
   const farthest=layout.map((p,i)=>({i,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).sort((a,b)=>b.d-a.d||a.i-b.i)[0].i;
@@ -210,17 +288,14 @@ function generateExpandedWorld(seed,sector,config) {
     }
     stations.push(best);
   }
-  const gates=new Map();
-  if(config.mode==='sectors') {
-    const candidates=layout.map((p,i)=>({i,d:Math.hypot(p.x-origin.x,p.y-origin.y)})).filter(p=>!stations.includes(p.i)&&p.i!==farthest).sort((a,b)=>b.d-a.d||a.i-b.i);
-    if(sector<config.sectorCount)gates.set(candidates[0].i,sector+1);
-    if(sector>1){const first=candidates[0].i;const back=sector===config.sectorCount?first:candidates.slice(1).sort((a,b)=>Math.hypot(layout[b.i].x-layout[first].x,layout[b.i].y-layout[first].y)-Math.hypot(layout[a.i].x-layout[first].x,layout[a.i].y-layout[first].y)||a.i-b.i)[0].i;gates.set(back,sector-1);}
-  }
+  const edges=expandedRoutes(layout);
+  const gates=expandedGates(layout,edges,stations,farthest,sector,config);
   const nodes=layout.map(({x,y},i)=>{
     const type=stations.includes(i)?'station':gates.has(i)?'gate':i===farthest?'combat':['combat','salvage','anomaly'][Math.floor(random()*3)];
     const targetSector=gates.get(i),safe=['station','salvage','gate'].includes(type);
     const name=i===0?'星环中继站':type==='station'?`${['铸造港','补给港','科研港','贸易港'][stations.indexOf(i)%4]} ${String(stations.indexOf(i)).padStart(2,'0')}`:type==='gate'?(targetSector<sector?'外向跃迁门':'内向跃迁门'):`${NAMES[1+i%13]} ${String(i).padStart(2,'0')}`;
     return {id:`n${i}`,name,type,x,y,danger:safe?0:1+Math.floor(random()*3),visited:i===0,cleared:false,lastActivityDay:0,...(targetSector?{targetSector}:{})};
   });
-  return ensureWorldMetadata({nodes,edges:expandedRoutes(layout),currentId:'n0',originId:'n0',worldVersion:WORLD_VERSION,sectorVersion:SECTOR_MAP_VERSION,expanded:true},seed,sector,config);
+  const map=ensureWorldMetadata({nodes,edges,currentId:'n0',originId:'n0',worldVersion:WORLD_VERSION,sectorVersion:SECTOR_MAP_VERSION,expanded:true},seed,sector,config);
+  return populateActivities(map,seed,sector);
 }

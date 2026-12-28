@@ -11,8 +11,7 @@ import { createOwnedItem } from '../src/item-instances.js';
 function fixture(seed=42,expanded=false) {
   const state=G.createGame(seed);
   if(expanded){
-    state.scrap+=20;
-    assert.ok(G.upgrade(state,'grid').ok);
+    for(const index of [32,33,38,39,42,43,44,45])assert.ok(G.upgrade(state,'grid',index).ok);
   }
   assert.equal(G.moveTo(state,'n2').ok,true);
   assert.equal(state.encounter.phase,'preparation');
@@ -52,7 +51,8 @@ test('preparation can free space but cannot discard protected gear or bypass tra
   const before=structuredClone(state);
   assert.equal(G.moveTo(state,'n0').ok,false);
   assert.equal(G.transact(state,{sellIds:[armor.id]}).ok,false);
-  assert.equal(G.upgrade(state,'grid').ok,false);
+  assert.equal(G.upgrade(state,'grid',32).ok,false);
+  assert.equal(G.upgrade(state,'cargo',8).ok,false);
   assert.equal(G.buyShip(state,'phase').ok,false);
   assert.equal(G.repair(state).ok,false);
   assert.equal(getRefitInfo(state,armor.id).dismantle.ok,false);

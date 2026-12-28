@@ -34,7 +34,7 @@ function navigationItem(page, glyph, label, active, disabled, secondary = false)
   </button>`;
 }
 
-function renderNavigation({page}, state) {
+function renderNavigation({page,facility}, state) {
   const inBattle = page === 'battle';
   const shipActive = shipPages.some(([id]) => id === page);
   const preparing = state.encounter?.phase === 'preparation';
@@ -44,6 +44,7 @@ function renderNavigation({page}, state) {
       ${shipPages.map(([id, glyph, label]) => navigationItem(id, glyph, label, page === id, preparing && id !== 'hangar', true)).join('')}
     </div>` : '';
   return `<nav class="game-nav" aria-label="游戏菜单">
+    ${isDocked(state)&&!inBattle?navigationItem('commercial','home','星港',page==='commercial'&&!facility,false):''}
     ${navigationItem('map', 'map', '星图', page === 'map', inBattle)}
     ${navigationItem('hangar', 'ship', '舰船', shipActive, inBattle)}
     ${navigationItem('fleet', 'fleet', '编队', page === 'fleet', inBattle || preparing)}

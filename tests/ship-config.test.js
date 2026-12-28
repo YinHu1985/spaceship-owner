@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { createGame } from '../src/voyage.js';
 import { makeItemInstance } from '../src/item-instances.js';
 import { canPlace, isCellAvailable } from '../src/ship-layout.js';
-import { hullDimensions, hullRows, enemyHullDimensions, FLEET_CARGO, MAX_GRID_LEVEL } from '../src/ship-config.js';
+import { hullDimensions, hullRows, enemyHullDimensions, FLEET_CARGO, MAX_GRID_LEVEL, shipBaySize, canExpandCell } from '../src/ship-config.js';
 import { getCargoSize } from '../src/cargo.js';
 import { placeItem } from '../src/inventory.js';
 import { upgrade } from '../src/shipyard.js';
 import { validateState } from '../src/save-state.js';
 
-test('the fleet cargo hold has one fixed size even after every main bay upgrade',()=>{
+test('the fleet cargo hold stays independent of all individual main bay purchases',()=>{
   assert.deepEqual(FLEET_CARGO,{width:8,height:8,usable:64});
   assert.equal(MAX_GRID_LEVEL,3);
   assert.ok(Object.isFrozen(FLEET_CARGO));
@@ -18,14 +18,17 @@ test('the fleet cargo hold has one fixed size even after every main bay upgrade'
   const state=createGame(73);
   state.credits=100000;state.scrap=10000;state.fleet.parts.spinal=20;
   const before=structuredClone(state.cargo);
-  for(let level=1;level<=3;level++){
-    assert.equal(upgrade(state,'grid').ok,true);
-    assert.equal(state.ship.gridHeight,5+level);
+  let count=28;
+  for(let index=63;index>=0;index--){
+    if(!canExpandCell(state.ship,index))continue;
+    assert.equal(upgrade(state,'grid',index).ok,true);
+    assert.equal(shipBaySize(state.ship).usable,++count);
+    assert.equal(state.ship.gridHeight,8,'opening a stern cell leaves empty rows locked');
     assert.deepEqual(state.cargo,before);
-    assert.equal(hullDimensions('spinal',level).cargo,FLEET_CARGO);
     assert.deepEqual(getCargoSize(state),{width:8,height:8});
     assert.ok(validateState(structuredClone(state)));
   }
+  assert.equal(count,52);
   const snapshot=structuredClone(state);
   assert.equal(upgrade(state,'grid').ok,false);
   assert.deepEqual(state,snapshot);

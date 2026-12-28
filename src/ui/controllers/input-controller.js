@@ -23,11 +23,7 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&control.dataset.action!=='fire-weapon')audio.play('click');
     if(inventory.hasDrag()&&action?.dataset.action!=='rotate-drag'){event.preventDefault();return;}
     const module=action?null:event.target.closest('[data-item]');
-    if(module&&!battle.isActive()){
-      const item=inventory.inventoryItem(module.dataset.item),ui=getUI();
-      if(item){const installed=Number.isInteger(item.x)&&Number.isInteger(item.y),rotation=ui.selected===item.id&&!installed?ui.rotation:item.rotation||0;inventory.selectModule(item,event.detail===0?null:inventory.itemGrab(item,module,event.clientX,event.clientY,rotation));}
-      return;
-    }
+    if(module&&!battle.isActive())return inventory.clickModule(module,event);
     const trade=event.target.closest('[data-trade-id]');
     if(trade){
       if(trade.getAttribute('aria-disabled')==='true')return notify('特殊物品不可出售。',true);
@@ -48,6 +44,12 @@ export function createInputController({getUI,document,window,inventory,battle,ma
       if(ui.page==='map' && (ui.mapMenu==='expanded'||document.querySelector('.map-display-menu[open]')))return;
       if(ui.page==='catalog'){event.preventDefault();router.dispatch('catalog-return');return;}
       if(ui.serviceOrigin||ui.page==='hangar'){event.preventDefault();router.dispatch('service-return');return;}
+      if(ui.page==='trade'){event.preventDefault();router.dispatch('leave-trade');return;}
+      if(ui.page==='commercial'&&ui.facility){
+        event.preventDefault();
+        router.dispatch('nav',{dataset:{page:ui.facility==='gate'?'map':'commercial'}},event);
+        return;
+      }
     }
     if(ui.modal&&battle.isActive()){if(event.key==='Escape'){event.preventDefault();host.close();}event.stopPropagation();return;}
     if(event.key.toLowerCase()==='r'&&inventory.inventoryOpen()&&(inventory.selectedItem()||inventory.hasStartedDrag())){event.preventDefault();inventory.rotateSelection();}

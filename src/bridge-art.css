@@ -139,7 +139,6 @@
 .game-shell.page-map .starmap-route:not(.chosen) { stroke:#87c3cc70; }
 .game-shell.page-map .starmap-route.reachable:not(.chosen) { stroke:#add9e8a8; }
 .game-shell.page-map .starmap-route.chosen { stroke:#ffda93; }
-.game-shell.page-map .starmap-marker { background:#071225ed;border-color:#99b0c085; }
 .game-shell.page-map .starmap-label>strong { color:#f8eedb; }
 .game-shell.page-map .chart-menu { background:#0a1425ed;border-color:#dcba78; }
 .game-shell.page-map .chart-menu:not(.chart-shortcut) { box-shadow:0 12px 24px #0008; }
@@ -148,4 +147,3 @@
 .game-shell.page-map :is(.map-view-tabs,.map-zoom-controls) button:not([aria-pressed=true]):not(:hover) { background:#0913276b;border-color:#8296ad4a; }
 .game-shell.page-map :is(.map-view-tabs,.map-zoom-controls) button[aria-pressed=true] { background:linear-gradient(120deg,#54442eaa,#202333);border-color:#ac8954;color:#ffdfa4; }
 .game-shell.page-map .starmap-legend { background:#071122c7;color:#a9bdcc; }
-

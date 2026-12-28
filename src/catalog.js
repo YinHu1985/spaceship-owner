@@ -163,7 +163,7 @@ for (const type of COMMODITY_TYPES) {
 
 for(const [type,material]of Object.entries(MATERIAL_DEFINITIONS)){
   const priceMultiplier=PRICE_SCALE[RARITIES[material.rarity].order];
-  CATALOG[type]={...material,family:type,category:'material',cargoOnly:true,material:true,color:RARITIES[material.rarity].color,shape:[[0,0]],stats:{},whiteBasePrice:material.price/priceMultiplier,priceMultiplier,description:`${material.description}单格改造原料，只存放在货仓。`,synergy:'改造原料：在改造台消耗，不提供舰船属性'};
+  CATALOG[type]={...material,family:type,category:'material',cargoOnly:true,material:true,color:RARITIES[material.rarity].color,shape:[[0,0]],stats:{},whiteBasePrice:material.price/priceMultiplier,priceMultiplier,description:`${material.description}同类原料可堆叠，每堆占货仓 1 格。`,synergy:'改造原料：在改造台消耗，不提供舰船属性'};
 }
 
 /** Return a concrete family variant, or null when that family has no such tier. */

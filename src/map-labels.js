@@ -47,7 +47,17 @@ export function planMapLabels(items=[],options={}) {
     // A focus label may cover nearby bodies, but two visible labels never cover each other.
     const labelFree=!occupied.some(rect=>overlaps(labelBox,rect))&&(focus||!bodies.some(body=>body.id!==item.id&&overlaps(labelBox,body.box,2)));
     if(allowed.label&&labelFree){plan.label=true;plan.secondary=allowed.secondary;occupied.push(labelBox);}
-    if(allowed.marker&&!occupied.some(rect=>overlaps(markerBox,rect,2))){plan.marker=true;occupied.push(markerBox);}
+    if(item.signalBoxes){
+      // Each signal competes only with other nodes. Never discard the whole
+      // set because one small survey marker collides with a neighbour.
+      const visible=item.signalBoxes.map(rect=>!!(prefs.markers&&rect&&
+        (focus||!occupied.some(other=>overlaps(rect,other,1)))));
+      plan.signals=visible;
+      plan.marker=visible.some(Boolean);
+      occupied.push(...item.signalBoxes.filter((_,i)=>visible[i]));
+    }else if(allowed.marker&&!occupied.some(rect=>overlaps(markerBox,rect,2))){
+      plan.marker=true;occupied.push(markerBox);
+    }
     if(allowed.difficulty&&!occupied.some(rect=>overlaps(difficultyBox,rect,2))){plan.difficulty=true;occupied.push(difficultyBox);}
     plans.set(item.id,plan);
   }
@@ -62,20 +72,40 @@ function rectOf(element) {
   const rect=element.getBoundingClientRect();return rect.width>0&&rect.height>0?{x:rect.left,y:rect.top,width:rect.width,height:rect.height}:null;
 }
 
+// Clamping a right-hand label at the edge of a small viewport can move
+// it back over its fleet. Try the other sides of the entire group first.
+function fitLabel(label,bounds,obstacles) {
+  const {left,top,right,bottom}=bounds,{width,height}=label;
+  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+  const x=clamp(label.x,left,right-width),y=clamp(label.y,top,bottom-height);
+  const fallback={x,y,width,height};
+  if(!obstacles.some(rect=>overlaps(fallback,rect)))return fallback;
+  const minX=Math.min(...obstacles.map(r=>r.x)),minY=Math.min(...obstacles.map(r=>r.y));
+  const maxX=Math.max(...obstacles.map(r=>r.x+r.width)),maxY=Math.max(...obstacles.map(r=>r.y+r.height));
+  const cx=clamp((minX+maxX-width)/2,left,right-width);
+  const cy=clamp((minY+maxY-height)/2,top,bottom-height);
+  const sides=[[cx,maxY+4],[cx,minY-height-4],[maxX+4,cy],[minX-width-4,cy]];
+  const free=sides.find(([sx,sy])=>sx>=left&&sx+width<=right&&sy>=top&&sy+height<=bottom);
+  return free?{x:free[0],y:free[1],width,height}:fallback;
+}
+
 /** Refresh on camera/display changes and deliberate focus; there is no animation loop. */
 export function createMapAnnotations(stage,{kind='local'}={}) {
   if(!stage?.querySelectorAll||typeof stage.addEventListener!=='function')return {refresh:()=>{},destroy:()=>{}};
   const records=[...stage.querySelectorAll(NODE_SELECTOR)].map(node=>({
     node,id:node.dataset.node??node.dataset.sectorSelect,
     label:node.querySelector('.starmap-label,.sector-map-node-label'),
-    marker:node.querySelector('.starmap-marker,.sector-map-node-code'),
+    marker:node.querySelector('.sector-map-node-code'),
+    signals:kind==='local'?Array.from(node.querySelectorAll?.('[data-chart-signal]')||[]):null,
+    warning:node.querySelector('.starmap-occupation'),
     difficulty:node.querySelector('.starmap-level,.sector-map-difficulty'),
     body:node.querySelector('.starmap-body,.sector-region-art'),
   }));
   let destroyed=false,hovered=null,focused=null,lastZoom=1,hitGeometry=[];
   const listeners=[];
   const identify=target=>target?.closest?.(NODE_SELECTOR)?.dataset.node??target?.closest?.(NODE_SELECTOR)?.dataset.sectorSelect??null;
-  const flags=record=>({id:record.id,focused:record.id===hovered||record.id===focused,selected:record.node.classList.contains('selected'),current:record.node.classList.contains('current'),important:kind==='sectors'?record.node.classList.contains('visited'):['station','gate','final-boss','investigation-site'].some(name=>record.node.classList.contains(name))});
+  const flags=record=>({id:record.id,
+    focused:record.id===hovered||record.id===focused,selected:record.node.classList.contains('selected'),current:record.node.classList.contains('current'),important:kind==='sectors'?record.node.classList.contains('visited'):['station','gate','final-boss','investigation-site'].some(name=>record.node.classList.contains(name))});
   const refresh=({zoom}={})=>{
     if(destroyed)return;
     const computed=stage.ownerDocument?.defaultView?.getComputedStyle?.(stage);
@@ -92,21 +122,26 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
     const items=subjects.map(subject=>{
       const rect=subject.node.getBoundingClientRect(),bodyRect=rectOf(subject.body),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
       const width=Math.min(30,Math.max(10,(bodyRect?.width||12)*.55)),height=Math.min(30,Math.max(10,(bodyRect?.height||12)*.55));
+      const bodyBox={x:x-width/2,y:y-height/2,width,height};
+      const signalBoxes=subject.signals?.map(rectOf),difficultyBox=rectOf(subject.difficulty);
       let labelBox=rectOf(subject.label),labelTranslate='0px 0px';
       if(labelBox){
         const inView=viewport&&x>=viewport.left&&x<=viewport.right&&y>=viewport.top&&y<=viewport.bottom;
         const keepVisible=inView&&(subject.focused||subject.selected||subject.current);
         const left=Math.max(chart.left,keepVisible?viewport.left:chart.left)+4,top=Math.max(chart.top,keepVisible?viewport.top:chart.top)+4;
         const right=Math.min(chart.right,keepVisible?viewport.right:chart.right)-4,bottom=Math.min(chart.bottom,keepVisible?viewport.bottom:chart.bottom)-4;
-        const dx=Math.max(left,Math.min(right-labelBox.width,labelBox.x))-labelBox.x,dy=Math.max(top,Math.min(bottom-labelBox.height,labelBox.y))-labelBox.y;
-        labelTranslate=`${dx}px ${dy}px`;labelBox={...labelBox,x:labelBox.x+dx,y:labelBox.y+dy};
+        const obstacles=prefs.markers&&signalBoxes?[bodyBox,...signalBoxes,rectOf(subject.warning),difficultyBox].filter(Boolean):[];
+        const placed=fitLabel(labelBox,{left,top,right,bottom},obstacles);
+        labelTranslate=`${placed.x-labelBox.x}px ${placed.y-labelBox.y}px`;labelBox=placed;
       }
-      return {...subject,x,y,labelTranslate,hitBox:{x:rect.left-chart.left,y:rect.top-chart.top,width:rect.width,height:rect.height},bodyBox:{x:x-width/2,y:y-height/2,width,height},labelBox,markerBox:rectOf(subject.marker),difficultyBox:rectOf(subject.difficulty)};
+      return {...subject,x,y,labelTranslate,hitBox:{x:rect.left-chart.left,y:rect.top-chart.top,width:rect.width,height:rect.height},
+        bodyBox,labelBox,markerBox:rectOf(subject.marker),signalBoxes,difficultyBox};
     });
     hitGeometry=items.map(({id,hitBox})=>({id,...hitBox}));
     const plan=planMapLabels(items,prefs);
     for(let i=0;i<subjects.length;i++){
       for(const key of FIELDS)writeFlag(subjects[i].node,DATA_KEYS[key],plan.nodes[i][key]);
+      subjects[i].signals?.forEach((element,index)=>writeFlag(element,'signalVisible',plan.nodes[i].signals[index]));
       writeFlag(subjects[i].node,'mapHovered',subjects[i].id===hovered);
       if(subjects[i].label)subjects[i].label.style.translate=items[i].labelTranslate;
     }

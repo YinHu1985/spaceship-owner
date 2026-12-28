@@ -7,10 +7,11 @@ import {
 import { upgrade } from './shipyard.js';
 import { bad } from './state-events.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
+import { dropEquipment } from './equipment-swap.js';
 
-// These commands validate before writing. Only the first four can move or
-// remove an instance, and each of them acts on a single ID in argument zero.
-const transfers=new Set([placeItem,placeCargoItem,toCargo,discardItem]);
+// Transfers validate before writing. A replacement also returns the
+// displaced instance to shared cargo, without changing unrelated owners.
+const transfers=new Set([placeItem,dropEquipment,placeCargoItem,toCargo,discardItem]);
 const commands=new Set([...transfers,autoArrangeCargo,setItemMode,bindWeapon,upgrade]);
 
 function selectedRecord(state,id) {
@@ -54,11 +55,14 @@ export function runShipCommand(state,shipId,command,...args) {
     if(isLoadoutLocked(state))return bad('战斗期间无法调整其他舰船。');
     if(!state.fleet.wingIds.includes(shipId))return bad('战前只能整备旗舰和出战僚舰。');
   }
+  // Sorting can consolidate material stacks and remove their old IDs.
+  if(command===autoArrangeCargo)return autoArrangeCargo(state);
   const view=loadoutView(state,record);
   const result=command(view,...args);
   if(!result.ok)return result;
   if(record!==state){
     if(transfers.has(command))commitTransfer(state,record,view,args[0]);
+    if(result.replacedId)commitTransfer(state,record,view,result.replacedId);
     record.hull=view.hull;
     record.weaponBindings=view.weaponBindings;
     state.credits=view.credits;
@@ -67,7 +71,7 @@ export function runShipCommand(state,shipId,command,...args) {
   }
   // Unloading keeps the shortcut dormant. Installing elsewhere transfers
   // ownership, while discarding removes the last possible owner.
-  if(command===placeItem)clearWeaponBinding(state,args[0],record.ship.id);
+  if(command===placeItem||command===dropEquipment)clearWeaponBinding(state,args[0],record.ship.id);
   if(command===discardItem&&record!==state)clearWeaponBinding(state,args[0]);
   return result;
 }

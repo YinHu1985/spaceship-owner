@@ -1,5 +1,6 @@
 /** Loose cargo travels with the fleet. Only the fitted bays belong to a hull. */
 export const FLEET_CARGO=Object.freeze({width:8,height:8,usable:64});
+export const MAX_CARGO_ROWS=16;
 export const MAX_GRID_LEVEL=3;
 // Heavy opponents need two additional rows for their scripted hardpoints.
 const ENEMY_GRID_LEVEL=5;
@@ -91,6 +92,36 @@ function dimensions(rows) {
 
 export function hullDimensions(hullType='spinal',gridUpgrades=0) {
   return dimensions(hullRows(hullType,gridUpgrades));
+}
+
+// Legacy saves opened a whole outline at once. Keep those cells and layer
+// individual purchases on top, indexed from the bow (y * 8 + x).
+export function canExpandCell(ship,index) {
+  if(!Number.isInteger(index)||index<0)return false;
+  const x=index%8,y=Math.floor(index/8);
+  return hullRows(ship.hullType,MAX_GRID_LEVEL)?.[y]?.[x]==='#' &&
+    hullRows(ship.hullType,ship.upgrades.grid)?.[y]?.[x]!=='#' &&
+    !ship.expandedCells?.includes(index);
+}
+
+export function shipBayRows(ship) {
+  const base=hullRows(ship.hullType,ship.upgrades?.grid);
+  if(!base||ship.expandedCells===undefined)return base;
+  const cells=ship.expandedCells;
+  if(!Array.isArray(cells)||cells.length>MAX_GRID_LEVEL*8)return null;
+  const rows=base.slice(),outline=hullRows(ship.hullType,MAX_GRID_LEVEL);
+  for(const index of cells){
+    if(!Number.isInteger(index)||index<0)return null;
+    const x=index%8,y=Math.floor(index/8);
+    if(outline[y]?.[x]!=='#'||rows[y]?.[x]==='#')return null;
+    while(rows.length<=y)rows.push('........');
+    rows[y]=rows[y].slice(0,x)+'#'+rows[y].slice(x+1);
+  }
+  return rows;
+}
+
+export function shipBaySize(ship) {
+  return dimensions(shipBayRows(ship))?.main??null;
 }
 
 export function enemyHullDimensions(hullType,gridUpgrades) {

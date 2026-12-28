@@ -2,7 +2,7 @@ import { CATALOG } from '../../catalog.js';
 import { icon, moduleArt } from '../../art.js';
 import { resolveItem } from '../../equipment.js';
 import { equipmentEffect, itemDisplayName, itemRarity } from '../../item-presentation.js';
-import { hullDimensions } from '../../ship-config.js';
+import { shipBaySize } from '../../ship-config.js';
 import { getShipLoadout } from '../../ship-management.js';
 import { esc, installed, MODE_NAMES, rarityStyle } from '../view-helpers.js';
 import { renderInstalledGrid } from './installed-grid.js';
@@ -48,14 +48,17 @@ export function renderTradeLoadout({state,stats,shop,ui}){
   const stock=equipment.get(inspection.stockId)||equipment.get(ui.buy.findLast(id=>equipment.has(id)));
   const {html,matchId,loadout}=tradeComparison(state,inspection,stock);
   const {ship}=loadout;
-  const capacity=hullDimensions(ship.hullType,ship.upgrades.grid).main.usable;
+  const pinned=loadout.items.find(item=>item.id===inspection.pinned&&installed(item));
+  const capacity=shipBaySize(ship).usable;
   const grid=renderInstalledGrid({state:loadout,stats:loadout===state?stats:undefined,inspection:true,selectedId:inspection.pinned,matchId});
   return `<section class="trade-loadout">
     <header class="panel-heading trade-bay-heading">
-      <h2>${icon('ship',16)}主格仓 · ${capacity} 格</h2><span>只读</span>
+      <h2>${icon('ship',16)}主格仓 · ${capacity} 格</h2><span>点选可卸下</span>
     </header>
     ${renderShipSelector(state,ship,'查看舰船主仓')}
     <div class="trade-comparison" aria-label="装备属性对照" aria-live="polite">${html}</div>
     ${grid}
+    ${pinned?`<div class="unload-bar"><span>${esc(itemDisplayName(pinned))}</span>
+      <button type="button" class="btn subtle" data-action="unload-equipped" data-ship-id="${esc(ship.id)}" data-module-id="${esc(pinned.id)}">${icon('cargo',15)}卸入货仓</button></div>`:''}
   </section>`;
 }

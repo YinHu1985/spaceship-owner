@@ -35,17 +35,6 @@
 .game-shell .starmap-body { inset:auto;left:50%;top:50%;width:62px;height:62px;transform:translate(-50%,-50%); }
 .game-shell .sector-map-node>.sector-region-art { position:absolute;left:50%;top:50%;width:var(--map-node-width);height:var(--map-node-height);transform:translate(-50%,-50%);pointer-events:none; }
 .map-node-hud { position:absolute;left:50%;top:50%;width:max(34px,calc(var(--map-node-width)*var(--map-zoom,1)));height:max(34px,calc(var(--map-node-height)*var(--map-zoom,1)));transform:translate(-50%,-50%) scale(var(--map-inverse-zoom));transform-origin:center;pointer-events:none; }
-.game-shell .starmap-marker { width:22px;height:22px; }
-/* Leave the upper-left warning, centre contract pin and star unobstructed
-   even when the HUD has contracted to its 34px minimum. */
-.game-shell .investigation-site .starmap-marker {
-  --lens-box:clamp(17px,calc(24px * var(--map-zoom,1)),22px);
-  width:var(--lens-box);
-  height:var(--lens-box);
-}
-.investigation-site:has(.contract-pin) .starmap-marker { top:2px; }
-.starmap-marker[data-investigation=ready] { color:color-mix(in srgb,var(--node-color) 75%,white); }
-.starmap-marker[data-investigation]:not([data-investigation=ready]) { color:#95a5ae; border-color:#485862; }
 .game-shell :is(.starmap-label,.sector-map-node-label) strong { font-size:12px; }
 .game-shell :is(.starmap-label,.sector-map-node-label) small { font-size:10px; }
 .game-shell :is(.starmap-level,.sector-map-difficulty) { font-size:11px; }
@@ -61,7 +50,8 @@
 .game-shell .sector-map-topline>.context-help { transform:scale(var(--map-inverse-zoom));transform-origin:top right; }
 /* Visibility preserves the label's measurable box for deterministic decluttering. */
 .game-shell [data-map-label-visible=false] :is(.starmap-label,.sector-map-node-label),
-.game-shell [data-map-marker-visible=false] :is(.starmap-marker,.starmap-player-pip,.sector-map-node-code,.sector-map-position,.sector-map-node-status),
+.game-shell [data-signal-visible=false],
+.game-shell [data-map-marker-visible=false] :is(.sector-map-node-code,.sector-map-position,.sector-map-node-status),
 .game-shell [data-map-difficulty-visible=false] :is(.starmap-level,.sector-map-difficulty),
 .game-shell [data-map-regions-visible=false] :is(.starmap-region,.starmap-coordinate,.sector-map-core-label,.sector-map-topline,.sector-map-coordinate,.sector-map-gradient,.sector-map-grid) { visibility:hidden; }
 @media(pointer:coarse) { .game-shell [data-map-viewport] { --map-hit-size:44px; } }
@@ -80,3 +70,42 @@
   .map-toolbar :is(button,summary),.map-display-option { min-height:40px; }
   .map-zoom-controls>button { min-width:40px; }
 }
+
+/* Fleets fly above the star. Infrastructure and survey opportunities
+   occupy the two lower quadrants, independent of the nameplate. */
+.starmap-node .map-node-hud { --unit:clamp(14px,calc(23px * var(--map-zoom,1)),23px); }
+[data-chart-signal] {
+  position:absolute;pointer-events:none;
+  left:calc(50% + var(--sx) * var(--unit));top:calc(50% + var(--sy) * var(--unit));
+  width:calc(var(--sw) * var(--unit));transform:translate(-50%,-50%);
+  filter:drop-shadow(0 1px 1px #010710);
+}
+[data-chart-signal] .chart-signal { display:block;width:100%;height:auto; }
+[data-chart-signal=landmark] { --sx:-1.04;--sy:.51;--sw:1.25; }
+[data-chart-signal=hostile] { --sx:.77;--sy:-.91;--sw:1.52; }
+[data-chart-signal=fleet] { --sx:-.78;--sy:-.92;--sw:1.13; }
+[data-chart-signal=survey] { --sx:.82;--sy:.58;--sw:.87; }
+.chart-signal { filter:var(--signal-glow,) brightness(.86); }
+.signal-port { --signal-glow:drop-shadow(0 0 4px #ffbc4755); }
+.signal-gate { --signal-glow:drop-shadow(0 0 4px #b486ff60); }
+.signal-enemy { --signal-glow:drop-shadow(0 0 3px #ff261855); }
+.signal-fleet { --signal-glow:drop-shadow(0 0 4px #16ffab60); }
+[data-chart-signal=survey]:not([data-investigation=ready]) { opacity:.75;filter:grayscale(.9); }
+.starmap-node .starmap-occupation {
+  top:calc(50% - .91 * var(--unit));left:auto;right:calc(50% + .25 * var(--unit));
+  transform:translateY(-50%);height:clamp(13px,calc(.82 * var(--unit)),19px);min-width:0;padding:0 2px;
+}
+.starmap-node.current .starmap-occupation { right:calc(50% + 1.46 * var(--unit)); }
+.starmap-node .contract-pin { top:calc(50% + .82 * var(--unit));width:8px;height:8px; }
+.starmap-node .starmap-level { left:calc(50% + 1.36 * var(--unit));right:auto;bottom:auto;top:50%;transform:translateY(-50%); }
+.game-shell .starmap-node[data-label=top] .starmap-label { bottom:max(calc(100% + 4px),calc(50% + 1.52 * var(--unit) + 3px)); }
+.game-shell .starmap-node[data-label=bottom] .starmap-label { top:max(calc(100% + 4px),calc(50% + 1.2 * var(--unit) + 3px)); }
+.game-shell .starmap-node[data-label=left] .starmap-label { right:max(calc(100% + 4px),calc(50% + 1.7 * var(--unit) + 3px)); }
+.game-shell .starmap-node[data-label=right] .starmap-label { left:max(calc(100% + 4px),calc(50% + 1.55 * var(--unit) + 3px)); }
+.starmap-legend .chart-signal { width:17px;height:17px; }
+.starmap-legend .signal-enemy { width:24px; }
+@media(max-height:540px) and (orientation:landscape) {
+  .game-shell.page-map .starmap-legend .chart-signal { height:14px; }
+}
+.star-map-stage .starmap-node:focus-visible { outline:0; }
+.star-map-stage .starmap-node:focus-visible .starmap-selection { outline:2px solid #e7c584;outline-offset:2px; }

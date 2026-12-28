@@ -7,7 +7,7 @@ export function createUIState(state, quality = 'high') {
   return {
     screen: 'menu', newConfig: { ...DEFAULT_CAMPAIGN_CONFIG }, newShip: { ...DEFAULT_SHIP_IDENTITY },
     page: isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, facility: null, contractPort: null,
-    serviceOrigin: null, departureTarget: null, selected: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
+    serviceOrigin: null, departureTarget: null, selected: null, clickSwapId: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     discardId: null, discardReturn: false, battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
     arenaOpponentId: null, refitSelected: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
@@ -28,7 +28,15 @@ export function resetGameSelection(ui, state) {
 export function returnToShipPosition(ui, state) {
   Object.assign(ui, {
     page:isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, mapView:'local', mapMenu:'arrival', node:state.map.currentId, sector:state.sector,
-    facility:null, contractPort:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, grab:null, hangarInspect:null,
+    facility:null, contractPort:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, clickSwapId:null, grab:null, hangarInspect:null,
     serviceOrigin:null, departureTarget:null, preparingEncounter:false,
   });
+}
+
+/** Restore a plan, never restart the engines after combat or an escape. */
+export function returnFromEncounter(ui,state,encounter) {
+  returnToShipPosition(ui,state);
+  const target=encounter?.routeDestination;
+  if(!target||isDocked(state)||state.encounter||encounter.sector!==state.sector||target===state.map.currentId)return;
+  if(state.map.nodes.some(node=>node.id===target))Object.assign(ui,{node:target,mapMenu:'expanded'});
 }

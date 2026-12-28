@@ -32,7 +32,7 @@ test('each starting hull has distinct weapons, equal starting funds and a 64-cel
 test('ships retain their own fitted items, bindings, upgrades, paint and damage when piloted again',()=>{
   const s=G.createGame(902,undefined,{color:'red'});
   s.credits=15000;s.scrap=300;s.fleet.parts.phase=6;
-  assert.ok(G.upgrade(s,'grid').ok);
+  assert.ok(G.upgrade(s,'grid',32).ok);
   s.hull=71;
   s.weaponBindings.r=s.items.find(i=>i.type==='beam').id;
   const flagship=structuredClone(G.getFleet(s)[0]);

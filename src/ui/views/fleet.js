@@ -1,7 +1,8 @@
 import { icon, shipArt } from '../../art.js';
 import { getFleet, getShipOffer, getFlagshipInfo, getEscortInfo, MAX_ESCORTS, dockRestriction } from '../../fleet.js';
 import { HULL_TYPES } from '../../hull-types.js';
-import { hullDimensions } from '../../ship-config.js';
+import { hullDimensions, shipBaySize } from '../../ship-config.js';
+import { getCargoSize } from '../../cargo.js';
 import { serviceReturn } from '../../docking-ui.js';
 import { renderPageHeading } from '../../ui-headings.js';
 import { button, contextHelp, esc, fmt, precise } from '../view-helpers.js';
@@ -71,7 +72,7 @@ function ownedDetails(state,entry) {
   const blocked=dockRestriction(state,'管理舰队');
   const repairable=!blocked&&state.credits>=price;
   const reasons=blocked||[!flagship&&pilot.reason,!flagship&&escort.reason,damage&&state.credits<price&&'维修信用点不足。'].filter(Boolean).join(' ');
-  const size=hullDimensions(ship.hullType,ship.upgrades.grid);
+  const main=shipBaySize(ship),cargo=getCargoSize(state);
   return `<header class="fleet-detail-title">
       <strong title="${shipName(ship)}">${shipName(ship)}</strong><span>${rowRole(entry)}</span>
       ${damage?button('fleet-repair','维修 '+fmt(price),'credits','subtle',id+` aria-label="维修${shipName(ship)}，${fmt(price)} 信用点" ${repairable?'':'disabled'}`):''}
@@ -86,8 +87,8 @@ function ownedDetails(state,entry) {
         ${fleetStat('防空',precise(stats.antiAir))}
         ${fleetStat('推进性能',precise(stats.speed))}
       </div>
-      <div class="fleet-caption">主仓 ${size.main.usable} 格 · 舰队货仓 ${size.cargo.width}×${size.cargo.height}</div>
-      <div class="fleet-caption">结构 ${ship.upgrades.hull} · 扩建 ${ship.upgrades.grid} · 导航 ${ship.upgrades.scanner}</div>
+      <div class="fleet-caption">主仓 ${main.usable} 格 · 舰队货仓 ${cargo.width}×${cargo.height}</div>
+      <div class="fleet-caption">结构 ${ship.upgrades.hull} · 扩容 ${main.usable-hullDimensions(ship.hullType).main.usable} 格 · 导航 ${ship.upgrades.scanner}</div>
       <div class="fleet-caption">${family(ship)}零件 <b>${fmt(state.fleet.parts[ship.hullType])}</b></div>
     </div>
     <footer class="fleet-command">
@@ -103,12 +104,12 @@ function ownedDetails(state,entry) {
 
 function purchaseDetails(state,key) {
   const offer=getShipOffer(state,key);
-  const size=hullDimensions(key);
+  const {main}=hullDimensions(key),cargo=getCargoSize(state);
   return `<header class="fleet-detail-title"><strong>新舰采购</strong><span>标准舰装</span></header>
     <div class="hull-preview">${renderHullPreview({hullType:key})}</div>
     <div class="fleet-support">
       <div class="fleet-conditions">
-        ${fleetStat('主格仓',size.main.usable+' 格')}${fleetStat('舰队货仓',size.cargo.width+'×'+size.cargo.height)}${fleetStat('初装',offer.moduleCount+' 件')}
+        ${fleetStat('主格仓',main.usable+' 格')}${fleetStat('舰队货仓',cargo.width+'×'+cargo.height)}${fleetStat('初装',offer.moduleCount+' 件')}
       </div>
       ${renderShipCost(state,key,offer)}
       ${offer.sources?`<div class="fleet-caption">回收来源 · ${esc(offer.sources)}</div>`:''}

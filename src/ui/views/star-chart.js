@@ -1,13 +1,14 @@
 /** Stellar chart markup. Browser centering and animation live in star-map.js. */
-import { icon } from '../../art.js';
+import { chartSignals } from './chart-signals.js';
+export { renderMapLegend } from './chart-signals.js';
 import { getLocationInfo } from '../../campaign.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { getStationProfile, getLootProfile } from '../../location-profiles.js';
 import { getOccupationInfo } from '../../campaign-pressure.js';
-import { getInvestigationInfo } from '../../investigation.js';
+import { getInvestigationInfo, getPatrolInfo } from '../../investigation.js';
 import { renderOccupationFront } from './occupation-front.js';
 
-const LABELS={station:'贸易空间站',combat:'敌对巡逻',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
+const LABELS={station:'贸易空间站',combat:'巡逻区',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const overlaps=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
 
@@ -54,20 +55,9 @@ function interstellarBackground(seed){
     <g fill="url(#${id}-dust)"><ellipse cx="180" cy="493" rx="210" ry="32" transform="rotate(-29 180 493)"/><ellipse cx="390" cy="425" rx="168" ry="29" transform="rotate(-12 390 425)"/><ellipse cx="588" cy="327" rx="197" ry="40" transform="rotate(-31 588 327)"/><ellipse cx="795" cy="231" rx="178" ry="28" transform="rotate(-36 795 231)"/><ellipse cx="289" cy="536" rx="165" ry="40" transform="rotate(-57 289 536)" opacity=".55"/></g>
   </svg>`;
 }
-const MARKER_ICONS={station:'home',combat:'target',salvage:'scrap',anomaly:'scan',gate:'map'};
-const STATION_ICONS={mining:'scrap',industrial:'upgrade',energy:'bolt',research:'cpu'};
-
-// Reuse the existing marker slot so zoom, decluttering and layer toggles apply
-// equally to the lens, the station symbols and all other functional markers.
-function investigationLens(status, size) {
-  const detail = status === 'cooldown' ? '<path d="M9 5v4l3 2"/>' :
-    status === 'blocked' ? '<path d="M5 13l8-8"/>' : '';
-  return `<svg width="${size}" height="${size}" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="9" r="6.5"/><path d="M14 14l4 4" stroke-width="2.6"/>${detail}</svg>`;
-}
-
 function investigationMarker(state,node) {
   const info = getInvestigationInfo(state,node);
-  if (!info.eligible) return null;
+  if (!info.eligible || info.exhausted) return null;
   const status = info.blocked ? 'blocked' : info.ready ? 'ready' : 'cooldown';
   const label = info.blocked ? '调查点被封锁' : info.ready ? '可调查' : `${info.remainingDays} 日后可再次调查`;
   return { status, label };
@@ -103,15 +93,18 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
       const objective = options.contractTarget === n.id;
       const site = investigationMarker(state,n);
-      const marker = site ? investigationLens(site.status,15) : icon(n.finalBoss?'target':station?STATION_ICONS[n.stationType]:MARKER_ICONS[n.type],14);
-      const label=`${n.name}，${objective?'委托目标，':''}${body.name}，${n.finalBoss?'最终目标':LABELS[n.type]}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${site?'，'+site.label:''}${occupation.occupied?'，已沦陷，守军难度 10':occupation.warning?`，${occupation.remainingSteps} 步后失守`:''}`;
-      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${site?' investigation-site':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-occupation="${occupation.status}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}" title="${escape(label)}">
+      const patrol=getPatrolInfo(state,n);
+      const engaged=current&&state.encounter?.nodeId===n.id;
+      const hostile=engaged||(n.finalBoss?!state.campaign?.finalBossDefeated:occupation.occupied?!occupation.clearedVisit:patrol.ready);
+      const kind=n.finalBoss?'最终目标':n.type==='combat'&&hostile?'敌对巡逻':LABELS[n.type];
+      const label=`${n.name}，${objective?'委托目标，':''}${body.name}，${kind}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${hostile?'，有敌舰':''}${site?'，'+site.label:''}${occupation.occupied?'，已沦陷，守军难度 10':occupation.warning?`，${occupation.remainingSteps} 步后失守`:''}`;
+      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${site?' investigation-site':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-occupation="${occupation.status}" data-hostile="${hostile}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}" title="${escape(label)}">
         <span class="starmap-body">${renderCelestialBody(state,n,{instance:`map-${n.id}`})}</span><span class="map-node-hud"><span class="starmap-selection" aria-hidden="true"></span>
-        <span class="starmap-marker"${site?` data-investigation="${site.status}"`:''} aria-hidden="true">${marker}</span>
+        ${chartSignals(n,{hostile,site,current:current&&!travel})}
         ${objective?'<span class="contract-pin" aria-hidden="true"></span>':''}
         ${occupation.occupied||occupation.warning?`<span class="starmap-occupation ${occupation.status}" aria-hidden="true">${occupation.occupied?'10':'!'}</span>`:''}
         <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(station?.name||loot?.name||body.name)}</small></span>
-        <span class="starmap-level" aria-hidden="true">${level}</span>${current?'<span class="starmap-player-pip" aria-hidden="true"></span>':''}</span>
+        <span class="starmap-level" aria-hidden="true">${level}</span></span>
       </button>`;
     }).join('')}
     ${travel?travelerMarkup(map,travel):''}
@@ -126,8 +119,4 @@ export function travelerMarkup(map,{fromId,toId,progress=0}){
   if(!from||!to)return '';
   const p=Math.max(0,Math.min(1,Number(progress)||0));
   return `<span class="starmap-traveler" aria-hidden="true" data-from="${escape(fromId)}" data-to="${escape(toId)}" style="left:${from.x+(to.x-from.x)*p}%;top:${from.y+(to.y-from.y)*p}%">${TRAVELER_ART}</span>`;
-}
-
-export function renderMapLegend() {
-  return `<div class="starmap-legend" data-map-legend>${[['mining','采掘站'],['industrial','制造站'],['energy','能源站'],['research','科研站']].map(([kind,label])=>`<span>${icon(STATION_ICONS[kind],12)}${label}</span>`).join('')}<span>${investigationLens('ready',12)}调查点</span><span class="legend-occupation">10 沦陷</span><span class="legend-warning">! 预警</span><span class="starmap-legend-route"><b></b>双向航道</span></div>`;
 }

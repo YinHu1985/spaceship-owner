@@ -210,5 +210,6 @@
     background:#16232c;border-top:1px solid #384a56;font-size:11px;
   }
   .arena-entry strong { margin-top:2px;font-size:13px;gap:3px; }
+  .arena-entry .arena-flight { padding-bottom:5px;margin-bottom:0; }
   .game-shell .arena-entry .btn { min-height:36px;font-size:12px;padding:4px;gap:4px; }
 }

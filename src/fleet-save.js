@@ -1,5 +1,5 @@
 import { HULL_TYPES } from './hull-types.js';
-import { hullDimensions, FLEET_CARGO } from './ship-config.js';
+import { shipBaySize, FLEET_CARGO } from './ship-config.js';
 import { SHIP_COLORS } from './ship-identity.js';
 import { computeStats } from './ship-stats.js';
 import { canPlace } from './ship-layout.js';
@@ -67,9 +67,9 @@ export function validateFleet(s,ids,safeId) {
       typeof ship.hullType!=='string'||!Object.hasOwn(HULL_TYPES,ship.hullType)||
       !ship.upgrades||
       !Object.entries(UPGRADES).every(([k,def])=>Number.isInteger(ship.upgrades[k])&&ship.upgrades[k]>=0&&ship.upgrades[k]<=def.max))return false;
-    const dimensions=hullDimensions(ship.hullType,ship.upgrades.grid);
-    if(!dimensions||ship.gridWidth!==8||ship.gridHeight!==dimensions.main.height||
-      !Array.isArray(items)||items.length>dimensions.main.usable||!Number.isFinite(hull)||hull<1)return false;
+    const main=shipBaySize(ship);
+    if(!main||!Number.isInteger(ship.upgrades.grid)||ship.gridWidth!==8||ship.gridHeight!==main.height||
+      !Array.isArray(items)||items.length>main.usable||!Number.isFinite(hull)||hull<1)return false;
     for(const i of items){
       if(!safeId(i.id)||ids.has(i.id)||!Object.hasOwn(CATALOG,i.type)||CATALOG[i.type].legacy||
         !normalizeItemInstance(i)||!Number.isInteger(i.rotation)||i.rotation<0||i.rotation>3||
@@ -86,7 +86,7 @@ export function validateFleet(s,ids,safeId) {
       assigned.add(id);
       // A previously bound gun in shared cargo may have been sold or installed elsewhere.
       if(!items.some(i=>i.id===id&&isWeaponDefinition(CATALOG[i.type]))&&
-        !s.items.some(i=>i.x===null&&i.id===id&&isWeaponDefinition(CATALOG[i.type])))weaponBindings[key]=null;
+        ![...s.items,...s.pendingLoot].some(i=>i.x===null&&i.id===id&&isWeaponDefinition(CATALOG[i.type])))weaponBindings[key]=null;
     }
   }
   return fleet.wingIds.every(id=>id!==s.ship.id&&seen.has(id));

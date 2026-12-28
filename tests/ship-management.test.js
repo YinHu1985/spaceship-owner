@@ -102,7 +102,8 @@ test('a reserve upgrade and armor changes affect its own hull, global costs and 
     [funds[0]-cost.credits,funds[1]-cost.scrap,funds[2]-cost.parts]);
   assert.equal(target.hull,155);
   assert.equal(target.ship.upgrades.hull,1);
-  assert.ok(run(reserve,G.upgrade,'grid').ok);
+  assert.ok(run(reserve,G.upgrade,'grid',2).ok);
+  assert.deepEqual(target.ship.expandedCells,[2]);
   assert.equal(target.ship.gridHeight,G.hullDimensions('phase',1).main.height);
   const position=freeSlot(view(),armor);
   for(let i=0;i<32;i++)assert.ok(run(reserve,G.placeItem,armor.id,...position).ok);

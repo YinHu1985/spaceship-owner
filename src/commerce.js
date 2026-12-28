@@ -5,6 +5,7 @@ import { getCargoItems, getCargoSize, SHOP_CARGO, NPC_CARGO, packCargo, packCarg
 import { getCommercialNpcs, getNpc, getNpcRecord, ensureNpcState, npcStockKey } from './npcs.js';
 import { resolveItem, normalizeItemInstance } from './equipment.js';
 import { makeItemInstance, createOwnedItem, canAllocateItems } from './item-instances.js';
+import { countUnits, itemQuantity, planMaterialStacks } from './material-stacks.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
 import { rng } from './random.js';
 import { getStationProfile, getCommodityPrice, stationDemandGoods } from './location-profiles.js';
@@ -58,7 +59,7 @@ export function getStationDemandGoods(state, nodeId = state.map.currentId) {
 
 function cargoPrice(node, resolved, side) {
   if (resolved.category === 'commodity') return getCommodityPrice(node, resolved.type, side);
-  return side === 'sell' ? Math.floor(resolved.price * .6) : resolved.price;
+  return (side === 'sell' ? Math.floor(resolved.price * .6) : resolved.price) * itemQuantity(resolved);
 }
 
 /** Published unit prices only. Browsing a remote port never creates an NPC or a stock record. */
@@ -220,8 +221,10 @@ function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   const reject = message => ({ ...result, ok: false, message });
   if (sells.some(item => item.x !== null || item.y !== null)) return reject('已安装的装备不能交易，请先卸入货仓。');
   const cargoRemaining = getCargoItems(state).filter(i => !sellSet.has(i.id));
-  const cargoPlacements = packCargo(buys, getCargoSize(state), cargoRemaining);
+  const {slots,merged} = planMaterialStacks(buys,cargoRemaining);
+  const cargoPlacements = packCargo(slots, getCargoSize(state), cargoRemaining);
   if (!cargoPlacements) return reject('我方货仓没有足够空间，无法完成交易。请整理货仓、出售或丢弃部分物品。');
+  for(const [id,mergeInto] of merged)cargoPlacements.push({id,mergeInto});
   const remaining = shop.filter(i => !buySet.has(i.id)), eligible = sells.filter(i => allowedStock(i.type, npc.stockRule));
   let shopPlacements;
   if (npc.kind === 'standard') {
@@ -259,22 +262,33 @@ export function transact(state, selection = {}) {
   if (!buyIds.length && !sellIds.length) return fail('先将物品放入中间的交易区。');
   const view = getTradeView(state, selection), { quote, npc: trader } = view;
   if (!quote.ok) return quote;
-  if (state.items.length - sellIds.length + buyIds.length > 5000) return fail('存档物品容量已满，请先出售部分物资。');
-  if (!canAllocateItems(state, buyIds.length)) return fail('无法创建物品实例，请重新载入存档。');
+  const newInstances = quote.cargoPlacements.filter(p=>!p.mergeInto).length;
+  if (state.items.length - sellIds.length + newInstances > 5000) return fail('存档物品容量已满，请先出售部分物资。');
+  if (!canAllocateItems(state, newInstances)) return fail('无法创建物品实例，请重新载入存档。');
   const buySet = new Set(buyIds), sellSet = new Set(sellIds);
   const ownedPlacement = new Map(quote.cargoPlacements.map(p => [p.id, p]));
   const stockPlacement = new Map(quote.shopPlacements.map(p => [p.id, p]));
   const sold = state.items.filter(i => sellSet.has(i.id));
   // All selection, space, balance and instance capacity checks precede writes.
   const shop = getShop(state, trader.id);
-  const bought = shop.filter(i => buySet.has(i.id)).map(source => {
+  const destinations = new Map(state.items.map(item=>[item.id,item]));
+  const purchases = shop.filter(i => buySet.has(i.id)), bought = new Set(), added = [];
+  for(const source of purchases){
     const position = ownedPlacement.get(source.id);
+    if(position.mergeInto){
+      const stack=destinations.get(position.mergeInto);
+      stack.quantity=itemQuantity(stack)+itemQuantity(source);
+      bought.add(stack);
+      continue;
+    }
     const item = createOwnedItem(state, source.type, null, null, position.rotation, source);
     item.cargoX = position.cargoX; item.cargoY = position.cargoY;
-    return item;
-  });
+    destinations.set(source.id,item);
+    added.push(item);
+    bought.add(item);
+  }
   for (const id of sellIds) clearWeaponBinding(state, id);
-  state.items = state.items.filter(i => !sellSet.has(i.id)).concat(bought);
+  state.items = state.items.filter(i => !sellSet.has(i.id)).concat(added);
   for (let i = shop.length - 1; i >= 0; i--) if (buySet.has(shop[i].id)) shop.splice(i, 1);
   for (const item of sold) {
     const position = stockPlacement.get(item.id);
@@ -285,9 +299,9 @@ export function transact(state, selection = {}) {
   }
   state.credits -= quote.net;
   getNpcRecord(state, trader.id).credits += quote.net;
-  const disposed = quote.discardedByShop.length;
-  const message = `交易完成：买入 ${buyIds.length} 件，售出 ${sellIds.length} 件，${quote.net >= 0 ? '支付' : '获得'} ${Math.abs(quote.net)} 信用点。${disposed ? `商店已回收处理 ${disposed} 件无法陈列的物品。` : ''}`;
+  const disposed = countUnits(sold.filter(i=>!stockPlacement.has(i.id)));
+  const message = `交易完成：买入 ${countUnits(purchases)} 件，售出 ${countUnits(sold)} 件，${quote.net >= 0 ? '支付' : '获得'} ${Math.abs(quote.net)} 信用点。${disposed ? `商店已回收处理 ${disposed} 件无法陈列的物品。` : ''}`;
   state.log.unshift({ day: state.day, message }); state.log = state.log.slice(0, 30);
   return { ok: true, message, buyTotal: quote.buyTotal, sellTotal: quote.sellTotal, net: quote.net,
-    bought, discardedByShop: quote.discardedByShop, income: { credits: Math.max(0, -quote.net) } };
+    bought:[...bought], discardedByShop: quote.discardedByShop, income: { credits: Math.max(0, -quote.net) } };
 }

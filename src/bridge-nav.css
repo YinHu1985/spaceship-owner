@@ -222,3 +222,16 @@
   .game-shell .game-nav:has(.ship-nav) .game-nav-item { flex-basis:clamp(40px,13vw,60px); }
   .game-shell .ship-nav-item { flex-basis:auto; }
 }
+
+/* The port is the docked home. A back arrow always goes one level up. */
+.game-shell .page-actions .page-back { order:8; }
+.game-shell .page-actions .context-help { order:9; }
+.game-shell .game-nav-item[data-page="commercial"] svg { color:#f6cf83; }
+@media(max-width:720px) {
+  .game-shell .game-nav:has([data-page="commercial"]) .game-nav-item { flex-basis:clamp(46px,15vw,84px); }
+  .game-shell .game-nav:has([data-page="commercial"]):has(.ship-nav) .game-nav-item { flex-basis:clamp(36px,11vw,68px); }
+}
+@media(max-width:370px) {
+  .game-shell .game-nav:has([data-page="commercial"]) .game-nav-status::before { display:none; }
+  .game-shell .game-nav:has(.ship-nav) .ship-nav-item { padding-inline:2px;font-size:11px; }
+}

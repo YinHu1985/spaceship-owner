@@ -8,6 +8,7 @@ export function makeItemInstance(type, {
   const item = {
     ...(source.untradeable !== undefined ? { untradeable: source.untradeable } : {}),
     ...(source.protected !== undefined ? { protected: source.protected } : {}),
+    ...(source.quantity !== undefined ? { quantity: source.quantity } : {}),
     id, type, x, y, cargoX, cargoY, rotation,
     upgradeLevel: source.upgradeLevel,
     statBonuses: source.statBonuses === undefined ? {} : source.statBonuses,

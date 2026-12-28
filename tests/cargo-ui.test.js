@@ -73,5 +73,5 @@ test('commodities have rotation controls and loot choices expose independent pic
   assert.match(choices,/data-action="loot-select" data-module-id="ore-1" data-loot-item="ore-1" draggable="false" aria-pressed="true"/);
   assert.match(choices,/data-loot-item="beam-2" draggable="false" aria-pressed="false"/);
   assert.match(choices,/紫色 · 3 格 · 贸易货物/);
-  assert.match(renderLootChoices([]),/所有物品已处理/);
+  assert.match(renderLootChoices([]),/货仓物品拖回这里暂存.*完成整理/);
 });

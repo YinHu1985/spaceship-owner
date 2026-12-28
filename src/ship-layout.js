@@ -9,8 +9,9 @@ export function isCellAvailable(state,x,y) {
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=w||y>=h)return false;
   // Generic patrol craft and ground units have no player hull type.
   if(hullType===undefined)return !((x===0||x===w-1)&&(y===0||y===h-1));
-  const rows=state.ship.enemyBay===true?enemyHullRows:hullRows;
-  return rows(hullType,state.ship.upgrades?.grid)?.[y]?.[x]==='#';
+  const level=state.ship.upgrades?.grid;
+  if(state.ship.enemyBay===true)return enemyHullRows(hullType,level)?.[y]?.[x]==='#';
+  return hullRows(hullType,level)?.[y]?.[x]==='#' || !!state.ship.expandedCells?.includes(y*w+x);
 }
 export function canPlace(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {
   const type=typeof item==='string'?item:item?.type;
@@ -18,7 +19,8 @@ export function canPlace(state,item,x,y,rotation=item?.rotation??0,ignoreId=item
   const cells=getShape(type,rotation).map(([dx,dy])=>[x+dx,y+dy]);
   if(cells.some(([cx,cy])=>!isCellAvailable(state,cx,cy))) return false;
   const occupied=new Set();
-  for(const other of state.items) if(other.id!==ignoreId&&other.x!==null&&other.y!==null) {
+  // A move releases the source footprint, and a swap releases the target too.
+  for(const other of state.items) if(other.id!==item?.id&&other.id!==ignoreId&&other.x!==null&&other.y!==null) {
     for(const [dx,dy] of getShape(other.type,other.rotation)) occupied.add(`${other.x+dx},${other.y+dy}`);
   }
   return cells.every(([cx,cy])=>!occupied.has(`${cx},${cy}`));

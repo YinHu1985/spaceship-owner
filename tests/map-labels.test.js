@@ -59,7 +59,7 @@ test('equal-priority labels use stable identity and region notes require suffici
   assert.doesNotThrow(()=>createMapAnnotations({}).destroy());
 });
 
-function annotationHarness(){
+function annotationHarness({withSignals=false}={}){
   const listeners=new Map(),bounds={left:0,top:0,right:120,bottom:120,width:120,height:120};
   const makeNode=(id,x,selected=false)=>{
     const label={style:{},getBoundingClientRect:()=>({left:x-95,top:46,width:110,height:24})};
@@ -67,11 +67,12 @@ function annotationHarness(){
     const node={dataset:{node:id},classList:{contains:name=>name==='selected'&&selected},label,
       getBoundingClientRect:()=>({left:x-20,top:40,width:40,height:40}),
       querySelector:selector=>selector.includes('node-label')?label:selector.includes('region-art')?body:null,
+      querySelectorAll:()=>withSignals?[{dataset:{},getBoundingClientRect:()=>({left:x+6,top:47,width:16,height:14})}]:[],
       closest:()=>node};
     return node;
   };
   const nodes=[makeNode('n0',10,true),makeNode('n1',35)];
-  const stage={dataset:{mapNames:'all',mapMarkers:'false',mapDifficulty:'false',mapRegions:'true'},
+  const stage={dataset:{mapNames:'all',mapMarkers:String(withSignals),mapDifficulty:'false',mapRegions:'true'},
     ownerDocument:{defaultView:{getComputedStyle:()=>({getPropertyValue:()=>'.25'})}},
     querySelectorAll:()=>nodes,getBoundingClientRect:()=>bounds,closest:()=>({getBoundingClientRect:()=>bounds}),
     addEventListener:(type,listener)=>listeners.set(type,listener),removeEventListener:type=>listeners.delete(type)};
@@ -91,4 +92,23 @@ test('DOM annotations keep edge focus labels inside the chart and use nearest-ce
   h.stage.dataset.mapNames='none';h.controller.refresh();
   assert.equal(h.nodes[1].dataset.mapLabelVisible,'false','hover cannot reopen a manually hidden layer');
   h.controller.destroy();assert.equal(h.listeners.size,0);
+});
+
+test('survey and fleet signals declutter independently while the current fleet stays visible',()=>{
+  const boxes=[{x:62,y:95,width:14,height:12},{x:166,y:95,width:15,height:15}];
+  const items=[item('focus',0,{selected:true,signalBoxes:[]}),item('site',175,{signalBoxes:boxes})];
+  const plan=opts=>byId(planMapLabels(items,{names:'focus',zoom:.3,...opts})).site;
+  assert.deepEqual(plan().signals,[false,true]);
+  items[1].current=true;
+  assert.deepEqual(plan().signals,[true,true]);
+  assert.deepEqual(plan({markers:false}).signals,[false,false]);
+});
+
+test('the name of an edge star moves below its fleet when the horizontal label does not fit',()=>{
+  const {controller,nodes}=annotationHarness({withSignals:true});
+  const plan=controller.refresh({zoom:.3});
+  assert.ok(plan.nodes[0].signals[0]);
+  assert.ok(plan.nodes[0].label);
+  assert.equal(nodes[0].label.style.translate,'89px 23px');
+  controller.destroy();
 });

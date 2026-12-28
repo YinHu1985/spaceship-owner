@@ -1,5 +1,5 @@
 import * as G from '../../domain.js';
-import { returnToShipPosition } from '../model.js';
+import { returnToShipPosition, returnFromEncounter } from '../model.js';
 import { selectedLoadout, serviceShipId } from '../ship-context.js';
 import { startCombat as startBrowserCombat } from '../../combat.js';
 import { renderBattleBay } from '../../battle-bay.js';
@@ -60,6 +60,11 @@ export function createBattleController({
     if(!inLobby()||!G.ARENA_OPPONENTS.some(entry=>entry.id===id))return;
     getUI().arenaOpponentId=id;
     render();
+  }
+  function refreshArenaControls(action) {
+    if(!inLobby())return;
+    render();
+    $(`.arena-flight [data-action="${action}"][aria-pressed="true"]`)?.focus({preventScroll:true});
   }
   function challenge(id) {
     const ui=getUI();
@@ -285,6 +290,7 @@ export function createBattleController({
     const report=describeReport(result.report||combat?.snapshot().report,result.victory?'victory':'defeat');
     stopRuntime();
     const before={credits:state.credits,scrap:state.scrap,count:state.items.length};
+    const encounter=state.encounter;
     const settlement=G.completeBattle(state,result);
     if(!settlement.ok){
       // Keep the unresolved encounter intact; never show a successful reward
@@ -295,16 +301,16 @@ export function createBattleController({
     }
     if(report)ui.lastBattleReport=report;
     audio.play(result.victory?'victory':'defeat');persist();
-    returnToShipPosition(ui,state);render();
+    returnFromEncounter(ui,state,result.victory?encounter:null);render();
     lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
     showModal(lastResultMarkup,'result-modal');
     return settlement;
   }
   function escape(){
     if(match)return;
-    const state=getState();
+    const state=getState(),encounter=state.encounter;
     const result=G.escapeEncounter(state);act(result);persist();closeModal();
-    if(state.encounter)launch();else {returnToShipPosition(getUI(),state);render();}
+    if(state.encounter)launch();else {returnFromEncounter(getUI(),state,encounter);render();}
     return result;
   }
   // A player can leave before onComplete. Capture the same per-ship damage
@@ -318,12 +324,13 @@ export function createBattleController({
     const state=getState(),ui=getUI();
     const snapshot=combat.snapshot();
     const report=describeReport(snapshot.report,'escaped');
+    const encounter=state.encounter;
     const result=G.escapeEncounter(state,flightAtExit(snapshot));act(result);persist();
     if(!state.encounter){
       if(report)ui.lastBattleReport=report;
       lastResultMarkup=null;
       stopRuntime();
-      persist();returnToShipPosition(ui,state);render();
+      persist();returnFromEncounter(ui,state,encounter);render();
     }else{
       const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
       combat?.resume();
@@ -334,7 +341,7 @@ export function createBattleController({
     isActive:()=>!!combat,getHud:()=>battleHud,getStats:()=>combatStats,
     openReport,
     closeReport(){if(!combat&&getUI().lastBattleReport&&lastResultMarkup)showModal(lastResultMarkup,'result-modal');else closeModal();},
-    launch,challenge,selectOpponent,updateHud,useAbility,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
+    launch,challenge,selectOpponent,refreshArenaControls,updateHud,useAbility,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
     refreshBay:refreshBattleBay,toggleBay,
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
     pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},

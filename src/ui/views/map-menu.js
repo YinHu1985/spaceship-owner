@@ -4,7 +4,7 @@ import { getOccupationInfo, isLocationServiceAvailable } from '../../campaign-pr
 import { CATALOG } from '../../catalog.js';
 import { getActiveContract } from '../../contracts.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
-import { getInvestigationInfo } from '../../investigation.js';
+import { getInvestigationInfo, getPatrolInfo } from '../../investigation.js';
 import { COMMODITY_CATEGORIES, getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { findRoute } from '../../navigation.js';
 import { renderSectorRegion } from '../../sector-map.js';
@@ -42,15 +42,28 @@ function locationInfo(state,node) {
   const sector = getLocationInfo(state,node);
   const occupation = getOccupationInfo(state,node);
   const site = getInvestigationInfo(state,node);
+  const patrol = getPatrolInfo(state,node);
   const gate = node.type === 'gate' ? getGateAccess(state,node) : null;
   const destination = gate && getSectorInfo(gate.targetSector,state);
   const station = getStationProfile(node);
   const salvage = ['salvage','anomaly'].includes(node.type);
   const loot = salvage && !site.eligible ? null : getLootProfile(node);
   const body = getCelestialBody(state,node);
-  const kind = node.finalBoss ? '最终目标' : station?.name || typeNames[node.type];
+  const kind = node.finalBoss ? '最终目标' : node.type==='combat'&&(!patrol.ready||occupation.clearedVisit) ? '巡逻区' : station?.name || typeNames[node.type];
   const risk = renderRouteRisk(state,route);
-  return {local,route,hops,sector,occupation,site,gate,destination,station,salvage,loot,body,kind,risk};
+  return {local,route,hops,sector,occupation,site,patrol,gate,destination,station,salvage,loot,body,kind,risk};
+}
+
+function activityRows({site,patrol,hops,occupation}) {
+  const describe=(info,ready,done)=>{
+    if(info.exhausted)return done;
+    const frequency=info.mode==='once'?'单次':'每 3 日';
+    if(info.blocked)return '封锁中 · '+frequency;
+    if(info.ready)return ready+' · '+frequency;
+    return info.remainingDays<=hops?'抵达时已恢复':info.remainingDays+' 日后恢复';
+  };
+  const enemies=patrol.eligible&&!occupation.occupied?row('巡逻',describe(patrol,'有敌舰','已清除')):'';
+  return enemies+(site.eligible?row('调查',describe(site,'可调查','已收集')):'');
 }
 
 function gateAction(state,{gate,occupation,destination}) {
@@ -67,7 +80,7 @@ function localAction(state,node,info,secondary) {
   if (place === 'port') return button('nav','进入星港','home',style,'data-page="commercial"');
   if (place === 'gate') return button('visit-facility','进入跃迁站','home','subtle','data-facility="gate"');
   const {site} = info;
-  if (!site.eligible || site.blocked) return '';
+  if (!site.eligible || site.blocked || site.exhausted) return '';
   return site.ready ? button('investigate','调查','scan',style,`data-site="${esc(node.id)}"`)
     : button('investigate',`${site.remainingDays} 日后可调查`,'scan','subtle','disabled');
 }
@@ -82,9 +95,10 @@ function locationSummary(state,node,info) {
   } else if (station) {
     parts.push(row('特产供应',marketSummary(station.specialties)),row('高价收购',marketSummary(stationDemandGoods(node))));
   } else {
-    if (salvage && (!site.ready || !info.local)) parts.push(row('调查',!site.eligible?'无调查目标':site.ready?'可调查':`${site.remainingDays} 日后可调查`));
+    if (salvage && !site.eligible) parts.push(row('调查','无调查目标'));
     if (loot) parts.push(row('产出倾向',loot.summary));
   }
+  parts.push(activityRows(info));
   if (occupation.warning || (occupation.occupied && !occupation.clearedVisit)) {
     parts.push(renderOccupationIntel(state,node,{hops}));
   }
@@ -128,7 +142,11 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
 /** Detailed prices, risks and stellar data remain available without covering the chart during route planning. */
 export function renderNodeIntel({state,ui}) {
   const node = state.map.nodes.find(n=>n.id===ui.node) || currentNode(state);
-  const {local,route,hops,sector,occupation,gate,destination,loot,station,kind,body,risk} = locationInfo(state,node);
+  const info=locationInfo(state,node);
+  const {local,route,hops,sector,occupation,gate,destination,loot,station,kind,body,risk} = info;
+  const guarded = (local && state.encounter?.nodeId===node.id) ||
+    getPatrolInfo(state,node,state.day+hops).ready || (node.finalBoss && !state.campaign.finalBossDefeated);
+  const danger = guarded ? Math.max(1,node.danger||0) : 0;
   return `<div class="eyebrow">地点情报</div>
     <div class="chart-profile">${renderCelestialBody(state,node,{detail:true,instance:'intel'})}
       <div><h2>${esc(node.name)}</h2><span>${esc(kind)} · ${esc(body.name)}</span>
@@ -137,8 +155,9 @@ export function renderNodeIntel({state,ui}) {
     <div class="chart-readings">
       ${row(occupation.occupied?'基础区域难度':'区域难度',`${sector.difficulty} / 10`)}
       ${row('敌舰强度',`×${precise(sector.enemyScale)}`)}
-      ${occupation.occupied?row('当前守军',occupation.clearedVisit?'本次已突破':'10 级占领军'):row('当地威胁',['安全','低','中','高'][Math.min(3,node.danger||0)])}
+      ${occupation.occupied?row('当前守军',occupation.clearedVisit?'本次已突破':'10 级占领军'):row('当地威胁',['无驻守敌舰','低','中','高'][Math.min(3,danger)])}
       ${row('规划航程',local?'已抵达':route?`${hops} 跳 · ${hops} 日`:'无可用航路')}
+      ${activityRows(info)}
     </div>
     ${renderOccupationIntel(state,node,{hops})}${risk}
     ${gate?`${row('连接星区',`${number(destination.id)} · ${destination.name}`)}${row('目标敌舰强度',`×${precise(destination.enemyScale)}`)}

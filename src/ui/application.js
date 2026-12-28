@@ -95,7 +95,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     catalog:['.catalog-table-wrap','.catalog-categories','#enemy-catalog'],
     fleet:['.fleet-roster','.page-fleet .content','.fleet-detail'],
     hangar:['.equipment-panel','.slot-grid-scroll'],
-    refit:['.refit-cargo-panel','.slot-grid-scroll'],
+    refit:['.refit-cargo-panel','.slot-grid-scroll','.refit-equipped-list'],
   };
   const detailItem=()=>ui.page==='hangar'?ui.selected:ui.page==='refit'?ui.refitSelected:null;
   function readScroll(returning=false) {
@@ -137,6 +137,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.page==='refit'&&!getCargoItems(state).some(item=>item.id===ui.refitSelected))ui.refitSelected=null;
     const scrollPositions=origin?.scroll||readScroll();
     const detailId=detailItem();
+    const newRefitSelection=ui.page==='refit'&&detailId&&detailId!==lastDetail?.id&&!origin;
     lastDetail=detailId?{page:ui.page,id:detailId}:null;
     const inspected=selectedLoadout(state,ui);
     const stats=computeStats(inspected),inBattle=ui.page==='battle';
@@ -164,6 +165,11 @@ export function createGameApplication({document,window,state,hasSave,repository,
       if(!scrollPositions[viewport]?.length)map.center(local?ui.node:ui.sector);
     }
     if(origin)window.scrollTo(origin.left,origin.top);
+    // In the single-column layout the selected item's upgrades are below both inventories.
+    if(newRefitSelection){
+      const heading=$('.refit-selected-header');
+      if(heading?.getBoundingClientRect().top>window.innerHeight*.65)heading.scrollIntoView({block:'start'});
+    }
     map.refreshAnnotations();
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){

@@ -1,7 +1,7 @@
 import { inspectShip } from './hull-inspection.js';
-import { icon, shipArt } from '../../art.js';
+import { shipArt } from '../../art.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
-import { HULL_BAYS, hullRows, hullDimensions } from '../../ship-config.js';
+import { HULL_BAYS, shipBayRows } from '../../ship-config.js';
 import { starterLayout } from '../../starter-layout.js';
 import { starterWeapons } from '../../item-presentation.js';
 import { cargoShape } from '../../cargo.js';
@@ -12,7 +12,7 @@ import { getOfficer } from '../../officers.js';
 /** A noninteractive schematic. Its footprint comes from the same rule as placement. */
 export function renderBayOutline(ship,items=[]) {
   const key = normalizeHullType(ship.hullType);
-  const rows = hullRows(key,ship.upgrades?.grid || 0);
+  const rows = shipBayRows({...ship,hullType:key});
   const paths = { '#': '', '.': '', fitted: '' };
   const occupied=new Set();
   for(const {type,x,y,rotation} of items) {
@@ -30,19 +30,6 @@ export function renderBayOutline(ship,items=[]) {
     <path fill="currentColor" opacity=".10" d="${paths['.']}"/>
     <path fill="currentColor" d="${paths['#']}"/>
     <path fill="#e6c483" d="${paths.fitted}"/></svg>`;
-}
-
-/** Expansion only opens new cells. Both diagrams keep the same origin and scale. */
-export function renderBayExpansion({ship,items}) {
-  const current=ship.upgrades.grid;
-  const view=(title,grid)=>{
-    const total=hullDimensions(ship.hullType,grid).main.usable;
-    const target={...ship,upgrades:{...ship.upgrades,grid}};
-    return `<figure><figcaption>${title} <strong>${total} 格</strong></figcaption>${renderBayOutline(target,items)}</figure>`;
-  };
-  return `<div class="bay-expansion" aria-label="主仓扩建预览">
-    ${view('当前',current)}${icon('chevron',16)}${view('扩建后',current+1)}
-  </div>`;
 }
 
 /** One capability readout for registration, fleet management and the shipyard. */

@@ -6,7 +6,8 @@ import { cargoShape, getCargoItems, getCargoSize, canFitCargo, findCargoPlacemen
 import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { WEAPON_SHORTCUTS, clearWeaponBinding } from './weapon-bindings.js';
-import { log, good, bad } from './state-events.js';
+import { log, good, bad, queueLoot } from './state-events.js';
+import { canStackMaterial, countUnits, itemQuantity, planMaterialStacks } from './material-stacks.js';
 import { isLoadoutLocked } from './encounter-state.js';
 export { queueLoot, hasPendingLoot } from './state-events.js';
 
@@ -21,11 +22,27 @@ export function placeItem(state,id,x,y,rotation=0) {
   log(state,`已安装${CATALOG[item.type].name}`);
   return good(`${CATALOG[item.type].name}已接入舰船系统。`);
 }
-export function canPlaceCargo(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {return canFitCargo(getCargoItems(state),getCargoSize(state),item,x,y,rotation,ignoreId);}
+function stackAt(cargo,item,x,y) {
+  return CATALOG[item?.type]?.material && cargo.find(other=>other.cargoX===x&&other.cargoY===y&&canStackMaterial(other,item));
+}
+function mergeMaterial(stack,item) {
+  stack.quantity=itemQuantity(stack)+itemQuantity(item);
+  return good(`${CATALOG[item.type].name}已合并，共 ${stack.quantity} 件。`,{item:stack});
+}
+export function canPlaceCargo(state,item,x,y,rotation=item?.rotation??0,ignoreId=item?.id) {
+  const cargo=getCargoItems(state);
+  const target=stackAt(cargo,item,x,y);
+  return canFitCargo(cargo,getCargoSize(state),item,x,y,rotation,target?.id??ignoreId);
+}
 export function placeCargoItem(state,id,x,y,rotation=0) {
   if(isLoadoutLocked(state))return bad('战斗期间无法调整货仓或卸载模块。');
   const item=state.items.find(i=>i.id===id);if(!item)return bad('没有找到这件物品。');
   if(!canPlaceCargo(state,item,x,y,rotation))return bad('货仓没有足够空间：物品不能重叠或超出货仓。');
+  const stack=stackAt(getCargoItems(state),item,x,y);
+  if(stack){
+    state.items=state.items.filter(i=>i.id!==id);
+    return mergeMaterial(stack,item);
+  }
   item.x=null;item.y=null;item.cargoX=x;item.cargoY=y;item.rotation=rotation;
   state.hull=Math.min(state.hull,computeStats(state).maxHull);
   return good(`${CATALOG[item.type].name}已放入货仓。`);
@@ -40,9 +57,15 @@ export function toCargo(state,id) {
 }
 export function autoArrangeCargo(state) {
   if(isLoadoutLocked(state))return bad('战斗期间无法整理货仓。');
-  const items=getCargoItems(state),placements=packCargo(items,getCargoSize(state));
+  const {slots,quantities,merged}=planMaterialStacks(getCargoItems(state));
+  const placements=packCargo(slots,getCargoSize(state));
   if(!placements)return bad('没有找到可容纳所有物品的布局，请手动整理货仓。');
-  const byId=new Map(placements.map(p=>[p.id,p]));for(const item of items)Object.assign(item,byId.get(item.id));
+  if(merged.size)state.items=state.items.filter(item=>!merged.has(item.id));
+  const byId=new Map(placements.map(p=>[p.id,p]));
+  for(const item of slots){
+    Object.assign(item,byId.get(item.id));
+    if(quantities.has(item.id))item.quantity=quantities.get(item.id);
+  }
   return good('货仓整理完成。');
 }
 export function discardItem(state,id) {
@@ -55,12 +78,28 @@ export function discardItem(state,id) {
 export function collectLoot(state,id,placement) {
   if(state.encounter)return bad('请先处理当前遭遇。');
   const item=state.pendingLoot?.find(i=>i.id===id);if(!item)return bad('这件待收取物品已不存在。');
-  if(state.items.length>=5000)return bad('存档物品容量已满，请先丢弃部分物品。');
-  const position=placement?{cargoX:placement.x,cargoY:placement.y,rotation:placement.rotation??item.rotation}:findCargoPlacement(getCargoItems(state),getCargoSize(state),item);
+  const cargo=getCargoItems(state);
+  const stack=placement ? stackAt(cargo,item,placement.x,placement.y) : cargo.find(other=>canStackMaterial(other,item));
+  if(!stack&&state.items.length>=5000)return bad('存档物品容量已满，请先丢弃部分物品。');
+  const position=placement?{cargoX:placement.x,cargoY:placement.y,rotation:placement.rotation??item.rotation}:stack||findCargoPlacement(cargo,getCargoSize(state),item);
   if(!position||!canPlaceCargo(state,item,position.cargoX,position.cargoY,position.rotation))return bad('货仓没有足够空间，请整理货仓或丢弃不需要的物品。');
+  state.pendingLoot=state.pendingLoot.filter(i=>i.id!==id);
+  if(stack)return mergeMaterial(stack,item);
   Object.assign(item,{x:null,y:null,cargoX:position.cargoX,cargoY:position.cargoY,rotation:position.rotation});
-  state.items.push(item);state.pendingLoot=state.pendingLoot.filter(i=>i.id!==id);
+  state.items.push(item);
   return good(`${CATALOG[item.type].name}已收入货仓。`,{item});
+}
+/** Reversible staging while the collection dialog is open, including when
+ * the last reward has already been collected. Retain identity and bindings. */
+export function moveToLootBuffer(state,id) {
+  if(state.encounter)return bad('请先处理当前遭遇。');
+  const item=getCargoItems(state).find(i=>i.id===id);
+  if(!item)return bad('只能暂存货仓中的物品。');
+  if(item.shipment)return bad('封存货物必须留在货仓。');
+  if(state.pendingLoot?.length>=5000)return bad('暂存区已满，请先收取部分物品。');
+  state.items=state.items.filter(i=>i.id!==id);
+  queueLoot(state,item);
+  return good(`${CATALOG[item.type].name}已移回暂存区。`,{item});
 }
 export function discardPendingLoot(state,ids) {
   if(state.encounter)return bad('请先处理当前遭遇。');
@@ -68,7 +107,8 @@ export function discardPendingLoot(state,ids) {
   if(!Array.isArray(chosen)||new Set(chosen).size!==chosen.length||chosen.some(id=>!pending.some(i=>i.id===id)))return bad('待收取物品已变化，请重新选择。');
   if(pending.some(item=>chosen.includes(item.id)&&resolveItem(item).protected))return bad('专属物品不可丢弃，请腾出货仓空间后收取。');
   const selected=new Set(chosen);state.pendingLoot=pending.filter(i=>!selected.has(i.id));
-  return good(`已丢弃 ${chosen.length} 件未装入货仓的物品。`,{discarded:chosen});
+  for(const id of chosen)clearWeaponBinding(state,id);
+  return good(`已丢弃 ${countUnits(pending.filter(i=>selected.has(i.id)))} 件未装入货仓的物品。`,{discarded:chosen});
 }
 /** Switching operating modes never moves, rotates, or replaces an instance. */
 export function setItemMode(state,id,mode) {

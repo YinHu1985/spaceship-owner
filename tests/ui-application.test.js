@@ -564,7 +564,7 @@ test('the chart sits alongside ships and formation and all tools return to the o
   assert.match(html(),/星港全图/);
   assert.match(html(),/data-action="depart-port"[^]*出港/);
   const menu=html().match(/<nav[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar','fleet']);
+  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['commercial','map','hangar','fleet']);
   assert.ok(html().includes('aria-label="辅助功能"'));
   assert.ok(html().includes('aria-label="图鉴"'));
   browser.click('visit-facility',{facility:'yard'});
@@ -656,7 +656,7 @@ test('a docked chart allows both map levels, intel and route details without cha
   const html=()=>browser.roots.app.innerHTML;
   app.mount();click('continue-game');
   const before=structuredClone(state),saves=services.calls.saves;
-  const noMovement=markup=>assert.doesNotMatch(markup,/data-action="(?:travel|sector|depart-port|investigate|visit-facility|npc-talk|deliver-contract|survey-site)"|data-page="commercial"/);
+  const noMovement=markup=>assert.doesNotMatch(markup,/data-action="(?:travel|sector|depart-port|investigate|visit-facility|npc-talk|deliver-contract|survey-site)"/);
   click('nav',{page:'map'});
   assert.match(html(),/已入港[^]*只读[^]*返回星港/);
   click('map-center');
@@ -833,12 +833,66 @@ test('fleet actions buy and manage a specific ship, stay on the formation page a
   assert.equal(modal(),'');
   assert.match(browser.roots.app.innerHTML,/data-hull-model="phase"/);
   browser.click('upgrade',{key:'grid'});
-  assert.match(modal(),/相位舰零件/);
-  browser.click('buy-upgrade',{key:'grid',shipId});
-  assert.equal(state.ship.upgrades.grid,1);
+  assert.match(modal(),/主格仓扩容/);
+  assert.match(modal(),/data-action="buy-upgrade"[^>]+disabled/);
+  browser.click('select-expansion',{index:'2'});
+  browser.click('buy-upgrade',{key:'grid',shipId,index:'2',level:'0'});
+  assert.deepEqual(state.ship.expandedCells,[2]);
+  assert.match(modal(),/29 格/);
   assert.equal(state.fleet.ships[0].ship.upgrades.grid,0);
   app.destroy();
 });
+
+test('a cargo row is charged once per confirmed quote, only while the dockside dialog is open',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'hangar'});
+  const saves=services.calls.saves,credits=state.credits;
+  const quote={key:'cargo',shipId:state.ship.id,index:'8',level:'0'};
+  browser.click('upgrade',{key:'cargo'});
+  assert.match(modal(),/舰队货仓扩容/);
+  browser.click('buy-upgrade',quote);
+  assert.match(modal(),/增加第 10 排/);
+  assert.match(browser.roots.app.innerHTML,/id="cargo-grid"[^>]*data-rows="9"/);
+  browser.click('buy-upgrade',quote);
+  browser.click('close-modal');
+  browser.click('buy-upgrade',{...quote,index:'9',level:'1'});
+  assert.equal(state.cargo.height,9);
+  assert.equal(state.credits,credits-400);
+  assert.equal(services.calls.saves,saves+1);
+  app.destroy();
+});
+
+// The first item fits over the second in one case, and cannot fit in the other.
+for(const [firstType,secondType] of [['ai_basic','reactor'],['beam','battery']]){
+  test(`storing a module (${firstType}) allows inspecting and storing ${secondType} without swapping`,()=>{
+    const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+    const app=createGameApplication({...browser,...services,state,hasSave:true});
+    const first=state.items.find(item=>item.type===firstType),second=state.items.find(item=>item.type===secondType);
+    const grid={id:'ship-grid',dataset:{grid:'ship'}};
+    const inspect=module=>{
+      const target={dataset:{item:module.id},closest:q=>q==='[data-item]'?target:q==='#ship-grid'?grid:null};
+      browser.document.emit('click',{target});
+    };
+    app.mount();
+    try{
+      browser.click('continue-game');browser.click('nav',{page:'hangar'});
+      inspect(first);
+      browser.click('store',{moduleId:first.id});
+      assert.equal(first.x,null);
+      assert.ok(browser.roots.app.innerHTML.includes('data-action="refit-open" data-module-id="'+first.id+'"'));
+      const saves=services.calls.saves,before=structuredClone(state.items);
+      inspect(second);
+      assert.equal(services.calls.saves,saves,'inspection must not save a replacement');
+      assert.deepEqual(state.items,before);
+      assert.ok(browser.roots.app.innerHTML.includes('data-action="store" data-module-id="'+second.id+'"'));
+      browser.click('store',{moduleId:second.id});
+      assert.equal(services.calls.saves,saves+1);
+      assert.deepEqual([first.x,first.y,second.x,second.y],[null,null,null,null]);
+    }finally{app.destroy();}
+  });
+}
 
 test('the ship selector targets the correct bay, bindings, repairs and upgrade without changing the formation',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(44);
@@ -881,10 +935,12 @@ test('the ship selector targets the correct bay, bindings, repairs and upgrade w
   assert.equal(wing.hull,120);
   browser.click('upgrade',{key:'grid'});
   assert.ok(modal().includes(wing.ship.name)&&modal().includes('data-ship-id="'+shipId+'"'));
-  browser.click('buy-upgrade',{key:'grid',shipId:flagship.id});
-  assert.match(modal(),/确认升级/);
-  browser.click('buy-upgrade',{key:'grid',shipId});
-  assert.equal(wing.ship.upgrades.grid,1);
+  browser.click('select-expansion',{index:'9'});
+  browser.click('buy-upgrade',{key:'grid',shipId:flagship.id,index:'9',level:'0'});
+  assert.match(modal(),/确认开格/);
+  browser.click('buy-upgrade',{key:'grid',shipId,index:'9',level:'0'});
+  browser.click('close-modal');
+  assert.deepEqual(wing.ship.expandedCells,[9]);
   assert.equal(flagship.upgrades.grid,0);
   assert.equal(reserve.ship.upgrades.grid,0);
   assert.equal(services.calls.saves,saves+5);
@@ -1046,5 +1102,80 @@ test('choosing a fight from an event leads directly into preparation, with no pr
   browser.click('event-choice',{choice:'answer'});
   assert.ok(modal().includes('主动迎战') && modal().includes('encounter-loadout'));
   assert.equal(state.pendingLoot.length,0);
+  app.destroy();
+});
+
+test('docked home always returns to the hub, keeping the one-level back path independent',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  const nav=page=>click('nav',{page});
+  const escape=()=>browser.document.emit('keydown',{key:'Escape',target:{matches:()=>false}});
+  app.mount();click('continue-game');
+  click('visit-facility',{facility:'arena'});
+  nav('map');nav('catalog');
+  assert.match(html(),/data-page="commercial"[^]*page-back[^]*返回星图/);
+  click('catalog-return');click('service-return');
+  assert.match(html(),/arena-start/);
+  escape();
+  assert.match(html(),/星港全图/);
+  click('visit-facility',{facility:'shop'});
+  nav('fleet');nav('map');
+  assert.match(html(),/返回编队/);
+  nav('commercial');
+  assert.match(html(),/data-action="depart-port"/);
+  click('service-return');
+  assert.match(html(),/星港全图/);
+  click('depart-port');
+  assert.doesNotMatch(html().match(/<nav[^]*?<\/nav>/)[0],/data-page="commercial"/);
+  app.destroy();
+});
+
+test('unloading from a trade or refit keeps the other ship, order and physical item intact',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  state.credits=20000;state.scrap=500;state.fleet.parts.guardian=10;
+  const shipId=buyShip(state,'guardian').shipId;
+  const record=state.fleet.ships.find(entry=>entry.ship.id===shipId);
+  const [first,second]=record.items;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  const npc=getCommercialNpcs(state)[0],offer=getShop(state,npc.id)[0];
+  app.mount();click('continue-game');
+  click('visit-facility',{facility:'shop'});click('npc-trade',{npc:npc.id});
+  stageTrade(browser,offer.id,'buy');
+  click('select-ship',{shipId});
+  click('trade-inspect',{moduleId:first.id});
+  assert.match(html(),/data-action="unload-equipped"[^]*卸入货仓/);
+  click('unload-equipped',{shipId:state.ship.id,moduleId:first.id});
+  assert.ok(record.items.includes(first));
+  click('unload-equipped',{shipId,moduleId:first.id});
+  assert.equal(first.x,null);assert.ok(state.items.includes(first));assert.ok(!record.items.includes(first));
+  assert.match(html(),/购入 1/);
+  click('nav',{page:'refit'});click('select-ship',{shipId});
+  assert.match(html(),/refit-equipped-list/);
+  click('unload-equipped',{shipId,moduleId:second.id});
+  assert.ok(state.items.includes(second));assert.equal(second.x,null);
+  assert.match(html(),/refit-selected-header/);
+  click('service-return');
+  assert.match(html(),/购入 1/);
+  app.destroy();
+});
+
+test('merging material stacks in the hangar never increases a staged sale on return',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const [one,six]=[1,6].map(quantity=>createOwnedItem(state,'refit_conductor',null,null,0,{quantity}));
+  state.items.push({...one,cargoX:6,cargoY:7},{...six,cargoX:7,cargoY:7});
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  const npc=getCommercialNpcs(state)[0];
+  app.mount();click('continue-game');
+  click('visit-facility',{facility:'shop'});click('npc-trade',{npc:npc.id});
+  stageTrade(browser,one.id,'sell');
+  assert.match(html(),/出售 1/);
+  click('nav',{page:'hangar'});click('cargo-arrange');click('service-return');
+  assert.match(html(),/出售 0/);
+  assert.equal(state.items.find(i=>i.id===one.id).quantity,7);
+  stageTrade(browser,one.id,'sell');
+  assert.match(html(),/出售 7/);
   app.destroy();
 });

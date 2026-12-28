@@ -3,7 +3,7 @@ import { resolveItem } from './equipment.js';
 import { cargoShape as getShape } from './cargo.js';
 import { computeStats } from './ship-stats.js';
 import { isCellAvailable } from './ship-layout.js';
-import { hullDimensions } from './ship-config.js';
+import { shipBaySize } from './ship-config.js';
 import { itemDisplayName, itemRarity, itemRarityStyle as rarityStyle, weaponPatternText } from './item-presentation.js';
 import { icon, moduleArt } from './art.js';
 import { renderSlotGrid, renderSlotItem } from './slot-grid.js';
@@ -71,7 +71,7 @@ export function renderBattleBay(state,selectedId=null) {
   const grid=renderSlotGrid({id:'battle-module-grid',columns:cols,rows,label:'已安装装备，仅可切换运行状态',className:'battle-module-grid',kind:'battle',cellClass:'bay-grid-cell',cellTag:'span',unavailable:(x,y)=>!isCellAvailable(state,x,y),items:items.map(item=>renderGridItem(item,selected,synergy)).join(''),overlays:renderSynergyConnections(synergy,cols,rows)});
   return `<aside class="battle-bay panel" id="battle-bay" aria-label="战斗舰载模块控制">
     <header class="bay-header"><div><h2>${icon('cargo',18)}舰载格仓<button type="button" class="context-help" data-action="context-help" data-topic="modes" aria-label="装备控制说明">${icon('help',15)}</button></h2></div><b>${active}<small> / ${items.length} 运行</small></b></header>
-    <div class="battle-bay-body"><section class="bay-grid-section"><div class="bay-grid-caption"><span>主格仓 · ${hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable} 格</span><span>装配锁定</span></div>
+    <div class="battle-bay-body"><section class="bay-grid-section"><div class="bay-grid-caption"><span>主格仓 · ${shipBaySize(state.ship).usable} 格</span><span>装配锁定</span></div>
       ${grid}
       <div class="bay-mode-legend"><span class="auto"><i></i>自动 / 启用</span><span class="manual"><i></i>手动</span><span class="off"><i></i>关闭</span></div>
     </section>${renderBattleModuleControls(state,selected,stats)}</div>

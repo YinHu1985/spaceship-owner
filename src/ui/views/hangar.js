@@ -5,7 +5,8 @@ import { renderShipOverview, powerBudget, formatDps } from './ship-overview.js';
 import { resolveItem } from '../../equipment.js';
 import { computeStats } from '../../ship-stats.js';
 import { cargoShape as getShape, getCargoSize } from '../../cargo.js';
-import { hullDimensions } from '../../ship-config.js';
+import { shipBaySize } from '../../ship-config.js';
+import { expansionButton } from './bay-expansion.js';
 import { getTradePrice, getCommodityMarkets } from '../../commerce.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { icon, moduleArt } from '../../art.js';
@@ -57,19 +58,21 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
  const cargoSize=getCargoSize(state);
  const cargoUsed=cargo.reduce((count,item)=>count+getShape(item.type).length,0);
  const used=state.items.filter(installed).reduce((a,i)=>a+getShape(i.type,i.rotation).length,0);
- const total=hullDimensions(state.ship.hullType,state.ship.upgrades.grid).main.usable;
+ const total=shipBaySize(state.ship).usable;
  const expanded=ui.hangarInspect===(selected?.id??'ship');
+ const cancelSwap=selected&&ui.clickSwapId===selected.id
+   ?button('deselect','取消<span>替换</span>','','subtle cancel-swap','aria-label="取消替换"'):'';
  const inspect=`<button type="button" class="hangar-inspect" hidden data-action="hangar-inspect" aria-expanded="${expanded}">${expanded?'返回舱格':selected?'物品详情':'舰船属性'}</button>`;
  return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',serviceReturn(ui)+(preparing?button('encounter-open','返回战斗准备','target','primary'):''),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
  <div class="hangar-layout">${renderShipOverview({state,ui,stats:st,preparing})}
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">
-     ${deckHeading('主格仓','ship',used,total,inspect)}
+     ${deckHeading('主格仓','ship',used,total,expansionButton(state,'grid')+inspect)}
      <div class="grid-surround">${renderInventoryGrid({state,ui,stats:st})}</div>
      ${deckToolbar(state,st,selected)}
    </section>
    <section class="bay-deck cargo-deck">
-     ${deckHeading('货仓','cargo',cargoUsed,cargoSize.width*cargoSize.height)}
+     ${deckHeading('货仓','cargo',cargoUsed,cargoSize.width*cargoSize.height,cancelSwap+expansionButton(state,'cargo'))}
      <div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...cargoSize,selectedId:ui.selected})}</div>
      <div class="cargo-deck-controls">
        <label class="hangar-pan" hidden><input type="checkbox" aria-label="平移两仓格盘"><span>平移</span></label>
@@ -155,7 +158,7 @@ function renderShipment(state) {
 
 export function renderItemDetail({state,ui,item,stats=computeStats(state)}){const d=resolveItem(item),weapon=d.weapon?(installed(item)?stats.weapons.find(w=>w.id===item.id):null)||d.weapon:null,count=weapon?.clusterCount||weapon?.projectileCount||1,pattern=weapon&&weaponPatternText(weapon,d.family);return `<section class="panel detail-panel">${panelHead(d.category==='material'?'材料详情':d.cargoOnly?'货物详情':'模块详情','',`<button class="icon-button" data-action="deselect" aria-label="关闭详情">${icon('close',17)}</button>`)}<div class="detail-art rarity-surface" style="${rarityStyle(item.type)}">${moduleArt(item.type)}</div>${rarityBadge(item.type)} <span class="tag">${categoryNames[d.category]}</span><h2>${esc(itemName(item))}</h2><button class="context-help" data-action="item-info" data-module-id="${esc(item.id)}">${icon('help',15)}<span>${d.category==='material'?'材料说明':d.cargoOnly?'货物说明':'装备说明'}</span></button>
  ${d.cargoOnly?'':renderModuleModeControls(item)}${renderWeaponBindings(state,item)}
- <div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:weapon?.attackType===k?(weapon.damage??v):v,'',count>1&&weapon?.attackType===k?'每枚伤害':statNames[k])).join('')}${count>1?statLine('volley',weapon.damage*count,'','整轮伤害'):''}</div>${weapon?`<div class="detail-weapon-timing"><span>冷却<b>${precise(weapon.interval)} 秒</b></span><span>${count>1?'每轮耗能':'单发耗能'}<b>${precise(weapon.energyCost)}</b></span></div>${pattern?`<div class="detail-synergy">${icon('target',15)}<span>${pattern}</span></div>`:''}`:''}${item.shipment?renderShipment(state):d.cargoOnly?`<div class="cargo-only-note">${d.category==='material'?'改造材料 · 单格存储':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price)}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}<small class="detail-serial">序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
+ <div class="detail-stats">${Object.entries(d.stats||{}).filter(([k,v])=>v&&statNames[k]).map(([k,v])=>statLine(k,k==='aiLevel'?AI_NAMES[v]:weapon?.attackType===k?(weapon.damage??v):v,'',count>1&&weapon?.attackType===k?'每枚伤害':statNames[k])).join('')}${count>1?statLine('volley',weapon.damage*count,'','整轮伤害'):''}</div>${weapon?`<div class="detail-weapon-timing"><span>冷却<b>${precise(weapon.interval)} 秒</b></span><span>${count>1?'每轮耗能':'单发耗能'}<b>${precise(weapon.energyCost)}</b></span></div>${pattern?`<div class="detail-synergy">${icon('target',15)}<span>${pattern}</span></div>`:''}`:''}${item.shipment?renderShipment(state):d.cargoOnly?`<div class="cargo-only-note">${d.category==='material'?'改造材料 · 单格存储 · 同类堆叠':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price*(d.quantity??1))}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}<small class="detail-serial">序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
 
 export function renderModuleModeControls(item){
  const d=resolveItem(item),modes=isWeaponDefinition(d)?['off','auto','manual']:['off','on'];

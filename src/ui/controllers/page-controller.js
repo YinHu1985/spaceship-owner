@@ -1,4 +1,5 @@
 import { getCargoItems } from '../../cargo.js';
+import { itemQuantity } from '../../material-stacks.js';
 import { readShop } from '../../commerce.js';
 import { canVisit, isDocked, setDocked } from '../../location-access.js';
 import { returnToShipPosition } from '../model.js';
@@ -12,7 +13,12 @@ const toolGroup = page => shipTool(page) ? 'ships' : page;
 export function createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll}) {
   function rememberPage() {
     const {page,serviceOrigin}=getUI();
-    return {page,previous:serviceOrigin,left:window.scrollX,top:window.scrollY,scroll:readScroll(true)};
+    const origin={page,previous:serviceOrigin,left:window.scrollX,top:window.scrollY,scroll:readScroll(true)};
+    if(page==='trade'){
+      const staged=new Set(getUI().sell);
+      origin.sellUnits=new Map(getCargoItems(getState()).filter(item=>staged.has(item.id)).map(item=>[item.id,itemQuantity(item)]));
+    }
+    return origin;
   }
 
   function restorePage(origin) {
@@ -25,9 +31,9 @@ export function createPageController({getState,getUI,window,act,map,battle,event
       if(next===origin)break;
     }
     if(ui.page==='trade'){
-      // A visit to the bay or workshop may have used up a staged item.
+      // A merge can keep the selected ID but change how many units would be sold.
       const cargo=getCargoItems(getState()), stock=readShop(getState(),ui.npcId);
-      ui.sell=ui.sell.filter(id=>cargo.some(item=>item.id===id));
+      ui.sell=ui.sell.filter(id=>cargo.some(item=>item.id===id&&itemQuantity(item)===origin.sellUnits?.get(id)));
       ui.buy=ui.buy.filter(id=>stock.some(item=>item.id===id));
     }
     render(origin);
@@ -76,6 +82,17 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     window.scrollTo(0,0);
   }
 
+  function portHome() {
+    const state=getState(),ui=getUI();
+    if(!isDocked(state)||ui.modal||battle.isActive()||ui.page==='battle')return;
+    if(ui.page==='commercial'&&!ui.facility)return;
+    const target=ui.departureTarget;
+    returnToShipPosition(ui,state);
+    ui.departureTarget=target;
+    render();
+    window.scrollTo(0,0);
+  }
+
   function navigate(page, destinationId, { fromContracts=false } = {}) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
     if(!isPage(page)||['battle','trade'].includes(page))return;
@@ -120,7 +137,11 @@ export function createPageController({getState,getUI,window,act,map,battle,event
   return {
     navigate,
     actions:{
-      nav(button,event){event.preventDefault();navigate(button.dataset.page);},
+      nav(button,event){
+        event.preventDefault();
+        if(button.dataset.page==='commercial'&&isDocked(getState()))return portHome();
+        navigate(button.dataset.page);
+      },
       'catalog-return':()=>{if(getUI().page==='catalog')closeService();},
       'service-return':closeService,
       'depart-port':departPort,

@@ -6,6 +6,7 @@ import { ARENA_SECONDS } from '../../arena-combat.js';
 import { icon, moduleArt, shipArt } from '../../art.js';
 import { itemDisplayName } from '../../item-presentation.js';
 import { computeStats } from '../../ship-stats.js';
+import { renderFlightControls } from './battle.js';
 import { esc, fmt, precise, button, panelHead, rarityStyle } from '../view-helpers.js';
 
 function roster(current) {
@@ -73,11 +74,12 @@ export function renderArena({state,ui,stats=computeStats(state)}) {
       <div class="arena-faceoff">${contender(state.ship)}<em aria-hidden="true">VS</em>${contender(rival.ship)}</div>
       ${matchup(stats,rivalStats)}
       <div class="arena-entry">
+        <div class="arena-flight">${renderFlightControls(ui)}</div>
         <div>门票 <strong>${icon('credits',15)}${fmt(current.fee)}</strong></div>
         <div>胜利奖金 <strong>${icon('credits',15)}${fmt(current.prize)}</strong></div>
         ${button('arena-start',funded?'开始对战':'信用点不足','target','primary',
           `data-opponent="${esc(current.id)}"${funded?'':' disabled'}`)}
-        <small>超时按剩余船体百分比判胜 · 平局退票 · 奖金含门票</small>
+        <small>超时比剩余船体比例 · 平局退票 · 奖金含门票</small>
       </div>
     </section>
     ${loadout(current,rival,rivalStats)}

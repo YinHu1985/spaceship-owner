@@ -5,6 +5,14 @@ import { serviceShips, serviceShipId } from '../ship-context.js';
  * change who flies, and an upgrade always goes to the ship in its quote. */
 export function createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}) {
   const onRoster=()=>getUI().page==='fleet'&&!getUI().modal;
+  let expansion=null;
+  function showExpansion(key,index=null) {
+    const state=getState(),shipId=serviceShipId(state,getUI()),view=G.getShipLoadout(state,shipId);
+    if(!view||!G.isDocked(state))return;
+    const {level}=G.getUpgradeInfo(view,key);
+    expansion={key,shipId,level,index:key==='cargo'?state.cargo.height:index};
+    dialogs.showUpgrade(key,index);
+  }
   function select(id) {
     const state=getState(),ui=getUI();
     if(!serviceShips(state).some(ship=>ship.id===id))return false;
@@ -39,7 +47,7 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
   return {
     'select-ship'(control) {
       const ui=getUI();
-      if(!['hangar','upgrade','trade'].includes(ui.page)||ui.modal)return;
+      if(!['hangar','upgrade','trade','refit'].includes(ui.page)||ui.modal)return;
       const id=control.dataset.shipId||control.value;
       if(!select(id))return;
       const focus=control.dataset.shipId
@@ -70,12 +78,32 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
       act(G.repairShip(state,serviceShipId(state,getUI())));render();
     },
     upgrade(button) {
-      if(getUI().page==='upgrade'&&!getUI().modal)dialogs.showUpgrade(button.dataset.key);
+      const ui=getUI(),key=button.dataset.key;
+      if(ui.modal||!['upgrade','hangar'].includes(ui.page))return;
+      if(key==='grid'||key==='cargo')return showExpansion(key);
+      if(ui.page==='upgrade'&&Object.hasOwn(G.UPGRADES,key))dialogs.showUpgrade(key);
+    },
+    'select-expansion'(button) {
+      const state=getState(),ui=getUI(),index=Number(button.dataset.index);
+      if(ui.modal!=='expansion-modal'||expansion?.key!=='grid'||expansion.shipId!==serviceShipId(state,ui))return;
+      const view=G.getShipLoadout(state,expansion.shipId);
+      if(view&&G.canExpandCell(view.ship,index))showExpansion('grid',index);
     },
     'buy-upgrade'(button) {
       const state=getState(),ui=getUI();
-      if(ui.page!=='upgrade'||ui.modal!=='upgrade-modal'||button.dataset.shipId!==serviceShipId(state,ui))return;
-      act(G.runShipCommand(state,button.dataset.shipId,G.upgrade,button.dataset.key));
+      const {key,shipId}=button.dataset;
+      if(shipId!==serviceShipId(state,ui))return;
+      if(ui.modal==='expansion-modal'){
+        if(!expansion||expansion.key!==key||expansion.shipId!==shipId||expansion.index===null||
+          expansion.index!==Number(button.dataset.index)||expansion.level!==Number(button.dataset.level))return;
+        const view=G.getShipLoadout(state,shipId);
+        if(!view||G.getUpgradeInfo(view,key).level!==expansion.level)return;
+        if(!act(G.runShipCommand(state,shipId,G.upgrade,key,expansion.index),{quiet:true}))return;
+        render();
+        return showExpansion(key);
+      }
+      if(ui.page!=='upgrade'||ui.modal!=='upgrade-modal'||!Object.hasOwn(G.UPGRADES,key))return;
+      act(G.runShipCommand(state,shipId,G.upgrade,key));
       host.close();render();
     },
   };

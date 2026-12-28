@@ -4,6 +4,8 @@ import { getCargoItems, getCargoSize, cargoShape as getShape } from './cargo.js'
 import { itemDisplayName, itemCategoryLabel, itemRarity, itemRarityStyle as qualityStyle } from './item-presentation.js';
 import { icon, moduleArt } from './art.js';
 import { renderCargoGrid } from './cargo-ui.js';
+import { getShipLoadout } from './ship-management.js';
+import { renderShipSelector } from './ui/views/ship-selector.js';
 import { getRefitInfo, materialCounts } from './refit.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -13,7 +15,7 @@ const statNames={beam:'单次光束伤害',kinetic:'单次实弹伤害',missile:
 
 function materialLedger(counts){
   const materials=Object.entries(CATALOG).filter(([,d])=>d.category==='material');
-  return `<section class="refit-material-ledger" aria-labelledby="refit-materials-title"><header><h3 id="refit-materials-title">改造材料</h3><span>每件 1 格</span></header><div class="refit-material-list">${materials.map(([type,d])=>`<div class="refit-material-row${counts[type]?'':' is-empty'}" style="${qualityStyle(d)}"><span class="refit-material-symbol">${moduleArt(type)}</span><span>${esc(d.name)}</span><b>${number(counts[type])}</b></div>`).join('')}</div></section>`;
+  return `<section class="refit-material-ledger" aria-labelledby="refit-materials-title"><header><h3 id="refit-materials-title">改造材料</h3><span>同类堆叠</span></header><div class="refit-material-list">${materials.map(([type,d])=>`<div class="refit-material-row${counts[type]?'':' is-empty'}" style="${qualityStyle(d)}"><span class="refit-material-symbol">${moduleArt(type)}</span><span>${esc(d.name)}</span><b>${number(counts[type])}</b></div>`).join('')}</div></section>`;
 }
 
 function itemMetrics(item){
@@ -56,17 +58,33 @@ function dismantlePanel(info){
 
 function selectionDetail(info,counts){
   const item=info.item;
-  if(!item)return `<section class="panel refit-empty"><span class="refit-empty-icon">${icon('upgrade',44)}</span><h2>选择改造对象</h2><p>从货仓选择一件装备</p><span>已安装装备请先卸入货仓</span>${help()}</section>`;
+  if(!item)return `<section class="panel refit-empty"><span class="refit-empty-icon">${icon('upgrade',44)}</span><h2>选择改造对象</h2><p>从货仓选择一件装备</p><span>也可在下方「已装备」中卸下模块进行改造</span>${help()}</section>`;
   const rarity=itemRarity(item),cargoOnly=item.cargoOnly;
   const heading=`<header class="refit-selected-header" style="${qualityStyle(item)}"><span class="refit-selected-art">${moduleArt(item.type)}</span><div><span class="refit-item-category">${esc(rarity.label)} · ${esc(itemCategoryLabel(item,{compact:true}))}</span><h2>${esc(itemDisplayName(item,{includeEnhancements:false}))}</h2>${cargoOnly?'':`<span class="refit-item-upgrades">${item.enhancementLevel?`已完成 ${item.enhancementLevel} 次改造`:'未改造'}</span>`}</div>${help()}</header>`;
   if(cargoOnly){
     const material=item.category==='material';
-    return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${material?`<div class="refit-material-quantity"><span>货仓持有</span><strong>${number(counts[item.type])} 件</strong><span>每件占用 1 格</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
+    return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${material?`<div class="refit-material-quantity"><span>货仓持有</span><strong>${number(counts[item.type])} 件</strong><span>强化仅扣除配方所需数量</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
   }
   return `<section class="panel refit-selected">${heading}${itemMetrics(item)}<div class="refit-upgrade-area"><div class="refit-section-heading"><h3>改造项目</h3><span>预览数值不含邻接加成</span></div>${info.tracks?.length?`<div class="refit-tracks">${info.tracks.map(track=>trackCard(track,info.instance.id)).join('')}</div>`:`<div class="refit-unavailable">${icon('settings',20)}<span>${esc(info.reason||'这类特殊装备暂不支持强化')}</span></div>`}</div></section>`;
 }
 
-export function renderRefit(state,{selectedId=null}={}){
+function installedModules(state,shipId) {
+  const loadout=getShipLoadout(state,shipId)||state;
+  const items=loadout.items.filter(item=>Number.isInteger(item.x)).sort((a,b)=>a.y-b.y||a.x-b.x);
+  return `<section class="refit-equipped">
+    <h3>${icon('ship',16)}已装备 · ${items.length} 件</h3>
+    ${renderShipSelector(state,loadout.ship,'选择要卸下装备的舰船')}
+    <div class="refit-equipped-list">
+      ${items.map(item=>`<div class="unload-bar" style="${qualityStyle(item)}">
+        ${moduleArt(item.type)}
+        <span>${esc(itemDisplayName(item))}<small>第 ${item.y+1} 行 · 第 ${item.x+1} 列</small></span>
+        <button type="button" class="btn subtle" data-action="unload-equipped" data-module-id="${esc(item.id)}" data-ship-id="${esc(loadout.ship.id)}" ${state.encounter?'disabled':''}>卸入货仓</button>
+      </div>`).join('')||'<p class="muted">这艘舰船未安装模块</p>'}
+    </div>
+  </section>`;
+}
+
+export function renderRefit(state,{selectedId=null,shipId=null}={}){
   const items=getCargoItems(state),size=getCargoSize(state),counts=materialCounts(state);
   const selected=items.find(item=>item.id===selectedId),info=getRefitInfo(state,selected?.id||null);
   const used=items.reduce((sum,item)=>sum+getShape(item.type,item.rotation).length,0);
@@ -74,7 +92,9 @@ export function renderRefit(state,{selectedId=null}={}){
     <aside class="panel refit-cargo-panel">
       <header class="refit-cargo-heading"><h2>${icon('cargo',18)}货仓</h2><span>${used} / ${size.width*size.height} 格</span></header>
       <div class="refit-inventory">
-        <div class="refit-cargo-grid">${renderCargoGrid({id:'refit-cargo-grid',items,...size,selectedId:selected?.id||null,interaction:'select',selectAction:'refit-select',label:'改造货仓',rotate:false})}</div>
+        <div class="refit-cargo-grid">${renderCargoGrid({id:'refit-cargo-grid',items,...size,selectedId:selected?.id||null,interaction:'select',selectAction:'refit-select',label:'改造货仓',rotate:false})}
+          ${installedModules(state,shipId)}
+        </div>
         ${info.item && !info.item.cargoOnly ? dismantlePanel(info) : ''}
       </div>
       ${materialLedger(counts)}

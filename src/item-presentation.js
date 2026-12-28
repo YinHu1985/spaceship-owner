@@ -25,6 +25,7 @@ export function starterWeapons(hullType) {
 export function itemDisplayName(item,{includeEnhancements=true}={}) {
   const d=definition(item);if(!d)return '未知物品';
   if(item?.shipment)return '封存 · '+d.name;
+  if(d.material && d.quantity>1)return d.name+' ×'+d.quantity;
   return `${d.name}${d.upgradeLevel>0?' +'+d.upgradeLevel:''}${includeEnhancements&&d.enhancementLevel?' · 改造 '+d.enhancementLevel:''}`;
 }
 export function itemCategoryLabel(itemOrCategory,{compact=false}={}) {
@@ -49,7 +50,7 @@ export function itemRarityStyle(item,{includeItemColor=false}={}) {
 /** Plain text only: callers escape this when inserting it into HTML. */
 export function equipmentEffect(item) {
   const d=definition(item);if(!d)return '';
-  if(d.cargoOnly)return d.category==='material'?'改造材料 · 单格存储':'贸易货物 · 货仓专用';
+  if(d.cargoOnly)return d.category==='material'?'改造材料 · 单格存储 · 同类堆叠':'贸易货物 · 货仓专用';
   if(d.weaponModifier)return attachmentEffect(d);
   const effects=Object.entries(d.stats).map(([key,value])=>key==='aiLevel'?AI_NAMES[value]:key==='aiDamageBonus'?`火控伤害 +${pct(value)}%`:key.endsWith('Reduction')?`${ITEM_STAT_LABELS[key]} ${precise(value)}`:key==='regen'?`能量恢复 +${precise(value)}/秒`:key==='repair'?`胜利后恢复 ${value} 船体`:key==='scanner'?`扫描 +${value}（逃离 +${value*4} 个百分点）`:`${ITEM_STAT_LABELS[key]||key} +${precise(value)}`);
   if(d.weapon?.behavior==='emp')return `清除敌弹与非首领单位 · 首领伤害 ${precise(d.stats.beam)} · ${d.weapon.interval}s 充能 · 独立供能`;

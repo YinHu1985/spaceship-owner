@@ -32,11 +32,14 @@ export function createInventoryController({
   const isLootItem = item => (getState().pendingLoot || []).some(candidate => candidate.id === item?.id);
   const inventoryOpen = () => getUI().modal === 'loot-modal' || (getUI().screen === 'game' && !getUI().modal && getUI().page === 'hangar');
 
-  function updateLoadoutPreview(id,x,y,rotation=0,remove=false){
+  function updateLoadoutPreview(id,x,y,rotation=0,remove=false,replacement=null){
    const state=getState();
-   const key=[id,x,y,rotation,remove].join(':');if(previewKey===key)return;previewKey=key;
+   const key=[id,x,y,rotation,remove,replacement?.old?.id,replacement?.message].join(':');if(previewKey===key)return;previewKey=key;
    const target=$('#loadout-preview');if(!target)return;
-   target.hidden=false;target.innerHTML=renderLoadoutPreview(previewLoadout(state,id,{x,y,rotation,remove}),remove?'卸载效果预览':'装配效果预览');
+   const label=replacement?.ok
+    ?(replacement.position.x===null?'替换效果预览 · 旧件退回货仓':'交换位置预览')
+    :remove?'卸载效果预览':'装配效果预览';
+   target.hidden=false;target.innerHTML=renderLoadoutPreview(previewLoadout(state,id,{x,y,rotation,remove,replacement}),label);
   }
   function cargoGrid(){
    const ui=getUI();return ui.modal==='loot-modal'?$('#loot-cargo-grid'):$('#cargo-grid');}
@@ -49,8 +52,12 @@ export function createInventoryController({
    const next=grid.querySelector('[data-x="1"][data-y="0"]').getBoundingClientRect(),below=grid.querySelector('[data-x="0"][data-y="1"]').getBoundingClientRect();
    return {left:first.left,top:first.top,cellWidth:first.width,cellHeight:first.height,columnGap:Math.max(0,next.left-first.right),rowGap:Math.max(0,below.top-first.bottom),columns:Number(grid.dataset.cols)||state.ship.gridWidth,rows:Number(grid.dataset.rows)||state.ship.gridHeight};
   }
+  function firstTile(shape){
+   const [x,y]=[...shape].sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0]||[0,0];
+   return {x,y};
+  }
   function defaultGrab(item,rotation=0,metrics=readGridMetrics()){
-   const [x,y]=[...G.getShape(item.type,rotation)].sort((a,b)=>a[1]-b[1]||a[0]-b[0])[0]||[0,0];
+   const {x,y}=firstTile(G.getShape(item.type,rotation));
    return {x:x+(metrics?metrics.cellWidth/(metrics.cellWidth+metrics.columnGap):1)*.5,y:y+(metrics?metrics.cellHeight/(metrics.cellHeight+metrics.rowGap):1)*.5};
   }
   function itemGrab(item,target,clientX,clientY,rotation=item.rotation||0){
@@ -68,18 +75,35 @@ export function createInventoryController({
    const center=defaultGrab(item,rotation,metrics);
    return nearest?{x:nearest[0]+center.x%1,y:nearest[1]+center.y%1}:center;
   }
-  function selectedPlacement(cell){
-   const ui=getUI();
-   const item=selectedItem();if(!item||!cell)return null;
-   const grab=ui.grab||defaultGrab(item,ui.rotation);
-   return {x:cell.x-Math.floor(grab.x),y:cell.y-Math.floor(grab.y)};
+  // Clicks need an occupied tile even when the contact was on a seam.
+  // Keyboard picks use the first solid tile, including for irregular shapes.
+  function clickOffset(item,rotation,grab){
+   const shape=G.getShape(item.type,rotation);
+   if(!grab)return firstTile(shape);
+   const x=Math.floor(grab.x),y=Math.floor(grab.y);
+   return occupiedCell(shape,x,y)?{x,y}:firstTile(shape);
   }
-  function clearPlacementPreview(){document.querySelectorAll('.preview-good,.preview-bad,.drag-over').forEach(n=>n.classList.remove('preview-good','preview-bad','drag-over'));}
+  function selectedPlacement(item,cell){
+   if(!item||!cell)return null;
+   const ui=getUI(),offset=clickOffset(item,ui.rotation,ui.grab);
+   return {x:cell.x-offset.x,y:cell.y-offset.y};
+  }
+  function clearPlacementPreview(){document.querySelectorAll('.preview-good,.preview-bad,.drag-over,.swap-target').forEach(n=>n.classList.remove('preview-good','preview-bad','drag-over','swap-target'));}
   function paintPlacement(item,x,y,rotation,grid=$('#ship-grid')){
    const state=getState(),ui=getUI();
    clearPlacementPreview();if(!grid)return false;
-   const cargo=grid.dataset.grid==='cargo',good=cargo?G.canPlaceCargo(state,item,x,y,rotation,item.id):!isLootItem(item)&&G.canPlace(state,item,x,y,rotation,item.id);
-   if(!ui.modal&&!isLootItem(item)&&!G.CATALOG[item.type]?.cargoOnly)updateLoadoutPreview(item.id,cargo?null:x,cargo?null:y,rotation,cargo);
+   const cargo=grid.dataset.grid==='cargo';
+   const replacement=!cargo&&!isLootItem(item)&&(pointerDrag?.started||canClickReplace(grid,item))
+    ?G.replacementPlan(state,item,x,y,rotation):null;
+   if(replacement?.ok){
+    const {old,position}=replacement;
+    grid.querySelector(`[data-item="${escapeSelector(old.id)}"]`)?.classList.add('swap-target');
+    if(position.x!==null)for(const [dx,dy] of G.getShape(old.type,position.rotation)){
+     grid.querySelector(`[data-x="${position.x+dx}"][data-y="${position.y+dy}"]`)?.classList.add('preview-good');
+    }
+   }
+   const good=replacement?replacement.ok:cargo?G.canPlaceCargo(state,item,x,y,rotation,item.id):!isLootItem(item)&&G.canPlace(state,item,x,y,rotation,item.id);
+   if(!ui.modal&&!isLootItem(item)&&!G.CATALOG[item.type]?.cargoOnly)updateLoadoutPreview(item.id,cargo?null:x,cargo?null:y,rotation,cargo,replacement);
    for(const [dx,dy]of G.getShape(item.type,rotation))grid.querySelector(`[data-x="${x+dx}"][data-y="${y+dy}"]`)?.classList.add(good?'preview-good':'preview-bad');
    return good;
   }
@@ -88,28 +112,68 @@ export function createInventoryController({
    if(pointerDrag){const d=pointerDrag;pointerDrag=null;releaseDragCapture(d);clearDragVisuals();}
    if(ui.modal==='loot-modal')openLootDialog();else render();
   }
-  function selectModule(item,grab){
+  function selectModule(item,grab,{allowReplace=true}={}){
    const ui=getUI();
    const rotation=item.rotation||0;
+   // Auto-selection after unloading is for inspection. Only an explicit cargo
+   // pick or a click swap should let the next click displace an installed item.
+   ui.clickSwapId=allowReplace&&!ui.modal&&item.x===null&&!G.CATALOG[item.type].cargoOnly?item.id:null;
    ui.lootSelected=null;ui.selected=item.id;ui.rotation=rotation;ui.grab=grab||defaultGrab(item,rotation,readGridMetrics(installed(item)?$('#ship-grid'):cargoGrid()));refreshInventory();
   }
-  function placeSelection(item,grid,x,y,rotation){
+  function placeSelection(item,grid,x,y,rotation,replace=false){
    const state=getCampaign(),cargo=grid.dataset.grid==='cargo';
    if(isLootItem(item))return cargo?G.collectLoot(state,item.id,{x,y,rotation}):{ok:false,message:'请先把战利品装入货仓。'};
-   return G.runShipCommand(state,serviceShipId(state,getUI()),cargo?G.placeCargoItem:G.placeItem,item.id,x,y,rotation);
+   const command=cargo?G.placeCargoItem:replace?G.dropEquipment:G.placeItem;
+   return G.runShipCommand(state,serviceShipId(state,getUI()),command,item.id,x,y,rotation);
+  }
+  function canClickReplace(grid,item){
+   const ui=getUI();
+   return grid?.id==='ship-grid'&&ui.page==='hangar'&&!ui.modal&&item?.x===null&&ui.clickSwapId===item.id;
+  }
+  function moduleCell(item,grid,event){
+   const grab=event&&grabOffset(readGridMetrics(grid),event.clientX,event.clientY,item);
+   const offset=clickOffset(item,item.rotation,grab);
+   return {x:item.x+offset.x,y:item.y+offset.y};
+  }
+  function clickPlacement(grid,cell){
+   const ui=getUI(),item=selectedItem(),p=selectedPlacement(item,cell);
+   if(!p)return;
+   const result=placeSelection(item,grid,p.x,p.y,ui.rotation,canClickReplace(grid,item));
+   if(!act(result,{quiet:true}))return;
+   if(result.replacedId)return selectModule(inventoryItem(result.replacedId));
+   ui.selected=null;ui.clickSwapId=null;ui.lootSelected=null;ui.grab=null;refreshInventory();
+  }
+  function clickModule(module,event){
+   const item=inventoryItem(module.dataset.item);if(!item)return;
+   const grid=module.closest('#ship-grid');
+   if(installed(item)&&canClickReplace(grid,selectedItem()))return clickPlacement(grid,moduleCell(item,grid,event.detail===0?null:event));
+   const ui=getUI(),rotation=ui.selected===item.id&&!installed(item)?ui.rotation:item.rotation||0;
+   selectModule(item,event.detail===0?null:itemGrab(item,module,event.clientX,event.clientY,rotation));
   }
   function bindGrid(){
    const ui=getUI();
    gridEvents.clear();
    for(const grid of activeGrids()){
-    const preview=cell=>{const p=selectedPlacement(cell),item=selectedItem();if(p&&item)paintPlacement(item,p.x,p.y,ui.rotation,grid);else clearPlacementPreview();};
-    gridEvents.listen(grid,'mousemove',e=>{if(pointerDrag||e.target.closest('[data-action]'))return;if(selectedItem()&&!e.target.closest('[data-item]'))preview(pointerToCell(readGridMetrics(grid),e.clientX,e.clientY));});
+    const preview=e=>{
+     if(pointerDrag||e.target.closest('[data-action]'))return;
+     const item=selectedItem();if(!item)return;
+     const module=e.target.closest('[data-item]'),node=e.target.closest('[data-x]');
+     let cell;
+     if(module){
+      if(!canClickReplace(grid,item))return;
+      cell=moduleCell(inventoryItem(module.dataset.item),grid,e.type==='focusin'?null:e);
+     }else if(e.type==='focusin'&&node)cell={x:Number(node.dataset.x),y:Number(node.dataset.y)};
+     else cell=pointerToCell(readGridMetrics(grid),e.clientX,e.clientY);
+     const p=selectedPlacement(item,cell);
+     if(p)paintPlacement(item,p.x,p.y,ui.rotation,grid);else clearPlacementPreview();
+    };
+    gridEvents.listen(grid,'mousemove',preview);
+    gridEvents.listen(grid,'focusin',preview);
     gridEvents.listen(grid,'mouseleave',()=>{if(!pointerDrag)clearPlacementPreview();});
-    gridEvents.listen(grid,'focusin',e=>{const cell=e.target.closest('[data-x]');if(cell&&selectedItem())preview({x:Number(cell.dataset.x),y:Number(cell.dataset.y)});});
     gridEvents.listen(grid,'click',e=>{
      if(e.target.closest('[data-item],[data-action]')||!selectedItem()||pointerDrag)return;
-     const node=e.target.closest('[data-x]'),cell=e.detail===0&&node?{x:Number(node.dataset.x),y:Number(node.dataset.y)}:pointerToCell(readGridMetrics(grid),e.clientX,e.clientY),p=selectedPlacement(cell);
-     if(p&&act(placeSelection(selectedItem(),grid,p.x,p.y,ui.rotation),{quiet:true})){ui.selected=null;ui.lootSelected=null;ui.grab=null;refreshInventory();}
+     const node=e.target.closest('[data-x]');
+     clickPlacement(grid,e.detail===0&&node?{x:Number(node.dataset.x),y:Number(node.dataset.y)}:pointerToCell(readGridMetrics(grid),e.clientX,e.clientY));
     });
    }
   }
@@ -153,6 +217,19 @@ export function createInventoryController({
   }
 
   function insideRect(x,y,r){return r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
+  function bufferAt(d,x,y){
+   if(getUI().modal!=='loot-modal'||d.pending||d.item.shipment)return null;
+   const pane=$('[data-loot-buffer]');
+   return pane&&insideRect(x,y,pane.getBoundingClientRect())?pane:null;
+  }
+  function moveToBuffer(id){
+   const ui=getUI();
+   if(ui.modal!=='loot-modal')return;
+   const result=G.moveToLootBuffer(getCampaign(),id);
+   if(!act(result,{quiet:true}))return;
+   ui.selected=null;ui.lootSelected=id;ui.rotation=result.item.rotation;
+   ui.grab=defaultGrab(result.item,ui.rotation);
+  }
   function clearDragVisuals(){
    document.getElementById('drag-ghost')?.remove();clearPlacementPreview();
    document.querySelectorAll('.drag-source').forEach(n=>n.classList.remove('drag-source'));
@@ -188,6 +265,7 @@ export function createInventoryController({
     ghost.classList.remove('placement-valid','placement-invalid');
     const destination=gridAtPoint(d.clientX,d.clientY);
     if(destination){const p=dragPlacement(m,d.clientX,d.clientY,d.grab),good=paintPlacement(d.item,p.x,p.y,d.rotation,destination);ghost.classList.add(good?'placement-valid':'placement-invalid');}
+    else bufferAt(d,d.clientX,d.clientY)?.classList.add('drag-over');
     const rotate=ghost.querySelector('.drag-rotate');
     if(rotate){rotate.style.right='auto';rotate.style.top=`${Math.max(8-y,Math.min(ghost.offsetHeight+8,window.innerHeight-52-y))}px`;rotate.style.left=`${Math.max(8-x,Math.min(ghost.offsetWidth-44,window.innerWidth-52-x))}px`;}
    }else{
@@ -289,7 +367,7 @@ export function createInventoryController({
      if(!d.started){
       d.started=true;document.getElementById('item-tooltip')?.remove();d.target.setPointerCapture?.(d.pointerId);d.target.classList.add('drag-source');
       if(d.inventory){
-       ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.rotation;ui.grab=d.grab;
+       ui.clickSwapId=null;ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.rotation;ui.grab=d.grab;
        document.querySelectorAll('[data-item]').forEach(n=>n.classList.toggle('selected',n.dataset.item===d.id));
        document.querySelectorAll('.component-rotate.grid-rotate,.component-rotate.cargo-rotate').forEach(n=>n.hidden=true);
       }
@@ -306,7 +384,14 @@ export function createInventoryController({
      e.preventDefault();ignoreClickUntil=now()+300;suppressedPointer=e.pointerId;clearDragVisuals();
      if(d.inventory){
       restoreDragSelection(d);const grid=gridAtPoint(e.clientX,e.clientY);
-      if(grid){const p=dragPlacement(readGridMetrics(grid),e.clientX,e.clientY,d.grab);if(act(placeSelection(d.item,grid,p.x,p.y,d.rotation),{quiet:true})){ui.rotation=d.rotation;ui.grab=d.grab;if(d.pending){ui.lootSelected=null;ui.selected=d.id;}}}
+      if(grid){
+       const p=dragPlacement(readGridMetrics(grid),e.clientX,e.clientY,d.grab);
+       const result=placeSelection(d.item,grid,p.x,p.y,d.rotation,true);
+       if(act(result,{quiet:true})){
+        ui.rotation=d.rotation;ui.grab=d.grab;
+        if(d.pending||result.item){ui.lootSelected=null;ui.selected=result.item?.id??d.id;}
+       }
+      }else if(bufferAt(d,e.clientX,e.clientY))moveToBuffer(d.id);
       refreshInventory();
      }else{
       const drop=$('#offer-drop');if(drop&&insideRect(e.clientX,e.clientY,drop.getBoundingClientRect())&&d.side&&!ui[d.side].includes(d.id))ui[d.side].push(d.id);
@@ -330,7 +415,7 @@ export function createInventoryController({
   }
   return {
     mount, destroy, beforeRender, bindGrid, refreshInventory, rotateSelection, rotateActiveDrag,
-    selectModule, itemGrab, defaultGrab, selectedItem, inventoryItem, isLootItem, inventoryOpen,
+    selectModule, clickModule, itemGrab, defaultGrab, selectedItem, inventoryItem, isLootItem, inventoryOpen, moveToBuffer,
     hasDrag: () => !!pointerDrag, hasStartedDrag: () => !!pointerDrag?.started,
     cancelDrag, clearPlacementPreview,
   };

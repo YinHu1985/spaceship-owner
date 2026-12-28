@@ -71,14 +71,14 @@ export function renderFacility({node,facility,npcs,body='',side='',caption=''}) 
   </div>`;
 }
 
-const returnLabels={
-  hangar:['舱室','cargo'],upgrade:['舰体','shield'],refit:['装备改造','upgrade'],
-  fleet:['编队','fleet'],catalog:['图鉴','catalog'],map:['星图','map'],trade:['交易','trade'],
-};
+const returnLabels={hangar:'舱室',upgrade:'舰体',refit:'装备改造',fleet:'编队',catalog:'图鉴',map:'星图',trade:'交易'};
+
+export function backButton(action,label,attributes='') {
+  return button(action,label,'back','subtle page-back',attributes);
+}
 
 export function serviceReturn(ui) {
   const origin=ui.serviceOrigin?.page ?? (ui.page==='map'?'commercial':'map');
-  if(origin==='commercial')return button('service-return',ui.facility?tradeReturn(ui.facility):'返回星港','home','subtle');
-  const [name,glyph]=returnLabels[origin];
-  return button('service-return','返回'+name,glyph,'subtle');
+  const label=origin==='commercial'?(ui.facility?tradeReturn(ui.facility):'返回星港'):'返回'+returnLabels[origin];
+  return backButton(ui.page==='catalog'?'catalog-return':'service-return',label);
 }

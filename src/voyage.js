@@ -19,6 +19,7 @@ import { log, good, bad, queueLoot, hasPendingLoot } from './state-events.js';
 import { getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
 import { clearVisitAccess, occupationEncounter, grantVisitAccess, retreatFromOccupation, rescueToSafePort, campaignTravelNotice } from './campaign-operations.js';
 import { rollLoot } from './loot-rules.js';
+import { getPatrolInfo } from './investigation.js';
 
 const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
 const finite = (v,fallback=0) => Number.isFinite(v) ? v : fallback;
@@ -51,7 +52,7 @@ export function moveTo(state,nodeId) {
   if(!state.map.edges.some(([a,b])=>(a===nodeId&&b===state.map.currentId)||(b===nodeId&&a===state.map.currentId))) return bad('只能沿航线前往相邻星系。');
   const occupied=getOccupationInfo(state,target,state.sector,{steps:state.npcs.steps+1}).occupied;
   const retreat={sector:state.sector,nodeId:state.map.currentId};
-  const activityReady=!target.visited||state.day+1-(target.lastActivityDay||0)>=3;
+  const patrol=getPatrolInfo(state,target,state.day+1);
   clearVisitAccess(state);
   state.docked=false;
   state.map.currentId=nodeId; state.day++; target.visited=true;advanceNpcTravel(state);
@@ -61,14 +62,15 @@ export function moveTo(state,nodeId) {
   if(occupied&&!finalEncounter){
     state.encounter=occupationEncounter(state,target,encounterSceneContext(state,target),retreat);
     message+='该地已被失控 AI 接管，10 级无人守军封锁了停泊与回收设施。';
-  }else if(finalEncounter||(target.type==='combat'&&!target.finalBoss&&(!target.cleared||activityReady))) {
+  }else if(finalEncounter||patrol.ready) {
     state.encounter=createLocalEncounter(state,target,{finalBoss:finalEncounter});
+    target.cleared=false;
     target.lastActivityDay=state.day;
     message+=finalEncounter?'失控 AI 的控制中枢仍在运行。守门旗舰「归零者」已锁定本舰，摧毁它将解除全境封锁。':'侦测到敌对舰队，可以迎战或尝试逃离。';
   }
   if(target.type==='gate') {const access=getGateAccess(state,target);message+=access.open?`星门通往第 ${target.targetSector} 星区 · ${getSectorInfo(target.targetSector,state).name}。`:access.reason;}
   if(target.finalBoss&&state.campaign.finalBossDefeated)message+='封锁中枢已经沉寂，开放的航道仍可自由通行。';
-  if(target.type==='combat'&&!target.finalBoss&&!activityReady&&!state.encounter)message+=`区域仍在恢复，约 ${Math.max(0,3-(state.day-target.lastActivityDay))} 天后可能出现新巡逻。`;
+  if(patrol.remainingDays&&!state.encounter)message+=`区域仍在恢复，约 ${patrol.remainingDays} 天后可能出现新巡逻。`;
   initializeNpcCommerce(state);
   log(state,message);
   return good(message,{encounter:state.encounter,loot:[],income:{credits:0,scrap:0},campaignNotice:campaignTravelNotice(state)});
@@ -120,7 +122,7 @@ export function completeBattle(state,result) {
       state.fleet.parts[key]+=count;
     }
     state.credits+=credits;state.scrap+=scrap;state.victories++;
-    if(node){node.cleared=true;node.lastActivityDay=state.day;}
+    if(node&&!encounter.occupation&&!encounter.investigation){node.cleared=true;node.lastActivityDay=state.day;}
     const item=queueLoot(state,createOwnedItem(state,type));
     const recovered=recoveredTypes.map(type=>queueLoot(state,createOwnedItem(state,type)));
     const finalReward=campaignCompleted?queueLoot(state,createOwnedItem(state,'beam_red')):null;

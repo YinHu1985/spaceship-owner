@@ -10,12 +10,26 @@ import { bad, hasPendingLoot } from './state-events.js';
 const RECOVERY_DAYS = 3;
 const here = state => state.map.nodes.find(node => node.id === state.map.currentId);
 
+function activity(mode,completedDay,day=1) {
+  const eligible = mode !== 'none';
+  const exhausted = mode === 'once' && completedDay !== null;
+  const remainingDays = mode === 'repeat' && completedDay !== null ? Math.max(0,completedDay+RECOVERY_DAYS-day) : 0;
+  return {mode,eligible,exhausted,remainingDays,ready:eligible && !exhausted && !remainingDays};
+}
+
+/** The ordinary patrol is distinct from occupation, the finale and an ambush
+ * triggered by inspecting a beacon. The optional day previews arrival. */
+export function getPatrolInfo(state, node = here(state), day = state.day) {
+  const mode = node?.finalBoss ? 'none' : node?.patrolMode ?? (node?.type === 'combat' ? 'repeat' : 'none');
+  return activity(mode,node?.cleared ? node.lastActivityDay ?? 0 : null,day);
+}
+
 export function getInvestigationInfo(state, node = here(state)) {
-  const eligible = ['salvage','anomaly'].includes(node?.type) && node.investigationSite !== false;
-  const lastDay = node?.lastInvestigationDay || 0;
-  const remainingDays = eligible && lastDay ? Math.max(0, lastDay + RECOVERY_DAYS - state.day) : 0;
-  const blocked = eligible && !getOccupationInfo(state,node).servicesAvailable;
-  return { eligible, remainingDays, blocked, ready:eligible && !blocked && !remainingDays };
+  const legacy = ['salvage','anomaly'].includes(node?.type) && node.investigationSite !== false;
+  const mode = node?.finalBoss ? 'none' : node?.investigationMode ?? (legacy ? 'repeat' : 'none');
+  const site = activity(mode,node?.lastInvestigationDay || null,state.day);
+  const blocked = site.eligible && !getOccupationInfo(state,node).servicesAvailable;
+  return {...site,blocked,ready:site.ready && !blocked};
 }
 
 // Keep the original survey stream separate from event and equipment selection.
@@ -26,7 +40,10 @@ function investigationSource(state, node) {
   const credits = Math.round((70 + Math.floor(random()*80)) * rewardScale);
   const scrap = Math.round((5 + Math.floor(random()*7)) * Math.sqrt(rewardScale));
   const source = {trigger:'investigation', key, node, difficulty, credits, scrap};
-  if (node.type === 'salvage') {
+  if (node.type !== 'anomaly') {
+    // A patrol's wreckage uses the salvage event pool without changing the
+    // star's identity or the environment used by future battles.
+    if (node.type === 'combat') source.node = {...node,type:'salvage'};
     if (roll >= .2) {
       const items = random()<.65 ? [rollLoot(random,{source:'salvage',difficulty,profile:node.lootProfile})] : [];
       source.automatic = {title:'残骸回收',credits,scrap,items};
@@ -50,6 +67,7 @@ export function investigate(state, nodeId = state.map.currentId, selection = nul
   if (hasPendingLoot(state)) return bad('请先整理待入仓物品。');
   const info = getInvestigationInfo(state,node);
   if (!info.eligible) return bad('此处没有调查目标。');
+  if (info.exhausted) return bad('此处的一次性调查已完成。');
   if (info.blocked) return bad('请先突破占领军封锁。');
   if (info.remainingDays) return bad(`${info.remainingDays} 日后可再次调查。`);
 
@@ -58,6 +76,5 @@ export function investigate(state, nodeId = state.map.currentId, selection = nul
   if (!result.ok || result.event) return result;
   if (result.event === null) return bad('此处没有可用的调查事件。');
   node.lastInvestigationDay = state.day;
-  if (!result.encounter) node.cleared = true;
   return result;
 }

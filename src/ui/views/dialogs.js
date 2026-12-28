@@ -2,11 +2,12 @@
 import { CATALOG } from '../../catalog.js';
 import { getCargoItems, getCargoSize, cargoShape as getShape } from '../../cargo.js';
 import { resolveItem } from '../../equipment.js';
+import { countUnits } from '../../material-stacks.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { computeStats } from '../../ship-stats.js';
 import { getUpgradeInfo } from '../../shipyard.js';
 import { renderShipCost } from './fleet.js';
-import { renderBayExpansion } from './hull-selector.js';
+import { renderExpansion } from './bay-expansion.js';
 import { icon, moduleArt } from '../../art.js';
 import { itemDisplayName as itemName, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
 import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
@@ -34,18 +35,47 @@ export function renderIncome({state,receipt}) {
  return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
 }
 
+function lootSelection(item,pending,rotation) {
+  const id=`data-module-id="${esc(item.id)}"`;
+  const d=resolveItem(item);
+  const rotate=d.shape.length>1?button('rotate','旋转','rotate','subtle'):'';
+  const transfer=pending?button('loot-collect','装入货仓','cargo','primary',id)
+    :item.shipment?'':button('loot-buffer','移回暂存','trade','subtle',id);
+  const discard=!pending&&!d.protected?button('discard','丢弃','close','danger',id):'';
+  const angle=pending&&rotate?` · ${rotation*90}°`:'';
+  return `<div class="loot-selection"><span>${esc(itemName(item))}${angle}</span>
+    <div class="loot-actions">${rotate}${transfer}${discard}</div></div>`;
+}
+
 export function renderLoot({state,ui,selected}) {
- const loot=state.pendingLoot||[],pending=selected&&loot.some(i=>i.id===selected.id),items=getCargoItems(state),size=getCargoSize(state);
- return `<div class="eyebrow">CARGO / RECOVERY</div><h2>整理收入物品</h2><div class="loot-layout"><section class="loot-cargo-pane"><div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${items.reduce((n,i)=>n+getShape(i.type).length,0)} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}${selected&&!pending?`<div class="loot-selection">${esc(itemName(selected))}<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}${button('discard','丢弃','close','danger',`data-module-id="${selected.id}"`)}</div></div>`:''}</section><section class="loot-pending-pane"><div class="cargo-toolbar"><h3>待装入 · ${loot.length} 件</h3>${contextHelp('cargo','入仓说明')}</div>${renderLootChoices(loot.map(i=>i.id===ui.lootSelected?{...i,rotation:ui.rotation}:i),ui.lootSelected)}${pending?`<div class="loot-selection">${esc(itemName(selected))} · ${ui.rotation*90}°<div class="loot-actions">${button('rotate','旋转','rotate','subtle')}</div></div>`:''}</section></div>
- <div class="loot-footer">
-   ${button('loot-collect-all','全部自动放入','cargo','primary',loot.length?'':'disabled')}
-   ${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理',loot.length?'':'check',loot.length?'subtle':'primary')}
- </div>`;
+  const loot=state.pendingLoot||[],pending=selected&&loot.some(i=>i.id===selected.id);
+  const items=getCargoItems(state),size=getCargoSize(state);
+  const used=items.reduce((n,i)=>n+getShape(i.type).length,0);
+  const choices=loot.map(i=>i.id===ui.lootSelected?{...i,rotation:ui.rotation}:i);
+  return `<div class="eyebrow">CARGO / RECOVERY</div><h2>整理收入物品</h2>
+    <div class="loot-layout">
+      <section class="loot-cargo-pane">
+        <div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${used} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>
+        ${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}
+        ${selected&&!pending?lootSelection(selected,false,ui.rotation):''}
+      </section>
+      <section class="loot-pending-pane" data-loot-buffer>
+        <div class="cargo-toolbar"><h3>暂存区 · ${countUnits(loot)} 件</h3>${contextHelp('cargo','入仓说明')}</div>
+        ${renderLootChoices(choices,ui.lootSelected)}
+        ${pending?lootSelection(selected,true,ui.rotation):''}
+      </section>
+    </div>
+    <div class="loot-footer">
+      ${button('loot-collect-all','全部自动放入','cargo','primary',loot.length?'':'disabled')}
+      ${button('loot-finish',loot.length?'完成 / 丢弃剩余':'完成整理',loot.length?'':'check',loot.length?'subtle':'primary')}
+    </div>`;
 }
 
 export function renderLootDiscard(state) {
-
- return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃剩余 ${state.pendingLoot.length} 件物品？</h2><p>未装入货仓的物品将被丢弃。</p><div class="modal-actions">${button('loot-discard-rest','丢弃并完成','','danger')}${button('loot-open','继续整理','','subtle')}</div>`;
+  return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃暂存区的 ${countUnits(state.pendingLoot)} 件物品？</h2>
+    <p>包括从货仓移回的物品。丢弃后无法找回。</p>
+    <ul class="loot-discard-list">${state.pendingLoot.map(item=>`<li>${esc(itemName(item))}</li>`).join('')}</ul>
+    <div class="modal-actions">${button('loot-open','继续整理','','subtle')}${button('loot-discard-rest','丢弃并完成','','danger')}</div>`;
 }
 
 export function renderDiscard(item) {
@@ -71,13 +101,13 @@ export function renderItemHelp(item) {
  return `<div class="eyebrow">MODULE / INFO</div><h2>${esc(itemName(item))}</h2><div class="help-sections"><section><h3>装备效果</h3><p>${esc(d.description)}</p><p>${esc(equipmentEffect(d))}</p></section><section><h3>邻接协同</h3><p>${esc(d.synergy)}</p></section><section><h3>实例</h3><p>序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</p></section></div><div class="help-topic-nav">${contextHelp(helpLink.topic,helpLink.label)}</div>`;
 }
 
-export function renderUpgrade({state,key}) {
- const info=getUpgradeInfo(state,key),labels={hull:'结构加固',grid:'舱体扩建',scanner:'导航阵列'};
+export function renderUpgrade({state,key,index}) {
+ if(key==='grid'||key==='cargo')return renderExpansion(state,key,index);
+ const info=getUpgradeInfo(state,key),labels={hull:'结构加固',scanner:'导航阵列'};
  if(!info)return '';
  const unavailable=info.maxed||state.credits<info.credits||state.scrap<info.scrap||info.ownedParts<info.parts;
  return `<div class="eyebrow">${esc(state.ship.name)}号 · ${HULL_TYPES[state.ship.hullType].name}</div>
    <h2>${labels[key]} · ${info.maxed?'已达上限':'等级 '+(info.level+1)}</h2><p>${esc(info.description)}</p>
-   ${key==='grid'&&!info.maxed?renderBayExpansion(state):''}
    ${info.maxed?'':renderShipCost(state,state.ship.hullType,info)}
    <div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" data-ship-id="${esc(state.ship.id)}" ${unavailable?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`;
 }

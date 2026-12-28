@@ -38,7 +38,7 @@ test('purchases and each upgrade charge only the matching parts and reject short
     const snapshot=structuredClone(s);
     assert.equal(G.upgrade(s,key).ok,false);
     assert.deepEqual(s,snapshot);
-    const prices=key==='grid'?[1,1,2]:[1,1,2,2,3];
+    const prices=[1,1,2,2,3];
     s.fleet.parts.spinal=prices.reduce((a,b)=>a+b);
     for(const price of prices){
       assert.equal(G.getUpgradeInfo(s,key).parts,price);

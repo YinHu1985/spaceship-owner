@@ -1,6 +1,7 @@
 import {CATALOG,NUMERIC_FAMILIES,describeModuleStats} from './catalog.js';
 import {MAX_ENHANCEMENT_LEVEL,WEAPON_ENHANCEMENT_STEPS,enhancementTracks} from './refit-data.js';
 import {getBaseWeaponProfile,isWeaponDefinition} from './weapon-profiles.js';
+import {MAX_MATERIAL_QUANTITY} from './material-stacks.js';
 
 const LIMITS={beam:10000,kinetic:10000,missile:10000,energy:10000,regen:1000,shield:10000,armor:10000,antiAir:1000,speed:20,scanner:5,repair:500,armorReduction:100,shieldReduction:100,antiAirReduction:100};
 const NO_UPGRADE_SCALE=new Set(['armorReduction','shieldReduction','antiAirReduction','aiLevel','aiDamageBonus']);
@@ -23,6 +24,7 @@ export function normalizeItemInstance(item) {
   if(!item||!Object.hasOwn(CATALOG,item.type))return false;
   const def=CATALOG[item.type],level=item.upgradeLevel===undefined?0:item.upgradeLevel,bonuses=item.statBonuses===undefined?{}:item.statBonuses,mode=item.mode===undefined?defaultItemMode(item.type):item.mode,enhancements=item.enhancements===undefined?{}:item.enhancements;
   if(!isItemModeAllowed(item.type,mode))return false;
+  if(item.quantity!==undefined&&(!def.material||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>MAX_MATERIAL_QUANTITY))return false;
   if(['untradeable','protected'].some(key=>item[key]!==undefined&&typeof item[key]!=='boolean'))return false;
   if(!Number.isInteger(level)||level<0||level>10||!bonuses||typeof bonuses!=='object'||Array.isArray(bonuses))return false;
   if(Object.entries(bonuses).some(([key,value])=>!Object.hasOwn(LIMITS,key)||!Object.hasOwn(def.stats,key)||!Number.isFinite(value)||value<0||value>LIMITS[key]))return false;
@@ -49,5 +51,5 @@ export function resolveItem(itemOrType) {
     weapon.energyCost=round(weapon.energyCost*(1+WEAPON_ENHANCEMENT_STEPS.powerEnergyPerLevel*(enhancements.power||0))*(1-WEAPON_ENHANCEMENT_STEPS.efficiencyPerLevel*(enhancements.efficiency||0)));
   }
   const description=def.family==='emp'?`释放清屏脉冲：清除敌弹、击毁非首领单位，对首领造成 ${stats.beam} 点光束伤害。独立充能 ${def.weapon.interval} 秒，不消耗舰船电能。`:def.family==='siegebeam'?`持续照射 ${def.weapon.duration} 秒，每 ${def.weapon.tickInterval} 秒独立结算 ${stats.beam} 点光束伤害。独立充能 ${def.weapon.interval} 秒，不消耗舰船电能。专属武器，不可出售或丢弃。`:NUMERIC_FAMILIES.includes(def.family)?describeModuleStats(def.family,stats):def.family==='repairbot'?`战斗胜利后自动恢复 ${stats.repair} 点舰体，可叠加。`:def.family==='scanner'?`扫描等级 +${stats.scanner}，增强相邻导弹、无人机与近防；逃离概率增加 ${round(stats.scanner*4)} 个百分点，受总上限限制。`:def.description;
-  return {...def,...(weapon?{weapon}:{}),untradeable:!!item.untradeable,protected:!!item.protected,id:item.id,type:item.type,upgradeLevel:item.upgradeLevel,statBonuses:{...item.statBonuses},enhancements:{...enhancements},enhancementLevel:Object.values(enhancements).reduce((sum,level)=>sum+level,0),mode:item.mode,stats,description,shape:def.shape.map(cell=>[...cell]),price:Math.round(def.price*(1+item.upgradeLevel*.2))};
+  return {...def,...(weapon?{weapon}:{}),...(def.material?{quantity:item.quantity??1}:{}),untradeable:!!item.untradeable,protected:!!item.protected,id:item.id,type:item.type,upgradeLevel:item.upgradeLevel,statBonuses:{...item.statBonuses},enhancements:{...enhancements},enhancementLevel:Object.values(enhancements).reduce((sum,level)=>sum+level,0),mode:item.mode,stats,description,shape:def.shape.map(cell=>[...cell]),price:Math.round(def.price*(1+item.upgradeLevel*.2))};
 }

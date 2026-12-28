@@ -1,14 +1,15 @@
 /** Public campaign API for any host. No browser, renderer, storage or audio imports. */
 export { CATALOG, RARITIES, NUMERIC_FAMILIES, COMMODITY_TYPES } from './catalog.js';
-export { FLEET_CARGO, hullDimensions, hullRows } from './ship-config.js';
+export { FLEET_CARGO, MAX_CARGO_ROWS, hullDimensions, hullRows, shipBayRows, shipBaySize, canExpandCell } from './ship-config.js';
 export { HULL_TYPES, normalizeHullType } from './hull-types.js';
 export { SECTOR_COUNT, SECTORS, getSectorInfo, getGateAccess, getCampaignConfig, getSectorCount, getLocationInfo, normalizeCampaignConfig } from './campaign.js';
 export { resolveItem, defaultItemMode } from './equipment.js';
 export { getCargoItems, getCargoSize } from './cargo.js';
 export { isCellAvailable, canPlace } from './ship-layout.js';
+export { dropEquipment, replacementPlan } from './equipment-swap.js';
 export { computeStats } from './ship-stats.js';
 export { WEAPON_SHORTCUTS } from './weapon-bindings.js';
-export { getShape, placeItem, canPlaceCargo, placeCargoItem, toCargo, autoArrangeCargo, discardItem, collectLoot, discardPendingLoot, setItemMode, bindWeapon } from './inventory.js';
+export { getShape, placeItem, canPlaceCargo, placeCargoItem, toCargo, autoArrangeCargo, discardItem, collectLoot, moveToLootBuffer, discardPendingLoot, setItemMode, bindWeapon } from './inventory.js';
 export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationDemandGoods, getCommodityPrice, getCommodityMarkets, getTradePrice, getTradeView, quoteTrade, transact } from './commerce.js';
 export { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getStationProfile, getLootProfile } from './location-profiles.js';
 export { getCampaignPressureInfo, getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
@@ -17,7 +18,7 @@ export { MAX_ESCORTS, getFleet, getBattleEscorts, getShipOffer, buyShip, getFlag
 export { getShipLoadout, runShipCommand } from './ship-management.js';
 export { repair, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';
 export { generateMap, createGame, moveTo, escapeEncounter, completeBattle, newSector } from './voyage.js';
-export { getInvestigationInfo, investigate } from './investigation.js';
+export { getInvestigationInfo, getPatrolInfo, investigate } from './investigation.js';
 export { ARENA_OPPONENTS, createArenaRival } from './arena-roster.js';
 export { beginArenaMatch } from './arena.js';
 export { visitEvent } from './visit-events.js';

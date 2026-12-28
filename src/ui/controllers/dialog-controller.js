@@ -25,6 +25,7 @@ export function createDialogController({ events, getState, getUI, document, host
     const refresh = ui.modal === 'loot-modal';
     const scroll = refresh ? $('.loot-layout')?.scrollTop || 0 : 0;
     const listScroll = refresh ? $('.loot-choices')?.scrollTop || 0 : 0;
+    const previousChoice = refresh ? $('.loot-choice.selected')?.dataset.lootItem : null;
     const grid = refresh ? $('#loot-cargo-grid')?.parentElement : null;
     const gridLeft = grid?.scrollLeft || 0, gridTop = grid?.scrollTop || 0;
     const loot = state.pendingLoot || [];
@@ -38,7 +39,17 @@ export function createDialogController({ events, getState, getUI, document, host
     host.show(renderLoot({state,ui,selected:inventory.selectedItem()}), 'loot-modal');
     inventory.bindGrid();
     $('.loot-layout').scrollTop = scroll;
-    $('.loot-choices').scrollTop = listScroll;
+    const list = $('.loot-choices');
+    list.scrollTop = listScroll;
+    // Keep a newly staged item visible without scrolling the entire dialog.
+    if (ui.lootSelected && previousChoice !== ui.lootSelected) {
+      const choice = $('.loot-choice.selected')?.getBoundingClientRect();
+      if (choice) {
+        const bounds = list.getBoundingClientRect();
+        if (choice.bottom > bounds.bottom) list.scrollTop += choice.bottom - bounds.bottom;
+        else if (choice.top < bounds.top) list.scrollTop -= bounds.top - choice.top;
+      }
+    }
     const newGrid = $('#loot-cargo-grid').parentElement;
     newGrid.scrollLeft = gridLeft;
     newGrid.scrollTop = gridTop;
@@ -114,6 +125,17 @@ export function createDialogController({ events, getState, getUI, document, host
   return {
     openIncome, openLootDialog, finishLootCollection, requestClose, confirmDiscard,
     confirmDismantle, openEncounter, prepareLoadout, openNpcDialogue, help, itemHelp,
-    showUpgrade:key=>host.show(renderUpgrade({state:selectedLoadout(getState(),getUI()),key}),'upgrade-modal'),
+    showUpgrade(key,index){
+      const previous=$('.expansion-map .slot-grid-scroll');
+      const left=previous?.scrollLeft,top=previous?.scrollTop;
+      const state=selectedLoadout(getState(),getUI());
+      host.show(renderUpgrade({state,key,index}),key==='grid'||key==='cargo'?'expansion-modal':'upgrade-modal');
+      const next=$('.expansion-map .slot-grid-scroll');
+      if(next&&previous){
+        next.scrollLeft=left;
+        next.scrollTop=top;
+      }
+      if(index!=null)$('.bay-cell[aria-pressed="true"]')?.focus({preventScroll:true});
+    },
   };
 }

@@ -112,19 +112,21 @@ test('shipyard buttons show which work is unaffordable and become available when
   input.state.credits = 12;
   input.state.scrap = 0;
   const button = (html, selector) => html.match(new RegExp('<button[^>]*' + selector + '[^>]*>[\\s\\S]*?</button>'))?.[0];
-  const repair = 'data-action="repair"', expand = 'data-key="grid"';
+  const repair = 'data-action="repair"', hull = 'data-key="hull"';
   const broke = renderUpgradePage(input);
   assert.match(button(broke,repair), /disabled/);
   assert.match(button(broke,repair), /信用点不足/);
-  assert.match(button(broke,expand), /资源不足/);
+  assert.match(button(broke,hull), /资源不足/);
   input.state.credits = 420;
   input.state.scrap = 20;
   const funded = renderUpgradePage(input);
   assert.doesNotMatch(button(funded,repair), /disabled/);
-  assert.doesNotMatch(button(funded,expand), /disabled/);
+  assert.doesNotMatch(button(funded,hull), /disabled/);
   input.state.fleet.parts.spinal=0;
   const missingParts=renderUpgradePage(input);
-  assert.match(button(missingParts,expand),/disabled/);
+  assert.match(button(missingParts,hull),/disabled/);
+  assert.doesNotMatch(button(missingParts,'data-key="grid"'),/disabled/);
+  assert.doesNotMatch(button(missingParts,'data-key="cargo"'),/disabled/);
   assert.match(missingParts,/主炮舰回收零件<\/small> 0 \/ 1/);
 });
 

@@ -10,6 +10,7 @@ import { canAllocateItems, createOwnedItem } from './item-instances.js';
 import { getCargoItems, getCargoSize, findCargoPlacement } from './cargo.js';
 import { bad, good, log } from './state-events.js';
 import { chartDistances } from './routes.js';
+import { getPatrolInfo } from './investigation.js';
 
 const cycleAt = state => Math.floor(state.npcs.steps / NPC_REFRESH_STEPS);
 const maxTaken = NPC_REFRESH_STEPS * 3;
@@ -52,7 +53,7 @@ function makeOffers(state, sector, originId, cycle) {
   if (sites.length) {
     const site = choose(sites.slice(0, 3), 'survey');
     add('escort', { destination: drop, site, passenger: choose(crew, 'crew'), hops: via(site),
-      credits: fare(175 + 65 * via(site) + (site.type === 'combat' ? 85 : 0)) });
+      credits: fare(175 + 65 * via(site) + (getPatrolInfo(state,site).eligible ? 85 : 0)) });
   }
 
   // Only request imports with a real local source. Even a non-specialist importer

@@ -3,7 +3,7 @@ import { HULL_TYPES } from './hull-types.js';
 /** Platform-independent save validation and normalization, performed in place. */
 import { CATALOG, COMMODITY_TYPES } from './catalog.js';
 import { isWeaponDefinition } from './weapon-profiles.js';
-import { hullDimensions, FLEET_CARGO } from './ship-config.js';
+import { shipBaySize, FLEET_CARGO, MAX_CARGO_ROWS } from './ship-config.js';
 import { SHIP_COLORS } from './ship-identity.js';
 import { getCargoItems, getCargoSize, packCargoPartial, validCargoLayout } from './cargo.js';
 import { validNpcState } from './npcs.js';
@@ -23,6 +23,7 @@ import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { getOccupationInfo } from './campaign-pressure.js';
 import { canVisit } from './location-access.js';
+import { getPatrolInfo } from './investigation.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
@@ -54,6 +55,10 @@ function validSectorMap(map,sector,seed,day,source) {
   const finales=map.nodes.filter(node=>node.finalBoss===true);
   if(finales.length!==(sector===count?1:0)||finales.some(node=>node.type!=='combat'))return false;
   for(const node of map.nodes){
+    if(node.patrolMode!==undefined||node.investigationMode!==undefined){
+      const modes=['none','once','repeat'];
+      if(node.finalBoss||['station','gate'].includes(node.type)||!modes.includes(node.patrolMode)||!modes.includes(node.investigationMode))return false;
+    }
     if(node.lastActivityDay===undefined)node.lastActivityDay=node.visited&&node.cleared?day:0;
     if(!Number.isSafeInteger(node.lastActivityDay)||node.lastActivityDay<0||node.lastActivityDay>day)return false;
     if(node.lastInvestigationDay!==undefined&&(!Number.isSafeInteger(node.lastInvestigationDay)||node.lastInvestigationDay<0||node.lastInvestigationDay>day))return false;
@@ -106,14 +111,17 @@ function validSave(s) {
   if(typeof s.ship.color!=='string'||!Object.hasOwn(SHIP_COLORS,s.ship.color))return false;
   if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
   if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;
-  const dimensions=hullDimensions(s.ship.hullType,s.ship.upgrades.grid);
-  if(s.fleet===undefined&&!importSingleShip(s,dimensions))return false;
-  if(s.ship.gridHeight!==dimensions.main.height)return false;
+  const main=shipBaySize(s.ship);
+  if(!main||!Number.isInteger(s.ship.upgrades.grid))return false;
+  if(s.fleet===undefined&&(s.ship.expandedCells!==undefined||!importSingleShip(s,{main})))return false;
+  if(s.ship.gridHeight!==main.height)return false;
   if(!validCampaign(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
   const legacyCargo=s.cargo===undefined;
   if(legacyCargo)s.cargo={width:FLEET_CARGO.width,height:FLEET_CARGO.height,version:1};
-  if(!s.cargo||s.cargo.version!==1||s.cargo.width!==FLEET_CARGO.width||s.cargo.height!==FLEET_CARGO.height)return false;
+  if(!s.cargo||s.cargo.width!==FLEET_CARGO.width||!Number.isInteger(s.cargo.height))return false;
+  if(s.cargo.version===1 ? s.cargo.height!==FLEET_CARGO.height :
+    s.cargo.version!==2||s.cargo.height<=FLEET_CARGO.height||s.cargo.height>MAX_CARGO_ROWS)return false;
   if(s.pendingLoot===undefined)s.pendingLoot=[];
   if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
   const ids=new Set();
@@ -138,17 +146,20 @@ function validSave(s) {
   const bound=new Set();
   for(const key of WEAPON_SHORTCUTS){
     const id=s.weaponBindings[key]??null;if(id!==null&&!safeId(id))return false;
-    if(id!==null&&(!s.items.some(item=>item.id===id&&isWeaponDefinition(CATALOG[item.type]))||bound.has(id)))s.weaponBindings[key]=null;
+    if(id!==null&&(![...s.items,...s.pendingLoot].some(item=>item.id===id&&isWeaponDefinition(CATALOG[item.type]))||bound.has(id)))s.weaponBindings[key]=null;
     else {s.weaponBindings[key]=id;if(id!==null)bound.add(id);}
   }
   if(!validateFleet(s,ids,safeId))return false;
   if(!legacyCargo&&!validCargoLayout(getCargoItems(s),getCargoSize(s)))return false;
-  if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||(!s.encounter.occupation&&!['combat','anomaly'].includes(s.map.nodes.find(n=>n.id===s.encounter.nodeId).type))||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
+  if(s.encounter&&(!nodeIds.has(s.encounter.nodeId)||s.encounter.nodeId!==s.map.currentId||!Number.isInteger(s.encounter.danger)||s.encounter.danger<1||s.encounter.danger>5||![1,2].includes(s.encounter.bossCount)||!Number.isInteger(s.encounter.seed)))return false;
   if(s.encounter){
+    if(s.encounter.routeDestination!==undefined&&!nodeIds.has(s.encounter.routeDestination))return false;
     if(s.encounter.battleType!==undefined&&!Object.hasOwn(BATTLE_TYPES,s.encounter.battleType))return false;
     if(s.encounter.phase!==undefined&&!['preparation','combat'].includes(s.encounter.phase))return false;
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
     const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),base=getLocationInfo(s,target);
+    const legacyAmbush=target.type==='anomaly'&&target.patrolMode===undefined;
+    if(!s.encounter.occupation&&!s.encounter.investigation&&!target.finalBoss&&!legacyAmbush&&!getPatrolInfo(s,target).eligible)return false;
     const story=s.encounter.investigationChallenge;
     if(story!==undefined&&(!s.encounter.investigation||!story||typeof story.title!=='string'||!story.title.length||
       story.title.length>80||typeof story.outcome!=='string'||story.outcome.length>300))return false;

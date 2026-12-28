@@ -2,6 +2,7 @@
 import {CATALOG,RARITIES} from './catalog.js';
 import {resolveItem} from './equipment.js';
 import {createOwnedItem,canAllocateItems} from './item-instances.js';
+import {itemQuantity} from './material-stacks.js';
 import {rng} from './random.js';
 import {clearWeaponBinding} from './weapon-bindings.js';
 import {MATERIAL_TYPES,MATERIAL_DEFINITIONS,MAX_ENHANCEMENT_LEVEL,REFIT_FAMILY_MATERIALS,enhancementTracks} from './refit-data.js';
@@ -15,12 +16,12 @@ function operationReason(state,item){
   if(!item)return '请从货仓选择一件装备。';
   if(state.encounter)return '遭遇期间无法改造或拆解装备。';
   if(state.pendingLoot?.length)return '请先整理待收取物品，再使用改造台。';
-  if(!isCargo(item))return '请先在舱室将装备卸入货仓。';
+  if(!isCargo(item))return '请先将已装模块卸入货仓。';
   return '';
 }
 export function materialCounts(state){
   const counts=Object.fromEntries(MATERIAL_TYPES.map(type=>[type,0]));
-  for(const item of state.items||[])if(isCargo(item)&&Object.hasOwn(counts,item.type))counts[item.type]++;
+  for(const item of state.items||[])if(isCargo(item)&&Object.hasOwn(counts,item.type))counts[item.type]+=itemQuantity(item);
   return counts;
 }
 function recipe(def,track,nextLevel,counts){
@@ -71,18 +72,27 @@ export function enhanceItem(state,id,track){
   const info=getRefitInfo(state,id),option=info.tracks.find(option=>option.id===track);
   if(!option)return fail(info.reason||'这件装备不支持该强化方向。');
   if(!option.ok)return fail(option.reason);
-  const consumed=new Set();
+  const remaining=new Map(),consumed=[];
   for(const cost of option.costs){
-    const items=state.items.filter(item=>isCargo(item)&&item.type===cost.type&&!consumed.has(item.id)).slice(0,cost.count);
-    if(items.length!==cost.count)return fail('改造原料已经变化，请重新选择。');
-    for(const item of items)consumed.add(item.id);
+    let needed=cost.count;
+    for(const item of state.items){
+      if(!isCargo(item)||item.type!==cost.type)continue;
+      const available=remaining.get(item)??itemQuantity(item);
+      const used=Math.min(available,needed);
+      remaining.set(item,available-used);
+      consumed.push(...Array(used).fill(item.id));
+      needed-=used;
+      if(!needed)break;
+    }
+    if(needed)return fail('改造原料已经变化，请重新选择。');
   }
   // No resource, position or instance mutation occurs until the entire recipe is valid.
-  state.items=state.items.filter(item=>!consumed.has(item.id));
+  state.items=state.items.filter(item=>remaining.get(item)!==0);
+  for(const [item,quantity] of remaining)if(quantity)item.quantity=quantity;
   info.instance.enhancements={...info.item.enhancements,[track]:option.level+1};
   const message=`${info.item.name}：${option.label}已提升至 ${option.level+1} / ${MAX_ENHANCEMENT_LEVEL}。`;
   log(state,message);
-  return {ok:true,message,id,track,level:option.level+1,before:option.before,after:option.after,consumed:[...consumed]};
+  return {ok:true,message,id,track,level:option.level+1,before:option.before,after:option.after,consumed};
 }
 
 export function dismantleItem(state,id){
@@ -92,15 +102,13 @@ export function dismantleItem(state,id){
     if(random()>=possible.chance)continue;
     yields.push({type:possible.type,count:possible.min+Math.floor(random()*(possible.max-possible.min+1))});
   }
-  const total=yields.reduce((sum,row)=>sum+row.count,0);
-  if((state.pendingLoot?.length||0)+total>5000)return fail('待收取物品数量已满，请先整理。');
-  if(!canAllocateItems(state,total))return fail('无法创建原料实例，请重新载入存档。');
-  const materials=yields.flatMap(({type,count})=>Array.from({length:count},()=>createOwnedItem(state,type)));
+  if(!canAllocateItems(state,yields.length))return fail('无法创建原料实例，请重新载入存档。');
+  const materials=yields.map(({type,count})=>createOwnedItem(state,type,null,null,0,{quantity:count}));
   state.items=state.items.filter(item=>item.id!==id);
   clearWeaponBinding(state,id);
   state.pendingLoot=[...(state.pendingLoot||[]),...materials];
   const recovered=yields.map(({type,count})=>`${MATERIAL_DEFINITIONS[type].name} ×${count}`).join('、');
-  const message=`已拆解${info.item.name}。${total?`回收${recovered}，请选择装入货仓或丢弃。`:'未回收到可用原料。'}`;
+  const message=`已拆解${info.item.name}。${materials.length?`回收${recovered}，请选择装入货仓或暂存。`:'未回收到可用原料。'}`;
   log(state,message);
   return {ok:true,message,dismantled:id,materials,yields,receipt:true,income:{credits:0,scrap:0}};
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createGame,moveTo,setDocked} from '../src/domain.js';
+import {createGame,moveTo,setDocked,validateState} from '../src/domain.js';
 import {createMapPreferences} from '../src/map-view.js';
 import {createBattleController} from '../src/ui/controllers/battle-controller.js';
 import {createMapController} from '../src/ui/controllers/map-controller.js';
@@ -222,4 +222,26 @@ test('automatic navigation stops before a later hop enters AI loss warnings and 
   assert.equal(state.npcs.steps,7);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
   assert.equal(ui.node,destination.id);assert.match(calls.notices.at(-1),/失守预警/);
   controller.destroy();
+});
+
+test('an intermediate encounter remembers the remaining route through settlement without launching another hop',async()=>{
+  const {state,ui,controller,calls}=mapFixture();
+  const destination='n14';
+  ui.node=destination;
+  const result=await controller.begin().finished;
+  assert.equal(result.reason,'encounter');
+  assert.equal(state.encounter.routeDestination,destination);
+  const battle=battleFixture();
+  const saved=JSON.parse(JSON.stringify(state));
+  assert.ok(validateState(saved));
+  assert.equal(saved.encounter.routeDestination,destination);
+  battle.replaceState(saved);
+  assert.ok(battle.controller.launch());
+  battle.calls.runtimes[0].options.onComplete({victory:true,hull:100,kills:5,bosses:1});
+  assert.equal(battle.state.map.currentId,'n2');
+  assert.equal(battle.ui.node,destination);
+  assert.equal(battle.ui.mapMenu,'expanded');
+  assert.equal(calls.moves,1);
+  assert.equal(battle.state.day,2);
+  battle.controller.destroy();controller.destroy();
 });

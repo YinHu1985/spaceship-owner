@@ -46,6 +46,19 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       inspection.pinned=inspection.pinned===id?null:id;
       render();
     },
+    'unload-equipped'(button) {
+      const state=getState(),ui=getUI(),{shipId,moduleId}=button.dataset;
+      if(ui.modal||state.encounter||!['trade','refit'].includes(ui.page))return;
+      const trading=ui.page==='trade';
+      const current=trading?ui.tradeInspection?.shipId:ui.shipId||state.ship.id;
+      if(!shipId||current!==shipId||(trading&&ui.tradeInspection?.pinned!==moduleId))return;
+      const loadout=G.getShipLoadout(state,shipId);
+      if(!loadout?.items.some(item=>item.id===moduleId&&installed(item)))return;
+      if(!act(G.runShipCommand(state,shipId,G.toCargo,moduleId)))return;
+      if(trading)ui.tradeInspection.pinned=null;
+      else ui.refitSelected=moduleId;
+      render();
+    },
     'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
     'confirm-trade'() {
       const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}),{showIncome:false})){ui.buy=[];ui.sell=[];}render();

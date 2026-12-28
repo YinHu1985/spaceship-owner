@@ -38,7 +38,13 @@ export function createMapController({
       // Docking can change during the animation without replacing the map.
       const state=getState();
       if(isDocked(state))return {ok:false,reason:'docked'};
-      const result=moveTo(state,id);act(result,{quiet:true});
+      const result=moveTo(state,id);
+      // The navigator stops at an encounter. Carry its destination in the
+      // saved briefing, even if the player looks around the chart meanwhile.
+      if(result.ok&&state.encounter&&travel.destinationId!==id&&!travel.cancelRequested){
+        state.encounter.routeDestination=travel.destinationId;
+      }
+      act(result,{quiet:true});
       const ui=getUI();ui.buy=[];ui.sell=[];
       return result;
     },

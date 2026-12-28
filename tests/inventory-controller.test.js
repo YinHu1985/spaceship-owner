@@ -120,6 +120,115 @@ function fixture({ pending = false } = {}) {
   };
 }
 
+test('click replacement previews the larger fit and selects the returned item for the next swap', () => {
+  const f=fixture(),state=f.state();
+  Object.assign(f.item,{type:'prism',x:2,y:2});
+  const next=createOwnedItem(state,'prism',4,2);
+  const incoming=Object.assign(createOwnedItem(state,'beam'),{cargoX:0,cargoY:0});
+  state.items=[f.item,next,incoming];
+  f.controller.mount();
+  f.controller.selectModule(incoming);
+  f.controller.bindGrid();
+  const preview={};
+  f.nodes.set('loadout-preview',preview);
+  const click={target:f.module,detail:1,clientX:96,clientY:96};
+  f.grid.fire('mousemove',click);
+  assert.match(preview.innerHTML,/替换效果预览/);
+  assert.equal(f.item.x,2);
+  f.controller.clickModule(f.module,click);
+  assert.deepEqual([incoming.x,incoming.y],[2,2]);
+  assert.deepEqual([f.item.x,f.item.cargoX,f.item.cargoY],[null,0,0]);
+  assert.equal(f.ui.selected,f.item.id);
+  assert.equal(f.ui.rotation,f.item.rotation);
+  assert.deepEqual(f.ui.grab,{x:0.5,y:0.5});
+  f.module.dataset.item=next.id;
+  f.controller.clickModule(f.module,{detail:0});
+  assert.deepEqual([f.item.x,f.item.y],[4,2]);
+  assert.equal(next.x,null);
+  assert.equal(f.ui.selected,next.id);
+  f.controller.destroy();
+});
+
+test('a failed click preserves selection and an adjacent empty tile can anchor a replacement', () => {
+  const f=fixture(),state=f.state();
+  Object.assign(f.item,{type:'prism',x:2,y:5});
+  const incoming=Object.assign(createOwnedItem(state,'beam'),{cargoX:0,cargoY:0});
+  state.items=[f.item,incoming];
+  f.controller.mount();
+  f.controller.selectModule(incoming);
+  f.controller.bindGrid();
+  const before=structuredClone(state);
+  f.controller.clickModule(f.module,{detail:1,clientX:96,clientY:213});
+  assert.deepEqual(state,before);
+  assert.equal(f.ui.selected,incoming.id);
+  f.grid.fire('click',{target:f.grid,detail:1,clientX:96,clientY:174});
+  assert.deepEqual([incoming.x,incoming.y],[2,4]);
+  assert.equal(f.ui.selected,f.item.id);
+  assert.equal(f.item.x,null);
+  f.controller.destroy();
+});
+
+test('drag replacement keeps the incoming module selected and respects holes in its footprint', () => {
+  const f=fixture(),state=f.state();
+  const cargo={...f.grid,id:'cargo-grid',dataset:{grid:'cargo'}};
+  f.nodes.set(cargo.id,cargo);
+  f.module.closest=selector=>selector.includes('.cargo-grid')?cargo:selector.includes('[data-item]')?f.module:null;
+  Object.assign(f.item,{type:'reactor',x:null,y:null,cargoX:1,cargoY:0});
+  const old=createOwnedItem(state,'prism',2,2),neighbor=createOwnedItem(state,'prism',3,2);
+  state.items=[old,neighbor,f.item];
+  f.controller.mount();
+  f.pointer('pointerdown');
+  f.pointer('pointermove',{clientX:89,clientY:96});
+  f.pointer('pointerup',{clientX:89,clientY:96});
+  assert.deepEqual([f.item.x,f.item.y],[2,2]);
+  assert.deepEqual([neighbor.x,neighbor.y],[3,2]);
+  assert.equal(old.x,null);
+  assert.equal(f.ui.selected,f.item.id);
+  f.controller.destroy();
+});
+
+test('dragging within the main bay swaps with a neighbor, ordinary clicks still inspect modules', () => {
+  const f=fixture(),state=f.state();
+  const neighbor=createOwnedItem(state,'prism',1,3),other=createOwnedItem(state,'prism',2,2);
+  state.items=[f.item,neighbor,other];
+  f.controller.mount();
+  f.controller.bindGrid();
+  const preview={};
+  f.nodes.set('loadout-preview',preview);
+  f.pointer('pointerdown');
+  f.pointer('pointermove',{clientY:57});
+  assert.match(preview.innerHTML,/交换位置预览/);
+  f.pointer('pointerup',{clientY:57});
+  assert.deepEqual([f.item.x,f.item.y,neighbor.x,neighbor.y],[1,1,1,0]);
+  assert.equal(f.ui.selected,f.item.id);
+  const before=structuredClone(state);
+  f.module.dataset.item=other.id;
+  f.controller.clickModule(f.module,{detail:1,clientX:96,clientY:96});
+  assert.equal(f.ui.selected,other.id);
+  assert.deepEqual(state,before);
+  f.controller.destroy();
+});
+
+test('an automatic cargo selection cannot displace a module by clicking an adjacent empty tile', () => {
+  const f=fixture(),state=f.state();
+  Object.assign(f.item,{type:'prism',x:2,y:5});
+  const incoming=Object.assign(createOwnedItem(state,'beam'),{cargoX:0,cargoY:0});
+  state.items=[f.item,incoming];
+  const before=structuredClone(state);
+  f.controller.mount();
+  f.controller.selectModule(incoming,null,{allowReplace:false});
+  f.controller.bindGrid();
+  const preview={};
+  f.nodes.set('loadout-preview',preview);
+  const point={target:f.grid,detail:1,clientX:96,clientY:174};
+  f.grid.fire('mousemove',point);
+  assert.doesNotMatch(preview.innerHTML,/替换效果预览/);
+  f.grid.fire('click',point);
+  assert.equal(f.ui.selected,incoming.id);
+  assert.deepEqual(state,before);
+  f.controller.destroy();
+});
+
 test('inspecting trade stock updates cards and highlighting without repainting or allowing ship drags', () => {
   const f = fixture(), state = f.state();
   const npcId = getCommercialNpcs(state).find(npc => npc.stockRule === 'standard').id;

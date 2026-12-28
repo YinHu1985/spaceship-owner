@@ -4,7 +4,7 @@ import {
   buyShip, createGame, getShipOffer, getUpgradeInfo, HULL_TYPES,
   placeCargoItem, getCargoItems, pilotShip, toggleEscort, upgrade, computeStats,
 } from '../src/domain.js';
-import { HULL_BAYS,hullRows } from '../src/ship-config.js';
+import { HULL_BAYS,hullRows,canExpandCell } from '../src/ship-config.js';
 import { CATALOG } from '../src/catalog.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { renderUpgradePage, renderTradePage, renderRefitPage } from '../src/ui/views/commerce.js';
@@ -76,7 +76,9 @@ test('all bay captions and previews count usable cells and every expansion prese
   for(const type of ['spinal','carrier','interceptor']){
     const state=funded(type);
     const npcId=getCommercialNpcs(state)[0].id;
-    for(const [level,count] of [28,36,44,52].entries()){
+    const cells=Array.from({length:80},(_,i)=>i).filter(i=>canExpandCell(state.ship,i));
+    for(const count of [28,29,36,44,52]){
+      while(28+(state.ship.expandedCells?.length||0)<count)assert.ok(upgrade(state,'grid',cells.shift()).ok);
       const stats=computeStats(state);
       const ui={page:'hangar',selected:null,rotation:0};
       const hangar=renderHangar({state,ui,stats});
@@ -89,18 +91,12 @@ test('all bay captions and previews count usable cells and every expansion prese
       const yard=renderUpgradePage({state,stats,ui:{page:'upgrade'}});
       assert.ok(yard.includes('主格仓 <b>'+count+' 格'));
       const preview=renderUpgrade({state,key:'grid'});
-      if(level===3){
-        assert.doesNotMatch(preview,/等级 4|bay-expansion/);
-        assert.match(control(preview,'buy-upgrade'),/disabled/);
-        break;
-      }
-      assert.ok(yard.includes('主格仓 '+count+' 格 → '+(count+8)+' 格'));
-      assert.ok(preview.includes('当前 <strong>'+count+' 格'));
-      assert.ok(preview.includes('扩建后 <strong>'+(count+8)+' 格'));
-      const occupied=[...preview.matchAll(/fill="#e6c483" d="([^"]+)"/g)].map(match=>match[1]);
-      assert.equal(occupied.length,2);
-      assert.equal(occupied[0],occupied[1]);
-      assert.ok(upgrade(state,'grid').ok);
+      assert.equal([...preview.matchAll(/data-action="select-expansion"/g)].length,52-count);
+      assert.match(control(preview,'buy-upgrade'),/disabled/);
+      if(count===52){assert.match(preview,/已达上限/);break;}
+      assert.ok(preview.includes('<strong>'+(count+1)+' 格'));
+      const selected=renderUpgrade({state,key:'grid',index:cells[0]});
+      assert.doesNotMatch(control(selected,'buy-upgrade'),/disabled/);
     }
   }
 });

@@ -21,12 +21,14 @@ test('hull help lists each ship ability and links back from the relevant screens
 
 test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>{
   const hulls=renderHelpContent('hulls');
-  assert.match(hulls,/舰队共用一个 8×8 货仓/);
+  assert.match(hulls,/舰队共用一个初始为 8×8 的货仓/);
   assert.match(hulls,/回收零件.*不占货仓/);
   assert.match(hulls,/僚舰始终由 AI 驾驶/);
   assert.match(hulls,/被击毁后保留 1 点船体/);
   assert.match(renderHelpContent('upgrade'),/本型回收零件/);
-  assert.match(renderHelpContent('upgrade'),/最高 3 级。有效格数依次为 28 → 36 → 44 → 52/);
+  assert.match(renderHelpContent('upgrade'),/28 个可用格.*选择一格购买.*52 格/);
+  assert.match(renderHelpContent('upgrade'),/8×8.*每排增加 8 格.*16 排/);
+  assert.match(renderHelpContent('hangar'),/直接替换.*旧件.*空位/);
   assert.doesNotMatch(hulls+renderHelpContent('campaign')+renderHelpContent('upgrade'),/切换舰型|构型|主仓四角禁用/);
 });
 
@@ -36,14 +38,18 @@ test('help explains how to leave port, mark a destination and return from a serv
   assert.match(map,/顶栏.*「舰船」.*「编队」/);
   assert.match(map,/顶栏「星图」.*只读星图.*星区总览.*航线详情.*返回/);
   assert.match(map,/「出港」.*隐藏返回按钮/);
-  assert.match(map,/竞技场.*返回.*Esc/);
+  assert.match(map,/竞技场.*返回.*Esc.*左上角「星港」/);
+  assert.match(map,/敌舰.*调查目标/);
+  assert.match(map,/获胜或成功逃离.*恢复剩余航线/);
   assert.match(renderHelpContent('trade'),/标记出港目标.*报价.*「出港」.*手动启程/);
   assert.match(renderHelpContent('battle'),/「返回战斗准备」.*「返回星图」/);
 });
 
 test('trade help covers the shared scroll area and selecting a ship for comparison',()=>{
   const trade=renderHelpContent('trade');
-  assert.match(trade,/「我的货仓」.*滚动.*只读主仓/);
+  assert.match(trade,/「我的货仓」.*滚动.*同页的主仓/);
+  assert.match(trade,/点选主仓装备.*卸入货仓/);
+  assert.match(renderHelpContent('refit'),/切换舰船.*卸入货仓.*自动选中/);
   assert.match(trade,/舰名.*旗舰、僚舰或待命舰.*保留交换区/);
   assert.match(trade,/悬停.*键盘聚焦.*点选.*所选舰船/);
   assert.doesNotMatch(trade,/切换到「已装备」/);

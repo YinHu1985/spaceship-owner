@@ -98,14 +98,20 @@ test('dismantle rolls are reproducible, visible even on zero recovery, and never
   assert.ok(zero);assert.ok(full);
 });
 
-test('full cargo keeps dismantled overflow in the normal collection queue',()=>{
+test('freed cells accept stacks of dismantled materials, with overflow preserved for later',()=>{
   let checked=false;
   for(let seed=0;seed<30&&!checked;seed++){
-    const {state,item}=fixture('beam_orange',seed);for(let i=0;i<G.FLEET_CARGO.usable-3;i++)addItem(state,'refit_weave');assert.equal(G.autoArrangeCargo(state).ok,true);
+    const {state,item}=fixture('beam_orange',seed);for(let i=0;i<G.FLEET_CARGO.usable-3;i++)addItem(state,'ai_basic');assert.equal(G.autoArrangeCargo(state).ok,true);
     const result=dismantleItem(state,item.id);assert.equal(result.ok,true);
-    if(result.materials.length<=3)continue;
-    let collected=0;for(const material of result.materials)if(G.collectLoot(state,material.id).ok)collected++;
-    assert.equal(collected,3);assert.equal(state.pendingLoot.length,result.materials.length-3);assert.equal(G.validateState(state),true);checked=true;
+    if(result.yields.length<2||result.yields[0].count<2)continue;
+    assert.deepEqual(result.materials.map(({type,quantity})=>({type,count:quantity})),result.yields);
+    for(let i=0;i<2;i++)addItem(state,'ai_basic');
+    assert.ok(G.autoArrangeCargo(state).ok);
+    for(const [i,material] of result.materials.entries())assert.equal(G.collectLoot(state,material.id).ok,i===0);
+    assert.equal(materialCounts(state)[result.yields[0].type],result.yields[0].count);
+    assert.deepEqual(state.pendingLoot,result.materials.slice(1));
+    assert.equal(G.validateState(state),true);
+    checked=true;
   }
   assert.ok(checked);
 });

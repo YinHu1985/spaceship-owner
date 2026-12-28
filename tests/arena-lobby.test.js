@@ -53,3 +53,16 @@ test('a stale selection falls back to the first ship and entry requires its actu
   state.credits=first.fee;
   assert.doesNotMatch(launchButton(view(state)),/ disabled/);
 });
+
+test('arena entry offers the same flight modes and speeds before charging for the duel',()=>{
+  const state=createGame(42);
+  const render=autoPreferred=>renderCommercialPage({
+    state,ui:{page:'commercial',facility:'arena',autoPreferred,battleSpeed:4},
+  });
+  const auto=render(true),manual=render(false);
+  assert.match(auto,/data-mode="auto" aria-pressed="true"[^]*data-speed="4" aria-pressed="true"[^]*data-action="arena-start"/);
+  assert.deepEqual([...auto.matchAll(/data-action="flight-speed" data-speed="(\d+)"/g)].map(m=>m[1]),['1','2','4']);
+  assert.doesNotMatch(auto,/data-action="flight-speed"[^>]*disabled/);
+  assert.match(manual,/data-mode="manual" aria-pressed="true"[^]*data-speed="1" aria-pressed="true"/);
+  assert.equal(manual.match(/data-action="flight-speed"[^>]*disabled/g).length,3);
+});

@@ -3,9 +3,10 @@ import { CATALOG, RARITIES } from '../../catalog.js';
 import { COMMODITY_CATEGORIES, STATION_TYPES } from '../../location-profiles.js';
 import { resolveItem } from '../../equipment.js';
 import { icon, moduleArt } from '../../art.js';
-import { esc, fmt, pageHead, button, rarityStyle, rarityBadge } from '../view-helpers.js';
+import { esc, fmt, pageHead, rarityStyle, rarityBadge } from '../view-helpers.js';
 import { equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
 import { renderSlotFootprint } from '../../slot-grid.js';
+import { serviceReturn } from '../../docking-ui.js';
 import { renderEnemyGuide } from '../../enemy-guide.js';
 
 export function renderCatalogShape(shape){return renderSlotFootprint(shape,{label:`${shape.length} 格占用形状`,className:'catalog-shape'});}
@@ -53,7 +54,7 @@ export function renderCatalogRows({ui,items=catalogEntries(ui)}){
  }).join('');
 }
 
-export function renderCatalogTabs({ui}){return `${button('catalog-return','返回','close','subtle')}<div class="map-view-tabs catalog-view-tabs" role="group" aria-label="图鉴类别">${[['equipment','装备'],['enemies','敌舰']].map(([tab,label])=>`<button data-action="catalog-tab" data-tab="${tab}" aria-pressed="${ui.catalogTab===tab}">${label}</button>`).join('')}</div>`;}
+export function renderCatalogTabs({ui}){return `${serviceReturn(ui)}<div class="map-view-tabs catalog-view-tabs" role="group" aria-label="图鉴类别">${[['equipment','装备'],['enemies','敌舰']].map(([tab,label])=>`<button data-action="catalog-tab" data-tab="${tab}" aria-pressed="${ui.catalogTab===tab}">${label}</button>`).join('')}</div>`;}
 
 export function renderCatalogPage({ui}){
  if(ui.catalogTab==='enemies')return `${pageHead(ui,'ENEMY DATABASE','敌舰图鉴','',renderCatalogTabs({ui}))}<section class="panel enemy-catalog-panel" id="enemy-catalog">${renderEnemyGuide(ui.enemyRank,{embedded:true})}</section>`;

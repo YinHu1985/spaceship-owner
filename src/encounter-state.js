@@ -11,9 +11,11 @@ export function encounterSceneContext(state,node) {
 export function createLocalEncounter(state,node,{finalBoss=false,investigation=false}={}) {
   const {difficulty,enemyScale,rewardScale}=getLocationInfo(state,node);
   const danger=finalBoss?5:Math.max(1,Math.min(5,node.danger));
+  // A beacon may trigger a second battle on the day its guard was defeated.
+  const ambush=investigation&&node.patrolMode&&node.patrolMode!=='none';
   const encounter={
     danger,bossCount:finalBoss?1:danger>=3?2:1,sector:state.sector,difficulty,enemyScale,rewardScale,
-    seed:hash(`${state.seed}:${state.sector}:${state.day}:${node.id}`),nodeId:node.id,
+    seed:hash(`${state.seed}:${state.sector}:${state.day}:${node.id}${ambush?':ambush':''}`),nodeId:node.id,
     escapeAttempted:false,sceneContext:encounterSceneContext(state,node),phase:'preparation',
     ...(finalBoss?{finalBoss:true,majorBoss:true}:{}),...(investigation?{investigation:true}:{}),
   };

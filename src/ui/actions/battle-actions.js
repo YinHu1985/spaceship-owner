@@ -1,4 +1,9 @@
 export function createBattleActions({getUI,battle,dialogs}) {
+  function refreshFlightControls(action) {
+    const ui=getUI();
+    if(ui.page==='commercial'&&ui.facility==='arena')battle.refreshArenaControls(action);
+    else dialogs.openEncounter();
+  }
   return {
     'arena-select': button => battle.selectOpponent(button.dataset.opponent),
     'arena-start': button => battle.challenge(button.dataset.opponent),
@@ -11,8 +16,19 @@ export function createBattleActions({getUI,battle,dialogs}) {
     'activate-ability': () => battle.useAbility(),
     'hotkey-fire': button => battle.fireBoundWeapon(button.dataset.slot),
     'fire-weapon': button => battle.manualFire(button.dataset.moduleId),
-    'flight-mode'(button) { const ui=getUI();ui.autoPreferred=button.dataset.mode==='auto';if(!ui.autoPreferred)ui.battleSpeed=1;dialogs.openEncounter(); },
-    'flight-speed'(button) { getUI().battleSpeed=Number(button.dataset.speed);dialogs.openEncounter(); },
+    'flight-mode'(button) {
+      const ui=getUI(),mode=button.dataset.mode;
+      if(!['auto','manual'].includes(mode))return;
+      ui.autoPreferred=mode==='auto';
+      if(!ui.autoPreferred)ui.battleSpeed=1;
+      refreshFlightControls('flight-mode');
+    },
+    'flight-speed'(button) {
+      const ui=getUI(),speed=Number(button.dataset.speed);
+      if(!ui.autoPreferred||![1,2,4].includes(speed))return;
+      ui.battleSpeed=speed;
+      refreshFlightControls('flight-speed');
+    },
     'toggle-auto': () => battle.toggleAutopilot(),
     'battle-speed': button => battle.setSpeed(Number(button.dataset.speed)),
     'battle-report': button => battle.openReport(button?.dataset.reportSource),

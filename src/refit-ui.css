@@ -120,3 +120,23 @@
   .game-shell .refit-dismantle { padding:15px 12px; }.game-shell .refit-dismantle>header { align-items:flex-start; }.game-shell .refit-dismantle>header span { line-height:1.7;display:block; }
   .game-shell .refit-cargo-info { padding:18px 14px; }
 }
+
+.game-shell .unload-bar {
+  display:flex;align-items:center;gap:7px;padding:6px 8px;
+  border-top:1px solid #304653;background:#111e2a;
+}
+.game-shell .unload-bar>span { min-width:0;flex:1;color:var(--rarity-color,#dfebed);font-size:13px;overflow-wrap:anywhere; }
+.game-shell .unload-bar>span small { display:block;color:#94aab5;font-size:11px;margin-top:3px; }
+.game-shell .unload-bar>svg { width:32px;height:32px; }
+.game-shell .unload-bar .btn { min-height:32px;font-size:12px;padding:0 9px; }
+.game-shell .refit-equipped { border:1px solid #354c5b;margin:12px 0 0;background:#0d1925; }
+.game-shell .refit-equipped h3 { display:flex;gap:6px;align-items:center;padding:9px;font-size:13px;color:#b5d6d8; }
+.game-shell .refit-equipped .ship-picker { max-width:none;width:100%; }
+.game-shell .refit-equipped-list { overflow:auto;max-height:240px;scrollbar-width:thin; }
+.game-shell .refit-equipped-list p { font-size:12px;padding:8px; }
+.game-shell .trade-loadout .unload-bar { position:sticky;bottom:0;z-index:6;border-block:1px solid #486172; }
+@media (max-width:700px) {
+  .game-shell .unload-bar { flex-wrap:wrap;padding:4px;gap:4px; }
+  .game-shell .unload-bar>svg { width:22px;height:22px; }
+  .game-shell .unload-bar .btn { padding:0 6px; }
+}

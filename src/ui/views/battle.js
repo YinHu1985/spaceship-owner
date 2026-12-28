@@ -86,12 +86,16 @@ export function renderFlightOptions({ui,stats:st,testAutopilot=false}){
       <div class="flight-help">${contextHelp('enemies','敌舰识别')}${contextHelp('battle','驾驶说明')}</div>
       <b>${AI_NAMES[st.aiLevel]||AI_NAMES[1]}</b>${auto&&testAutopilot?'<span class="test-pilot-badge">测试驾驶</span>':''}
     </div>
-    <div class="mode-controls">
+    ${renderFlightControls(ui)}
+  </div>`;
+}
+
+export function renderFlightControls({autoPreferred:auto=true,battleSpeed=1}){
+  return `<div class="mode-controls" role="group" aria-label="驾驶模式">
       <button data-action="flight-mode" data-mode="auto" aria-pressed="${!!auto}">${icon('cpu',16)}自动驾驶</button>
       <button data-action="flight-mode" data-mode="manual" aria-pressed="${!auto}">${icon('ship',16)}手动驾驶</button>
     </div>
     <div class="flight-speed-row"><span>观战速度</span><div class="speed-controls" role="group" aria-label="观战速度">
-      ${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?ui.battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}
-    </div></div>
-  </div>`;
+      ${[1,2,4].map(n=>`<button data-action="flight-speed" data-speed="${n}" aria-pressed="${(auto?battleSpeed:1)===n}" ${auto?'':'disabled'}>${n}×</button>`).join('')}
+    </div></div>`;
 }
