@@ -14,7 +14,7 @@ function fixture(state = G.createGame(42)) {
   const ui = createUIState(state), saves = [], accepted = [], notifications = [], scrolls = [];
   const session = createSession({ state, repository: { save: value => { saves.push(structuredClone(value)); return true; } } });
   const actions = createCommerceActions({
-    getState: session.getState, getUI: () => ui, dialogs: {},
+    getState: session.getState, getUI: () => ui, dialogs: {}, rememberPage: () => ({page:ui.page}),
     host: { close: () => { ui.modal = null; } }, persist: session.persist,
     render() {}, notify: (...args) => notifications.push(args), navigate: page => { ui.page = page; }, scrollTop: () => scrolls.push(ui.page),
     act(result, { showIncome = true } = {}) {

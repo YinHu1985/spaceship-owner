@@ -6,33 +6,17 @@
   --port-label:var(--paper,#f4ead7);
   --port-light:var(--gold,#edc88a);
 }
-.page-commercial [data-station="mining"] { --port-glow:#bc5821; }
-.page-commercial [data-station="industrial"] { --port-glow:#6092ab; }
-.page-commercial [data-station="research"] { --port-glow:#8374d9; }
-.page-commercial [data-station="energy"] { --port-glow:#28937c; }
-
-.page-commercial :is(.port-chart,.facility-layout) {
-  position:relative;isolation:isolate;overflow:hidden;
-  background:radial-gradient(ellipse at 60% 30%,#294156,#0a1220 70%);
-}
-.page-commercial .facility-art {
-  display:block;position:absolute;inset:0;z-index:-2;
-  height:100%;width:100%;object-fit:cover;object-position:50% 50%;
-  pointer-events:none;user-select:none;
-}
-.page-commercial :is(.port-chart,.facility-layout)::before {
-  content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;
-  background:linear-gradient(#060e1bd4,transparent 22%,transparent 72%,#050a17b0),
-    radial-gradient(ellipse at 0% 100%,color-mix(in srgb,var(--port-glow,#589abb) 24%,transparent),transparent 57%);
-}
-.port-hub .port-meta>strong { color:var(--port-label);text-shadow:0 1px 5px #000; }
-.port-hub .port-chart:only-child { grid-column:1/-1; }
-.port-meta>strong svg { color:var(--port-light); }
+.page-commercial :is(.port-chart,.facility-layout) { position:relative;background:transparent; }
+.game-shell.page-commercial .port-chart { overflow:visible; }
+.game-shell.page-commercial .port-meta { padding:0 2px; }
+.port-identity { color:var(--port-label);text-shadow:0 1px 5px #000; }
+.port-identity h1 { font-family:var(--display-font,serif); }
+.port-identity svg { color:var(--port-light); }
 .port-hub .port-meta .destination-occupation { background:var(--port-glass);border-width:0 0 1px; }
 .port-hub .port-chart-art { color:#ffe2a1;filter:drop-shadow(0 1px 2px #030817); }
 .facility-leader path { vector-effect:non-scaling-stroke;stroke-width:1; }
 .facility-leader :is(.leader-wide,.leader-narrow) { opacity:.8; }
-.port-chart:has(.port-lock) .facility-art { filter:grayscale(.6) brightness(.65); }
+.page-commercial:has(.port-lock) .facility-art { filter:grayscale(.6) brightness(.65); }
 .port-chart .port-lock { color:#ffd4a6;background:#23141cf5;border-width:1px 0; }
 
 /* Corner cuts follow the brass line on the map, including the task marker. */
@@ -47,6 +31,13 @@
   --edge:#f3c87e;
   --plate:linear-gradient(110deg,#554029f7,#1c1b20f5 83%);
 }
+.port-chart .marker-depart {
+  --edge:#a7eee0;
+  --plate:linear-gradient(110deg,#26605f,#103037 85%);
+  filter:drop-shadow(0 3px 8px #040f17) drop-shadow(0 0 8px #55ddcc45);
+}
+.port-chart .marker-depart .facility-link { color:#eefff8; }
+.port-chart .marker-depart .facility-link :is(svg,small) { color:#a7eee0; }
 .port-chart .marker-board:has(.ready) {
   --edge:#a7efd0;
   --plate:linear-gradient(110deg,#1d524cf7,#0a242af5);
@@ -76,76 +67,71 @@
   color:#fff3d0;
 }
 .port-hub .facility-marker>button:active { --plate:#815b32; }
-@media (min-width:981px) and (min-height:621px) {
-  .page-commercial .port-hub {
-    display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr) clamp(194px,17vw,268px);min-height:336px;
-  }
-  .port-hub .port-prices.compact {
-    min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
-    grid-template-columns:minmax(0,1fr);align-content:start;
-    border-width:0 0 0 1px;
-  }
-  .port-hub .compact .price-group+.price-group { border-left:0;border-top:1px solid var(--port-line); }
-  .port-hub .compact .price-group>div { grid-template-columns:minmax(0,1fr); }
+/* A pair of independently scrollable price lists sits opposite the radio. */
+.page-commercial :is(.price-group,.yard-services,.gate-terminal),
+.game-shell.page-commercial .facility-column>.yard-services.panel,
+.game-shell.page-commercial .facility-layout>.gate-terminal.panel {
+  background:var(--hud-glass);border:var(--hud-edge);box-shadow:var(--hud-shadow);border-radius:7px;
+  backdrop-filter:blur(11px);
+}
+.page-commercial .price-group+.price-group { background:linear-gradient(125deg,#302621d9,#101722e0); }
+@media(min-width:1000px) {
   .port-hub .facility-link strong { font-size:17px; }
+  .port-price>div { flex:1;align-items:center;grid-template-columns:minmax(0,1fr) auto; }
+  .port-price small { grid-area:2/1; }
+  .port-price span { grid-area:1/2/3/3;text-align:right; }
+  .port-price span b { display:block; }
+  .port-prices.compact .port-price strong { grid-row:1/3; }
 }
-.page-commercial .port-prices {
-  color:var(--port-label);border-color:var(--port-line);
-  background:linear-gradient(108deg,#101c2af5,#0a0f1ae8);
-}
-.page-commercial .price-group+.price-group { border-color:var(--port-line);background:#6c4f2117; }
 .page-commercial .price-group>h3 {
-  display:flex;align-items:center;gap:10px;
+  display:flex;align-items:center;gap:10px;flex:none;
   font-family:var(--display-font,serif);font-weight:650;
 }
 .page-commercial .price-group>h3::after {
   content:"";flex:1;height:1px;background:linear-gradient(90deg,currentColor,transparent);opacity:.4;
 }
-.page-commercial .port-price>svg { border:0;background:none;padding:0; }
 .page-commercial .port-price b { color:var(--port-label); }
 
 /* Interior controls float over a single backplate. The same characters, chat
    and shop statuses remain accessible through the standard contact list. */
-.facility-layout .facility-scene { position:relative; }
-.facility-layout .facility-caption {
-  color:var(--port-label);text-shadow:0 1px 5px #000,0 0 15px #060b13;
-  background:linear-gradient(transparent,#060b18b8);
+.page-commercial .content>.port-meta { flex:none;margin-bottom:var(--scene-gap); }
+.page-commercial .port-return {
+  min-height:40px;gap:9px;padding:0 16px;font-size:14px;font-weight:600;letter-spacing:.04em;
+  color:#ffe6b2;background:linear-gradient(120deg,#483927fa,#151c28fa);
+  border:1px solid #e1be81;border-radius:3px;box-shadow:0 3px 12px #0007;
 }
-.facility-layout .facility-caption small { color:var(--port-light); }
-.facility-layout :is(.facility-caption h2,.yard-services h2,.gate-terminal h3) {
+.page-commercial .port-return:is(:hover,:focus-visible) { filter:brightness(1.24);border-color:#fff2cc; }
+@media(max-width:1050px),(max-height:620px) {
+  .page-commercial .port-return { min-height:35px;padding-inline:9px;font-size:13px;gap:5px; }
+}
+.facility-layout :is(.yard-services h2,.gate-terminal h3) {
   font-family:var(--display-font,serif);color:var(--port-label);font-weight:600;
 }
-.page-commercial .scene-market .facility-art { object-position:30% 44%; }
-.page-commercial .scene-shop .facility-art { object-position:75% 58%; }
-.page-commercial .scene-yard .facility-art { object-position:35% 50%; }
-.page-commercial .scene-gate .facility-art { object-position:70% 50%; }
-.page-commercial .facility-layout :is(.contact-rail,.yard-services,.gate-terminal) {
-  background:linear-gradient(115deg,#111c2be8,#080e19bf);
-  box-shadow:none;border:0;
+.page-commercial .facility-layout .yard-services {
+  min-height:0;margin-block:auto;max-height:72dvh;overflow-y:auto;scrollbar-width:thin;
 }
+.page-commercial .facility-layout>.gate-terminal { max-width:580px;width:100%;place-self:end center; }
 .page-commercial .facility-layout :is(.yard-services,.gate-terminal)::before,
 .page-commercial .facility-layout :is(.yard-services,.gate-terminal)::after { content:none; }
-.facility-layout .contact-heading {
-  color:var(--port-label);background:#0a112299;border-color:var(--port-line);
-}
-.page-commercial .facility-main .port-prices,
-.page-commercial .facility-main .gate-terminal {
-  border:0;border-top:1px solid var(--port-line);
-}
-.page-commercial .facility-layout .yard-services { border-inline-end:1px solid var(--port-line); }
 .yard-services h2 { overflow-wrap:anywhere; }
 .yard-services>.btn { flex:none; }
 .page-commercial .yard-services .subtle:not(:disabled,:hover) {
   background:linear-gradient(95deg,#1c3143b0,#15203077);border-color:#adc6d04f;
 }
-@media (max-width:740px) and (orientation:portrait) {
-  /* A long scrolling contact roster must not crop the scene to a tall sliver. */
-  .page-commercial .facility-layout .facility-art,
-  .page-commercial .facility-layout .facility-scene { height:clamp(180px,46vw,270px); }
+@media(max-width:999px) {
+  .page-commercial .price-group { padding:8px; }
+  .page-commercial .port-price>svg { width:32px;height:32px; }
+  .page-commercial .port-price { gap:5px; }
+}
+@media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  .page-commercial .facility-layout .yard-services { max-height:100%; }
+  .page-commercial .price-group { padding:5px 7px; }
+  .page-commercial .port-price>svg { width:27px;height:27px; }
 }
 
 /* The duel lobby keeps its live, recolourable player and opponent models. */
-.page-commercial .arena-lobby>.panel { border-color:#a18b6357;background:#0f1824; }
+.game-shell.page-commercial .arena-lobby .panel { background:var(--hud-glass);border:var(--hud-edge);box-shadow:var(--hud-shadow);border-radius:7px;backdrop-filter:blur(9px); }
 .page-commercial .arena-lobby .arena-faceoff {
   background:linear-gradient(0deg,#080e1bf5,transparent 46%,#070d1ba1),
     linear-gradient(105deg,#0d252fd6,#1515248a 50%,#3a2b20cc),

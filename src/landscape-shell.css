@@ -1,4 +1,4 @@
-/* One control strip leaves the short axis for the active workspace.
+/* The floating controls share one row on short screens.
    Combat owns its viewport, including its own header and controls. */
 @media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
@@ -12,63 +12,16 @@
   .game-shell:not(.page-battle) .main-shell {
     height:100%;
     display:grid;
-    grid-template:40px minmax(0,1fr) / minmax(0,1fr) auto;
     min-height:0;
     padding:0;
     max-width:none;
     overflow:hidden;
   }
-  .game-shell:not(.page-battle) :is(.topbar,.game-nav) {
-    display:flex;
-    position:static;
-    margin:0;
-    height:40px;
-    min-height:0;
-    width:auto;
-    border-bottom:1px solid #45535b;
-    background:linear-gradient(#1a262f,#101921);
-  }
-  .game-shell:not(.page-battle) .game-nav {
-    grid-area:1/1;
-    container-type:inline-size;
-    padding:2px 3px 0 6px;
-    gap:3px;
-    overflow-x:auto;
-    scrollbar-width:none;
-  }
-  .game-shell:not(.page-battle) .game-nav-item {
-    flex:0 0 clamp(65px,9vw,94px);
-    height:100%;
-    gap:5px;
-    padding:0 4px;
-    font-size:13px;
-    letter-spacing:.03em;
-    white-space:nowrap;
-  }
-  .game-shell:not(.page-battle) .ship-nav { margin:0;gap:1px; }
-  .game-shell .ship-nav::before { margin-inline:4px; }
-  .game-shell .ship-nav-item { padding:0 8px;gap:4px;font-size:13px;flex:none; }
-  .game-shell:not(.page-battle) .topbar { grid-area:1/2;align-items:center;gap:10px;padding:0 6px; }
-  .game-shell:not(.page-battle) :is(.brand,.top-location,.statusbar,.resource span,.header-actions .icon-button span) { display:none; }
-  .game-shell:not(.page-battle) .game-nav .game-nav-status { display:none; }
-  .game-shell .game-nav-status::before { display:none; }
-  @container (max-width:309px) {
-    .game-shell:not(.page-battle) .game-nav-item { flex-basis:46px; }
-    .game-shell .game-nav-item svg { display:none; }
-  }
-  @container (min-width:215px) {
-    .game-shell:not(.page-battle) .game-nav-item + .game-nav-status { display:flex; }
-  }
-  @container (min-width:570px) {
-    .game-shell:not(.page-battle) .ship-nav + .game-nav-status { display:flex; }
-  }
-  .game-shell:not(.page-battle) .resources { display:flex;gap:10px;align-items:center;margin:0; }
-  .game-shell:not(.page-battle) .resource { padding:0;gap:4px;min-width:0;border:0; }
+  .game-shell:not(.page-battle) .resource span { display:none; }
+  .game-shell:not(.page-battle) .resources { display:flex;align-items:center; }
   .game-shell:not(.page-battle) .resource strong { font-size:13px;letter-spacing:0;white-space:nowrap; }
   .game-shell:not(.page-battle) .resource>svg { width:16px;height:16px; }
   .game-shell:not(.page-battle) .captain { display:flex;font-size:11px;white-space:nowrap;padding:0; }
-  .game-shell:not(.page-battle) :is(.header-actions,.reference-tools) { display:flex;gap:2px;margin:0;padding:0; }
-  .game-shell:not(.page-battle) .header-actions .icon-button { width:35px;height:35px;min-width:0;padding:0;justify-content:center; }
   .game-shell:not(.page-battle) .content {
     grid-area:2/1/-1/-1;
     display:flex;
@@ -102,25 +55,12 @@
   .ship-picker-current { padding:0 5px;gap:5px; }
   .ship-picker-current b { font-size:13px; }
   .ship-picker button { width:36px; }
-  @media (max-width:925px) {
-    .game-shell .ship-nav-item svg { display:none; }
-    .game-shell:not(.page-battle):has(.ship-nav) .captain { display:none; }
-  }
   @media (max-width:760px) {
     .game-shell:not(.page-battle) .captain { display:none; }
-    .game-shell:not(.page-battle) .game-nav:has(.ship-nav) .game-nav-item { flex-basis:46px; }
-    .game-shell .game-nav:has(.ship-nav) .game-nav-item svg { display:none; }
-    .game-shell .ship-nav-item { padding:0 6px; }
     .game-shell .ship-picker-current small { display:none; }
   }
   @media (max-width:635px) {
-    .game-shell:not(.page-battle) .game-nav { padding-left:3px;gap:1px; }
-    .game-shell:not(.page-battle) .game-nav:has(.ship-nav) .game-nav-item { flex-basis:38px;font-size:12px; }
-    .game-shell .ship-nav-item { font-size:12px;padding:0 5px; }
-    .game-shell:not(.page-battle) :is(.resources,.topbar) { gap:6px; }
-    .game-shell:not(.page-battle) .topbar { padding:0 3px; }
     .game-shell:not(.page-battle) .resource strong { font-size:12px; }
-    .game-shell:not(.page-battle) .header-actions .icon-button { width:31px; }
     .game-shell:not(.page-battle) .page-actions .btn { padding:0 6px; }
   }
 
@@ -242,14 +182,21 @@
 
 @media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
-  @container (max-width:410px) {
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]) .game-nav-item { flex-basis:46px; }
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]) .game-nav-item svg { display:none; }
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]):has(.ship-nav) .game-nav-item { flex-basis:34px; }
+  .tool-launchers { grid-area:1/1;flex-direction:row;padding:3px 6px;gap:7px; }
+  .tool-launcher { width:clamp(58px,9vw,88px);height:34px;font-size:12px;gap:4px;flex-direction:row; }
+  .tool-launcher svg { width:17px;height:17px; }
+  .game-shell.tool-open .main-shell { height:100%;grid-template:40px minmax(0,1fr) / minmax(0,1fr); }
+  .game-shell.tool-open .topbar { grid-area:1/1;justify-content:space-between; }
+  .game-shell.tool-open .page-actions .window-close { width:33px;height:33px; }
+  .game-shell.tool-open .ship-tools { gap:4px; }
+  .game-shell.tool-open .ship-tools .btn { padding-inline:7px;font-size:12px; }
+  @media(max-width:860px) {
+    .game-shell.page-upgrade .page-actions>.tag { display:none; }
   }
-  @container (max-width:275px) {
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]) .game-nav-item { flex-basis:38px;font-size:12px; }
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]) .game-nav-status { padding-inline:2px; }
-    .game-shell:not(.page-battle) .game-nav:has([data-page="commercial"]) .ship-nav-item { padding-inline:2px;font-size:11px; }
+  @media(max-width:630px) {
+    .tool-launchers { padding-inline:4px;gap:4px; }
+    .tool-launcher { width:53px;gap:2px; }
+    .tool-launcher svg { width:15px;height:15px; }
+    .game-shell .page-heading .ship-picker { flex-basis:170px; }
   }
 }

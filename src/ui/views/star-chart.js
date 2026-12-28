@@ -63,12 +63,16 @@ function investigationMarker(state,node) {
   return { status, label };
 }
 
+export function renderStarBackdrop(state) {
+  return `<div class="starmap-backdrop" aria-hidden="true"><div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>${interstellarBackground(`${state.seed}:${state.sector}`)}</div>`;
+}
+
 /** Functional overlays are independent of the astronomical appearance and remain optional. */
 export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
   const {routeIds=[],travel=null,names='focus',markers=true,difficulty=false,routes:showRoutes=true,regions=false}=options;
   const map=state.map,currentId=map.currentId,selected=map.nodes.some(n=>n.id===selectedId)?selectedId:currentId;
   const expanded=map.nodes.length>16,chartWidth=Math.max(950,Math.ceil(Math.sqrt(map.nodes.length)*135)),chartHeight=Math.round(chartWidth*.72);
-  const chartLabel=options.readOnly?'只读星图，可查看航线，出港后可航行':'自由航行星图，所有航道均可双向往返';
+  const chartLabel=options.readOnly?'只读星图，可查看航线和地点情报，无法航行':'自由航行星图，所有航道均可双向往返';
   const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
   const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected,chartWidth,chartHeight);
   const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
@@ -80,7 +84,7 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
     const active=a===currentId||b===currentId,chosen=planned.size?planned.has([a,b].sort().join('\0')):active&&(a===selected||b===selected)&&selected!==currentId,visited=start.visited&&end.visited;
     return `<line class="starmap-route ${active?'reachable':''} ${chosen?'chosen':''} ${visited?'travelled':''}" x1="${start.x}" y1="${start.y}" x2="${end.x}" y2="${end.y}"/>`;
   }).join('');
-  return `<div class="starmap-frame"><div class="starmap-backdrop" aria-hidden="true"><div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>${interstellarBackground(`${state.seed}:${state.sector}`)}</div>
+  return `<div class="starmap-frame">
     ${options.contactsHtml||''}
     <div class="starmap-viewport${expanded?' expanded-map':''}" data-map-viewport="local" aria-label="星系地图视窗">
     ${renderOccupationFront(map.nodes, occupied)}

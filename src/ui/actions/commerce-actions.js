@@ -5,7 +5,7 @@ import { enhanceItem, dismantleItem } from '../../refit.js';
 import { renderMarketReport } from '../views/market-report.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
-export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop}) {
+export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop}) {
   return {
     'market-report'() {
       const state = getState(), ui = getUI();
@@ -13,11 +13,6 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       host.show(renderMarketReport(state,ui),'market-report');
     },
     'visit-facility'(button) { navigate('commercial', button.dataset.facility); },
-    'leave-trade'() {
-      const { facility } = getUI();
-      if (facility) navigate('commercial', facility);
-      else navigate('map');
-    },
     'locate-market'(button) {
       const state = getState(), id = button.dataset.nodeId;
       if (!state.encounter && state.map.nodes.some(n => n.id === id && n.type === 'station')) navigate('map', id);
@@ -33,7 +28,7 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       if(comparing&&(ui.buy.length||ui.sell.length))return notify('请先确认交易或清空交换区。',true);
       ui.tradeInspection=comparing&&ui.tradeInspection
         ? {...ui.tradeInspection,stockId:null}
-        : {shipId:state.ship.id,pinned:null,stockId:null};
+        : {shipId:state.ship.id,pinned:null,stockId:null,origin:rememberPage()};
       ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
       if(!comparing)scrollTop();
     },

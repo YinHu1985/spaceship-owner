@@ -32,17 +32,23 @@ test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>
   assert.doesNotMatch(hulls+renderHelpContent('campaign')+renderHelpContent('upgrade'),/切换舰型|构型|主仓四角禁用/);
 });
 
-test('help explains how to leave port, mark a destination and return from a service page',()=>{
+test('help explains floating tools, shortcut returns and the read-only itinerary',()=>{
   const map=renderHelpContent('map');
-  assert.match(map,/星港全图.*「出港」.*星图.*「进入星港」/);
-  assert.match(map,/顶栏.*「舰船」.*「编队」/);
-  assert.match(map,/顶栏「星图」.*只读星图.*星区总览.*航线详情.*返回/);
-  assert.match(map,/「出港」.*隐藏返回按钮/);
-  assert.match(map,/竞技场.*返回.*Esc.*左上角「星港」/);
+  assert.match(map,/「星图」「舰船」「编队」.*悬浮按钮.*×.*Esc.*原界面/);
+  assert.match(map,/竞技场.*「编队」.*「舱室配装」.*回到竞技场/);
+  assert.match(map,/顶栏.*「图鉴」/);
+  assert.match(map,/在港还是航行中.*只读星图.*星区总览.*目的地.*航线详情.*同一个窗口/);
+  assert.match(map,/星港全图.*「出港」.*航行地图.*「进入星港」/);
+  assert.match(map,/航行地图上选择目的地.*多跳.*「航线」/);
+  assert.doesNotMatch(map,/顶栏「星图」|左上角「星港」|隐藏返回按钮/);
+});
+
+test('help explains marking a destination and resuming the route after battle',()=>{
+  const map=renderHelpContent('map');
   assert.match(map,/敌舰.*调查目标/);
   assert.match(map,/获胜或成功逃离.*恢复剩余航线/);
   assert.match(renderHelpContent('trade'),/标记出港目标.*报价.*「出港」.*手动启程/);
-  assert.match(renderHelpContent('battle'),/「返回战斗准备」.*「返回星图」/);
+  assert.match(renderHelpContent('battle'),/× 或按 Esc 关闭舱室.*回到战斗准备/);
 });
 
 test('trade help covers the shared scroll area and selecting a ship for comparison',()=>{

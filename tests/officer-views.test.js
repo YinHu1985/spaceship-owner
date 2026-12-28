@@ -142,7 +142,8 @@ test('the controller pairs each investigation with its own line and artwork, ret
 test('the main menu and port overview reference available local scene assets', () => {
   const state = createGame(42);
   checkIllustrations(renderMainMenu(state));
-  checkIllustrations(renderCommercialPage({state,ui:{page:'commercial'}}));
+  const ui={page:'commercial'};
+  checkIllustrations(renderShell({state,ui,content:renderCommercialPage({state,ui})}));
 });
 
 test('location events, contact events and both merchants retain their original interactions', () => {

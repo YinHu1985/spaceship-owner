@@ -47,7 +47,7 @@ export function createInputController({getUI,document,window,inventory,battle,ma
       if(ui.page==='trade'){event.preventDefault();router.dispatch('leave-trade');return;}
       if(ui.page==='commercial'&&ui.facility){
         event.preventDefault();
-        router.dispatch('nav',{dataset:{page:ui.facility==='gate'?'map':'commercial'}},event);
+        router.dispatch(ui.facility==='gate'?'return-flight':'nav',{dataset:{page:'commercial'}},event);
         return;
       }
     }

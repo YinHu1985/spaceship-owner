@@ -6,6 +6,8 @@ import { renderShell } from '../src/ui/views/shell.js';
 import { renderHangar, renderItemDetail, renderInitialPreview } from '../src/ui/views/hangar.js';
 import { renderVoyageLog } from '../src/ui/views/voyage-log.js';
 import { renderMapPage, renderSectorPage } from '../src/ui/views/map.js';
+import { renderNodeIntel, renderNodeMenu } from '../src/ui/views/map-menu.js';
+import { findRoute } from '../src/navigation.js';
 import { renderCommercialPage, renderTradePage, renderRefitPage, renderUpgradePage } from '../src/ui/views/commerce.js';
 import { renderBattlePage, renderFlightOptions } from '../src/ui/views/battle.js';
 import { renderCatalogPage, renderCatalogRows, catalogEntries } from '../src/ui/views/catalog.js';
@@ -82,10 +84,25 @@ test('selected equipment views keep placement and live customized values read-on
   assert.equal(item.enhancements.power,2);
 });
 
+test('departure is a single station marker, and only port interiors offer a return to the hub',()=>{
+  const input=fixture();
+  input.ui.page='commercial';
+  const hub=renderCommercialPage(input);
+  assert.match(hub,/class="port-diagram"[^]*marker-depart[^]*data-action="depart-port"[^]*出港/);
+  assert.equal(hub.match(/data-action="depart-port"/g).length,1);
+  assert.doesNotMatch(hub,/page-heading|返回星港|window-close/);
+  for(const facility of ['shop','market','yard','arena']){
+    input.ui.facility=facility;
+    const scene=renderCommercialPage(input);
+    assert.match(scene,/class="btn port-return" data-action="nav" data-page="commercial"[^]*返回星港/);
+    assert.doesNotMatch(scene,/page-heading|depart-port/);
+  }
+});
+
 test('stale refit and NPC selection render safely without silently rewriting UI state',()=>{
   const input=fixture();input.ui.refitSelected='missing-item';input.ui.npcId='missing-npc';freeze(input);
   assert.ok(renderRefitPage(input).includes('改造'));
-  assert.ok(renderTradePage(input).includes('LOCAL / DOCKING'));
+  assert.ok(renderTradePage(input).includes('aria-label="星港全图"'));
   assert.equal(input.ui.refitSelected,'missing-item');assert.equal(input.ui.npcId,'missing-npc');
 });
 
@@ -130,6 +147,27 @@ test('shipyard buttons show which work is unaffordable and become available when
   assert.match(missingParts,/主炮舰回收零件<\/small> 0 \/ 1/);
 });
 
+test('flight and read-only charts share scene actions and one separate camera control group',()=>{
+  const input=fixture(),{state,ui}=input;
+  ui.page='map';
+  for(const docked of [true,false])for(const kind of ['local','sectors']){
+    state.docked=docked;
+    ui.mapView=kind;
+    const html=renderMapPage(input);
+    const [header,body]=html.split('<div class="map-layout ');
+    assert.match(header,/class="scene-tools"[^]*data-action="voyage-log"[^]*data-action="context-help"/);
+    assert.ok(header.includes(`data-topic="${kind==='local'?'map':'sectors'}"`));
+    assert.equal(header.includes('data-action="service-return"'),docked);
+    assert.doesNotMatch(header,/data-map-controls|data-action="map-(center|view)"/);
+    assert.doesNotMatch(body,/data-action="voyage-log"/);
+    assert.equal((body.match(/data-map-controls=/g)||[]).length,1);
+    const tools=body.split('class="chart-tools"')[1];
+    assert.match(tools,/data-action="map-center"[^]*data-action="map-view"[^]*data-map-action="zoom-in"[^]*地图显示设置/);
+    assert.ok(tools.includes(`data-view="${kind}" aria-pressed="true"`));
+    assert.ok(tools.includes(`data-map-controls="${kind}"`));
+  }
+});
+
 test('single-sector preview exposes one-hop plans and suppresses even stale travel controls',()=>{
   const state=createGame(42,{mode:'single'});
   const {currentId,edges}=state.map;
@@ -138,9 +176,34 @@ test('single-sector preview exposes one-hop plans and suppresses even stale trav
   const {mapPreferences}=fixture();
   const travelState={active:true,hopping:true,fromId:currentId,toId:node,routeIds:[currentId,node]};
   const html=renderMapPage(freeze({state,ui,mapPreferences,travelState}));
-  assert.match(html,/只读[^]*单星区远征[^]*返回星港/);
-  assert.match(html,/data-action="route-detail"[^]*航线 · 1 跳/);
-  assert.doesNotMatch(html,/data-action="(?:travel|cancel-travel|sector|map-view)"|is-traveling/);
+  assert.match(html,/只读/);
+  assert.match(html,/单星区远征/);
+  assert.match(html,/data-action="service-return"/);
+  assert.match(html,/data-chart-menu[^]*class="chart-route"[^]*航线详情[^]*1 跳[^]*route-itinerary[^]*当前位置[^]*第 1 跳/);
+  assert.doesNotMatch(html,/data-action="(?:route-detail|travel|cancel-travel|sector|map-view)"|is-traveling/);
+});
+
+test('a read-only chart over the flight map embeds every stop, while the flight map keeps its route dialog',()=>{
+  const {state}=fixture();
+  state.docked=false;
+  const destination=state.map.nodes.find(n=>findRoute(state.map,n.id)?.length>3);
+  const route=findRoute(state.map,destination.id);
+  const flight={page:'map',node:destination.id,mapMenu:'expanded',mapView:'local'};
+  const chart={...flight,serviceOrigin:{page:'map'}};
+  const menu=renderNodeMenu(state,chart,destination);
+  const stops=menu.match(/<li class="route-step[^]*?<\/li>/g);
+  assert.equal(stops.length,route.length);
+  route.forEach((id,index)=>{
+    assert.ok(stops[index].includes(state.map.nodes.find(n=>n.id===id).name));
+    assert.ok(stops[index].includes(index?`第 ${index} 跳`:'当前位置'));
+  });
+  assert.match(menu,/data-action="map-info"/);
+  assert.doesNotMatch(menu+renderNodeIntel({state,ui:chart}),/data-action="(?:route-detail|travel|sector)"/);
+  const local=state.map.nodes.find(n=>n.id===state.map.currentId);
+  assert.doesNotMatch(renderNodeMenu(state,chart,local),/route-itinerary|进入星港/);
+  const liveMenu=renderNodeMenu(state,flight,destination);
+  assert.match(liveMenu,/data-action="route-detail"[^]*data-action="travel"/);
+  assert.doesNotMatch(liveMenu,/route-itinerary/);
 });
 
 test('map radio uses local contacts only, hides empty and moving rosters, and ignores remote previews',()=>{

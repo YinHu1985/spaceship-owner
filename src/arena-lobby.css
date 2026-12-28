@@ -5,7 +5,8 @@
   display:grid;flex:1;gap:12px;min-height:450px;
   grid-template-columns:clamp(195px,19vw,295px) minmax(0,1fr) clamp(224px,21vw,330px);
 }
-.arena-lobby>.panel { display:flex;flex-direction:column;min-width:0; }
+.arena-lobby .panel { display:flex;flex-direction:column;min-width:0; }
+.arena-lobby .arena-roster { flex:1;min-height:0; }
 .arena-roster .panel-heading>span { color:#91a6ae;font-size:11px; }
 .arena-list {
   display:grid;flex:1;grid-auto-rows:1fr;gap:6px;min-height:0;

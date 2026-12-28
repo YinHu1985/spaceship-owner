@@ -8,6 +8,7 @@ import { setupMapViewport, updateMapControls, MAP_DISPLAY_PRESETS, MAP_ZOOM_LIMI
 import { createEventScope } from '../lifecycle.js';
 import { renderRouteDetails, renderTravelStatus } from '../views/navigation-status.js';
 import { getOccupationInfo } from '../../campaign-pressure.js';
+import { isReadonlyChart } from '../chart-mode.js';
 import { isDocked } from '../../location-access.js';
 
 /** Owns map camera and one navigation run. Models are supplied by the application. */
@@ -23,7 +24,7 @@ export function createMapController({
   const navigator = createRouteNavigator({
     getState,
     beforeStep: ({state,toId,step}) => {
-      if(isDocked(state))return {reason:'state-changed'};
+      if(isReadonlyChart(state,getUI()))return {reason:'state-changed'};
       // An explicit departure accepts the first hop. Later threatened hops pause
       // before animation so a long route cannot silently cross the AI front.
       if(step===1)return null;
@@ -37,7 +38,7 @@ export function createMapController({
     moveStep: id => {
       // Docking can change during the animation without replacing the map.
       const state=getState();
-      if(isDocked(state))return {ok:false,reason:'docked'};
+      if(isReadonlyChart(state,getUI()))return {ok:false,reason:'state-changed'};
       const result=moveTo(state,id);
       // The navigator stops at an encounter. Carry its destination in the
       // saved briefing, even if the player looks around the chart meanwhile.
@@ -103,11 +104,25 @@ export function createMapController({
   function bind(){
     if(destroyed)return;
     disposeView();
-    const kind=getUI().mapView==='sectors'?'sectors':'local',view=$(`[data-map-viewport="${kind}"]`),prefs=preferences.get(kind);
+    const ui=getUI(),kind=ui.mapView==='sectors'?'sectors':'local',view=$(`[data-map-viewport="${kind}"]`);
+    // A second chart over the flight map can zoom independently. The
+    // underlying scroll coordinates only make sense at their original scale.
+    const viewerZoom=ui.serviceOrigin&&!isDocked(getState())?(ui.serviceOrigin.viewerZoom??={}):null;
+    const settings=()=>({...preferences.get(kind),...viewerZoom?.[kind]});
+    const prefs=settings();
+    function changeDisplay(patch){
+      preferences.update(kind,patch);
+      const next=settings();
+      applyDisplay(kind,next);
+      updateMapControls(document,kind,{...next,zoom:camera.getZoom()});
+    }
     applyDisplay(kind,prefs);
     camera=createViewport(view,{zoom:prefs.zoom,autoFit:prefs.autoFit,onSelectNode:selectNode,onSelectSpace:dismissMenu,onZoom:(zoom,{autoFit}={})=>{
       overlay?.requestUpdate();
-      const next=preferences.update(kind,{zoom,autoFit:!!autoFit});updateMapControls(document,kind,next);
+      const patch={zoom,autoFit:!!autoFit};
+      if(viewerZoom)viewerZoom[kind]=patch;
+      else preferences.update(kind,patch);
+      updateMapControls(document,kind,settings());
     }});
     updateMapControls(document,kind,{...prefs,zoom:camera.getZoom()});
     overlay=bindChartOverlay(view,window);
@@ -126,14 +141,10 @@ export function createMapController({
       if(action==='zoom-in'||action==='zoom-out')camera.setZoom(camera.getZoom()+(action==='zoom-in'?1:-1)*MAP_ZOOM_LIMITS.step);
       else if(action==='zoom-reset')camera.setZoom(1);
       else if(action==='fit')camera.fit();
-      else if(action==='preset'){
-        const next=preferences.update(kind,MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{});applyDisplay(kind,next);
-        updateMapControls(document,kind,{...next,zoom:camera.getZoom()});
-      }
+      else if(action==='preset')changeDisplay(MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{});
     }));
     document.querySelectorAll('[data-map-option]').forEach(input=>viewEvents.listen(input,'change',()=>{
-      const next=preferences.update(kind,{[input.dataset.mapOption]:input.dataset.mapOption==='names'?input.value:input.checked});
-      applyDisplay(kind,next);updateMapControls(document,kind,{...next,zoom:camera.getZoom()});
+      changeDisplay({[input.dataset.mapOption]:input.dataset.mapOption==='names'?input.value:input.checked});
     }));
   }
   function applyDisplay(kind,prefs){
@@ -159,7 +170,7 @@ export function createMapController({
     centerStarMapNode(view,node);refreshAnnotations();
   }
   function begin(){
-    if(destroyed||getUI().modal||isBattleActive()||document.hidden||isDocked(getState()))return;
+    if(destroyed||getUI().modal||isBattleActive()||document.hidden||isReadonlyChart(getState(),getUI()))return;
     const result=navigator.start(getUI().node);
     if(result.ok&&window.matchMedia('(max-width:650px)').matches){
       // A fully visible landscape chart already follows the first hop.
@@ -179,7 +190,11 @@ export function createMapController({
     refreshAnnotations,dismissMenu,
     showNodeIntel:()=>showModal(renderNodeIntel({state:getState(),ui:getUI()}),'chart-intel-modal'),
     showLog:()=>showModal(renderVoyageLog(getState()),'voyage-log-modal'),
-    showRouteDetails:()=>showModal(renderRouteDetails({state:getState(),ui:getUI()}),'route-detail-modal'),
+    showRouteDetails(){
+      const state=getState(),ui=getUI();
+      if(isReadonlyChart(state,ui))return;
+      return showModal(renderRouteDetails({state,ui}),'route-detail-modal');
+    },
     destroy(){destroyed=true;navigator.destroy();disposeView();},
   };
 }

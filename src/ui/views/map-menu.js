@@ -8,8 +8,9 @@ import { getInvestigationInfo, getPatrolInfo } from '../../investigation.js';
 import { COMMODITY_CATEGORIES, getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { findRoute } from '../../navigation.js';
 import { renderSectorRegion } from '../../sector-map.js';
-import { isDocked, locationAtShip } from '../../location-access.js';
-import { routeActions, travelButton } from './navigation-status.js';
+import { locationAtShip } from '../../location-access.js';
+import { isReadonlyChart } from '../chart-mode.js';
+import { renderChartRoute, routeActions, travelButton } from './navigation-status.js';
 import { button, contextHelp, currentNode, esc, precise, typeNames } from '../view-helpers.js';
 import { renderLocationEconomy, renderOccupationIntel, renderRouteRisk, renderSectorOccupationIntel } from './campaign-intel.js';
 import { renderContractShortcut } from './contracts.js';
@@ -110,23 +111,23 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   if (ui.mapMenu === 'hidden') return '';
   const info = locationInfo(state,node);
   const {local,route,hops,sector,kind,gate,occupation} = info;
-  const readOnly = isDocked(state);
+  const readOnly = isReadonlyChart(state,ui);
   const task = !readOnly && local && !state.encounter ? renderContractShortcut(state,job) : '';
   const entry = !readOnly && (local || state.encounter) ? localAction(state,node,info,!!task) : '';
   // Leave only the arrival action in the field until a location is inspected.
   if (local && ui.mapMenu !== 'expanded' && !gate) {
     return entry || task ? `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作">${task}${entry}</section>` : '';
   }
-  const actions = [button('map-info','详情','','subtle')];
+  const actions = [button('map-info',readOnly?'地点详情':'详情','','subtle')];
   if (entry) actions.push(entry);
   if (task) actions.push(task);
-  if (!state.encounter) {
-    if (local && gate && !readOnly) actions.push(gateAction(state,info));
+  if (!readOnly && !state.encounter) {
+    if (local && gate) actions.push(gateAction(state,info));
     else if (!local) {
-      if (hops>1 || (readOnly && hops===1)) {
-        actions.push(button('route-detail',readOnly?`航线 · ${hops} 跳`:'航线','',readOnly?'primary':'subtle','aria-label="查看航线详情" title="查看航线详情"'));
+      if (hops>1) {
+        actions.push(button('route-detail','航线','','subtle','aria-label="查看航线详情" title="查看航线详情"'));
       }
-      if (!readOnly) actions.push(travelButton(route));
+      actions.push(travelButton(route));
     }
   }
   const status = local ? '当前位置' : node.visited ? '已到访' : '';
@@ -134,7 +135,8 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
     name:node.name,kind:'node-menu',
     subtitle:[kind, !occupation.occupied && `难度 ${sector.difficulty}`,status].filter(Boolean).join(' · '),
     art:renderCelestialBody(state,node,{detail:true,instance:'selection'}),
-    body:(job?.sector===state.sector && job.target.id===node.id ?
+    body:(readOnly && !local ? renderChartRoute(state,route) : '') +
+      (job?.sector===state.sector && job.target.id===node.id ?
       row('委托目标',job.surveying?'现场勘测':job.sourcing?'采购货物':'交付委托') : '') + locationSummary(state,node,info), actions:actions.join(''),
   });
 }
@@ -164,7 +166,7 @@ export function renderNodeIntel({state,ui}) {
       ${gate.open?'':`<p class="gate-lock-reason">${esc(gate.reason)}</p>`}`:''}
     ${station||loot?renderLocationEconomy(state,node):''}
     ${node.finalBoss?`<div class="final-objective">${icon('target',19)}<strong>${state.campaign.finalBossDefeated?'归零者已击败':'最终 Boss · 归零者'}</strong>${contextHelp('campaign','目标说明')}</div>`:''}
-    ${routeActions(state,route)}`;
+    ${routeActions(state,route,ui)}`;
 }
 
 export function renderSectorMenu(state,ui,selected) {

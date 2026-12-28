@@ -22,7 +22,8 @@ const defenseLabel = { beam: '护盾', kinetic: '装甲', missile: '防空' };
 test('preflight, hangar and combat show the same immutable encounter role and boss defense plan', () => {
   for (const type of ['balanced', 'swarm', 'fortified']) {
     const { state, ui } = fixture(type), before = structuredClone(state), plan = getEncounterPlan(state.encounter);
-    const dialog = renderEncounter({state,ui}), hangar = renderHangar({state,ui,stats:computeStats(state)});
+    const dialog = renderEncounter({state,ui});
+    const hangar = renderHangar({state,ui:{...ui,page:'hangar',preparingEncounter:true},stats:computeStats(state)});
     for (const html of [dialog, hangar]) {
       assert.ok(html.includes(plan.label));
       assert.match(html, /首领防护情报/);
@@ -33,7 +34,8 @@ test('preflight, hangar and combat show the same immutable encounter role and bo
       assert.doesNotMatch(html, /推荐配装|建议使用|你应该/);
     }
     assert.match(dialog, /data-action="encounter-loadout"/);
-    assert.match(hangar, /data-action="encounter-open"/);
+    assert.match(hangar, /data-action="service-return" aria-label="关闭，返回战斗准备"/);
+    assert.doesNotMatch(hangar, /data-action="encounter-open"|class="ship-tools"/);
     assert.doesNotMatch(hangar, /维修 \/ 改装/);
     assert.ok(renderBattlePage({state,ui,stats:computeStats(state)}).includes(plan.label));
     assert.deepEqual(state, before);
@@ -46,7 +48,7 @@ test('final defense intelligence retains the bespoke ending and combat has no lo
   assert.match(html, /最终决战/);assert.match(html, /归零者/);assert.match(html, /复合防御/);
   state.encounter.phase='combat';
   assert.doesNotMatch(renderEncounter({state,ui}), /data-action="encounter-loadout"/);
-  assert.doesNotMatch(renderHangar({state,ui,stats:computeStats(state)}), /data-action="encounter-open"/);
+  assert.doesNotMatch(renderHangar({state,ui,stats:computeStats(state)}), /data-action="encounter-open"|返回战斗准备/);
   assert.equal(renderEncounterIntel(null), '');
 });
 

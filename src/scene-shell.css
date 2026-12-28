@@ -1,0 +1,172 @@
+/* The backdrop fills the glass, independent of the current controls and scroll position. */
+.game-shell:not(.page-battle) {
+  --edge-space:clamp(14px,1.7vw,32px);
+  --hud-glass:linear-gradient(125deg,#14273ad9,#07101ede);
+  --hud-edge:1px solid #b1ced04a;
+  --hud-shadow:0 8px 24px #02071355,inset 0 1px #e3eee810;
+  --frame-inset:clamp(15px,2vw,40px);
+}
+.game-shell:not(.page-battle) .main-shell { isolation:isolate; }
+.world-backdrop {
+  position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none;
+  background:#07101b;
+}
+.world-backdrop .facility-art { display:block;width:100%;height:100%;object-fit:cover; }
+.world-backdrop[data-scene=shop] .facility-art { object-position:75% 58%; }
+.world-backdrop[data-scene=market] .facility-art {
+  object-position:28% 44%;transform-origin:20% 46%;transform:scale(1.22);filter:saturate(.88) sepia(.18);
+}
+.world-backdrop[data-scene=yard] .facility-art { object-position:35% 50%; }
+.world-backdrop[data-scene=gate] .facility-art { object-position:70% 50%; }
+.world-backdrop::after {
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(#020712dc,transparent 24%,transparent 67%,#030a17a8),
+    radial-gradient(ellipse at 50% 48%,transparent 39%,#02091766);
+}
+.world-backdrop[data-scene=flight]::after { background:linear-gradient(#030b1899,transparent 20%); }
+.world-backdrop[data-scene=arena]::after { background:#03091583; }
+
+/* Separate instruments share a horizon with the launchers. No full-width chrome. */
+.game-shell:not(.page-battle) .topbar {
+  position:relative;display:flex;align-items:center;justify-content:flex-end;
+  gap:clamp(10px,1.5vw,26px);height:72px;min-width:0;
+  padding:0 var(--edge-space);background:none;border:0;box-shadow:none;
+  text-shadow:0 1px 5px #020811;
+}
+.bridge-position {
+  display:flex;align-items:center;gap:9px;min-width:0;
+  font-weight:500;color:#eece97;white-space:nowrap;
+}
+.bridge-position>div { display:grid;gap:3px;min-width:0; }
+.bridge-position strong,.bridge-position small { overflow:hidden;text-overflow:ellipsis; }
+.bridge-position strong { color:#f7efdb;font-size:15px;font-family:var(--display-font,serif);letter-spacing:.07em; }
+.bridge-position small { font-size:11px;color:#c1d3d9; }
+.game-shell:not(.page-battle) .resources { gap:13px;margin-left:auto; }
+.game-shell:not(.page-battle) .resource { border:0;padding:0;gap:5px; }
+.game-shell:not(.page-battle) .resource>svg { display:block;flex:none; }
+.game-shell:not(.page-battle) .resource strong { color:#ffefcf; }
+.game-shell:not(.page-battle) .captain { padding:0;border:0; }
+.game-shell:not(.page-battle) :is(.header-actions,.reference-tools) { gap:7px; }
+.game-shell:not(.page-battle) .header-actions .icon-button {
+  width:35px;height:35px;min-width:0;margin:0;padding:0;flex:none;
+  background:#0a1726b8;border:1px solid #a6c3d045;color:#d5e0e9;border-radius:50%;
+  box-shadow:0 3px 10px #03081455;
+}
+.game-shell:not(.page-battle) .header-actions .icon-button:is(:hover,:focus-visible,[aria-current]) {
+  color:#ffe4a8;border-color:#d4b57b;background:#44382bd9;
+}
+.game-shell:not(.page-battle) .header-actions .icon-button span { display:none; }
+.game-shell.has-launchers .content { padding:4px var(--edge-space) var(--edge-space); }
+
+/* Functional windows leave a visible rim of the actual location around the frame. */
+.tool-open .main-shell::before {
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+  background:linear-gradient(transparent,#030a167a 28%);
+}
+.game-shell.tool-open .tool-window {
+  position:relative;isolation:isolate;align-self:stretch;justify-self:stretch;
+  width:auto;margin:0 var(--frame-inset) var(--frame-inset);
+  color:var(--paper);border:1px solid #768ca4a8;border-radius:7px;
+  background:linear-gradient(135deg,#102438f7,#081422f5 55%,#0b1827fa);
+  box-shadow:0 18px 58px #01050dac,0 0 0 4px #06111b88,inset 0 0 0 3px #b1cde009;
+}
+.game-shell.tool-open .tool-window>.page-heading { border-color:#a9c3d035; }
+.game-shell.tool-open .tool-window>.page-heading h1 { color:#ffe4b3; }
+.game-shell.page-map.tool-open .tool-window {
+  background:linear-gradient(#05132872,#050d1b2b 30%,#060d1e50),url(./assets/scenes/chart.webp) center / cover,#071324;
+  border-color:#83b5b9;box-shadow:0 18px 56px #01050dbf,0 0 0 4px #0b1e2ba8,inset 0 0 40px #14293d7d;
+}
+.game-shell .window-close {
+  width:36px;height:36px;background:#1c3040;border:1px solid #a5c5ce8a;
+  box-shadow:0 2px 12px #0006;
+}
+.game-shell.page-trade .trade-partner { background:var(--hud-glass);border:var(--hud-edge);border-radius:6px; }
+.game-shell.page-trade .trade-layout>.panel {
+  background:linear-gradient(140deg,#122333ec,#081421ed);
+  box-shadow:var(--hud-shadow);border:var(--hud-edge);border-radius:6px;
+}
+@media(max-width:1120px) {
+  .game-shell.has-launchers .bridge-position { display:none; }
+}
+@media(max-width:980px) {
+  .game-shell:not(.page-battle) { --edge-space:12px;--frame-inset:12px; }
+  .game-shell:not(.page-battle) .topbar { height:61px;gap:10px; }
+  .game-shell:not(.page-battle) :is(.reference-tools,.header-actions) { gap:5px; }
+  .game-shell:not(.page-battle) .header-actions .icon-button { width:32px;height:32px; }
+  .game-shell:not(.page-battle) .resource span { display:none; }
+}
+@media(max-width:740px) {
+  .game-shell:not(.page-battle) { --edge-space:9px;--frame-inset:7px; }
+  .game-shell:not(.page-battle) .topbar { height:49px;gap:6px; }
+  .game-shell:not(.page-battle) .bridge-position { display:none; }
+  .game-shell:not(.page-battle) .resources { margin:0 auto 0 0;gap:9px; }
+  .game-shell:not(.page-battle) .resource { gap:3px; }
+  .game-shell:not(.page-battle) :is(.reference-tools,.header-actions) { gap:3px; }
+  .game-shell:not(.page-battle) .header-actions .icon-button { width:30px;height:30px; }
+  .game-shell.has-launchers .main-shell { grid-template:auto auto minmax(0,1fr) / minmax(0,1fr); }
+  .game-shell.has-launchers .topbar { grid-area:1/1; }
+  .game-shell.has-launchers .tool-launchers { grid-area:2/1; }
+  .game-shell.has-launchers .content { grid-area:3/1; }
+  .game-shell.tool-open .tool-window { padding:8px; }
+}
+@media(max-width:380px) {
+  .game-shell:not(.page-battle) .resources { gap:5px; }
+  .game-shell:not(.page-battle) .header-actions .icon-button { width:27px;height:27px; }
+}
+@media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  .game-shell:not(.page-battle) { --edge-space:8px;--frame-inset:6px; }
+  .game-shell.has-launchers .main-shell { grid-template:42px minmax(0,1fr) / auto minmax(0,1fr); }
+  .game-shell.has-launchers .tool-launchers { grid-area:1/1; }
+  .game-shell.has-launchers .topbar { grid-area:1/2; }
+  .game-shell:not(.page-battle) .bridge-position { display:none; }
+  .game-shell:not(.page-battle) .topbar { height:40px;gap:7px;padding:0 6px; }
+  .game-shell:not(.page-battle) .resources { margin:0 0 0 auto; }
+  .game-shell:not(.page-battle) :is(.reference-tools,.header-actions) { gap:3px; }
+  .game-shell:not(.page-battle) .header-actions .icon-button { width:32px;height:32px; }
+  .game-shell.has-launchers .content { grid-area:2/1/-1/-1;padding:2px 8px 6px; }
+  .game-shell.tool-open .tool-window { padding:3px 5px; }
+}
+
+/* The starport and flight map are both primary scenes. */
+.scene-tools {
+  margin-left:auto;display:flex;align-items:center;gap:8px;flex:none;
+}
+.scene-tools .btn,.scene-tools .context-help {
+  min-height:34px;padding:0 10px;gap:6px;font-size:12px;background:#0b1727e8;border:1px solid #708696;
+}
+.scene-tools .context-help { min-width:34px;padding:0;justify-content:center; }
+.scene-tools .context-help span { display:none; }
+@media(max-width:1050px),(max-height:620px) {
+  .chart-header { min-height:35px; }
+  .scene-tools { gap:5px; }
+  .scene-tools .btn { min-height:32px;padding:0 7px;gap:4px; }
+  .scene-tools .context-help { min-width:32px;min-height:32px; }
+}
+@container chart (max-width:339px) {
+  .scene-tools .chart-log svg { display:none; }
+}
+.game-shell.page-commercial .content:has(.port-hub,.facility-layout) {
+  display:flex;flex-direction:column;
+}
+
+/* Keep both chart levels in the same coordinate space. */
+.game-shell.page-map .content {
+  display:flex;flex-direction:column;overflow:hidden;container:chart / inline-size;
+}
+.game-shell.page-map .chart-layout { flex:1 1 0; }
+.game-shell.page-map .chart-layout>.galaxy-panel {
+  background:transparent;min-height:0;border:0;box-shadow:none;border-radius:0;
+}
+.game-shell.page-map .galaxy-panel::before,.game-shell.page-map .galaxy-panel::after { content:none; }
+.game-shell.page-map .chart-layout :is(.starmap-frame,.sector-map-viewport) {
+  height:auto;min-height:0;background:transparent;
+}
+.game-shell.page-map .sector-map-stage { background:transparent; }
+.game-shell.page-map .galaxy-panel :is(.starmap-legend,.sector-map-legend) {
+  border:var(--hud-edge);border-radius:6px;background:#081525b5;box-shadow:var(--hud-shadow);
+}
+.game-shell.page-map .galaxy-panel>.contract-tracker {
+  justify-self:center;max-width:100%;width:fit-content;border:var(--hud-edge);
+  border-radius:5px;background:#0a182ada;
+}

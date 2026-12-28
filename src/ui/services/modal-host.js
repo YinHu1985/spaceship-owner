@@ -1,4 +1,5 @@
 import { icon } from '../../art.js';
+import { reveal } from './scene-motion.js';
 
 /** Browser modal surface: focus ownership and inert regions, with no game decisions. */
 export function createModalHost({ document, getUI, beforeOpen = () => {}, beforeReplace = () => {} }) {
@@ -7,6 +8,9 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
   function close() {
     beforeReplace();
     const ui = getUI();
+    // Release focus and controls immediately. Only the revealed surface
+    // brightens, so a closing dialog never covers the next click.
+    if(ui.modal)reveal($(ui.screen==='game'?'#app':'#title-root').firstElementChild,document.defaultView,140,0,.65);
     ui.modal = null;
     $('#modal-root').innerHTML = '';
     $('#app').inert = ui.screen !== 'game';
@@ -18,11 +22,14 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
     beforeOpen();
     beforeReplace();
     const ui = getUI();
-    if (!ui.modal) returnFocus = document.activeElement;
+    const first=!ui.modal, opening=ui.modal!==(className||'generic');
+    if (first) returnFocus = document.activeElement;
     ui.modal = className || 'generic';
     $('#app').inert = true;
     $('#title-root').inert = true;
     $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal ${className}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button class="modal-close icon-button" data-action="close-modal" aria-label="关闭">${icon('close',22)}</button>${body}</section></div>`;
+    if(first)reveal($('#modal-root .modal-backdrop'),document.defaultView,120);
+    if(opening)reveal($('#modal-root .modal'),document.defaultView,155,7);
     const heading = $('#modal-root h2');
     if (heading) heading.id = 'dialog-title';
     $('#modal-root').querySelector('button')?.focus();

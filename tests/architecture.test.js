@@ -56,7 +56,7 @@ const viewHelpers = new Set([
   'item-presentation.js', 'loadout-preview.js', 'main-menu.js', 'navigation.js',
   'player-art.js', 'refit-ui.js', 'sector-map.js',
   'slot-grid.js', 'synergy-view.js', 'ui-headings.js', 'ui-help.js', 'weapon-controls.js',
-  'ui/view-helpers.js', 'ui/map-display.js', 'ui/ship-context.js',
+  'ui/view-helpers.js', 'ui/map-display.js', 'ui/ship-context.js', 'ui/chart-mode.js', 'ui/tool-windows.js',
 ]);
 const isView = name => name.startsWith('ui/views/') || ['ui/view-helpers.js', 'ui/map-display.js'].includes(name);
 

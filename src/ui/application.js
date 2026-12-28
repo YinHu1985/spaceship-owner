@@ -1,3 +1,4 @@
+import { presentScene, reveal } from './services/scene-motion.js';
 import { createHullInspector } from './controllers/hull-inspector.js';
 import { computeStats } from '../ship-stats.js';
 import { canVisit, localContact } from './locations.js';
@@ -48,13 +49,13 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const inspector=createHullInspector({document,window});
-  const {navigate,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
+  const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
   const router=createActionRouter(
     menu.actions,catalog.actions,events.actions,pageActions,
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}),
-    createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,scrollTop:()=>window.scrollTo(0,0)}),
+    createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop:()=>window.scrollTo(0,0)}),
     createMapActions({getState,getUI,map,host,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
       'inspect-hull':inspector.open,
@@ -89,7 +90,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     return result.ok;
   }
   const scrollAreas={
-    commercial:['.page-commercial .content','.contact-list','.arena-list','.port-prices','.arena-loadout','.arena-match'],
+    commercial:['.page-commercial .content','.contact-list','.arena-list','.price-group>div','.yard-services','.arena-loadout','.arena-match'],
     trade:['.page-trade .content','.page-trade .offer-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll'],
     map:['.starmap-viewport','.sector-map-viewport','.contact-list'],
     catalog:['.catalog-table-wrap','.catalog-categories','#enemy-catalog'],
@@ -119,13 +120,17 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(!state.encounter)ui.preparingEncounter=false;
     if(ui.screen!=='game'){
       map.disposeView();inventory.beforeRender();catalog.destroy();
-      $('#app').hidden=true;$('#app').inert=true;$('#title-root').hidden=false;
+      const title=$('#title-root');
+      const switched=title.hidden||!title.querySelector(ui.screen==='new'?'.setup-screen':'.menu-screen');
+      $('#app').hidden=true;$('#app').inert=true;title.hidden=false;
       const setupPanels=['.voyage-world-setup','.voyage-ship-setup'];
       const setupScroll=setupPanels.map(selector=>$(selector)?.scrollTop);
-      $('#title-root').innerHTML=ui.screen==='new'?renderNewGame(ui.newConfig,ui.newShip):renderMainMenu(session.hasSave()?state:null,{battlePaused:battle.isActive()});
+      title.innerHTML=ui.screen==='new'?renderNewGame(ui.newConfig,ui.newShip):renderMainMenu(session.hasSave()?state:null,{battlePaused:battle.isActive()});
+      if(switched)reveal(title.firstElementChild,window,210);
       if(ui.screen==='new')setupPanels.forEach((selector,i)=>{if(setupScroll[i])$(selector).scrollTop=setupScroll[i];});
       audio.setScene('ambient');audio.setPaused(false);return;
     }
+    const entering=$('#app').hidden;
     $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=!!ui.modal;
     map.disposeView();inventory.beforeRender();catalog.destroy();
     if(ui.page==='trade'&&!localContact(state,ui,ui.npcId)){
@@ -143,7 +148,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     const stats=computeStats(inspected),inBattle=ui.page==='battle';
     audio.setScene(inBattle?'battle':'ambient');if(!inBattle)audio.setPaused(false);
     const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
-    $('#app').innerHTML=renderShell({state,ui,content});
+    presentScene($('#app'),renderShell({state,ui,content}),window,entering);
     if(ui.page==='map')map.bind();
     for(const [selector,positions] of Object.entries(scrollPositions)){
       document.querySelectorAll(selector).forEach((node,index)=>{

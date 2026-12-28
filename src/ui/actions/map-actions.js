@@ -1,5 +1,5 @@
 import { newSector } from '../../voyage.js';
-import { isDocked } from '../../location-access.js';
+import { isReadonlyChart } from '../chart-mode.js';
 import { returnToShipPosition } from '../model.js';
 
 export function createMapActions({getState,getUI,map,host,act,render}) {
@@ -9,7 +9,7 @@ export function createMapActions({getState,getUI,map,host,act,render}) {
     'voyage-log': () => map.showLog(),
     travel() {
       const ui=getUI();
-      if(ui.page!=='map'||ui.mapView!=='local'||isDocked(getState()))return;
+      if(ui.page!=='map'||ui.mapView!=='local'||isReadonlyChart(getState(),ui))return;
       if (['chart-intel-modal','route-detail-modal'].includes(ui.modal)) host.close();
       return map.begin();
     },
@@ -19,7 +19,7 @@ export function createMapActions({getState,getUI,map,host,act,render}) {
       const state=getState(),ui=getUI();
       const atGate=ui.page==='commercial' && ui.facility==='gate';
       const onChart=ui.page==='map' && ui.mapView==='local';
-      if(isDocked(state)||(!atGate&&!onChart)||ui.modal||map.isActive())return;
+      if(isReadonlyChart(state,ui)||(!atGate&&!onChart)||ui.modal||map.isActive())return;
       if(act(newSector(state)))returnToShipPosition(ui,state);
       render();map.center();
     },

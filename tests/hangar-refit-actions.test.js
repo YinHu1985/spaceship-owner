@@ -101,10 +101,14 @@ test('return to a port contract is local to the cargo controls and never bypasse
   ui.contractPort = state.map.currentId;
   assert.match(hangar(), /class="cargo-deck-controls"[^]*?data-action="contracts"[^]*?返回委托/);
   state.encounter = {phase:'preparation'};
+  ui.preparingEncounter = true;
   const briefing = hangar();
   assert.equal(buttons(briefing,'contracts').length,0);
   assert.equal(buttons(briefing,'refit-open').length,0);
-  assert.equal(buttons(briefing,'encounter-open').length,1);
+  const exits = buttons(briefing,'service-return');
+  assert.equal(exits.length,1);
+  assert.match(exits[0],/aria-label="关闭，返回战斗准备"/);
+  assert.equal(buttons(briefing,'encounter-open').length,0);
 });
 
 test('the workshop keeps one confirmed salvage action by cargo, with a preview and controls for every track', () => {

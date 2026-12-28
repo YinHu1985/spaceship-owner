@@ -63,12 +63,12 @@ function loadout(current, rival, stats) {
   </aside>`;
 }
 
-export function renderArena({state,ui,stats=computeStats(state)}) {
+export function renderArena({state,ui,stats=computeStats(state),back=''}) {
   const current=ARENA_OPPONENTS.find(opponent=>opponent.id===ui.arenaOpponentId)||ARENA_OPPONENTS[0];
   const rival=createArenaRival(current.id),rivalStats=computeStats(rival);
   const funded=state.credits>=current.fee;
-  return `<div class="arena-lobby">
-    ${roster(current)}
+  return `<div class="arena-lobby" aria-label="竞技场" role="region">
+    <div class="facility-column">${back}${roster(current)}</div>
     <section class="panel arena-match" aria-label="模拟对战">
       <div class="arena-terms"><strong>限时 ${ARENA_SECONDS} 秒</strong><span>满船体开局 · 赛后无损 · 无掉落</span></div>
       <div class="arena-faceoff">${contender(state.ship)}<em aria-hidden="true">VS</em>${contender(rival.ship)}</div>

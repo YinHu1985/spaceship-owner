@@ -1,81 +1,47 @@
 @media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
   /* The port diagram and the price sheet share one screen, even at the hub. */
-  .page-commercial .port-hub,.page-commercial .facility-layout {
-    display:grid;
-    grid-template:minmax(0,1fr) / minmax(0,1fr) clamp(152px,23vw,270px);
-    flex:1 1 0;
-    min-height:0;
-    min-width:0;
+  .game-shell {
+    --scene-gap:7px;--contact-width:clamp(163px,25vw,235px);--quote-width:clamp(144px,23vw,226px);
   }
-  .page-commercial .port-chart { min-height:0;grid-template-rows:minmax(0,1fr);container-type:size; }
-  .page-commercial .port-diagram { width:min(100%,207cqh);bottom:0; }
-  .port-meta { inset:5px 9px auto; }
-  .port-meta>strong { font-size:12px;gap:5px; }
+  .page-commercial :is(.port-hub,.facility-layout) { min-height:0;flex:1 1 0; }
+  .page-commercial .scene-yard { grid-template-columns:clamp(225px,34vw,350px) minmax(0,1fr); }
+  .game-shell .contact-rail { max-height:100%; }
+  .port-meta { padding:3px 7px 0;gap:6px; }
+  .port-identity h1 { font-size:14px; }
+  .port-identity small { display:none; }
+  .port-meta .destination-occupation { padding:1px 5px; }
   .port-chart .facility-marker>button {
-    width:clamp(108px,23cqw,154px);min-height:clamp(34px,13cqh,44px);
+    width:clamp(98px,25cqw,154px);min-height:clamp(34px,13cqh,44px);
     gap:5px;padding:4px 7px;white-space:nowrap;font-size:12px;letter-spacing:0;
   }
   .port-chart .facility-link strong { font-size:13px; }
   .port-chart :is(.facility-link small,.facility-marker button>svg:last-child,.contract-tracker strong) { display:none; }
   .port-chart .facility-marker .port-dispatch span { padding-left:4px; }
   @container (max-height:230px) {
-    /* Reserve the top line for the occupation forecast. Keep room for three
-       tap targets along the lower edge of the station illustration. */
-    .page-commercial .port-diagram { width:min(100%,max(320px,207cqh - 48px));top:12px; }
     .port-chart .facility-marker>button { width:98px;min-height:34px;padding-inline:5px; }
-    .port-chart .port-meta { top:2px; }
-    .port-chart .port-meta .destination-occupation { padding:1px 5px; }
   }
-  .page-commercial .port-prices { min-height:0;overflow:auto;scrollbar-width:thin;align-content:start; }
-  .page-commercial .port-prices.compact { grid-template-columns:minmax(0,1fr);border-width:0 0 0 1px; }
+  .page-commercial .port-prices { flex:1; }
   .page-commercial .price-group { padding:7px 9px; }
-  .port-prices.compact .price-group+.price-group { border-width:1px 0 0;border-top:1px solid #3a4850; }
   .price-group h3 { margin-bottom:6px;font-size:12px; }
   .page-commercial .price-group>div { grid-template-columns:minmax(0,1fr);gap:7px; }
   .page-commercial .port-price { gap:6px; }
   .port-price>div { min-width:0;gap:1px; }
   .page-commercial .port-price>svg { height:32px;width:32px; }
   .port-price :is(strong,b) { font-size:12px; }
-  .page-commercial .facility-layout {
-    --service-width:clamp(225px,34vw,350px);
-    grid-template-columns:minmax(0,1fr) var(--service-width);
-    gap:7px;
-  }
-  .page-commercial .facility-layout:is(.scene-shop,.scene-yard) { grid-template-columns:var(--service-width) minmax(0,1fr); }
-  .facility-layout:is(.scene-shop,.scene-yard) .facility-main { order:1; }
-  .facility-layout .facility-main { display:flex;min-height:0;gap:6px; }
-  .facility-layout .facility-scene { flex:1 1 0;min-height:0; }
-  .facility-caption { padding:24px 12px 9px; }
-  .facility-caption h2 { font-size:18px;margin:2px 0; }
-  .facility-caption span { margin:0; }
-  .page-commercial .facility-main .port-prices { grid-template-columns:1fr 1fr;max-height:60%; }
-  .facility-main .price-group+.price-group { border:0;border-left:1px solid #3a4850; }
-  .facility-layout .contact-heading { padding:7px 10px; }
-  .facility-layout .contact-list { display:flex;gap:6px;padding:6px; }
-  .facility-layout .contact-person { grid-template-columns:54px minmax(0,1fr) auto;gap:0 7px; }
-  .facility-layout .contact-face { height:64px; }
-  .facility-layout .contact-copy { gap:1px;min-width:0; }
-  .facility-layout .contact-copy strong { font-size:13px; }
-  .facility-layout .contact-copy .npc-wallet { font-size:11px; }
-  .facility-layout .contact-open { margin-right:4px; }
-  .facility-layout .docking-shop-ledger { padding:3px 7px;font-size:11px; }
   .yard-services { gap:5px;padding:8px 12px; }
   .yard-services :is(.eyebrow,.progress-track) { display:none; }
   .yard-services h2,.gate-terminal h3 { font-size:16px; }
   .yard-services .btn,.gate-terminal .btn { min-height:35px;font-size:13px;padding:4px 8px; }
   .gate-terminal { padding:9px;gap:8px;max-height:60%;overflow:auto; }
   @media (max-width:680px) {
-    .facility-layout .contact-open { font-size:0; }
     .facility-layout .price-group { padding:5px; }
     .facility-layout .port-price small { font-size:10px; }
   }
   @media (max-height:335px) {
-    .facility-layout .contact-face { height:58px; }
-    .facility-layout .contact-list { gap:4px;padding:4px; }
-    .facility-layout .contact-heading { padding:4px 8px; }
-    .facility-caption small { display:none; }
-    .facility-caption h2 { font-size:15px; }
+    .contact-face { height:58px; }
+    .contact-list { gap:4px;padding:4px; }
+    .contact-heading { padding:4px 8px; }
   }
 
   /* Keep all three deployment slots and the ship list beside the selected ship. */
@@ -180,7 +146,7 @@
     min-height:0;flex:1 1 0;gap:6px;
     grid-template:minmax(0,1fr) / clamp(127px,22%,225px) minmax(0,1fr) clamp(145px,24%,260px);
   }
-  .arena-lobby>.panel { min-height:0; }
+  .arena-lobby .panel { min-height:0; }
   .arena-lobby .panel-heading { padding:6px 9px;min-height:32px; }
   .arena-lobby .panel-heading h2 { font-size:13px; }
   .arena-lobby .arena-list { grid-template-columns:1fr;padding:4px;gap:4px; }

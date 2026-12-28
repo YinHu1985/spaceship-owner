@@ -1,3 +1,5 @@
+@import "./readonly-route.css";
+
 /* Shared chart controls and camera; the two maps retain their own artwork. */
 .map-toolbar { position:relative;z-index:15;display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none;padding:7px 11px;border-bottom:1px solid #34434d;background:linear-gradient(90deg,#14202a,#101922); }
 .map-zoom-controls { display:flex;align-items:center;gap:3px; }

@@ -1,93 +1,40 @@
 @media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
-  /* The heading and the camera controls share a row. Keep the panel as the
-     positioning context for the menu, outside the scaled map surface. */
-  .game-shell.page-map .content {
-    display:grid;grid-template:minmax(0,1fr) / minmax(0,1fr);
-    container:chart / inline-size;overflow:hidden;
-  }
-  .game-shell.page-map :is(.page-heading,.chart-layout) {
-    grid-area:1/1;--chart-head:208px;--chart-bar:40px;min-width:0;
-  }
-  .game-shell.page-map .page-heading {
-    position:relative;z-index:2;align-self:start;align-items:center;flex-wrap:nowrap;
-    gap:4px;width:var(--chart-head);height:var(--chart-bar);padding:0 5px;margin:0;border:0;
-  }
-  .game-shell.page-map .page-heading :is(.eyebrow,.context-help span),
-  .game-shell.page-map .page-heading>div:first-child { display:none; }
-  .game-shell.page-map .page-actions { width:auto;flex:auto;gap:3px;flex-wrap:nowrap; }
-  .game-shell.page-map .page-actions .tag { margin:auto; }
-  .game-shell.page-map :is(.page-actions .btn,.page-actions .context-help,.chart-log,.map-display-menu>summary) {
-    display:inline-flex;align-items:center;justify-content:center;flex:none;width:33px;min-width:33px;min-height:33px;
-    gap:0;padding:0;font-size:0;margin:0;
-  }
-  .game-shell.page-map .map-view-tabs { padding:0;gap:0;flex:1; }
-  .game-shell.page-map .map-view-tabs button {
-    flex:1;padding:0 3px;min-height:31px;font-size:12px;white-space:nowrap;
-  }
-  .game-shell.page-map .chart-layout>.galaxy-panel { min-height:0; }
-  .game-shell.page-map .chart-layout :is(.starmap-frame,.sector-map-viewport) {
-    min-height:0;height:auto;flex:1 1 0;
-  }
-  .game-shell.page-map .chart-tools {
-    height:var(--chart-bar);min-height:0;padding:0 4px 0 var(--chart-head);gap:4px;flex-wrap:nowrap;
-  }
-  .game-shell.page-map .map-toolbar { gap:4px; }
-  .game-shell.page-map .map-zoom-controls { gap:2px; }
-  .game-shell.page-map .map-zoom-controls button {
-    min-height:33px;min-width:33px;margin:0;padding:0 4px;font-size:15px;
-  }
-  .game-shell.page-map .map-zoom-controls .map-zoom-value { min-width:42px;font-size:12px; }
-  .game-shell.page-map .map-zoom-controls .map-fit-control { min-width:36px;font-size:12px; }
+  .game-shell.page-map .chart-header { gap:6px;margin:0 0 5px; }
+  .game-shell.page-map .chart-title h1 { font-size:14px;letter-spacing:.04em; }
+  .game-shell.page-map :is(.chart-readonly,.chart-flight) { padding:4px;font-size:11px; }
   .game-shell.page-map .chart-progress { display:none; }
   .game-shell.page-map .campaign-front-status {
-    margin-left:auto;order:0;flex:0 1 auto;min-width:0;width:auto;
-    gap:2px;border:0;padding:0;font-size:11px;line-height:1.35;
+    gap:3px;order:0;padding:1px 5px;flex:none;font-size:11px;
   }
-  .game-shell.page-map .campaign-front-status>strong {
-    min-width:0;text-wrap:balance;max-height:2.7em;overflow:hidden;
-  }
-  .game-shell.page-map .campaign-front-status>:is(span,svg) { display:none; }
-  .game-shell.page-map .campaign-front-status .context-help { min-height:33px;flex:none; }
-  .game-shell.page-map .chart-tools .chart-progress+.chart-log { margin-left:auto; }
+  .game-shell.page-map .campaign-front-status>span { display:none; }
+  .game-shell.page-map .chart-header .window-close { width:32px;height:32px; }
   .game-shell.page-map .galaxy-panel>.contract-tracker { min-height:30px;padding:3px 9px; }
-  .game-shell.page-map :is(.starmap-legend,.sector-map-legend) {
-    flex-wrap:nowrap;gap:clamp(7px,1.8vw,18px);padding:4px;
+  .game-shell.page-map .chart-tools { gap:5px; }
+  .game-shell.page-map .chart-tools>.btn {
+    min-height:35px;min-width:35px;font-size:0;gap:0;padding:0;
   }
+  .game-shell.page-map .map-view-tabs { flex:none;padding:1px;gap:1px; }
+  .game-shell.page-map .map-view-tabs button { padding:0 5px;min-height:32px;font-size:12px;white-space:nowrap; }
+  .game-shell.page-map .map-toolbar { gap:4px;padding:1px; }
+  .game-shell.page-map .map-zoom-controls { gap:2px; }
+  .game-shell.page-map .map-zoom-controls button,.game-shell.page-map .map-display-menu>summary {
+    min-height:32px;min-width:32px;margin:0;padding:0 4px;font-size:15px;
+  }
+  .game-shell.page-map .map-display-menu>summary { font-size:0;gap:0; }
+  .game-shell.page-map .map-zoom-controls .map-zoom-value { min-width:42px;font-size:12px; }
+  .game-shell.page-map .map-zoom-controls .map-fit-control { min-width:36px;font-size:12px; }
+  .game-shell.page-map .galaxy-panel :is(.starmap-legend,.sector-map-legend) { gap:4px 9px;padding:4px; }
   .game-shell.page-map :is(.starmap-legend,.sector-map-legend)>span { gap:3px;font-size:10px; }
-
-  /* The expanded display settings fit above the browser's bottom controls. */
   .game-shell.page-map .map-display-popover {
-    left:auto;right:0;top:calc(100% + 6px);display:grid;grid-template-columns:1fr 1fr;
-    column-gap:16px;width:278px;padding:6px 10px;
-    max-height:calc(100dvh - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-    overflow-y:auto;overscroll-behavior:contain;
+    display:grid;grid-template-columns:1fr 1fr;column-gap:16px;width:278px;padding:6px 10px;
+    max-height:calc(100dvh - 136px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
   .game-shell.page-map :is(.map-display-presets,.map-name-option) { grid-column:1/-1;margin:0;padding:0; }
   .game-shell.page-map :is(.map-display-presets button,.map-name-option,.map-display-option) {
     min-height:33px;font-size:12px;
   }
   .game-shell.page-map .map-name-option select { padding:3px;font-size:12px; }
-
-  /* Keep contacts outside the camera. A long list scrolls independently. */
-  .game-shell.page-map .starmap-frame { --radio-width:66px; }
-  .game-shell.page-map .chart-contacts {
-    flex-direction:column;bottom:0;right:auto;width:var(--radio-width);height:auto;border-width:0 1px 0 0;
-  }
-  .game-shell.page-map .chart-contacts .contact-heading { writing-mode:horizontal-tb;padding:4px 0; }
-  .game-shell.page-map .chart-contacts .contact-list {
-    flex-direction:column;min-height:0;gap:5px;padding:4px;overflow:auto;
-  }
-  .game-shell.page-map .chart-contacts .contact-person { display:block; }
-  .game-shell.page-map .chart-contacts .contact-face { width:100%;height:47px; }
-  .game-shell.page-map .chart-contacts .contact-copy { padding:0; }
-  .game-shell.page-map .chart-contacts .contact-copy strong {
-    padding:3px 0;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-  }
-  .game-shell.page-map .chart-contacts .contact-copy .contact-role { display:none; }
-  .game-shell.page-map .chart-contacts+.starmap-viewport {
-    top:0;height:100%;left:var(--radio-width);width:calc(100% - var(--radio-width));
-  }
 
   /* Only the readings scroll inside a short card. Actions remain reachable. */
   .game-shell.page-map .chart-menu:not(.chart-shortcut) { width:244px; }
@@ -105,46 +52,16 @@
   }
   .game-shell.page-map .chart-menu .destination-actions:has(> :nth-child(3)) svg { display:none; }
   .game-shell.page-map .chart-menu.chart-shortcut>.btn { min-height:36px;padding:4px 10px; }
-  .game-shell.page-map .chart-layout .map-route-status { bottom:8px;min-height:46px;padding:4px 6px 4px 10px; }
-  .game-shell.page-map .map-route-status .btn { min-height:36px;font-size:12px; }
-
-  @container chart (min-width:660px) {
-    .game-shell.page-map .chart-progress { display:block;font-size:11px;text-align:center; }
-    .game-shell.page-map .chart-progress>span { display:none; }
-    .game-shell.page-map .campaign-front-status>svg { display:block; }
-  }
-  @container chart (min-width:750px) {
-    .game-shell.page-map :is(.page-heading,.chart-layout) { --chart-head:306px; }
-    .game-shell.page-map .page-heading>div:first-child { display:block;max-width:92px;padding-left:3px; }
-    .game-shell.page-map .page-heading h1 { font-size:14px;letter-spacing:0;overflow:hidden;text-overflow:ellipsis; }
-  }
-  @container chart (min-width:825px) {
-    .game-shell.page-map .campaign-front-status>span { display:block; }
-  }
-  /* Keep the docked chart's mode and return destination legible beside the camera controls. */
-  .game-shell.page-map .content:has(.chart-readonly) :is(.page-heading,.chart-layout) { --chart-head:320px; }
-  .game-shell.page-map .chart-readonly { padding:4px; }
-  .game-shell.page-map .chart-readonly>span,
-  .game-shell.page-map .chart-readonly+.page-actions [data-action="service-return"] svg { display:none; }
-  .game-shell.page-map .chart-readonly+.page-actions [data-action="service-return"] {
-    width:auto;padding:0 5px;font-size:12px;letter-spacing:0;
-  }
-  @container chart (min-width:750px) {
-    .game-shell.page-map .content:has(.chart-readonly) :is(.page-heading,.chart-layout) { --chart-head:416px; }
-  }
-  @container chart (min-width:550px) and (max-width:630px) {
-    .game-shell.page-map .content:has(.chart-readonly) .campaign-front-status { display:none; }
-  }
-  @container chart (max-width:549px) {
-    .game-shell.page-map .page-heading:has(.chart-readonly) { width:100%; }
-    .game-shell.page-map .page-heading:has(.chart-readonly)+.chart-layout { padding-top:var(--chart-bar); }
-    .game-shell.page-map .page-heading:has(.chart-readonly)+.chart-layout .chart-tools { padding-left:4px; }
-  }
-  @container chart (max-width:580px) {
+  .game-shell.page-map .chart-layout .map-route-status { min-height:40px;padding:3px 6px 3px 10px; }
+  .game-shell.page-map .map-route-status .btn { min-height:33px;font-size:12px; }
+  @container chart (max-width:700px) {
     .game-shell.page-map .chart-menu:not(.chart-shortcut) { width:218px; }
     .game-shell.page-map .chart-menu .destination-actions:has(> :nth-child(3))>.btn {
       padding-inline:4px;font-size:12px;
     }
+  }
+  @container chart (max-width:510px) {
+    .game-shell.page-map .chart-header .campaign-front-status { display:none; }
   }
   @media (max-height:360px) {
     .game-shell.page-map :is(.starmap-legend,.sector-map-legend) { display:none; }

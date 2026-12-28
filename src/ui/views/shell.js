@@ -3,13 +3,10 @@ import { icon } from '../../art.js';
 import { officerBadge } from './officer.js';
 import { getSectorInfo } from '../../campaign.js';
 import { isDocked } from '../../location-access.js';
-import { esc, fmt, currentNode, typeNames } from '../view-helpers.js';
-
-const shipPages = [
-  ['hangar', 'cargo', '舱室'],
-  ['upgrade', 'shield', '舰体'],
-  ['refit', 'upgrade', '装备改造'],
-];
+import { facilityArt } from '../../port-interior-art.js';
+import { renderStarBackdrop } from './star-chart.js';
+import { windowName } from '../tool-windows.js';
+import { esc, fmt, currentNode } from '../view-helpers.js';
 
 function resource(name, value, label) {
   return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;
@@ -27,48 +24,48 @@ function renderTools(page, tracking) {
   </div>`;
 }
 
-function navigationItem(page, glyph, label, active, disabled, secondary = false) {
-  const className = secondary ? 'ship-nav-item' : 'game-nav-item';
-  return `<button class="${className}${active?' active':''}" data-action="nav" data-page="${page}"${disabled?' disabled':''}${active?' aria-current="page"':''}>
-    ${icon(glyph,secondary?15:18)}<span>${label}</span>
-  </button>`;
+// The physical location outlives any tool, including a second chart in flight.
+function renderBackdrop(state,ui) {
+  const location=ui.facility || (isDocked(state)?'overview':'flight');
+  return `<div class="world-backdrop" data-scene="${esc(location)}" data-sector="${state.sector}" aria-hidden="true">
+    ${location==='flight'?renderStarBackdrop(state):facilityArt(location)}
+  </div>`;
 }
 
-function renderNavigation({page,facility}, state) {
-  const inBattle = page === 'battle';
-  const shipActive = shipPages.some(([id]) => id === page);
-  const preparing = state.encounter?.phase === 'preparation';
-  const status = inBattle ? '交战中' : preparing ? '战前整备' : isDocked(state) ? '已入港' : '航行中';
-  const shipMenu = shipActive ? `
-    <div class="ship-nav" role="group" aria-label="舰船管理">
-      ${shipPages.map(([id, glyph, label]) => navigationItem(id, glyph, label, page === id, preparing && id !== 'hangar', true)).join('')}
-    </div>` : '';
-  return `<nav class="game-nav" aria-label="游戏菜单">
-    ${isDocked(state)&&!inBattle?navigationItem('commercial','home','星港',page==='commercial'&&!facility,false):''}
-    ${navigationItem('map', 'map', '星图', page === 'map', inBattle)}
-    ${navigationItem('hangar', 'ship', '舰船', shipActive, inBattle)}
-    ${navigationItem('fleet', 'fleet', '编队', page === 'fleet', inBattle || preparing)}
-    ${shipMenu}
-    <span class="game-nav-status"><i class="signal-dot"></i>${status}</span>
+function renderLaunchers() {
+  const tools=[['map','map','星图'],['hangar','ship','舰船'],['fleet','fleet','编队']];
+  return `<nav class="tool-launchers" aria-label="快捷工具">
+    ${tools.map(([page,glyph,name])=>`<button type="button" class="tool-launcher" data-action="nav" data-page="${page}" aria-haspopup="dialog" title="${page==='map'?'打开只读星图':name}">
+      ${icon(glyph,25)}<span>${name}</span>
+    </button>`).join('')}
   </nav>`;
 }
 
 export function renderShell({state,ui,content}) {
   const node = currentNode(state), inBattle = ui.page === 'battle';
-  return `<div class="app-shell game-shell page-${ui.page}"><div class="main-shell">
+  const tool=windowName(state,ui);
+  const scene=ui.serviceOrigin?.previous?.page??ui.serviceOrigin?.page??ui.page;
+  const mode=inBattle?'':tool?' tool-open':' has-launchers';
+  return `<div class="app-shell game-shell page-${ui.page}${mode}"><div class="main-shell">
+    ${inBattle?'':renderBackdrop(state,ui)}
     <header class="topbar">
-      <div class="brand">${icon('ship',24)}<div><strong>边境漫游者</strong><small>FRONTIER DRIFTER</small></div></div>
-      <div class="top-location"><span class="signal-dot"></span><b>${esc(node.name)}</b><span class="muted">${typeNames[node.type]}</span></div>
+      <div class="bridge-position">
+        ${icon('ship',23)}
+        <div><strong>${esc(state.ship.name)}号</strong>
+          <small>${inBattle?'战斗中':isDocked(state)?'已入港':'航行中'} · ${esc(node.name)}</small>
+        </div>
+      </div>
       <div class="resources">
         ${resource('credits',fmt(state.credits),'信用点')}
         ${resource('scrap',fmt(state.scrap),'合金')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
-      ${ui.page==='map'?officerBadge(state.ship.hullType):''}
+      ${scene==='map'?officerBadge(state.ship.hullType):''}
       ${renderTools(ui.page,!!state.contracts?.active)}
     </header>
-    ${renderNavigation(ui, state)}
-    <main class="content ${inBattle?'combat-content':''}">${content}</main>
-    <footer class="statusbar"><span><i class="signal-dot"></i>${state.fleet?.ships.length?'旗舰 · ':''}${esc(state.ship.name)}号 · ${inBattle?'战斗遥测':'舰载系统'}</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>
+    ${tool||inBattle?'':renderLaunchers()}
+    ${tool?`<section class="content tool-window" role="dialog" aria-label="${tool}">${content}</section>`
+      :`<main class="content ${inBattle?'combat-content':''}">${content}</main>`}
+    ${inBattle?`<footer class="statusbar"><span><i class="signal-dot"></i>${state.fleet?.ships.length?'旗舰 · ':''}${esc(state.ship.name)}号 · 战斗遥测</span><span>星区 ${String(state.sector).padStart(2,'0')} · ${esc(getSectorInfo(state.sector,state).name)}</span><span>${icon('save',12)} 本地存档 <b>v0.6</b></span></footer>`:''}
   </div></div>`;
 }

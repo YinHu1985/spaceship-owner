@@ -227,6 +227,9 @@ test('shop street allows a batch order and switches back to the equipment counte
   assert.equal((html().match(/data-action="npc-talk"/g)||[]).length,2);
   browser.click('npc-talk',{npc:equipment.id});
   browser.click('npc-trade',{npc:equipment.id});
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.match(html(),/trade-partner[^]*class="window-close" data-action="leave-trade" aria-label="关闭，返回商店街"/);
+  assert.doesNotMatch(html(),/page-heading|depart-port|返回星港/);
   const switchTo=merchant=>{
     const next=html().match(/<button[^>]*trade-next[^>]*>/)[0];
     assert.ok(next.includes(`data-npc="${merchant.id}"`));
@@ -250,6 +253,7 @@ test('shop street allows a batch order and switches back to the equipment counte
   assert.equal(getNpcRecord(state,equipment.id).credits,equipment.credits);
   browser.click('leave-trade');
   assert.ok(html().includes('常驻店主'));
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
   app.destroy();
 });
 
@@ -415,7 +419,7 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   assert.match(browser.roots.app.innerHTML,/page-map/);
   assert.ok(browser.roots.app.innerHTML.includes('返回战斗准备'));
   assert.ok(!/data-action="(?:npc-talk|travel|visit-facility)"/.test(browser.roots.app.innerHTML));
-  browser.click('encounter-open');
+  assert.equal(browser.roots.app.inert,true,'closing the bay immediately restores the blocking briefing');
   assert.match(browser.roots['modal-root'].innerHTML,/战前情报/);
   assert.deepEqual(state.encounter,encounter);
   browser.click('close-modal');
@@ -512,8 +516,9 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   browser.click('map-view',{view:'sectors'});
   assert.match(html(),/sector-overview-layout/);
   browser.click('nav',{page:'hangar'});
-  assert.match(html(),/返回星图/);
+  assert.match(html(),/返回航行地图/);
   browser.click('nav',{page:'fleet'});
+  assert.match(html(),/page-hangar/);
   browser.click('service-return');
   assert.match(html(),/sector-overview-layout/);
   const gate=state.map.nodes.find(n=>n.type==='gate');
@@ -556,15 +561,19 @@ test('enhancing preserves the workbench scroll only for the selected item',()=>{
   app.destroy();
 });
 
-test('the chart sits alongside ships and formation and all tools return to the original facility',()=>{
+test('independent launchers open one full-screen tool and shortcuts keep the original facility',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const app=createGameApplication({...browser,...services,state,hasSave:true});
   const html=()=>browser.roots.app.innerHTML;
   app.mount();browser.click('continue-game');
   assert.match(html(),/星港全图/);
   assert.match(html(),/data-action="depart-port"[^]*出港/);
+  assert.match(html(),/class="world-backdrop" data-scene="overview"/);
+  assert.doesNotMatch(html(),/class="statusbar"/);
   const menu=html().match(/<nav[\s\S]*?<\/nav>/)[0];
-  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['commercial','map','hangar','fleet']);
+  assert.deepEqual([...menu.matchAll(/data-page="(\w+)"/g)].map(m=>m[1]),['map','hangar','fleet']);
+  assert.equal((menu.match(/aria-haspopup="dialog"/g)||[]).length,3);
+  assert.doesNotMatch(menu,/aria-current|game-nav|星港/);
   assert.ok(html().includes('aria-label="辅助功能"'));
   assert.ok(html().includes('aria-label="图鉴"'));
   browser.click('visit-facility',{facility:'yard'});
@@ -572,9 +581,15 @@ test('the chart sits alongside ships and formation and all tools return to the o
   assert.ok(html().includes('舰体升级'));
   browser.click('nav',{page:'fleet'});
   assert.match(html(),/page-fleet/);
+  assert.match(html(),/data-scene="yard"[^]*yard\.webp[^]*class="content tool-window"/);
   assert.match(html(),/返回船坞/);
   assert.doesNotMatch(html(),/aria-label="舰船管理"/);
   assert.ok(!html().includes('npc-talk'));
+  assert.match(html(),/role="dialog" aria-label="编队"/);
+  assert.doesNotMatch(html(),/tool-launchers/);
+  browser.click('nav',{page:'hangar'});
+  assert.match(html(),/page-fleet/);
+  browser.click('fleet-upgrades',{shipId:state.ship.id});
   for(const page of ['upgrade','hangar','refit']){
     browser.click('nav',{page});
     assert.ok(html().includes('page-'+page));
@@ -592,6 +607,7 @@ test('the chart sits alongside ships and formation and all tools return to the o
   assert.equal(browser.roots['modal-root'].innerHTML,'','the shopkeeper cannot be contacted in the market');
   browser.click('nav',{page:'map'});
   assert.match(html(),/page-map[^]*chart-readonly[^]*返回自由集市/);
+  assert.match(html(),/data-scene="market"[^]*market\.webp[^]*class="content tool-window"/);
   browser.click('service-return');
   assert.match(html(),/scene-market/);
   browser.click('nav',{page:'hangar'});
@@ -615,18 +631,22 @@ test('a marked destination opens in preview and becomes navigable only after lea
   click('nav',{page:'hangar'});
   click('locate-market',{nodeId:destination.id});
   click('nav',{page:'map'});
-  assert.match(html(),/page-map[^]*chart-readonly[^]*返回舱室/);
+  assert.match(html(),/page-hangar[^]*返回商店街/);
+  click('service-return');
+  click('nav',{page:'map'});
+  assert.match(html(),/page-map[^]*chart-readonly[^]*返回商店街/);
+  assert.match(html(),/data-scene="shop"[^]*market\.webp[^]*class="content tool-window"/);
   assert.ok(html().includes('aria-label="'+destination.name+'操作"'));
   assert.doesNotMatch(html(),/data-action="travel"/);
   click('travel');
-  click('service-return');
-  assert.match(html(),/返回商店街/);
   assert.equal(state.docked,true);
   click('service-return');
   assert.match(html(),/scene-shop/);
   click('nav',{page:'commercial'});
   click('depart-port');
   assert.match(html(),/航行中/);
+  assert.match(html(),/data-scene="flight"[^]*class="starmap-backdrop"/);
+  assert.doesNotMatch(html(),/facility-art|tool-window/);
   assert.doesNotMatch(html(),/chart-readonly|data-action="service-return"/);
   assert.match(html(),/chart-menu node-menu[^]*data-action="travel"/);
   assert.ok(html().includes('aria-label="'+destination.name+'操作"'));
@@ -658,7 +678,7 @@ test('a docked chart allows both map levels, intel and route details without cha
   const before=structuredClone(state),saves=services.calls.saves;
   const noMovement=markup=>assert.doesNotMatch(markup,/data-action="(?:travel|sector|depart-port|investigate|visit-facility|npc-talk|deliver-contract|survey-site)"/);
   click('nav',{page:'map'});
-  assert.match(html(),/已入港[^]*只读[^]*返回星港/);
+  assert.match(html(),/role="dialog" aria-label="只读星图"[^]*chart-readonly[^]*返回星港/);
   click('map-center');
   assert.match(html(),/当前位置/);
   noMovement(html());
@@ -668,18 +688,20 @@ test('a docked chart allows both map levels, intel and route details without cha
   click('sector');
   const gate=state.map.nodes.find(n=>n.type==='gate');
   click('locate-gate',{nodeId:gate.id});
-  assert.match(html(),/深入内圈[^]*data-action="route-detail"/);
+  assert.match(html(),/深入内圈/);
+  assert.match(html(),/chart-route[^]*航线详情[^]*route-itinerary/);
+  assert.doesNotMatch(html(),/data-action="route-detail"/);
   noMovement(html());
-  for(const action of ['map-info','route-detail']){
-    click(action);
-    const preview=browser.roots['modal-root'].innerHTML;
-    assert.match(preview,/chart-dialog-actions/);
-    assert.ok(preview.includes(gate.name));
-    noMovement(preview);
-    click('travel');
-    assert.equal(browser.roots['modal-root'].innerHTML,preview);
-    click('close-modal');
-  }
+  click('route-detail');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  click('map-info');
+  const preview=browser.roots['modal-root'].innerHTML;
+  assert.match(preview,/chart-dialog-actions/);
+  assert.ok(preview.includes(gate.name));
+  noMovement(preview);
+  click('travel');
+  assert.equal(browser.roots['modal-root'].innerHTML,preview);
+  click('close-modal');
   for(const action of ['travel','sector','depart-port'])click(action);
   click('nav',{page:'map'});
   assert.match(html(),/返回星港[^]*深入内圈/);
@@ -694,27 +716,60 @@ test('a docked chart allows both map levels, intel and route details without cha
   app.destroy();
 });
 
-test('a chart opened from the catalog restores the catalog and its own return point without loops',()=>{
-  const browser=browserFixture(),state=createGame(42),{click}=browser;
-  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+test('the flight map and the viewer have independent selections and navigation permissions',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser,services=serviceFixture();
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog:[]});
   const html=()=>browser.roots.app.innerHTML;
-  app.mount();click('continue-game');
-  click('visit-facility',{facility:'shop'});
-  click('nav',{page:'catalog'});click('catalog-tab',{tab:'enemies'});
-  click('nav',{page:'map'});click('map-view',{view:'sectors'});
-  assert.match(html(),/返回图鉴/);
-  click('nav',{page:'fleet'});
-  assert.match(html(),/返回星图/);
+  app.mount();click('continue-game');click('depart-port');
+  const gate=state.map.nodes.find(n=>n.type==='gate');
+  click('locate-gate',{nodeId:gate.id});
+  assert.match(html(),/chart-flight[^]*data-action="travel"/);
+  const before=structuredClone(state),saves=services.calls.saves;
   click('nav',{page:'map'});
-  assert.match(html(),/返回图鉴[^]*sector-overview-layout/);
-  click('service-return');
-  assert.match(html(),/page-catalog[^]*敌舰图鉴/);
+  assert.match(html(),/chart-readonly[^]*返回航行地图[^]*chart-route/);
+  assert.doesNotMatch(html(),/tool-launchers|data-action="(?:route-detail|travel|sector|npc-talk|visit-facility|depart-port)"/);
+  for(const action of ['travel','route-detail','sector','depart-port'])click(action);
+  click('nav',{page:'commercial'});click('nav',{page:'fleet'});
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.match(html(),/chart-readonly/);
+  click('map-info');
+  assert.doesNotMatch(browser.roots['modal-root'].innerHTML,/data-action="travel"/);
+  click('close-modal');
+  click('map-view',{view:'sectors'});
+  click('nav',{page:'catalog'});click('catalog-tab',{tab:'enemies'});
+  assert.match(html(),/返回只读星图/);
   click('catalog-return');
-  assert.match(html(),/scene-shop/);
+  assert.match(html(),/返回航行地图[^]*sector-overview-layout/);
+  click('service-return');
+  assert.ok(html().includes('aria-label="'+gate.name+'操作"'));
+  assert.match(html(),/tool-launchers[^]*chart-flight[^]*data-action="travel"/);
+  assert.doesNotMatch(html(),/chart-readonly|service-return|sector-overview-layout/);
+  assert.deepEqual(state,before);
+  assert.equal(services.calls.saves,saves);
   app.destroy();
 });
 
-test('arena opponent and scroll survive a round trip through fleet, ship tabs and the catalog',()=>{
+test('opening a viewer during a hop pauses travel, retaining the plan without moving the ship',async()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');click('depart-port');
+  const before=structuredClone(state),gate=state.map.nodes.find(n=>n.type==='gate');
+  click('locate-gate',{nodeId:gate.id});
+  click('travel');
+  assert.match(html(),/data-action="cancel-travel"/);
+  click('nav',{page:'map'});
+  await Promise.resolve();
+  assert.match(html(),/chart-readonly[^]*chart-route/);
+  click('service-return');
+  assert.ok(html().includes('aria-label="'+gate.name+'操作"'));
+  assert.match(html(),/chart-flight[^]*data-action="travel"/);
+  assert.doesNotMatch(html(),/data-action="cancel-travel"/);
+  assert.deepEqual(state,before);
+  app.destroy();
+});
+
+test('arena opponent and scroll survive a round trip through fleet, ship shortcuts and the catalog',()=>{
   const browser=browserFixture(),state=createGame(42),{click}=browser;
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
   const list={scrollTop:0,scrollLeft:0};
@@ -725,12 +780,12 @@ test('arena opponent and scroll survive a round trip through fleet, ship tabs an
   click('visit-facility',{facility:'arena'});click('arena-select',{opponent:'prism'});
   list.scrollTop=132;
   click('nav',{page:'fleet'});click('fleet-outfit',{shipId:state.ship.id});click('nav',{page:'refit'});
-  click('nav',{page:'map'});click('map-view',{view:'sectors'});
+  click('nav',{page:'map'});
+  assert.match(html,/page-refit/);
   click('nav',{page:'catalog'});
   const escape=()=>browser.document.emit('keydown',{key:'Escape',target:{matches:()=>false}});
   escape();
-  assert.match(html,/返回装备改造[^]*sector-overview-layout/);
-  escape();
+
   assert.match(html,/page-refit[^]*返回竞技场/);
   escape();
   assert.match(html,/data-action="arena-start" data-opponent="prism"/);
@@ -750,11 +805,10 @@ test('return to the same trade keeps bids and inspection, dropping only unavaila
   stageTrade(browser,offer.id,'buy');stageTrade(browser,cargo.id,'sell');stageTrade(browser,other.id,'sell');
   click('trade-inspect',{moduleId:state.items.find(item=>item.x!==null).id});
   click('nav',{page:'map'});click('nav',{page:'fleet'});
-  click('service-return');
   assert.match(html(),/只读[^]*返回交易/);
   click('service-return');
   assert.match(html(),/已锁定[^]*购入 1[^]*出售 2/);
-  click('nav',{page:'catalog'});click('nav',{page:'fleet'});click('nav',{page:'hangar'});
+  click('nav',{page:'catalog'});click('catalog-return');click('nav',{page:'hangar'});
   assert.match(html(),/返回交易/);
   click('discard',{moduleId:cargo.id});click('discard-confirm');
   click('service-return');
@@ -784,7 +838,7 @@ test('registration keeps the chosen flagship and fleet browsing never replaces i
   assert.doesNotMatch(html(),/构型|ship-configuration/);
   assert.match(html(),/舰队货仓 <b>8 × 8/);
   assert.doesNotMatch(html(),/data-action="fleet"|data-ship-picker/);
-  browser.click('nav',{page:'fleet'});
+  browser.click('service-return');browser.click('nav',{page:'fleet'});
   assert.equal(modal(),'');
   assert.match(html(),/旗舰<span> · 突击舰/);
   const saves=services.calls.saves;
@@ -809,7 +863,7 @@ test('fleet actions buy and manage a specific ship, stay on the formation page a
   const saves=services.calls.saves, former=state.ship.id;
   browser.click('fleet-buy',{hullType:'phase'});
   assert.equal(state.fleet.ships.length,0,'commands require the formation page');
-  browser.click('nav',{page:'fleet'});browser.click('fleet-offer',{hullType:'phase'});
+  browser.click('service-return');browser.click('nav',{page:'fleet'});browser.click('fleet-offer',{hullType:'phase'});
   browser.click('fleet-buy',{hullType:'phase'});
   const entry=state.fleet.ships[0],shipId=entry.ship.id;
   assert.equal(modal(),'');
@@ -944,8 +998,8 @@ test('the ship selector targets the correct bay, bindings, repairs and upgrade w
   assert.equal(flagship.upgrades.grid,0);
   assert.equal(reserve.ship.upgrades.grid,0);
   assert.equal(services.calls.saves,saves+5);
-  browser.click('select-ship',{shipId:standby});
-  browser.click('nav',{page:'fleet'});
+  browser.click('service-return');browser.click('nav',{page:'fleet'});
+  browser.click('fleet',{shipId:standby});
   assert.ok(html().includes('data-action="fleet-outfit" data-ship-id="'+standby+'"'));
   browser.click('fleet-outfit',{shipId:standby});
   assert.match(html(),/data-hull-model="phase"/);
@@ -967,13 +1021,50 @@ test('preflight lists only deployed ships, and the briefing still describes the 
   app.mount();browser.click('continue-game');
   const intro=modal();
   browser.click('encounter-loadout');
-  assert.match(html(),/data-page="fleet" disabled/);
+  assert.doesNotMatch(html(),/tool-launchers|data-page="fleet"/);
   assert.ok(!html().includes('value="'+standby+'"'));
   browser.click('select-ship',{shipId:wing});
   browser.click('select-ship',{shipId:standby});
   assert.ok(html().includes('value="'+wing+'" selected'));
-  browser.click('encounter-open');
+  browser.click('service-return');
   assert.equal(modal(),intro);
+  app.destroy();
+});
+
+test('a market trade closes to the original contact list and scroll position without reopening dialogue',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
+  const list={scrollTop:0,scrollLeft:0},quotes=[{scrollTop:0,scrollLeft:0},{scrollTop:0,scrollLeft:0}];
+  let html='';
+  browser.document.querySelectorAll=selector=>{
+    if(!html.includes('scene-market'))return [];
+    if(selector==='.price-group>div')return quotes;
+    return selector==='.contact-list'?[list]:[];
+  };
+  Object.defineProperty(browser.roots.app,'innerHTML',{get:()=>html,set(value){
+    html=value;list.scrollTop=0;
+    for(const panel of quotes)panel.scrollTop=0;
+  }});
+  app.mount();click('continue-game');click('visit-facility',{facility:'market'});
+  list.scrollTop=94;
+  quotes[1].scrollTop=36;
+  const npc=getCommercialNpcs(state).find(n=>n.kind==='traveler').id;
+  click('npc-talk',{npc});
+  assert.match(browser.roots['modal-root'].innerHTML,/npc-trade/);
+  click('npc-trade',{npc});
+  assert.match(html,/window-close" data-action="leave-trade" aria-label="关闭，返回自由集市"/);
+  assert.match(html,/class="world-backdrop" data-scene="market"/);
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  click('npc-talk',{npc});
+  click('leave-trade');
+  assert.match(html,/page-trade/);
+  click('close-modal');
+  browser.document.emit('keydown',{key:'Escape',target:{matches:()=>false}});
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.match(html,/class="facility-layout scene-market"/);
+  assert.match(html,/class="btn port-return" data-action="nav" data-page="commercial"[^]*返回星港/);
+  assert.equal(list.scrollTop,94);
+  assert.deepEqual(quotes.map(panel=>panel.scrollTop),[0,36]);
   app.destroy();
 });
 
@@ -1002,12 +1093,18 @@ test('field radio and single-level gate trades return to their actual point of o
     browser.click('npc-talk',{npc:npc.id});
     assert.ok(browser.roots['modal-root'].innerHTML.includes('npc-trade'));
     browser.click('npc-trade',{npc:npc.id});
-    assert.ok(html().includes(gate?'返回跃迁站':'返回星图'));
+    assert.ok(html().includes(gate?'关闭，返回跃迁站':'关闭，返回航行地图'));
+    browser.click('nav',{page:'map'});
+    browser.click('map-view',{view:'sectors'});
+    assert.match(html(),/sector-overview-layout/);
+    browser.click('service-return');
     browser.click('nav',{page:'fleet'});
     assert.match(html(),/返回交易/);
     browser.click('service-return');
     assert.ok(html().includes('与'+npc.name+'交易'));
     browser.click('leave-trade');
+    assert.equal(browser.roots['modal-root'].innerHTML,'');
+    assert.doesNotMatch(html(),/sector-overview-layout/);
     assert.ok(html().includes(gate?'gate-terminal':'chart-contacts'));
     assert.ok(html().includes(`data-npc="${npc.id}"`));
     if(gate){
@@ -1105,7 +1202,7 @@ test('choosing a fight from an event leads directly into preparation, with no pr
   app.destroy();
 });
 
-test('docked home always returns to the hub, keeping the one-level back path independent',()=>{
+test('no global port tab or cross-tool navigation can bypass the originating facility',()=>{
   const browser=browserFixture(),state=createGame(42),{click}=browser;
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
   const html=()=>browser.roots.app.innerHTML;
@@ -1114,17 +1211,20 @@ test('docked home always returns to the hub, keeping the one-level back path ind
   app.mount();click('continue-game');
   click('visit-facility',{facility:'arena'});
   nav('map');nav('catalog');
-  assert.match(html(),/data-page="commercial"[^]*page-back[^]*返回星图/);
+  assert.match(html(),/window-close[^]*返回只读星图/);
+  assert.doesNotMatch(html(),/tool-launchers|data-page="commercial"/);
   click('catalog-return');click('service-return');
   assert.match(html(),/arena-start/);
   escape();
   assert.match(html(),/星港全图/);
   click('visit-facility',{facility:'shop'});
   nav('fleet');nav('map');
-  assert.match(html(),/返回编队/);
+  assert.match(html(),/page-fleet[^]*返回商店街/);
   nav('commercial');
-  assert.match(html(),/data-action="depart-port"/);
+  assert.match(html(),/page-fleet/);
   click('service-return');
+  assert.match(html(),/scene-shop/);
+  nav('commercial');
   assert.match(html(),/星港全图/);
   click('depart-port');
   assert.doesNotMatch(html().match(/<nav[^]*?<\/nav>/)[0],/data-page="commercial"/);

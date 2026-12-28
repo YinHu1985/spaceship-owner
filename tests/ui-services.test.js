@@ -152,6 +152,29 @@ test('replacing a modal retains the original return focus and traps only visible
   assert.equal(f.host.trapFocus({ key: 'Tab' }), false);
 });
 
+test('dialog refreshes stay still and closing immediately releases the application', () => {
+  const f = modalFixture(), animated = [];
+  const element = name => ({ animate: () => animated.push(name) });
+  const find = f.document.querySelector;
+  f.app.firstElementChild = element('scene');
+  f.document.querySelector = selector => ({
+    '#modal-root .modal-backdrop': element('backdrop'),
+    '#modal-root .modal': element('panel'),
+  })[selector] ?? find(selector);
+  f.host.show('<h2>设置</h2>', 'settings-modal');
+  f.host.show('<h2>设置</h2>', 'settings-modal');
+  f.host.show('<h2>游戏说明</h2>', 'help-modal');
+  assert.deepEqual(animated, ['backdrop', 'panel', 'panel']);
+  f.host.close();
+  assert.equal(f.app.inert, false);
+  assert.equal(f.root.innerHTML, '');
+  assert.equal(animated.at(-1), 'scene');
+  f.document.defaultView = { matchMedia: () => ({ matches: true }) };
+  f.host.show('<h2>设置</h2>', 'settings-modal');
+  f.host.close();
+  assert.equal(animated.length, 4);
+});
+
 test('modal disposal tolerates a removed opener and keeps the hidden game inert on the menu', () => {
   const f = modalFixture();
   f.ui.screen = 'menu'; f.host.show('<h2>设置</h2>');

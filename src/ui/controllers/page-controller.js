@@ -4,16 +4,20 @@ import { readShop } from '../../commerce.js';
 import { canVisit, isDocked, setDocked } from '../../location-access.js';
 import { returnToShipPosition } from '../model.js';
 import { isPage } from '../views/pages.js';
+import { isShipPage, windowName } from '../tool-windows.js';
+import { isReadonlyChart } from '../chart-mode.js';
 
-const shipTool = page => ['hangar','upgrade','refit','fleet'].includes(page);
-const toolGroup = page => shipTool(page) ? 'ships' : page;
+const shipTool = page => isShipPage(page) || page==='fleet';
 
-/** The chart, ship tools and catalog can cover one another. Keep one return
- * point per tool so switching tabs never creates a loop in the back path. */
+/** Full-screen tools remember the scene beneath them. A shortcut within
+ * a tool replaces it, while the top-bar catalog can cover any scene. */
 export function createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll}) {
   function rememberPage() {
-    const {page,serviceOrigin}=getUI();
-    const origin={page,previous:serviceOrigin,left:window.scrollX,top:window.scrollY,scroll:readScroll(true)};
+    const ui=getUI(),{page,serviceOrigin,node,mapView,mapMenu,sector}=ui;
+    // A radio trade or relay can itself cover the flight map. Keep its
+    // selection intact even if a second chart opens over that scene.
+    const origin={page,previous:serviceOrigin,left:window.scrollX,top:window.scrollY,scroll:readScroll(true),
+      chart:{node,mapView,mapMenu,sector}};
     if(page==='trade'){
       const staged=new Set(getUI().sell);
       origin.sellUnits=new Map(getCargoItems(getState()).filter(item=>staged.has(item.id)).map(item=>[item.id,itemQuantity(item)]));
@@ -23,13 +27,8 @@ export function createPageController({getState,getUI,window,act,map,battle,event
 
   function restorePage(origin) {
     const ui=getUI();
-    // Drop ship selections only when leaving the entire ship workspace.
-    while(ui.serviceOrigin){
-      if(shipTool(ui.page))Object.assign(ui,{shipId:null,fleetOffer:null,contractPort:null,selected:null,grab:null,hangarInspect:null});
-      const next=ui.serviceOrigin;
-      Object.assign(ui,{page:next.page,serviceOrigin:next.previous});
-      if(next===origin)break;
-    }
+    if(shipTool(ui.page))Object.assign(ui,{shipId:null,fleetOffer:null,contractPort:null,selected:null,clickSwapId:null,grab:null,hangarInspect:null});
+    Object.assign(ui,{page:origin.page,serviceOrigin:origin.previous},origin.chart);
     if(ui.page==='trade'){
       // A merge can keep the selected ID but change how many units would be sold.
       const cargo=getCargoItems(getState()), stock=readShop(getState(),ui.npcId);
@@ -40,35 +39,36 @@ export function createPageController({getState,getUI,window,act,map,battle,event
   }
 
   function closeService() {
-    const ui=getUI(), origin=ui.serviceOrigin;
-    if(ui.modal)return;
-    if(origin)return restorePage(origin);
-    // Preflight can also open the bay directly from an encounter dialog.
-    if(shipTool(ui.page))navigate(isDocked(getState())?'commercial':'map');
+    const ui=getUI(),state=getState();
+    if(ui.modal||!windowName(state,ui))return;
+    if(ui.serviceOrigin)return restorePage(ui.serviceOrigin);
+    // The preflight bay is entered from the encounter briefing.
+    if(state.encounter&&ui.page==='hangar'){
+      ui.preparingEncounter=false;
+      ui.page='map';ui.shipId=null;ui.selected=null;ui.grab=null;
+      render();
+    }
   }
 
   function openTool(page,fromContracts) {
     const state=getState(),ui=getUI();
-    const group=toolGroup(page);
-    let origin=ui.serviceOrigin;
-    while(origin && toolGroup(origin.page)!==group)origin=origin.previous;
-    if(origin?.page===page && !fromContracts)return restorePage(origin);
-
-    // Ship tabs replace one another, and opening one from the reference
-    // catalog keeps the catalog's original return point.
-    const reuseOrigin=group==='ships' && (shipTool(ui.page)||ui.page==='catalog'||state.encounter);
-    if(origin)ui.serviceOrigin=origin.previous;
-    else if(!reuseOrigin)ui.serviceOrigin=rememberPage();
-    if(group==='ships'){
+    // A catalog is an auxiliary overlay. Its own X returns to the tool
+    // underneath, including a read-only chart on top of the flight map.
+    // Stopping an in-flight hop resets the selection. Capture the route first
+    // so it remains available for manual resumption when the tool closes.
+    const origin=page==='catalog'||!windowName(state,ui)?rememberPage():ui.serviceOrigin;
+    map.stop('navigation');
+    ui.serviceOrigin=origin;
+    if(shipTool(page)){
       const contractPort=fromContracts && canVisit(state,'shop') ? state.map.currentId : null;
-      Object.assign(ui,{contractPort,fleetOffer:null,selected:null,grab:null});
+      Object.assign(ui,{contractPort,fleetOffer:null,selected:null,clickSwapId:null,grab:null,hangarInspect:null});
     }else if(page==='map'){
-      Object.assign(ui,{mapView:'local',sector:state.sector,node:ui.departureTarget||state.map.currentId,
-        mapMenu:ui.departureTarget?'expanded':'arrival'});
+      const target=isDocked(state)?ui.departureTarget:origin?.chart?.node??ui.node;
+      Object.assign(ui,{mapView:'local',sector:state.sector,node:target||state.map.currentId,
+        mapMenu:target&&target!==state.map.currentId?'expanded':'arrival'});
     }
     ui.page=page;
-    render();
-    window.scrollTo(0,0);
+    render({scroll:{},left:0,top:0});
   }
 
   function departPort() {
@@ -82,44 +82,33 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     window.scrollTo(0,0);
   }
 
-  function portHome() {
-    const state=getState(),ui=getUI();
-    if(!isDocked(state)||ui.modal||battle.isActive()||ui.page==='battle')return;
-    if(ui.page==='commercial'&&!ui.facility)return;
-    const target=ui.departureTarget;
-    returnToShipPosition(ui,state);
-    ui.departureTarget=target;
-    render();
-    window.scrollTo(0,0);
-  }
-
-  function navigate(page, destinationId, { fromContracts=false } = {}) {
+  function navigate(page, destinationId, { fromContracts=false, preview=false } = {}) {
     if(battle.isActive())return notify('战斗进行中，请先完成战斗或从暂停菜单撤离。',true);
     if(!isPage(page)||['battle','trade'].includes(page))return;
     const state=getState(),ui=getUI();
     if(state.encounter&&!['hangar','map','catalog'].includes(page))return notify('遭遇尚未解决，暂时只能调整舱室或查看星图、图鉴。',true);
-    if(page==='commercial'&&ui.page==='map'&&isDocked(state))return;
+    if(page==='commercial'&&ui.page==='map'&&isReadonlyChart(state,ui))return;
     if(page==='commercial'&&(!canVisit(state,destinationId)||map.isActive()))return notify('当前无法进入该地点。',true);
-    if(page==='map'&&ui.page==='map'&&!destinationId)return;
+    if(page==='map'&&ui.page==='map'&&!destinationId&&!preview)return;
 
     // Contract and price links can select a target, never implicitly undock.
-    if(page==='map'&&destinationId&&isDocked(state)){
+    if(page==='map'&&destinationId&&isReadonlyChart(state,ui)){
       const target=state.map.nodes.find(node=>node.id===destinationId);
       if(!target)return;
-      ui.departureTarget=target.id;
+      if(isDocked(state))ui.departureTarget=target.id;
       if(ui.page==='map'){
         Object.assign(ui,{mapView:'local',node:target.id,mapMenu:'expanded'});
         render();
         map.center(target.id);
       }
-      return notify('已标记'+target.name+'。在星港点击「出港」后定位。');
+      if(isDocked(state))notify('已标记'+target.name+'。在星港点击「出港」后定位。');
+      return;
     }
     if(state.encounter)ui.preparingEncounter=true;
-    map.stop('navigation');
     if(page==='catalog'&&ui.page==='catalog')return closeService();
-    if(page==='catalog'||shipTool(page)||(page==='map'&&isDocked(state)))return openTool(page,fromContracts);
-    if(page==='map'&&!destinationId&&ui.serviceOrigin?.page==='map')return closeService();
+    if(page==='catalog'||shipTool(page)||(page==='map'&&(preview||isDocked(state))))return openTool(page,fromContracts);
 
+    map.stop('navigation');
     const facility=page==='commercial'?destinationId||null:null;
     const entering=page==='commercial' && ui.page!=='trade' &&
       (ui.page!=='commercial'||ui.facility!==facility);
@@ -135,15 +124,27 @@ export function createPageController({getState,getUI,window,act,map,battle,event
   }
 
   return {
-    navigate,
+    navigate,rememberPage,
     actions:{
+      'leave-trade'(){
+        const ui=getUI();
+        if(ui.page!=='trade'||ui.modal)return;
+        const origin=ui.tradeInspection.origin;
+        Object.assign(ui,{npcId:null,tradeInspection:null,buy:[],sell:[]});
+        restorePage(origin);
+      },
       nav(button,event){
         event.preventDefault();
-        if(button.dataset.page==='commercial'&&isDocked(getState()))return portHome();
-        navigate(button.dataset.page);
+        const ui=getUI(),state=getState(),page=button.dataset.page;
+        if(ui.modal)return;
+        // Only ship-local controls and the top-bar catalog remain in a tool.
+        // Fleet shortcuts use navigate directly after selecting their ship.
+        if(windowName(state,ui)&&page!=='catalog'&&!(isShipPage(ui.page)&&isShipPage(page)))return;
+        navigate(page,undefined,{preview:page==='map'});
       },
       'catalog-return':()=>{if(getUI().page==='catalog')closeService();},
       'service-return':closeService,
+      'return-flight':()=>{if(getUI().page==='commercial'&&getUI().facility==='gate')navigate('map');},
       'depart-port':departPort,
     },
   };

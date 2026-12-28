@@ -1,8 +1,8 @@
 import { CATALOG } from '../../catalog.js';
 import { getTradePrice } from '../../commerce.js';
 import { moduleArt } from '../../art.js';
-import { canVisit, contactsAt, PORT_FACILITIES } from '../locations.js';
-import { backButton, renderFacility, renderPortOverview } from '../../docking-ui.js';
+import { canVisit, contactsAt } from '../locations.js';
+import { renderFacility, renderPortHeading, renderPortOverview } from '../../docking-ui.js';
 import { getStationProfile, stationDemandGoods } from '../../location-profiles.js';
 import { getSectorInfo, getGateAccess } from '../../campaign.js';
 import { computeStats } from '../../ship-stats.js';
@@ -11,7 +11,7 @@ import { renderOccupationIntel } from './campaign-intel.js';
 import { renderDockDispatch } from './contracts.js';
 import { marketButton } from './market-report.js';
 import { renderArena } from './arena.js';
-import { esc, fmt, currentNode, pageHead, button, rarityStyle } from '../view-helpers.js';
+import { esc, fmt, currentNode, sceneTools, button, rarityStyle } from '../view-helpers.js';
 
 function yardPanel(state, stats) {
   const cost = Math.ceil(Math.max(0, stats.maxHull-state.hull)*1.3);
@@ -40,26 +40,23 @@ export function renderCommercialPage({state,ui,stats}) {
   const node=currentNode(state), available=isLocationServiceAvailable(state);
   const gate=node.type==='gate', place=gate?'gate':ui.facility;
   const facility=!!place && canVisit(state,place);
-  const back=gate ? backButton('nav','返回星图','data-page="map"') :
-    facility ? backButton('nav','返回星港','data-page="commercial"') :
-    button('depart-port','出港','engine','primary');
-  if (facility && place==='arena') {
-    return pageHead(ui,'ARENA / 1 VS 1',PORT_FACILITIES.arena.name,'',back)+renderArena({state,ui,stats});
-  }
-  const market=available && getStationProfile(node) && place!=='yard' ? marketButton() : '';
-  const heading=pageHead(ui,gate?'JUMP RELAY':'LOCAL / DOCKING',node.name,'',market+back);
+  const market=available && getStationProfile(node) && !['yard','arena'].includes(place) ? marketButton() : '';
+  const tools=sceneTools(place==='arena'?'arena':'trade',market);
   if (facility) {
-    const shop=place==='shop',yard=place==='yard';
+    const back=gate ? button('return-flight','返回航行地图','back','port-return') :
+      button('nav','返回星港','back','port-return','data-page="commercial"');
+    const heading=renderPortHeading({node,facility:place,tools});
+    if(place==='arena')return heading+renderArena({state,ui,stats,back});
+    const yard=place==='yard';
     return heading+renderFacility({
-      node,facility:place,npcs:contactsAt(state,place),
+      node,facility:place,back,npcs:contactsAt(state,place),
       body:gate?gatePanel(state,node):yard?'':renderSpecialtyPanel({state}),
       side:yard?yardPanel(state,stats||computeStats(state)):'',
-      caption:shop?'<span>常规舰装 · 特产批发</span>':'',
     });
   }
   const blockedReason=available?'':state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁';
-  return heading+renderPortOverview({
-    node,blockedReason,dispatchHtml:available?renderDockDispatch(state):'',
+  return renderPortOverview({
+    node,tools,blockedReason,dispatchHtml:available?renderDockDispatch(state):'',
     intelHtml:renderOccupationIntel(state,node),economy:renderSpecialtyPanel({state,compact:true}),
   });
 }

@@ -41,8 +41,6 @@
   .owned .route-quote { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .route-quote .quote-port { grid-column:1/-1;display:flex;align-items:baseline;gap:0 7px;flex-wrap:wrap; }
   .route-quote b { font-size:12px; }
-  .game-shell:is(.page-commercial,.page-trade) .page-heading { flex-wrap:wrap; }
-  .game-shell:is(.page-commercial,.page-trade) .page-actions>.btn svg { display:none; }
 }
 
 /* Both wallets stay attached to their own cargo manifest. */

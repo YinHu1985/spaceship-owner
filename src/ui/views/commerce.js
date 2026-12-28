@@ -13,7 +13,7 @@ import { getTradePrice, getTradeView } from '../../commerce.js';
 import { icon, moduleArt, shipArt, npcPortrait } from '../../art.js';
 import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp, rarityStyle } from '../view-helpers.js';
 import { itemDisplayName as itemName, equipmentEffect } from '../../item-presentation.js';
-import { backButton, serviceReturn } from '../../docking-ui.js';
+import { closeButton, serviceReturn } from '../../docking-ui.js';
 import { contactsAt, tradeReturn } from '../locations.js';
 import { renderCommercialPage } from './port.js';
 import { renderTradeLoadout } from './trade-loadout.js';
@@ -28,7 +28,7 @@ export { renderCommercialPage, renderSpecialtyPanel } from './port.js';
 
 export function renderRefitPage({state,ui}){
  const selectedId=getCargoItems(state).some(item=>item.id===ui.refitSelected)?ui.refitSelected:null;
- return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',serviceReturn(ui)+button('nav','整理舱室','cargo','subtle','data-page="hangar"'))}${renderRefit(state,{selectedId,shipId:ui.shipId})}`;
+ return `${pageHead(ui,'ENGINEERING / WORKSHOP','装备改造','',serviceReturn(ui))}${renderRefit(state,{selectedId,shipId:ui.shipId})}`;
 }
 
 function renderTradeFooter({side,credits,note,refreshInSteps}){
@@ -101,8 +101,15 @@ export function renderTradePage({state,ui,stats}){
  const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradePrice(state, item, 'sell', npc.id)]));
  const staged=[...own.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
  const market=shop.concat(own).some(item=>CATALOG[item.type].category==='commodity'&&!item.shipment)?marketButton():'';
- return `${pageHead(ui,'PERSONAL EXCHANGE',`与${npc.name}交易`,'',market+backButton('leave-trade',tradeReturn(ui.facility)))}
- <div class="trade-partner panel" style="--npc-accent:${npc.accent}"><span class="trade-partner-portrait">${npcPortrait(npc)}</span><div><strong>${esc(npc.name)} <small>${esc(npc.role)} · 友好</small></strong><p>${esc(currentNode(state).name)} · ${countUnits(shop)} 件库存</p></div>${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}"`)}</div>
+ return `<header class="trade-partner panel" style="--npc-accent:${npc.accent}">
+   <span class="trade-partner-portrait">${npcPortrait(npc)}</span>
+   <div class="trade-identity"><strong>与${esc(npc.name)}交易 <small>${esc(npc.role)} · 友好</small></strong>
+     <p>${esc(currentNode(state).name)} · ${countUnits(shop)} 件库存</p></div>
+   <div class="trade-controls">
+     ${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}" aria-label="再聊聊"`)}
+     ${market}${contextHelp('trade')}${closeButton('leave-trade',tradeReturn(ui.facility))}
+   </div>
+ </header>
  <div class="trade-layout"><section class="panel trader-panel player-panel">
    <div class="exchange-grid-wrap">
      <header class="panel-heading trade-bay-heading"><h2>${icon('cargo',16)}我的货仓</h2><span>主仓在下方 ↓</span></header>

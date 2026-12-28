@@ -104,6 +104,26 @@ function mapFixture(animateStep,{docked=false,elements={},window={matchMedia:()=
   return {controller,state,ui,node,sector,zoom,cameras,calls};
 }
 
+test('a viewer keeps its zoom between selections without moving the flight camera',()=>{
+  const {controller,ui,cameras}=mapFixture();
+  const bind=()=>{controller.bind();return cameras.at(-1).options;};
+  bind().onZoom(1.25,{autoFit:false});
+  ui.serviceOrigin={page:'map'};
+  const preview=bind();
+  assert.equal(preview.zoom,1.25);
+  preview.onZoom(.75,{autoFit:true});
+  assert.equal(bind().zoom,.75);
+  ui.mapView='sectors';
+  bind().onZoom(1.5,{autoFit:false});
+  ui.mapView='local';
+  assert.equal(bind().zoom,.75);
+  ui.serviceOrigin=null;
+  const restored=bind();
+  assert.equal(restored.zoom,1.25);
+  assert.equal(restored.autoFit,false);
+  controller.destroy();
+});
+
 test('a docked chart allows inspection but rejects stale departure, detail and gate commands',()=>{
   const {controller,state,ui,node,sector,calls}=mapFixture(undefined,{docked:true});
   const before=structuredClone(state);

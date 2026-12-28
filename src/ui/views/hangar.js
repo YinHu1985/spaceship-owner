@@ -63,7 +63,7 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
  const cancelSwap=selected&&ui.clickSwapId===selected.id
    ?button('deselect','取消<span>替换</span>','','subtle cancel-swap','aria-label="取消替换"'):'';
  const inspect=`<button type="button" class="hangar-inspect" hidden data-action="hangar-inspect" aria-expanded="${expanded}">${expanded?'返回舱格':selected?'物品详情':'舰船属性'}</button>`;
- return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',serviceReturn(ui)+(preparing?button('encounter-open','返回战斗准备','target','primary'):''),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
+ return `${pageHead(ui,'SHIP / COMPARTMENTS','舱室','',serviceReturn(ui),renderShipSelector(campaign,state.ship))}${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
  <div class="hangar-layout">${renderShipOverview({state,ui,stats:st,preparing})}
  <section class="panel equipment-panel"><div class="bay-decks">
    <section class="bay-deck main-deck">

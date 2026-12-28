@@ -1,8 +1,8 @@
 /** Shared radio contacts for the chart, relay stations and port interiors. */
 import { icon, npcPortrait } from './art.js';
 import { portSites, portOverviewArt } from './port-art.js';
-import { facilityArt } from './port-interior-art.js';
 import { getStationProfile } from './location-profiles.js';
+import { shipPages, isShipPage } from './ui/tool-windows.js';
 import { PORT_FACILITIES, tradeReturn } from './ui/locations.js';
 import { esc, fmt, button } from './ui/view-helpers.js';
 
@@ -21,9 +21,9 @@ function personCard(npc) {
   </button>`;
 }
 
-export function renderContacts(npcs, { title='附近人员', compact=false }={}) {
-  if (compact && !npcs.length) return '';
-  return `<aside class="contact-rail${compact?' chart-contacts':''}" aria-label="${esc(title)}">
+export function renderContacts(npcs, { title='附近人员', onChart=false }={}) {
+  if (onChart && !npcs.length) return '';
+  return `<aside class="contact-rail${onChart?' chart-contacts':''}" aria-label="${esc(title)}">
     <div class="contact-heading">${icon('scan',15)}<strong>${esc(title)}</strong><span>${npcs.length}</span></div>
     <div class="contact-list">${npcs.map(personCard).join('')||'<span class="contact-none">暂无联系人</span>'}</div>
   </aside>`;
@@ -31,54 +31,63 @@ export function renderContacts(npcs, { title='附近人员', compact=false }={})
 
 function marker({key,x,y,narrow:[nx,ny]}, dispatchHtml) {
   const entry = PORT_FACILITIES[key];
-  const control = entry ? `<button class="facility-link" data-action="visit-facility" data-facility="${key}">
+  const control = key==='depart' ? `<button type="button" class="facility-link" data-action="depart-port" aria-label="出港">
+    ${icon('engine',22)}<span><strong>出港</strong><small>进入航行地图</small></span>${icon('chevron',14)}
+  </button>` : entry ? `<button class="facility-link" data-action="visit-facility" data-facility="${key}">
     ${icon(entry.icon,22)}<span><strong>${entry.name}</strong><small>${entry.service}</small></span>${icon('chevron',14)}
   </button>` : dispatchHtml;
   return `<div class="facility-marker marker-${key}" style="--px:${x/10}%;--py:${y/4.8}%;--nx:${nx/10}%;--ny:${ny/4.8}%">${control}</div>`;
 }
 
+export function renderPortHeading({node,facility,tools='',intelHtml=''}) {
+  const site=facility==='gate'?{name:'跃迁站',icon:'engine'}:PORT_FACILITIES[facility];
+  const subtitle=site?node.name:getStationProfile(node)?.name||'空间站';
+  return `<div class="port-meta">
+    <div class="port-identity">${icon(site?.icon||'home',18)}<h1>${esc(site?.name||node.name)}</h1><small>${esc(subtitle)}</small></div>
+    ${intelHtml}${tools}
+  </div>`;
+}
+
 /** No roster on the port plan. Only facilities can expose resident NPCs. */
-export function renderPortOverview({node, intelHtml, dispatchHtml, economy, blockedReason}) {
-  const type=getStationProfile(node)?.name||'空间站';
+export function renderPortOverview({node, intelHtml, dispatchHtml, economy, blockedReason, tools=''}) {
   const activeSites=blockedReason?[]:portSites.filter(site=>site.key!=='board'||dispatchHtml);
   return `<section class="port-hub" data-station="${esc(node.stationType)}" aria-label="星港全图">
+    ${renderPortHeading({node,intelHtml,tools})}
     <div class="port-chart">
-      ${facilityArt('overview')}
-      <div class="port-meta"><strong>${icon('home',15)}${esc(type)}</strong>${intelHtml}</div>
-      <div class="port-diagram">
+      <div class="port-stage"><div class="port-diagram">
         ${portOverviewArt(activeSites)}
         ${activeSites.map(site=>marker(site,dispatchHtml)).join('')}
-      </div>
+      </div></div>
       ${blockedReason?`<div class="port-lock">${esc(blockedReason)}</div>`:''}
     </div>
     ${economy}
   </section>`;
 }
 
-export function renderFacility({node,facility,npcs,body='',side='',caption=''}) {
-  const gate=facility==='gate';
-  const label=gate?'跃迁站':PORT_FACILITIES[facility].name;
+export function renderFacility({node,facility,npcs,back='',body='',side=''}) {
   const channel=facility==='shop'?'常驻店主':facility==='market'?'集市人员':'附近人员';
   return `<div class="facility-layout scene-${facility}" data-station="${esc(node.stationType||'')}">
-    ${facilityArt(facility)}
-    <section class="facility-main">
-      <div class="facility-scene">
-        <div class="facility-caption"><small>${esc(node.name)}</small><h2>${esc(label)}</h2>${caption}</div>
-      </div>
-      ${body}
-    </section>
-    ${side||renderContacts(npcs,{title:channel})}
+    <div class="facility-column">${back}${side||renderContacts(npcs,{title:channel})}</div>
+    ${body}
   </div>`;
 }
 
-const returnLabels={hangar:'舱室',upgrade:'舰体',refit:'装备改造',fleet:'编队',catalog:'图鉴',map:'星图',trade:'交易'};
+const returnLabels={...shipPages,fleet:'编队',catalog:'图鉴',map:'航行地图',trade:'交易'};
 
-export function backButton(action,label,attributes='') {
-  return button(action,label,'back','subtle page-back',attributes);
+export function closeButton(action,destination) {
+  const label=esc('关闭，'+destination);
+  return `<button type="button" class="window-close" data-action="${action}" aria-label="${label}" title="${label} (Esc)">${icon('close',20)}</button>`;
 }
 
 export function serviceReturn(ui) {
   const origin=ui.serviceOrigin?.page ?? (ui.page==='map'?'commercial':'map');
-  const label=origin==='commercial'?(ui.facility?tradeReturn(ui.facility):'返回星港'):'返回'+returnLabels[origin];
-  return backButton(ui.page==='catalog'?'catalog-return':'service-return',label);
+  const destination=ui.preparingEncounter&&ui.page==='hangar'?'返回战斗准备'
+    :origin==='commercial'?(ui.facility?tradeReturn(ui.facility):'返回星港')
+    :origin==='map'&&ui.serviceOrigin?.previous?'返回只读星图':'返回'+returnLabels[origin];
+  const shortcuts=isShipPage(ui.page)&&!ui.preparingEncounter
+    ?`<div class="ship-tools" role="group" aria-label="舰船管理">${Object.entries(shipPages)
+      .filter(([page])=>page!==ui.page)
+      .map(([page,label])=>button('nav',label,'','subtle',`data-page="${page}"`)).join('')}</div>`:'';
+  const action=ui.page==='catalog'?'catalog-return':'service-return';
+  return shortcuts+closeButton(action,destination);
 }

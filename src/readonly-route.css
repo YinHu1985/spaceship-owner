@@ -1,0 +1,33 @@
+/* The card's intel pane scrolls as one piece, keeping its close and detail buttons in view. */
+.chart-route h3 {
+  display:flex;justify-content:space-between;align-items:baseline;
+  margin:0 0 3px;color:#d3e0dd;font-size:12px;font-weight:500;line-height:1.6;
+}
+.chart-route h3 span { color:#e0c592;font-variant-numeric:tabular-nums; }
+.chart-route:not(:last-child) {
+  margin-bottom:5px;padding-bottom:5px;border-bottom:1px solid #354856;
+}
+.chart-route .route-itinerary {
+  padding:0;margin:0;list-style:none;max-height:none;overflow:visible;
+}
+.chart-route .route-step {
+  --stop:#91b2c1;
+  position:relative;display:grid;align-items:baseline;
+  grid-template-columns:4em minmax(0,1fr) auto;column-gap:7px;
+  padding:3px 0 3px 13px;border:0;font-size:11px;line-height:1.45;
+}
+.chart-route .route-step:first-child { --stop:#83c8bb; }
+.chart-route .route-step:last-child { --stop:#dcbb80; }
+.chart-route .route-step.warning { --stop:#cb9e65; }
+.chart-route .route-step.occupied { --stop:#de897a; }
+.chart-route .route-step:not(:last-child)::before {
+  content:"";position:absolute;left:4px;top:12px;height:100%;border-left:1px solid #4f707b;
+}
+.chart-route .route-step::after {
+  content:"";position:absolute;left:1px;top:8px;width:7px;height:7px;
+  border-radius:50%;background:var(--stop);
+}
+.chart-route .route-step small { margin:0;color:var(--stop);text-align:left;line-height:inherit; }
+.chart-route .route-step b { color:#deebe9;font-size:12px;font-weight:500;overflow-wrap:anywhere; }
+.chart-route .route-step span { color:#9ab3c1; }
+.chart-route .route-step em { grid-column:2/-1;margin-top:1px; }
