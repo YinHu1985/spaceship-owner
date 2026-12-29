@@ -26,6 +26,7 @@ import { createCommerceActions } from './actions/commerce-actions.js';
 import { createContractActions } from './actions/contract-actions.js';
 import { createMapActions } from './actions/map-actions.js';
 import { createBattleActions } from './actions/battle-actions.js';
+import { createTestActions } from './actions/test-actions.js';
 import { renderShell } from './views/shell.js';
 import { renderPage } from './views/pages.js';
 import { renderCampaignNotice } from './views/dialogs.js';
@@ -35,7 +36,7 @@ import { currentNode } from './view-helpers.js';
 /** Composition root. Feature internals are private; only host services cross this boundary. */
 export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
   const session=createSession({state,hasSave,repository}),getState=session.getState;
-  const ui=createUIState(state,files.readQuality()),getUI=()=>ui,$=selector=>document.querySelector(selector);
+  const ui=createUIState(state,files.readQuality(),files.readTestMode?.()),getUI=()=>ui,$=selector=>document.querySelector(selector);
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
   let mounted=false,destroyed=false,saveNotice=true;
@@ -52,6 +53,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
   const router=createActionRouter(
     menu.actions,catalog.actions,events.actions,pageActions,
+    createTestActions({getState,getUI,act,render}),
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}),

@@ -1,4 +1,5 @@
 import { COMBAT_WIDTH, COMBAT_HEIGHT } from './combat-world.js';
+import { ARENA_APPROACH_GAP } from './arena-combat.js';
 import { effectiveVolleyDamage } from './combat-damage.js';
 import { isDrone, droneLane } from './combat-drones.js';
 
@@ -33,7 +34,9 @@ function selectTarget(level, player, enemies, stats, width, height, station) {
   let target = null, best = Infinity;
   const candidates=level>=2?enemies.flatMap(e=>e.parts?[...e.parts,e]:[e]):enemies;
   for (const enemy of candidates) {
-    if (enemy.dead || enemy.hp <= 0 || enemy.y < 0 || enemy.y > Math.min(height, player.y + 35) || enemy.x < 0 || enemy.x > width) continue;
+    if (enemy.dead || enemy.hp <= 0 || enemy.y < 0 || enemy.y > height || enemy.x < 0 || enemy.x > width) continue;
+    // A rival that crossed behind us is still in the duel. Back up to face it again.
+    if (enemy.modelId !== 'rival' && enemy.y > player.y + 35) continue;
     let score = Math.abs(enemy.x - player.x) * .75 + Math.abs(enemy.y - player.y) * .055 - (enemy.boss ? 28 : 0);
     if(station)score+=Math.abs(enemy.x-station.x)*.54;
     if(enemy.modelId==='rock')score+=180;
@@ -221,6 +224,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width, station);
   let cruiseY = station?.y ?? height * (level===1?.84:.82);
   if(target)cruiseY=Math.min(cruiseY,target.y+attackDistance(stats.weapons||[],target));
+  if(target?.modelId==='rival')cruiseY=Math.max(cruiseY,target.y+ARENA_APPROACH_GAP);
   if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, cruiseY);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
   const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);

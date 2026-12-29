@@ -45,6 +45,13 @@
 .game-shell:not(.page-battle) .resource { border:0;padding:0;gap:5px; }
 .game-shell:not(.page-battle) .resource>svg { display:block;flex:none; }
 .game-shell:not(.page-battle) .resource strong { color:#ffefcf; }
+.test-credits {
+  display:inline-flex;align-items:center;justify-content:center;flex:none;gap:2px;
+  min-width:30px;min-height:30px;padding:0 6px;border:1px solid #dcb7708c;
+  border-radius:5px;color:var(--gold);background:#302619df;cursor:pointer;
+}
+.game-shell .resource .test-credits span { color:inherit;font:600 12px var(--ui-font);letter-spacing:0; }
+.test-credits:is(:hover,:focus-visible) { color:#fff0bc;background:#544024;border-color:var(--gold); }
 .game-shell:not(.page-battle) .captain { padding:0;border:0; }
 .game-shell:not(.page-battle) :is(.header-actions,.reference-tools) { gap:7px; }
 .game-shell:not(.page-battle) .header-actions .icon-button {

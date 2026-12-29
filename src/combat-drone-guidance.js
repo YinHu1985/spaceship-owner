@@ -28,7 +28,7 @@ export function createDroneGuidance(arena = false) {
     }
     let target = null, best = Infinity;
     for (const e of enemies) {
-      if (e.dead || e.hp <= 0 || e.x < 0 || e.x > W || e.y < 0 || e.y + e.r > H - 220) continue;
+      if (e.dead || e.hp <= 0 || e.x < 0 || e.x > W || e.y < 0 || e.y + e.r > H - (arena ? 48 : 220)) continue;
       if (bay.droneSeekRadius && player && Math.hypot(player.x-e.x,player.y-e.y)>bay.droneSeekRadius+e.r) continue;
       // Keep a useful lock through small course changes. Don't chase a
       // fly-by to the bottom of the screen or abandon a ship to shoot debris.
@@ -55,8 +55,10 @@ export function createDroneGuidance(arena = false) {
     const lane = slot % 3 === 0 ? 0 : slot % 3 === 1 ? -1 : 1;
     const phase = elapsed * 2.2 + order * .8;
     const x = target.x + lead + lane * (wide ? 29 : target.r * .6) + Math.sin(phase) * 6;
-    const standOff = Math.min(225,(bay.range||600)*.45);
-    const y = Math.max(H * (arena ? .55 : .42), target.y + target.r + standOff)
+    // In a duel, hold a range-relative firing position on either side of midfield.
+    // In campaign encounters, keep the wing near the pilot as targets fly past.
+    const standOff = Math.min(arena ? H/3 : 225,(bay.range||600)*.45);
+    const y = Math.max(arena ? 0 : H*.42, target.y + target.r + standOff)
       + row * 37 + (wide && lane ? 18 : 0) + Math.cos(phase) * 6;
     flyTo(drone, clamp(x, 18, W - 18), Math.min(y, H - 48));
     return true;

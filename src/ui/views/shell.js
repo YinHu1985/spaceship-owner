@@ -7,9 +7,10 @@ import { facilityArt } from '../../port-interior-art.js';
 import { renderStarBackdrop } from './star-chart.js';
 import { windowName } from '../tool-windows.js';
 import { esc, fmt, currentNode } from '../view-helpers.js';
+import { TEST_CREDITS } from '../../test-grants.js';
 
-function resource(name, value, label) {
-  return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div></div>`;
+function resource(name, value, label, action='') {
+  return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div>${action}</div>`;
 }
 
 function renderTools(page, tracking) {
@@ -43,6 +44,9 @@ function renderLaunchers() {
 
 export function renderShell({state,ui,content}) {
   const node = currentNode(state), inBattle = ui.page === 'battle';
+  const grant=ui.testMode&&!inBattle?`<button type="button" class="test-credits" data-action="test-credits"
+    aria-label="增加 ${fmt(TEST_CREDITS)} 信用点" data-hint="测试模式 · 增加 ${fmt(TEST_CREDITS)} 信用点">
+    ${icon('plus',14)}<span>${TEST_CREDITS/10000}万</span></button>`:'';
   const tool=windowName(state,ui);
   const scene=ui.serviceOrigin?.previous?.page??ui.serviceOrigin?.page??ui.page;
   const mode=inBattle?'':tool?' tool-open':' has-launchers';
@@ -56,7 +60,7 @@ export function renderShell({state,ui,content}) {
         </div>
       </div>
       <div class="resources">
-        ${resource('credits',fmt(state.credits),'信用点')}
+        ${resource('credits',fmt(state.credits),'信用点',grant)}
         ${resource('operations',fmt(state.scrap),'运行日志')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>

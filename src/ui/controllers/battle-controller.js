@@ -60,7 +60,7 @@ export function createBattleController({
     return !combat && !match && !ui.modal && ui.screen==='game' && ui.page==='commercial' && ui.facility==='arena';
   }
   function selectOpponent(id) {
-    if(!inLobby()||!G.ARENA_OPPONENTS.some(entry=>entry.id===id))return;
+    if(!inLobby()||!G.getArenaOpponents(getUI().testMode).some(entry=>entry.id===id))return;
     getUI().arenaOpponentId=id;
     render();
   }
@@ -71,9 +71,10 @@ export function createBattleController({
   }
   function challenge(id) {
     const ui=getUI();
-    const selected=G.ARENA_OPPONENTS.find(entry=>entry.id===ui.arenaOpponentId)||G.ARENA_OPPONENTS[0];
+    const opponents=G.getArenaOpponents(ui.testMode);
+    const selected=opponents.find(entry=>entry.id===ui.arenaOpponentId)||opponents[0];
     if(!inLobby() || id!==selected.id)return false;
-    const entry=G.beginArenaMatch(getState(),id);
+    const entry=G.beginArenaMatch(getState(),id,{testMode:ui.testMode});
     if(!entry.ok){notify(entry.message,true);return false;}
     match=entry.match;
     ui.arenaOpponentId=id;

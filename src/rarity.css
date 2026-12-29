@@ -212,6 +212,12 @@ button.npc-card { cursor:pointer; }
 .rarity-filters > button > i { width:5px;height:5px;background:var(--rarity-color);transform:rotate(45deg); }
 #catalog-result-count { margin-left:auto;padding:5px 0 5px 12px;white-space:nowrap;color:#91adba;font:13px monospace; }
 .catalog-price .reserved-label { display:block;font-family:var(--font);font-size:11px;color:#e9a0a1;line-height:1.5;margin-top:5px;white-space:nowrap; }
+.catalog-grants { display:flex;gap:4px;margin-top:6px; }
+.catalog-grants button {
+  padding:3px 8px;min-height:31px;border:1px solid color-mix(in srgb,var(--rarity-color) 58%,#253341);
+  background:var(--rarity-bg);color:var(--rarity-color);font:600 12px var(--ui-font);white-space:nowrap;cursor:pointer;
+}
+.catalog-grants button:is(:hover,:focus-visible) { background:var(--rarity-color);color:#0d1724; }
 .commercial-unavailable { text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:360px;padding:65px 30px; }
 .commercial-unavailable > svg { color:#8ebbbd;margin-bottom:25px; }
 .commercial-unavailable h2 { font-size:24px;letter-spacing:1px;font-weight:500;margin-bottom:17px; }

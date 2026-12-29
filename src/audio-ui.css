@@ -16,6 +16,7 @@
 .flight-setting-toggle[aria-pressed=true] .flight-setting-state,.test-pilot-active{color:#f2c66e!important;}
 .flight-setting-toggle[aria-pressed=true] .flight-setting-track:after{left:19px;background:#f2c66e;}
 .flight-setting-toggle:focus-visible{outline:2px solid #d5c18b;outline-offset:3px;}
+.test-mode-note{display:block;margin-top:8px;font-size:12px;color:#acbdc6;line-height:1.6;}
 .test-pilot-badge{border:1px solid #a4864f;color:#f2c66e;padding:3px 7px;font-size:11px;white-space:nowrap;}
 @media(max-width:450px){.flight-setting-toggle{font-size:12px;padding:12px 10px;gap:8px;}.flight-options-heading:has(.test-pilot-badge){flex-wrap:wrap;}}
 @media(max-width:650px){.audio-settings-heading{align-items:flex-start;}.audio-settings-heading .btn{font-size:11px;padding:8px;}.audio-volume{grid-template-columns:70px minmax(60px,1fr) 36px;gap:10px;}}

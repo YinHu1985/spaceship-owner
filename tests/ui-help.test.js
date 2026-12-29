@@ -54,7 +54,7 @@ test('hull help lists each ship ability and links back from the relevant screens
   }
   assert.match(renderHelpContent('battle'), /空格键.*舰型能力按钮.*截击舰.*低速/);
   assert.match(renderHelpContent('battle'), /自动驾驶会根据敌情使用当前舰型的能力/);
-  assert.match(renderHelpContent('arena'), /双方.*舰型能力.*突击舰可以越过中线/);
+  assert.match(renderHelpContent('arena'), /双方.*舰型能力.*双方都能越过中线.*突击舰冲撞后自动返回起点/);
 });
 
 test('fleet help explains shared cargo, ship-specific parts and AI escorts',()=>{

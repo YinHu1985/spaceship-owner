@@ -75,7 +75,7 @@ test('manual autonomous bays steer without firing and hot toggles preserve the a
   sim.step(140);
   const {player,drones:[drone]}=sim.frame();
   assert.equal(drone.targetId,1);
-  assert.ok(drone.y>H/2 && drone.y<player.y-220);
+  assert.ok(drone.y<H/2 && drone.y>sim.frame().enemies[0].y);
   assert.equal(sim.snapshot().shotsFired[0].shots,0);
   assert.ok(sim.manualFire('bay').ok);
   const projectile=sim.frame().bullets[0];
@@ -145,7 +145,7 @@ test('the carrier takes temporary control of all active drones, then only fitted
   assert.ok(!after.drones[1].targetId);
   sim.step(110);
   const resumed=sim.frame();
-  assert.ok(resumed.drones[0].y>H/2 && resumed.drones[0].y<resumed.player.y-200);
+  assert.ok(resumed.drones[0].y<H/2 && resumed.drones[0].y>resumed.enemies[0].y);
   assert.ok(Math.abs(resumed.drones[1].y-resumed.player.y)<35);
 });
 

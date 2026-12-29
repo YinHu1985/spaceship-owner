@@ -1,6 +1,6 @@
 import { inspectShip } from './hull-inspection.js';
 /** The challenger card and its loadout both describe the ship used by the duel. */
-import { ARENA_OPPONENTS, createArenaRival } from '../../arena-roster.js';
+import { getArenaOpponents, createArenaRival } from '../../arena-roster.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { ARENA_SECONDS } from '../../arena-combat.js';
 import { icon, moduleArt, shipArt } from '../../art.js';
@@ -11,8 +11,8 @@ import { computeStats } from '../../ship-stats.js';
 import { renderFlightControls } from './battle.js';
 import { esc, fmt, precise, button, panelHead, rarityStyle } from '../view-helpers.js';
 
-function roster(current) {
-  const cards=ARENA_OPPONENTS.map(opponent=>{
+function roster(current, opponents) {
+  const cards=opponents.map(opponent=>{
     const selected=current.id===opponent.id;
     return `<button type="button" class="contact-person" data-action="arena-select"
       data-opponent="${esc(opponent.id)}" aria-pressed="${selected}">
@@ -20,7 +20,7 @@ function roster(current) {
       <span class="contact-copy">
         <strong>${esc(opponent.name)}号</strong>
         <span class="contact-role">${esc(opponent.style)}</span>
-        <span class="arena-level">难度 ${opponent.level}</span>
+        <span class="arena-level">${opponent.testOnly?'测试 · '+HULL_TYPES[opponent.hullType].name:'难度 '+opponent.level}</span>
       </span>
       <span class="contact-open" aria-hidden="true">${selected?'已选':'选择'} ${icon(selected?'check':'chevron',12)}</span>
     </button>`;
@@ -69,11 +69,12 @@ function loadout(current, rival, stats) {
 }
 
 export function renderArena({state,ui,stats=computeStats(state),back=''}) {
-  const current=ARENA_OPPONENTS.find(opponent=>opponent.id===ui.arenaOpponentId)||ARENA_OPPONENTS[0];
+  const opponents=getArenaOpponents(ui.testMode);
+  const current=opponents.find(opponent=>opponent.id===ui.arenaOpponentId)||opponents[0];
   const rival=createArenaRival(current.id),rivalStats=computeStats(rival);
   const funded=state.credits>=current.fee;
   return `<div class="arena-lobby" aria-label="竞技场" role="region">
-    <div class="facility-column">${back}${roster(current)}</div>
+    <div class="facility-column">${back}${roster(current,opponents)}</div>
     <section class="panel arena-match" aria-label="模拟对战">
       <div class="arena-terms"><strong>限时 ${ARENA_SECONDS} 秒</strong><span>满船体开局 · 赛后无损 · 无掉落</span></div>
       <div class="arena-faceoff">${contender(state.ship)}<em aria-hidden="true">VS</em>${contender(rival.ship)}</div>
@@ -84,7 +85,7 @@ export function renderArena({state,ui,stats=computeStats(state),back=''}) {
         <div>胜利奖金 <strong>${icon('credits',15)}${fmt(current.prize)}</strong></div>
         ${button('arena-start',funded?'开始对战':'信用点不足','target','primary',
           `data-opponent="${esc(current.id)}"${funded?'':' disabled'}`)}
-        <small>超时比剩余船体比例 · 平局退票 · 奖金含门票</small>
+        <small>${current.testOnly?'测试对战 · 全橙配装 · 超时比剩余船体比例':'超时比剩余船体比例 · 平局退票 · 奖金含门票'}</small>
       </div>
     </section>
     ${loadout(current,rival,rivalStats)}

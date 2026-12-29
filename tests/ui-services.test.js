@@ -259,6 +259,8 @@ test('browser file adapter handles denied quality storage and rejects invalid im
   Object.defineProperty(f.window, 'localStorage', { get() { throw new Error('storage denied'); } });
   assert.equal(f.files.readQuality(), 'high');
   assert.doesNotThrow(() => f.files.writeQuality('low'));
+  assert.equal(f.files.readTestMode(), false);
+  assert.doesNotThrow(() => f.files.writeTestMode(true));
   let reads = 0;
   await assert.rejects(f.files.readSave({ size: 8000001, text() { reads++; } }), /文件过大/);
   assert.equal(reads, 0);

@@ -71,6 +71,10 @@ export function createMenuController({session,getUI,document,window,files,audio,
     battle.pause();
     host.show(renderSettings({ui:getUI(),audioSettings:audio.getSettings(),testAutopilot:flightSettings.getSettings().testAutopilot,battleActive:battle.isActive(),hasSave:session.hasSave()}),'settings-modal');
   }
+  function showToggle(button,enabled) {
+    button.setAttribute('aria-pressed',String(enabled));
+    button.querySelector('.flight-setting-state').textContent=enabled?'已开启':'已关闭';
+  }
   function input(event) {
     const ui=getUI(),target=event.target;
     if(target.id==='voyage-ship-name-input'){
@@ -118,8 +122,16 @@ export function createMenuController({session,getUI,document,window,files,audio,
     'new-ship-color'(button){if(Object.hasOwn(SHIP_COLORS,button.dataset.color)){getUI().newShip.color=button.dataset.color;refreshShipPreview();}},
     'random-ship-name'(){const ui=getUI();ui.newShip.name=randomShipName(Math.random,normalizeShipIdentity(ui.newShip).name);$('#voyage-ship-name-input').value=ui.newShip.name;refreshShipPreview();},
     'start-new-game':beginNewGame,'confirm-new-game':newGame,settings,
+    'test-mode'(button){
+      const ui=getUI();
+      if(ui.modal!=='settings-modal'||battle.isActive())return;
+      ui.testMode=!ui.testMode;
+      if(!ui.testMode&&ui.catalogCategory==='hullPart')ui.catalogCategory='all';
+      files.writeTestMode?.(ui.testMode);
+      showToggle(button,ui.testMode);
+    },
     'audio-mute'(button){const muted=!audio.getSettings().muted;audio.setSettings({muted});if(!muted)void audio.unlock();button.setAttribute('aria-pressed',String(muted));button.classList.toggle('primary',!muted);button.classList.toggle('subtle',muted);button.textContent=muted?'已静音 · 开启声音':'声音已开启 · 静音';},
-    'test-autopilot'(button){const chosen=flightSettings.setTestAutopilot(!flightSettings.getSettings().testAutopilot);battle.setTestAutopilot(chosen.testAutopilot);button.setAttribute('aria-pressed',String(chosen.testAutopilot));button.querySelector('.flight-setting-state').textContent=chosen.testAutopilot?'已开启':'已关闭';},
+    'test-autopilot'(button){const chosen=flightSettings.setTestAutopilot(!flightSettings.getSettings().testAutopilot);battle.setTestAutopilot(chosen.testAutopilot);showToggle(button,chosen.testAutopilot);},
     quality(button) {
       const quality = button.dataset.quality;
       getUI().quality = quality;

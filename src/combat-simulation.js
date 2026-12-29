@@ -1056,7 +1056,7 @@ function createFlight({ stats, hull, escorts=[], encounter = {}, onUpdate = () =
       player.y += (target.y - player.y) * fraction;
     }
     player.x = clamp(player.x, 32, W - 32);
-    player.y = clamp(player.y, dueling ? H/2 + 48 : 55, H - 45);
+    player.y = clamp(player.y, 55, H - 45);
   }
   function updateEncounter(dt) {
     if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();

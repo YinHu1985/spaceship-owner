@@ -7,6 +7,8 @@ import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
 import {getShop, getTradePrice} from '../src/commerce.js';
 import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
+import {resolveItem} from '../src/equipment.js';
+import {createBrowserFiles} from '../src/platform/browser-files.js';
 import {getRefitInfo,getBatchDismantleInfo} from '../src/refit.js';
 import {autoArrangeCargo,placeItem} from '../src/inventory.js';
 import {suggestedPlacement} from '../src/loadout-preview.js';
@@ -65,9 +67,12 @@ function browserFixture({phonePortrait=false}={}){
   function click(action,dataset={}){
     const button={
       dataset:{action,...dataset},disabled:false,getAttribute:()=>null,
+      setAttribute(name,value){this[name]=value;},
+      querySelector:selector=>selector==='.flight-setting-state'?{}:null,
       closest(selector){return ['button,[role="button"]','[data-action]'].includes(selector)?this:null;},
     };
     document.emit('click',{target:button});
+    return button;
   }
   return {document,window,roots,timers,click,phone};
 }
@@ -215,6 +220,71 @@ function stageTrade(browser,id,side) {
   const item={dataset:{tradeId:id,side},getAttribute:()=>null};
   browser.document.emit('click',{target:{...item,closest:selector=>selector==='[data-trade-id]'?item:null}});
 }
+
+test('test mode persists locally while credits and catalog items persist in the current voyage',()=>{
+  const state=createGame(42),initial=state.credits,storage=new Map(),writes=[];
+  const mount=()=>{
+    const browser=browserFixture();
+    browser.window.localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
+    const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,files:createBrowserFiles(browser),
+      repository:{save(s){writes.push(structuredClone(s));return true;}}});
+    app.mount();
+    return {...browser,app,html:()=>browser.roots.app.innerHTML};
+  };
+  const first=mount();
+  assert.doesNotMatch(first.roots['title-root'].innerHTML,/测试模式/);
+  first.click('test-mode');
+  first.click('settings');
+  assert.match(first.roots['modal-root'].innerHTML,/aria-label="测试模式" aria-pressed="false"/);
+  assert.equal(first.click('test-mode')['aria-pressed'],'true');
+  first.click('close-modal');
+  assert.doesNotMatch(first.roots['title-root'].innerHTML,/测试模式/);
+  assert.equal(writes.length,0);
+  first.app.destroy();
+  const {app,click,roots,html}=mount();
+  assert.doesNotMatch(roots['title-root'].innerHTML,/测试模式/);
+  click('continue-game');
+  assert.doesNotMatch(html(),/data-action="test-mode"/);
+  assert.match(html(),/data-action="test-credits"/);
+  click('test-credits');
+  assert.equal(writes.at(-1).credits,initial+100000);
+  assert.equal(roots['modal-root'].innerHTML,'');
+  click('nav',{page:'catalog'});
+  assert.match(html(),/领取橙色/);
+  const grant=()=>click('catalog-grant',{type:'missile',quantity:'1'});
+  grant();
+  assert.equal(resolveItem(writes.at(-1).items.at(-1)).rarity,'orange');
+  click('catalog-rarity',{rarity:'purple'});
+  assert.match(html(),/领取紫色/);
+  grant();
+  assert.equal(resolveItem(writes.at(-1).items.at(-1)).rarity,'purple');
+  click('catalog-rarity',{rarity:'all'});
+  click('catalog-grant',{type:'refit_core',quantity:'10'});
+  assert.equal(writes.at(-1).items.at(-1).quantity,10);
+  click('catalog-category',{category:'hullPart'});
+  assert.match(html(),/领取武库舰零件 × 10/);
+  const parts=state.fleet.parts.arsenal;
+  click('catalog-grant',{type:'hull_part_arsenal',quantity:'10'});
+  assert.equal(writes.at(-1).fleet.parts.arsenal,parts+10);
+  assert.equal(roots['modal-root'].innerHTML,'');
+  assert.ok(!Object.hasOwn(writes.at(-1),'testMode'));
+  const before=structuredClone(state),count=writes.length;
+  click('catalog-tab',{tab:'enemies'});
+  grant();
+  click('catalog-tab',{tab:'equipment'});
+  click('settings');
+  assert.match(roots['modal-root'].innerHTML,/aria-label="测试模式" aria-pressed="true"/);
+  assert.equal(click('test-mode')['aria-pressed'],'false');
+  click('close-modal');
+  assert.doesNotMatch(html(),/data-action="(test-credits|catalog-grant)"/);
+  assert.doesNotMatch(html(),/data-category="hullPart"/);
+  assert.match(html(),/化学蓄电池/);
+  grant();
+  click('test-credits');
+  assert.deepEqual(state,before);
+  assert.equal(writes.length,count);
+  app.destroy();
+});
 
 test('shop street allows a batch order and switches back to the equipment counter without a dialog',()=>{
   const browser=browserFixture(),state=createGame(42);

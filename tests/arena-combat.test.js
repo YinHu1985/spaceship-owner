@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ARENA_OPPONENTS, beginArenaMatch, computeStats, createGame, createArenaRival } from '../src/domain.js';
 import { ARENA_SECONDS } from '../src/arena-combat.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
-import { COMBAT_HEIGHT, COMBAT_STEP } from '../src/combat-world.js';
+import { COMBAT_HEIGHT, COMBAT_WIDTH, COMBAT_STEP } from '../src/combat-world.js';
 import { MISSILE_GAP_TICKS } from '../src/missile-salvo.js';
 
 const duration=Math.round(ARENA_SECONDS/COMBAT_STEP);
@@ -67,7 +67,53 @@ test('both pilots fire actual loadouts, respect charge budgets and face each oth
   snap=runtime.snapshot();
   assert.equal(snap.arena.shotsFired.reduce((sum,w)=>sum+w.shots,0),1);
   assert.notEqual(snap.enemies[0].x,position);
-  assert.ok(snap.player.y>COMBAT_HEIGHT/2 && snap.enemies[0].y<COMBAT_HEIGHT/2);
+  assert.ok(snap.player.y<frame.player.y);
+});
+
+function shortRangeShip(type){
+  const {weapons}=computeStats({ship:{upgrades:{}},items:[
+    {id:'gun',type,x:0,y:0,rotation:0,mode:'auto'},
+  ]});
+  return {hullType:'interceptor',maxHull:10000,energy:10000,speed:6,aiLevel:3,weapons};
+}
+
+test('a pilot can aim past midfield, fly through the opposing line and re-engage on autopilot',()=>{
+  const {runtime}=fight(shortRangeShip('shotgun'),{...unarmed,maxHull:10000,speed:31});
+  const position={x:COMBAT_WIDTH/2,y:420};
+  runtime.setControls({target:position});
+  runtime.step(180);
+  const close=runtime.snapshot();
+  assert.deepEqual(close.player,position);
+  assert.ok(close.report.weapons[0].hits>0);
+  runtime.setControls({moveY:-1});
+  runtime.step(180);
+  const passed=runtime.snapshot();
+  assert.equal(passed.player.y,55);
+  assert.ok(passed.player.y<passed.enemies[0].y);
+  runtime.setAutopilot(true);
+  runtime.step(240);
+  const back=runtime.snapshot();
+  assert.ok(back.player.y>back.enemies[0].y);
+  assert.ok(back.report.weapons[0].hits>passed.report.weapons[0].hits);
+  runtime.destroy();
+});
+
+test('either autopilot closes beyond midfield to fire short-range weapons at a rear target',()=>{
+  for(const type of ['shotgun','wave_fan'])for(const cpu of [true,false]){
+    const gunship=shortRangeShip(type),target={...unarmed,maxHull:10000,speed:31};
+    const {runtime}=fight(cpu?target:gunship,cpu?gunship:target,{autopilot:!cpu});
+    let crossed=false;
+    for(let tick=0;tick<600;tick+=6){
+      runtime.step(6);
+      const {player,enemies:[enemy]}=runtime.frame();
+      if(cpu?enemy.y>COMBAT_HEIGHT/2:player.y<COMBAT_HEIGHT/2)crossed=true;
+    }
+    const snap=runtime.snapshot();
+    assert.ok(crossed,type);
+    assert.ok((cpu?snap.hull:snap.arena.hull)<target.maxHull,type);
+    assert.ok(snap.player.y>snap.enemies[0].y,type);
+    runtime.destroy();
+  }
 });
 
 test('EMP clears opponent volleys but hits one ship through reduction instead of executing it',()=>{

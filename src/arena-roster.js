@@ -1,5 +1,5 @@
 import { enemyModule } from './enemy-loadouts.js';
-import { enemyHullDimensions } from './ship-config.js';
+import { enemyHullDimensions, hullDimensions } from './ship-config.js';
 import { computeStats } from './ship-stats.js';
 
 // Bay coordinates use the player's [type, x, y, quarter turns] convention.
@@ -70,18 +70,104 @@ const roster = [
   },
 ];
 
-// The lobby can show every hull without constructing six combat loadouts.
-export const ARENA_OPPONENTS = Object.freeze(roster.map(({ ship, layout, ...entry }) =>
-  Object.freeze({...entry,hullType:ship.hullType,color:ship.color})));
+// Fixed orange gear in fully expanded player bays, one benchmark per hull.
+const testRoster = [
+  {
+    hullType:'spinal', color:'ivory', name:'逐光', style:'光束扫射',
+    description:'摆动炮架带动 X 射线炮和紫外脉冲炮扫射，伽马射线炮紧盯中轴。',
+    layout:[
+      ['beam_x',3,0], ['beam_gamma',4,0,3], ['beam_uv',1,1], ['swing_mount',2,1],
+      ['battery',4,3], ['reactor_fusion',5,1], ['thruster',6,4], ['shield',0,4],
+      ['reactor',2,3], ['armor_mirror',2,5], ['pointdefense_short',0,2], ['ai_tactical',3,5],
+    ],
+  },
+  {
+    hullType:'assault', color:'red', name:'破城', style:'重甲冲锋',
+    description:'中子致密装甲配合冲压助推器突进，霰弹和破片在近距离封锁退路。',
+    layout:[
+      ['shotgun',0,0], ['flak',2,0], ['howitzer',5,0], ['armor_dense',3,1,1],
+      ['armor_mirror',7,0], ['booster_ram',0,2,2], ['battery',5,2], ['reactor_fusion',4,4],
+      ['thruster',2,5], ['shield_magnetic',6,3,3], ['ai_tactical',0,2], ['pointdefense_short',3,4,1],
+      ['reactor_cell',0,5,1],
+    ],
+  },
+  {
+    hullType:'interceptor', color:'teal', name:'飞燕', style:'高速截击',
+    description:'双推进器支援高速横移，摆动炮架带动磁轨炮和高爆榴弹炮扫射。',
+    layout:[
+      ['magnetic',3,0], ['howitzer',4,1], ['beam_uv',2,1], ['swing_mount',3,3,1],
+      ['armor_titan',1,3], ['thruster',5,3], ['thruster',3,4], ['shield_phase',0,5],
+      ['battery',1,5], ['reactor_fusion',4,5], ['ai_tactical',6,5,1], ['pointdefense_short',3,6],
+      ['reactor_cell',7,6], ['armor',0,8],
+    ],
+  },
+  {
+    hullType:'guardian', color:'blue', name:'穹顶', style:'双盾近防',
+    description:'偏转盾与磁场盾保护船体，激光近防阵列拦截导弹，狙击僚机从侧翼施压。',
+    layout:[
+      ['drone_sniper',2,0], ['drone_autonomy',3,0], ['beam_x',4,0], ['beam_uv',5,0],
+      ['shield',0,2], ['shield_magnetic',6,1], ['pointdefense_burst',5,3], ['scanner',7,3,1],
+      ['battery',3,4], ['reactor_fusion',0,4], ['reactor',5,5], ['thruster',2,6], ['ai_tactical',3,2],
+    ],
+  },
+  {
+    hullType:'carrier', color:'amber', name:'云巢', style:'混编机群',
+    description:'双翼机和随航机分散射击，轰炸机在自主作战控制器支援下出击。',
+    layout:[
+      ['drone_pair',0,0,1], ['drone',2,0], ['drone_bomber',3,0], ['scanner',2,2],
+      ['drone_autonomy',5,0], ['shield_magnetic',6,0], ['armor_titan',0,2], ['pointdefense_short',4,2],
+      ['battery',5,2], ['reactor_fusion',4,4], ['thruster',2,4], ['ai_tactical',7,2],
+    ],
+  },
+  {
+    hullType:'arsenal', color:'red', name:'雷雨', style:'饱和齐射',
+    description:'两组蜂群导弹掩护高爆弹与重型鱼雷，留意双警戒纹的鱼雷。',
+    layout:[
+      ['swarm',0,0,1], ['torpedo',5,0,1], ['missile',2,2], ['swarm',0,2,3],
+      ['scanner',4,2], ['scanner',1,4], ['armor_titan',6,2], ['battery',4,3],
+      ['reactor_fusion',5,4], ['thruster',0,5], ['shield_magnetic',3,4], ['ai_tactical',2,5],
+      ['reactor_cell',0,7,1], ['pointdefense_short',7,6],
+    ],
+  },
+  {
+    hullType:'phase', color:'violet', name:'残影', style:'相位重炮',
+    description:'借助相位转移规避齐射，以双联重炮、榴弹炮和磁轨炮反击。',
+    layout:[
+      ['magnetic',2,0], ['howitzer',3,0], ['dual_heavy',0,1,1], ['armor_ceramic',5,1],
+      ['shield_phase',7,2], ['battery',1,3], ['reactor_fusion',2,4], ['thruster',5,4],
+      ['pointdefense',0,4,2], ['ai_tactical',3,2,1], ['reactor_cell',5,3,1], ['armor_mirror',0,6,1],
+    ],
+  },
+  {
+    hullType:'energy', color:'amber', name:'耀斑', style:'过载爆发',
+    description:'聚变和氦三反应堆支撑质量加速巨炮与两门光束炮，过载时射速更高。',
+    layout:[
+      ['railgun',0,0], ['beam_twin',2,0], ['beam_uv',3,0,1], ['battery',4,1],
+      ['reactor_fusion',2,2], ['reactor_helium',6,0,1], ['thruster',0,3], ['shield_magnetic',6,2],
+      ['armor_mirror',5,3], ['pointdefense',1,4,1], ['ai_tactical',4,4],
+    ],
+  },
+].map(({hullType,color,...entry})=>({
+  ...entry, id:'test-'+hullType, testOnly:true, level:6, fee:0, prize:0,
+  ship:{hullType,color,hull:5,grid:3,quality:1},
+}));
+
+// Only the selected rival needs a full combat loadout.
+const card=({ship,layout,...entry})=>Object.freeze({...entry,hullType:ship.hullType,color:ship.color});
+export const ARENA_OPPONENTS = Object.freeze(roster.map(card));
+const withTestOpponents=Object.freeze([...ARENA_OPPONENTS,...testRoster.map(card)]);
+export function getArenaOpponents(testMode=false) {
+  return testMode===true?withTestOpponents:ARENA_OPPONENTS;
+}
 
 /** Build a fresh challenger without consuming campaign resources or IDs. */
 export function createArenaRival(id) {
-  const entry = roster.find(opponent => opponent.id === id);
+  const entry = roster.find(opponent => opponent.id === id) ?? testRoster.find(opponent => opponent.id === id);
   if (!entry) return null;
   const { color, hull, hullType, grid=3 } = entry.ship;
-  const { main } = enemyHullDimensions(hullType,grid);
+  const { main } = entry.testOnly ? hullDimensions(hullType,grid) : enemyHullDimensions(hullType,grid);
   const ship = {
-    name:entry.name, hullType, color, enemyBay:true, gridWidth:main.width, gridHeight:main.height,
+    name:entry.name, hullType, color, enemyBay:!entry.testOnly, gridWidth:main.width, gridHeight:main.height,
     upgrades:{ hull, grid, scanner:0 },
   };
   const items = entry.layout.map(([type, x, y, rotation = 0], index) =>

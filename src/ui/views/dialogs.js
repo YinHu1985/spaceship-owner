@@ -125,9 +125,22 @@ export function renderUpgrade({state,key,index}) {
    <div class="modal-actions">${button('buy-upgrade','确认升级','plus','primary',`data-key="${key}" data-ship-id="${esc(state.ship.id)}" ${unavailable?'disabled':''}`)}${button('close-modal','取消','','subtle')}</div>`;
 }
 
-export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasSave}) {
+function settingToggle(action,label,enabled=false) {
+ return `<button class="flight-setting-toggle" data-action="${action}" aria-label="${label}" aria-pressed="${enabled}">
+   <span>${label}</span><span class="flight-setting-state">${enabled?'已开启':'已关闭'}</span><span class="flight-setting-track" aria-hidden="true"></span>
+ </button>`;
+}
 
- return `<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2>${renderAudioSettings(audioSettings)}<div class="settings-section"><div class="flight-settings-heading"><h3>自动驾驶</h3>${contextHelp('battle','自动驾驶说明')}</div><button class="flight-setting-toggle" data-action="test-autopilot" aria-label="强力自动驾驶（测试）" aria-pressed="${testAutopilot}"><span>强力自动驾驶（测试）</span><span class="flight-setting-state">${testAutopilot?'已开启':'已关闭'}</span><span class="flight-setting-track" aria-hidden="true"></span></button></div><div class="settings-section"><h3>战斗画质</h3><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}" aria-pressed="${ui.quality===q}"`)).join('')}</div></div>${battleActive?'':`<div class="settings-section"><h3>本地存档</h3><div class="settings-buttons">${hasSave?button('export','导出存档','download','subtle'):''}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div><div class="settings-section danger-zone"><div><h3>开启新航程</h3></div>${button('new-game','配置新游戏','plus','subtle')}${ui.screen==='game'?button('main-menu','返回主菜单','home','subtle'):''}</div>`}<div class="modal-actions">${button('close-modal','完成','check','primary')}</div>`;
+export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasSave}) {
+ return `<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2>${renderAudioSettings(audioSettings)}
+   <div class="settings-section"><div class="flight-settings-heading"><h3>自动驾驶</h3>${contextHelp('battle','自动驾驶说明')}</div>
+     ${settingToggle('test-autopilot','强力自动驾驶（测试）',testAutopilot)}</div>
+   <div class="settings-section"><h3>战斗画质</h3><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}" aria-pressed="${ui.quality===q}"`)).join('')}</div></div>
+   ${battleActive?'':`<div class="settings-section"><h3>本地存档</h3><div class="settings-buttons">${hasSave?button('export','导出存档','download','subtle'):''}${button('import','导入存档','upload','subtle')}</div><input id="save-import" type="file" accept="application/json,.json" hidden></div>
+   <div class="settings-section">${settingToggle('test-mode','测试模式',ui.testMode)}
+     <small class="test-mode-note">可在图鉴领取物品、在顶栏增加信用点、在竞技场挑战后期舰船。物品和信用点存入当前航程，关闭后仍保留。</small></div>
+   <div class="settings-section danger-zone"><div><h3>开启新航程</h3></div>${button('new-game','配置新游戏','plus','subtle')}${ui.screen==='game'?button('main-menu','返回主菜单','home','subtle'):''}</div>`}
+   <div class="modal-actions">${button('close-modal','完成','check','primary')}</div>`;
 }
 
 export function renderNewGameConfirm({ui,config}) {

@@ -19,7 +19,7 @@ export { getShipLoadout, runShipCommand } from './ship-management.js';
 export { repair, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';
 export { generateMap, createGame, moveTo, escapeEncounter, completeBattle, newSector } from './voyage.js';
 export { getInvestigationInfo, getPatrolInfo, investigate } from './investigation.js';
-export { ARENA_OPPONENTS, createArenaRival } from './arena-roster.js';
+export { ARENA_OPPONENTS, getArenaOpponents, createArenaRival } from './arena-roster.js';
 export { beginArenaMatch } from './arena.js';
 export { visitEvent } from './visit-events.js';
 export { validateState } from './save-state.js';

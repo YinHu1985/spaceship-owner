@@ -4,6 +4,8 @@ import { normalizeShipIdentity } from './ship-identity.js';
 export const ARENA_SECONDS = 90;
 export const ARENA_DAMAGE_SCALE = 1/3;
 export const ARENA_HIT_RADIUS = 20;
+// Preferred clearance for forward guns on a close pass, never a movement boundary.
+export const ARENA_APPROACH_GAP = 96;
 const ROUND_TICKS = Math.round(ARENA_SECONDS / COMBAT_STEP);
 
 // Break mirrored pursuit. Gunships make close passes, carriers cross the
@@ -16,15 +18,16 @@ function rivalTactics(stats) {
   const period=carrier?6:8;
   return (plan, elapsed)=>{
     // A scripted pass must not push the pilot back into a predicted hit.
-    if(plan.evading)return plan;
+    if(plan.evading||!plan.target)return plan;
     const pass=Math.sin(elapsed*Math.PI/period)**4;
     const offset=guided?Math.sin(elapsed*1.7)*86:carrier?Math.sin(elapsed)*90:0;
-    return { ...plan, x:plan.x+offset, y:plan.y-pass*(close?204:carrier?156:75) };
+    const room=Math.max(0,plan.y-plan.target.y-ARENA_APPROACH_GAP);
+    return { ...plan, x:plan.x+offset, y:plan.y-Math.min(room,pass*(close?204:carrier?156:75)) };
   };
 }
 
-/** Both pilots look up their own screen. Only observations and impacts cross
- * the centre line. Both volleys resolve before a knockout is decided. */
+/** Both pilots can traverse the whole field, each facing up in its own view.
+ * Both volleys resolve before a knockout is decided. */
 export function createArenaCombat(options, createFlight) {
   const { arena, stats, onUpdate } = options;
   const ship = normalizeShipIdentity(arena.ship);
