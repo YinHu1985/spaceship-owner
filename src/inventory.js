@@ -12,13 +12,24 @@ import { isLoadoutLocked } from './encounter-state.js';
 export { queueLoot, hasPendingLoot } from './state-events.js';
 
 export const getShape=cargoShape;
+
+/** Compare the two complete layouts so moving armor or swapping equal plates
+ * cannot repair damage. Reinstalling a stored plate can refill the hull. */
+export function commitEquipmentPlacement(state,item,x,y,rotation,replacement=null) {
+  const previousMax=computeStats(state).maxHull;
+  if(replacement)Object.assign(replacement.old,replacement.position);
+  Object.assign(item,{x,y,rotation:((rotation%4)+4)%4,cargoX:null,cargoY:null});
+  const nextMax=computeStats(state).maxHull;
+  state.hull=nextMax>previousMax?nextMax:Math.min(state.hull,nextMax);
+}
+
 export function placeItem(state,id,x,y,rotation=0) {
   if(isLoadoutLocked(state)) return bad('战斗期间无法调整装配，请先完成战斗或逃离。');
   const item=state.items.find(i=>i.id===id);
   if(!item) return bad('没有找到这件模块。');
   if(CATALOG[item.type].cargoOnly)return bad('货物和改造原料只能放在货仓，不能装入舰载格仓。');
   if(!canPlace(state,item,x,y,rotation)) return bad('这里放不下：模块不能重叠或超出舰载舱。');
-  item.x=x; item.y=y; item.rotation=((rotation%4)+4)%4;item.cargoX=null;item.cargoY=null;
+  commitEquipmentPlacement(state,item,x,y,rotation);
   log(state,`已安装${CATALOG[item.type].name}`);
   return good(`${CATALOG[item.type].name}已接入舰船系统。`);
 }

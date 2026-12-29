@@ -4,6 +4,7 @@ import { createGame, computeStats } from '../src/domain.js';
 import { getCommercialNpcs } from '../src/npcs.js';
 import { renderShell } from '../src/ui/views/shell.js';
 import { renderHangar, renderItemDetail, renderInitialPreview } from '../src/ui/views/hangar.js';
+import { powerBudget, renderStatsPanel } from '../src/ui/views/ship-overview.js';
 import { renderVoyageLog } from '../src/ui/views/voyage-log.js';
 import { renderMapPage, renderSectorPage } from '../src/ui/views/map.js';
 import { renderNodeIntel, renderNodeMenu } from '../src/ui/views/map-menu.js';
@@ -48,26 +49,69 @@ test('hangar keeps full and automatic DPS, resource totals and supply warnings b
   const input=fixture(),beam=input.state.items.find(i=>i.type==='beam');
   const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="item-inspector"')[0];
   const start=overview();
-  assert.match(start,/总预期 DPS.*<strong>137\.19<\/strong>/);
-  assert.match(start,/仅自动 DPS<\/span><b>137\.19/);
-  for(const [label,value] of [['光束','93.31'],['实弹','43.88'],['导弹','0'],['总储能','100'],['总护盾','84'],['总预期耗能','6.7'],['总供能','4']]){
+  assert.match(start,/总预期 DPS.*<strong>104\.65<\/strong>/);
+  assert.match(start,/仅自动 DPS<\/span><b>104\.65/);
+  for(const [label,value] of [['光束','62.4'],['实弹','42.25'],['导弹','0'],['总储能','100'],['总护盾','84'],['总预期耗能','5.75'],['总供能','5']]){
     assert.ok(start.includes(label+'</dt><dd>'+value));
   }
-  assert.match(start,/满电约 37 秒.*供能不足.*DPS/);
+  assert.match(start,/武器 <b>5\.25.*满速推进 <b>0\.36.*维盾 <b>0\.14/);
+  assert.match(start,/按需另计.*回盾 <b>0\.12<\/b>\/点/);
+  assert.match(start,/满载续航.*满电约 133 秒/);
+  assert.doesNotMatch(start,/ship-power-warning|自动模式总耗能|近防开火 <b>/);
   input.ui.selected=beam.id;
   assert.equal(overview(),start);
   const preview=renderInitialPreview({...input,item:beam});
-  assert.match(preview,/总预期 DPS<\/span><i>137\.19<\/i><b class="decrease">43\.88/);
-  assert.match(preview,/总耗能 \/ 秒<\/span><i>6\.7<\/i><b class="increase">2\.5/);
+  assert.match(preview,/总预期 DPS<\/span><i>104\.65<\/i><b class="decrease">42\.25/);
+  assert.match(preview,/总耗能 \/ 秒<\/span><i>5\.75<\/i><b class="increase">3</);
   beam.mode='manual';
-  assert.match(overview(),/仅自动 DPS<\/span><b>43\.88/);
-  assert.match(overview(),/总预期耗能<\/dt><dd>6\.7/);
+  assert.match(overview(),/仅自动 DPS<\/span><b>42\.25/);
+  assert.match(overview(),/总预期耗能<\/dt><dd>5\.75/);
+  assert.match(overview(),/自动模式总耗能 <b>3 \/ 秒/);
+  assert.match(overview(),/自动火力收支 <b>\+2 \/ 秒 · 持续供电/);
+  const shield=input.state.items.find(i=>i.type==='shield');
+  shield.affixes={shieldSaving:.05};
+  assert.match(overview(),/总预期耗能<\/dt><dd>5\.7479/);
+  assert.match(overview(),/自动模式总耗能 <b>2\.9979 \/ 秒/);
+  assert.match(overview(),/自动火力收支 <b>\+2\.0021 \/ 秒 · 持续供电/);
+  delete shield.affixes;
   beam.mode='off';
-  assert.doesNotMatch(overview(),/供能不足/);
-  assert.match(overview(),/供能结余<\/dt><dd>\+1\.5/);
+  assert.doesNotMatch(overview(),/ship-power-warning|自动模式总耗能/);
+  assert.match(overview(),/供能结余<\/dt><dd>\+2/);
   input.state.items.find(i=>i.type==='battery').mode='off';
   assert.match(overview(),/储能容量不足.*无法开火/);
   assert.doesNotMatch(overview(),/满电约|持续供电/);
+});
+
+test('conditional defense costs stay out of the constant budget, but their storage limits still matter',()=>{
+  const {state}=fixture();
+  state.items.push({type:'pointdefense',id:'pd',x:6,y:2,rotation:0});
+  const stats=computeStats(state);
+  assert.equal(powerBudget(stats).balance,-.75);
+  assert.equal(powerBudget(stats,true).balance,-.75);
+  const panel=renderStatsPanel({state,stats});
+  assert.match(panel,/按需另计.*回盾 <b>0\.12<\/b>\/点.*近防开火 <b>0\.22<\/b>\/发/);
+  assert.match(panel,/拦截威力<\/dt><dd>52 \/ 秒/);
+  assert.match(panel,/近防明细 · 1 门.*弹幕近防炮.*威力 13 × 4 发\/秒.*半径 175 · 0\.22 电\/发/);
+  assert.doesNotMatch(panel,/ship-power-warning/);
+  state.items.find(i=>i.type==='battery').mode='off';
+  for(const item of state.items)if(['beam','cannon'].includes(item.type))item.mode='off';
+  const unpowered=renderStatsPanel({state,stats:computeStats(state)});
+  assert.match(unpowered,/储能容量不足.*基础速度移动.*护盾无法恢复.*无法主动拦截/);
+  assert.doesNotMatch(unpowered,/部分武器无法开火|持续供电/);
+  for(const item of state.items)if(['pointdefense','thruster','shield'].includes(item.type))item.mode='off';
+  assert.doesNotMatch(renderStatsPanel({state,stats:computeStats(state)}),/按需另计|满速推进|维盾|ship-power-warning/);
+});
+
+test('a cheap gun can still fire when storage cannot cover a more expensive gun',()=>{
+  const {state}=fixture();
+  state.items=[{type:'pointdefense_burst',id:'burst',x:1,y:1},{type:'pointdefense_far',id:'far',x:5,y:0}];
+  const stats=computeStats(state);
+  assert.equal(stats.maxInterceptCost,.48);
+  assert.ok(stats.interceptEnergyCost<.2);
+  assert.match(powerBudget({...stats,energy:.2}).warning,/部分近防炮无法开火/);
+  const panel=renderStatsPanel({state,stats});
+  assert.match(panel,/近防开火平均.*\/发/);
+  assert.match(panel,/近防明细 · 2 门.*激光近防阵列.*0\.14 电\/发.*远端拦截阵列.*0\.48 电\/发/);
 });
 
 test('hull and bays share the same ship readout with no second attribute panel',()=>{
@@ -132,11 +176,21 @@ test('catalog filters and flight preferences are explicit view inputs',()=>{
   assert.ok(renderFlightOptions({...input,testAutopilot:true}).includes('test-pilot-badge'));
 });
 
+test('catalog filters and search only expose active equipment grades',()=>{
+  const {ui}=fixture();
+  ui.catalogCategory='weapon';
+  ui.catalogQuery='红激光炮';
+  const filters=[...renderCatalogPage({ui}).matchAll(/data-rarity="(\w+)"/g)].map(match=>match[1]);
+  assert.deepEqual(filters,['all','white','green','blue','purple','orange','red']);
+  assert.deepEqual(catalogEntries({...ui,catalogRarity:'yellow'}),[]);
+  assert.deepEqual(catalogEntries({...ui,catalogQuery:'黄色'}),[]);
+});
+
 test('effect search includes the firing and energy values shown on the equipment row', () => {
   const {ui} = fixture();
   ui.catalogCategory = 'weapon';
   ui.catalogRarity = 'white';
-  ui.catalogQuery = '1.05 电能 / 发';
+  ui.catalogQuery = '0.55 电能 / 轮';
   assert.deepEqual(catalogEntries(ui).map(([id]) => id), ['beam']);
 });
 
@@ -152,8 +206,8 @@ test('shipyard buttons show which work is unaffordable and become available when
   assert.match(button(broke,repair), /信用点不足/);
   assert.match(button(broke,hull), /资源不足/);
   input.state.credits = 420;
-  input.state.scrap = 20;
   const funded = renderUpgradePage(input);
+  assert.doesNotMatch(funded,/合金|运行日志/);
   assert.doesNotMatch(button(funded,repair), /disabled/);
   assert.doesNotMatch(button(funded,hull), /disabled/);
   input.state.fleet.parts.spinal=0;
@@ -254,6 +308,6 @@ test('historical log messages omit dormant travel notices without modifying the 
   const html=renderVoyageLog(input.state);
   assert.ok(!/燃料|帆航/.test(html));
   assert.ok(html.includes('抵达旧港。港口开放，可以交易和整备。'));
-  assert.ok(html.includes('获得 9 合金。'));
+  assert.ok(html.includes('获得 9 运行日志。'));
   assert.ok(html.includes('舰体修复至 55%。'));
 });

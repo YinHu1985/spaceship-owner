@@ -54,8 +54,6 @@
 .rarity-badge:before { content:'';width:4px;height:4px;background:currentColor;transform:rotate(45deg);flex:none; }
 .module-card .rarity-badge { margin-top:6px;padding:2px 5px;font-size:10px; }
 .catalog-name .rarity-badge { margin-top:6px; }
-.tooltip-title .rarity-badge { margin-top:7px; }
-.tooltip-title .rarity-badge + small { margin-top:5px; }
 .rarity-filters { display:flex;align-items:center;gap:7px;flex-wrap:wrap; }
 .rarity-filters > button {
   min-height:32px;padding:6px 11px;border:1px solid #365160;border-radius:2px;
@@ -218,9 +216,6 @@ button.npc-card { cursor:pointer; }
 .commercial-unavailable > svg { color:#8ebbbd;margin-bottom:25px; }
 .commercial-unavailable h2 { font-size:24px;letter-spacing:1px;font-weight:500;margin-bottom:17px; }
 .commercial-unavailable p { max-width:460px;color:#9cb5c2;font-size:14px;line-height:1.9;margin-bottom:27px; }
-#item-tooltip { border-color:color-mix(in srgb,var(--rarity-color,#96b8ac) 62%,#2b4351);background:linear-gradient(135deg,color-mix(in srgb,var(--rarity-color,#96b8ac) 10%,#152c36),#11252f);border-radius:3px; }
-#item-tooltip .tooltip-title strong { color:color-mix(in srgb,var(--rarity-color,#c6d1db) 55%,#eff4ed); }
-#item-tooltip .tooltip-effect { font-size:13px;color:var(--rarity-color,#c6d1db);padding:8px 10px;background:#091b2559;border-left:2px solid var(--rarity-color,#c6d1db); }
 @media(max-width:1150px) {
   .commercial-hero .rarity-legend { grid-template-columns:repeat(3,max-content);gap:8px; }
   .commercial-meta { min-width:155px; }
@@ -277,3 +272,5 @@ button.npc-card { cursor:pointer; }
 }
 .npc-card .npc-portrait { background:radial-gradient(ellipse at 50% 42%,color-mix(in srgb,var(--npc-accent) 17%,#132a37),#0d202c 78%); }
 .npc-card .npc-portrait > .npc-portrait-svg { position:absolute;top:0;left:50%;width:auto;height:100%;aspect-ratio:8/9;max-width:100%;transform:translateX(-50%); }
+.gear-design,.catalog-effect p { margin:6px 0; font-size:12px; line-height:1.55; overflow-wrap:anywhere; }
+.gear-design,.catalog-effect p { color:#a7bac4; }

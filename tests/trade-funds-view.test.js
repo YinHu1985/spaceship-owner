@@ -23,7 +23,7 @@ for (const [facility, kind, count] of [['shop', 'standard', 2], ['market', 'trav
       const partner = people[(index + 1) % people.length];
       assert.match(link, /data-action="npc-trade"/);
       assert.ok(link.includes(`data-npc="${partner.id}"`));
-      assert.ok(link.includes(`title="与${partner.name}交易"`));
+      assert.ok(link.includes(`data-hint="与${partner.name}交易"`));
       assert.doesNotMatch(link, /disabled/);
     }
     const { own, shop } = getTradeView(state, { npcId: people[0].id });

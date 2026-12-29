@@ -1,10 +1,20 @@
+import { CATALOG } from './catalog.js';
 import { rng } from './random.js';
 import { COMBAT_STEP, COMBAT_WIDTH } from './combat-world.js';
+
+// Freeze the launcher's profile at launch. Pilot damage multipliers and
+// battle difficulty never implicitly change the missile's hull.
+export function missileBody(gun) {
+  const base=CATALOG[gun?.model]?.weapon??CATALOG[gun?.clusterCount?'cluster':'missile'].weapon;
+  const hp=gun?.missileHp??base.missileHp;
+  return {model:gun?.model??base.model,missileClass:gun?.missileClass??base.missileClass,hp,maxHp:hp};
+}
 
 export const MISSILE_SPEED = 340;
 export const MISSILE_TURN_RATE = Math.PI * 1.15;
 const MAX_CORRECTION = Math.PI / 2;
 const TERMINAL_RANGE = 64;
+const TERMINAL_SECONDS = .2;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 // Separate streams per pilot and side. Permute the distances within one tick
@@ -40,8 +50,8 @@ export function shapeMissileLaunch(m, target, lane, side, distance, random, widt
   const jitter = () => random() * 2 - 1;
   // Small differences within each pair keep missiles from overtaking one
   // another. Give the inner rounds a little more speed to close the salvo.
-  m.speed = MISSILE_SPEED * (1 + (.5 - Math.abs(lane)) * .075 + jitter() * .025);
-  m.turnRate = MISSILE_TURN_RATE * (1 + jitter() * .12);
+  m.speed ??= MISSILE_SPEED * (1 + (.5 - Math.abs(lane)) * .075 + jitter() * .025);
+  m.turnRate ??= MISSILE_TURN_RATE * (1 + jitter() * .12);
   let angle;
   if (m.launchMode === 'side') {
     // A flanking lock takes priority over crossing the whole ship. Otherwise
@@ -54,7 +64,7 @@ export function shapeMissileLaunch(m, target, lane, side, distance, random, widt
     const open = clamp((range - 115) / 235, 0, 1);
     angle = clamp(bearing, -.9, .9) * (1 - open) + side * open * Math.PI / 2;
     if (angle * side > maxAngle) angle = side * maxAngle;
-    distance = Math.min(distance * (.52 + .48 * Math.abs(lane)), Math.max(0, room - radius - 6));
+    distance = Math.min(m.sideDistance ?? distance * (.52 + .48 * Math.abs(lane)), Math.max(0, room - radius - 6));
     lane = side * Math.abs(lane);
   } else {
     const room = lane < 0 ? m.x : width - m.x;
@@ -76,7 +86,7 @@ export function isGuidedMissile(weapon) {
 }
 
 export function weaponProjectilesPerShot(weapon) {
-  return (isGuidedMissile(weapon) || weapon.projectilePattern === 'spread') && Number.isInteger(weapon.projectileCount)
+  return Number.isInteger(weapon.projectileCount)
     && weapon.projectileCount >= 1 && weapon.projectileCount <= 7 ? weapon.projectileCount : 1;
 }
 
@@ -127,7 +137,13 @@ function coast(missile) {
 // Close passes are final. A missile that has committed to its terminal line
 // cannot re-lock, even if the pilot crosses its nose again.
 function committed(missile, dx, dy) {
-  return dx * dx + dy * dy <= TERMINAL_RANGE ** 2 || dx * missile.vx + dy * missile.vy <= 0;
+  // Use the actual launch speed, including affixes and adjacent scanners.
+  // A speed upgrade shortens exposure to flak but preserves the final dodge.
+  // Scripted patrol shots have their own steering and fixed commit distance.
+  // A carrier makes its last correction before the split, not at impact.
+  const coastDistance=Math.max(TERMINAL_RANGE,(missile.speed??MISSILE_SPEED)*TERMINAL_SECONDS);
+  const range=missile.guided?coastDistance+(missile.splitRange||0):TERMINAL_RANGE;
+  return dx * dx + dy * dy <= range ** 2 || dx * missile.vx + dy * missile.vy <= 0;
 }
 
 // Count all corrections, including turns towards replacement targets. A
@@ -176,6 +192,50 @@ export function steerMissile(missile, target, dt, width = COMBAT_WIDTH) {
 
 export function updateMissileGuidance(missile, enemies, projectiles, width, height, tick, dt) {
   if (missile.ballistic) return;
+  if(missile.loiterTime){
+    if(missile.banking){
+      if(tick>=missile.guidanceTick)steerMissile(missile,null,dt,width);
+      return;
+    }
+    if(!missile.orbit){
+      if(missile.launchY-missile.y<200)return;
+      missile.orbit=true;
+      missile.centerX=missile.x;
+      missile.centerY=missile.y;
+      missile.waited=0;
+    }
+    const lock=enemies.filter(e=>missileTargetAvailable(e,width,height))
+      .map(e=>({e,d:Math.hypot(e.x-missile.x,e.y-missile.y)}))
+      .filter(t=>t.d<=missile.seekRadius).sort((a,b)=>a.d-b.d)[0];
+    if(!lock){
+      // Waiting consumes time, but no range. Keep it vulnerable to AA.
+      missile.waited+=dt;
+      if(missile.waited>=missile.loiterTime)missile.dead=true;
+      missile.x=clamp(missile.centerX+28*Math.sin(missile.waited*5),10,width-10);
+      missile.y=clamp(missile.centerY+18*(1-Math.cos(missile.waited*5)),10,height-10);
+      return;
+    }
+    missile.orbit=false;
+    missile.loiterTime=0;
+    missile.targetId=lock.e.id;
+    missile.diving=true;
+    const angle=Math.atan2(lock.e.x-missile.x,missile.y-lock.e.y);
+    missile.vx=missile.speed*Math.sin(angle);
+    missile.vy=-missile.speed*Math.cos(angle);
+  }
+  if(missile.diving){
+    const target=enemies.find(e=>e.id===missile.targetId);
+    if(!missileTargetAvailable(target,width,height))return coast(missile);
+    const dx=target.x-missile.x,dy=target.y-missile.y;
+    if(committed(missile,dx,dy))return coast(missile);
+    const heading=Math.atan2(missile.vy,missile.vx);
+    const delta=Math.atan2(dy,dx)-heading;
+    const step=missile.turnRate*dt;
+    const turn=correction(missile,clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-step,step));
+    missile.vx=Math.cos(heading+turn)*missile.speed;
+    missile.vy=Math.sin(heading+turn)*missile.speed;
+    return;
+  }
   let target = enemies.find(enemy => enemy.id === missile.targetId);
   if (!missileTargetAvailable(target, width, height) || (missile.banking && target.y >= missile.y)) {
     if (missile.targetId != null) missile.arcOffset = 0;

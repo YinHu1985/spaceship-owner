@@ -14,13 +14,13 @@ function resource(name, value, label) {
 
 function renderTools(page, tracking) {
   return `<div class="header-actions" role="group" aria-label="辅助功能">
-    <button class="icon-button" data-action="main-menu" aria-label="返回主菜单" title="返回主菜单">${icon('home',19)}</button>
+    <button class="icon-button" data-action="main-menu" aria-label="返回主菜单" data-hint="返回主菜单">${icon('home',19)}</button>
     <div class="reference-tools">
-      <button class="icon-button task-launcher${tracking?' tracking':''}" data-action="task-journal" aria-label="任务追踪" title="任务追踪"${page==='battle'?' disabled':''}>${icon('tasks',18)}<span>任务</span></button>
-      <button class="icon-button" data-action="nav" data-page="catalog" aria-label="图鉴" title="图鉴"${page==='catalog'?' aria-current="page"':''}${page==='battle'?' disabled':''}>${icon('catalog',18)}<span>图鉴</span></button>
-      <button class="icon-button" data-action="help" aria-label="游戏说明" title="游戏说明">${icon('help',18)}<span>帮助</span></button>
+      <button class="icon-button task-launcher${tracking?' tracking':''}" data-action="task-journal" aria-label="任务追踪" data-hint="任务追踪"${page==='battle'?' disabled':''}>${icon('tasks',18)}<span>任务</span></button>
+      <button class="icon-button" data-action="nav" data-page="catalog" aria-label="图鉴" data-hint="图鉴"${page==='catalog'?' aria-current="page"':''}${page==='battle'?' disabled':''}>${icon('catalog',18)}<span>图鉴</span></button>
+      <button class="icon-button" data-action="help" aria-label="游戏说明" data-hint="游戏说明">${icon('help',18)}<span>帮助</span></button>
     </div>
-    <button class="icon-button" data-action="settings" aria-label="设置" title="设置">${icon('settings',19)}</button>
+    <button class="icon-button" data-action="settings" aria-label="设置" data-hint="设置">${icon('settings',19)}</button>
   </div>`;
 }
 
@@ -35,7 +35,7 @@ function renderBackdrop(state,ui) {
 function renderLaunchers() {
   const tools=[['map','map','星图'],['hangar','ship','舰船'],['fleet','fleet','编队'],['refit','upgrade','装备改造']];
   return `<nav class="tool-launchers" aria-label="快捷工具">
-    ${tools.map(([page,glyph,name])=>`<button type="button" class="tool-launcher" data-action="nav" data-page="${page}" aria-haspopup="dialog" aria-label="${name}" title="${page==='map'?'打开只读星图':name}">
+    ${tools.map(([page,glyph,name])=>`<button type="button" class="tool-launcher" data-action="nav" data-page="${page}" aria-haspopup="dialog" aria-label="${name}" data-hint="${page==='map'?'打开只读星图':name}">
       ${icon(glyph,25)}<span>${page==='refit'?'<span class="refit-prefix">装备</span>改造':name}</span>
     </button>`).join('')}
   </nav>`;
@@ -57,7 +57,7 @@ export function renderShell({state,ui,content}) {
       </div>
       <div class="resources">
         ${resource('credits',fmt(state.credits),'信用点')}
-        ${resource('scrap',fmt(state.scrap),'合金')}
+        ${resource('operations',fmt(state.scrap),'运行日志')}
       </div>
       <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
       ${scene==='map'?officerBadge(state.ship.hullType):''}

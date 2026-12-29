@@ -24,10 +24,24 @@ test('old travel notices are omitted without changing saved entries or leaving e
   const html = renderVoyageLog({log});
   assert.doesNotMatch(html, /燃料|帆航|航行日 3/);
   assert.match(html, /抵达旧港。港口开放，可以交易和整备。/);
-  assert.match(html, /获得 9 合金。/);
+  assert.match(html, /获得 9 运行日志。/);
   assert.match(html, /舰体修复至 55%。/);
   assert.match(html, /3 条记录/);
   assert.deepEqual(log, before);
+});
+
+test('legacy workshop entries omit scores while keeping names and current effects intact',()=>{
+  const log=[
+    '红激光炮 · 重铸威力 0.50 → 0.85。',
+    '红激光炮 · 威力已超限至 1.20，无法再次改造。',
+    '红激光炮 · 重铸后威力 +17.5%，词条效果提升。',
+  ];
+  const html=renderVoyageLog({log});
+  assert.match(html,/红激光炮 · 重铸威力。/);
+  assert.match(html,/红激光炮 · 威力已超限，无法再次改造。/);
+  assert.ok(html.includes(log[2]));
+  assert.doesNotMatch(html,/0\.50|0\.85|1\.20/);
+  assert.equal(log[0],'红激光炮 · 重铸威力 0.50 → 0.85。');
 });
 
 test('the log escapes plain text and handles undated and empty history', () => {

@@ -22,7 +22,7 @@ export function renderWeaponBindings(state,item) {
   if(!isWeaponDefinition(CATALOG[item?.type])||!installed(item))return '';
   return `<div class="weapon-binding-controls"><div><h3>快捷开火</h3><button class="context-help" data-action="context-help" data-topic="battle" aria-label="快捷开火说明">?</button></div><div role="group" aria-label="绑定${esc(resolveItem(item).name)}快捷键">${WEAPON_KEYS.map(key=>{
     const bound=state.weaponBindings?.[key],active=bound===item.id,other=state.items.find(i=>i.id===bound);
-    return `<button type="button" data-action="bind-weapon" data-slot="${key}" data-module-id="${esc(item.id)}" aria-pressed="${active}" title="${active?'解除绑定':other?'替换'+esc(resolveItem(other).name):'绑定到'+key.toUpperCase()}">${key.toUpperCase()}${active?'<small>已绑定</small>':''}</button>`;
+    return `<button type="button" data-action="bind-weapon" data-slot="${key}" data-module-id="${esc(item.id)}" aria-pressed="${active}" data-hint="${active?'解除绑定':other?'替换'+esc(resolveItem(other).name):'绑定到'+key.toUpperCase()}">${key.toUpperCase()}${active?'<small>已绑定</small>':''}</button>`;
   }).join('')}</div></div>`;
 }
 
@@ -30,7 +30,7 @@ export function renderWeaponBindings(state,item) {
 export function renderWeaponHotbar(state) {
   const hull=HULL_TYPES[normalizeHullType(state.ship?.hullType)];
   return `<div class="weapon-hotbar" id="weapon-hotbar" role="group" aria-label="舰型能力与快捷武器 Q E R T">
-    <button type="button" id="hull-ability" class="weapon-hotkey hull-ability" data-action="activate-ability" aria-keyshortcuts="Space" title="${esc(hull.name+' · '+hull.description)}" disabled>
+    <button type="button" id="hull-ability" class="weapon-hotkey hull-ability" data-action="activate-ability" aria-keyshortcuts="Space" data-hint="${esc(hull.name+' · '+hull.description)}" disabled>
       <kbd>空格</kbd><strong>${esc(hull.abilityName)}</strong><span class="hotkey-state">就绪</span><i class="hotkey-charge" aria-hidden="true"></i>
     </button>${WEAPON_KEYS.map(key=>{
     const item=state.items.find(i=>i.id===state.weaponBindings?.[key]),def=item&&resolveItem(item),available=installed(item)&&isWeaponDefinition(def);

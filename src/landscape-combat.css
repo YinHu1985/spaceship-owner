@@ -188,7 +188,7 @@
   }
   #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) :is(
     #flight-meters,#battle-escorts,#flight-autopilot,#flight-pad,#weapon-hotbar,
-    #flight-intel,.battle-wave,.battle-score,.pause-secondary,.pause-utility,.pause-escape
+    #flight-intel,.battle-wave,.battle-score,.pause-secondary,.pause-utility,.pause-escape,.power-priority
   ) { display:none; }
   #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) #battle-bay {
     display:block;grid-area:2/3/-1/5;min-height:0;height:100%;padding:0;

@@ -1,11 +1,15 @@
 import { esc } from '../view-helpers.js';
 
-// Hide retired travel notices without rewriting old save data.
+// Hide retired travel notices and legacy roll scores without rewriting old saves.
 function visibleLogEntry(entry) {
   return String(typeof entry === 'string' ? entry : entry?.message ?? entry?.text ?? '')
     .replace('应急帆航耗费了额外一天。', '')
     .replace('港口已补满燃料，可以交易和整备。', '港口开放，可以交易和整备。')
     .replace(/与 \d+ 格燃料。/, '。')
+    .replace(/消耗 \d+ 合金[，。]/g, '')
+    .replace(/(\d+) 合金/g, '$1 运行日志')
+    .replace(/( · 重铸[^。]+) \d\.\d{2} → \d\.\d{2}。$/, '$1。')
+    .replace('已超限至 1.20，无法再次改造。', '已超限，无法再次改造。')
     .replace('，燃料已补满。', '。')
     .trim();
 }

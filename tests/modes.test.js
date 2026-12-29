@@ -25,35 +25,35 @@ test('missing legacy modes default by category without changing instance identit
 
 test('disabled modules contribute no properties or adjacency, including defense weighting and AI',()=>{
   const state=createGame(102),battery=byType(state,'battery'),reactor=byType(state,'reactor');
-  assert.equal(computeStats(state).beam,23.328);
+  assert.equal(computeStats(state).beam,12.48);
   assert.equal(setItemMode(state,battery.id,'off').ok,true);
   let stats=computeStats(state);
-  assert.equal(stats.beam,19.44);assert.equal(stats.energy,0);assert.equal(stats.regen,3.2);
+  assert.equal(stats.beam,10.4);assert.equal(stats.energy,0);assert.equal(stats.regen,4);
   assert.ok(stats.synergies.every(s=>!s.ids.includes(battery.id)));
   setItemMode(state,reactor.id,'off');stats=computeStats(state);
   assert.equal(stats.regen,0);assert.equal(stats.shield,70);assert.ok(stats.synergies.every(s=>!s.ids.includes(reactor.id)));
   const ai=byType(state,'ai_basic');assert.equal(stats.aiLevel,2);
   setItemMode(state,ai.id,'off');assert.equal(computeStats(state).aiLevel,1);
   setItemMode(state,ai.id,'on');assert.equal(computeStats(state).aiLevel,2);
-  state.items=[module('shield-high','shield_purple',1,1),module('shield-low','shield',5,4,'off')];
-  stats=computeStats(state);assert.equal(stats.shield,CATALOG.shield_purple.stats.shield);assert.equal(stats.shieldReduction,8);
+  state.items=[{...module('shield-high','shield',1,1),affixes:{guard:1}},module('shield-low','shield',5,4,'off')];
+  stats=computeStats(state);assert.equal(stats.shield,CATALOG.shield.stats.shield);assert.equal(stats.shieldReduction,8);
   setItemMode(state,'shield-high','off');stats=computeStats(state);assert.equal(stats.shield,0);assert.equal(stats.shieldReduction,0);
 });
 
 test('manual weapons remain active while off weapons retain stable descriptors without synergy',()=>{
   const state=createGame(103);state.items=state.items.filter(i=>i.type!=='ai_basic');const beam=byType(state,'beam'),initial=computeStats(state),ids=initial.weapons.map(w=>w.id);
   assert.equal(initial.installedWeaponCount,2);assert.equal(initial.autoWeaponCount,2);assert.equal(initial.manualWeaponCount,0);
-  assert.equal(initial.fireEnergyPerSecond,6.7);
+  assert.equal(initial.fireEnergyPerSecond,5.25);
   assert.equal(setItemMode(state,beam.id,'manual').ok,true);
   let stats=computeStats(state);
-  assert.equal(stats.beam,21.6);assert.equal(stats.weaponCount,2);assert.equal(stats.installedWeaponCount,2);
+  assert.equal(stats.beam,12);assert.equal(stats.weaponCount,2);assert.equal(stats.installedWeaponCount,2);
   assert.equal(stats.autoWeaponCount,1);assert.equal(stats.manualWeaponCount,1);assert.equal(stats.fireEnergyPerSecond,2.5);
-  assert.equal(stats.weapons.find(w=>w.id===beam.id).damage,21.6);assert.equal(stats.weapons.find(w=>w.id===beam.id).mode,'manual');
+  assert.equal(stats.weapons.find(w=>w.id===beam.id).damage,12);assert.equal(stats.weapons.find(w=>w.id===beam.id).mode,'manual');
   assert.ok(stats.synergies.some(s=>s.ids.includes(beam.id)));
   setItemMode(state,beam.id,'off');stats=computeStats(state);
   assert.equal(stats.beam,0);assert.equal(stats.weaponCount,1);assert.equal(stats.installedWeaponCount,2);assert.equal(stats.manualWeaponCount,0);
   assert.deepEqual(stats.weapons.map(w=>w.id),ids);
-  assert.deepEqual(stats.weapons.find(w=>w.id===beam.id),{id:beam.id,type:'beam',family:'beam',mode:'off',attackType:'beam',damage:18,interval:.25,energyCost:1.05});
+  assert.deepEqual(stats.weapons.find(w=>w.id===beam.id),{id:beam.id,type:'beam',family:'beam',mode:'off',...CATALOG.beam.weapon,damage:10});
   assert.ok(stats.synergies.every(s=>!s.ids.includes(beam.id)));
   setItemMode(state,beam.id,'auto');assert.deepEqual(computeStats(state),initial);
 });

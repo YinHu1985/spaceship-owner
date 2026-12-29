@@ -67,23 +67,43 @@ test('one trade panel holds both cargo and a read-only installed grid without in
   assert.equal(saves.length, writes);
 });
 
-test('trade comparison respects instance refits, cross-tier families, pins and missing matches', () => {
+test('trade comparison respects refits, rolled affixes, different models, pins and missing matches', () => {
   const { state } = fixture();
   const gun = state.items.find(item => item.type === 'beam');
   const shield = state.items.find(item => item.type === 'shield');
   gun.enhancements = { power: 1 };
   gun.mode = 'off';
-  const compare = (type, pinned = null) => tradeComparison(state, { pinned }, { type, id: 'stock' });
-  const result = compare('beam_green');
+  const compare = (type, pinned = null, affixes = {}) => tradeComparison(state, { pinned }, { type, id: 'stock', affixes });
+  const result = compare('beam_twin', null, {power:.8,rate:.3});
   assert.equal(result.matchId, gun.id);
   assert.match(result.html, /改造 1/);
-  assert.match(result.html, /光束火力 \+19\.44/);
+  assert.match(result.html, /光束伤害<\/dt><dd><b class="gear-gain">10\.8<\/b>/);
+  assert.doesNotMatch(result.html, /含邻接|gear-roll-value|gear-prior/);
+  assert.match(result.html, /蓝色 · 3 格/);
+  assert.match(result.html, /威力 \+28%/);
+  assert.match(result.html, /射速 \+7\.5%/);
   assert.match(result.html, /关闭/);
-  assert.equal(compare('beam_green', shield.id).matchId, shield.id);
+  assert.equal(compare('beam_twin', shield.id).matchId, shield.id);
   assert.match(compare('missile').html, /未装备同类物品/);
   assert.match(compare('ai_tactical').html, /同类舰装/);
   state.items = G.getCargoItems(state);
   assert.match(compare('beam', gun.id).html, /主格仓为空/);
+});
+
+test('staging a rolled model keeps the quality color and bonus text from the shop grid', () => {
+  const {state, ui} = fixture();
+  const owner = getCommercialNpcs(state).find(n => n.stockRule === 'standard');
+  const beam = G.getShop(state, owner.id).find(i => i.type === 'beam');
+  beam.affixes = {power:.8,rate:.3};
+  Object.assign(ui, {page:'trade', npcId:owner.id, facility:'shop'});
+  const offered = renderTradePage({state,ui});
+  assert.ok(offered.includes(owner.stockLabel));
+  assert.match(offered,/红激光炮，蓝色，购入，[^"<>]*2 格，词条加成，威力 \+28%/);
+  assert.doesNotMatch(offered,/\stitle=/);
+  ui.buy = [beam.id];
+  const staged = renderTradePage({state,ui}).match(/<button type="button" class="offer-item[^]*?<\/button>/)[0];
+  assert.ok(staged.includes(G.RARITIES.blue.color));
+  assert.match(staged, /威力 \+28%/);
 });
 
 test('returning from a conversation keeps the open exchange and comparing requires an empty offer', () => {
@@ -174,23 +194,38 @@ test('failed trade actions preserve the staged selection and do not persist a pa
   assert.equal(JSON.stringify(state), before);
 });
 
-test('workshop actions save the upgrade, then deposit recovery without a second prompt or command', () => {
+test('workshop actions save only paid rerolls, then deposit recovery without a second prompt or command', () => {
   const state = G.createGame(42);
   state.items = [];
-  const item = createOwnedItem(state, 'cannon');
+  const item = createOwnedItem(state, 'cannon', null, null, 0, {affixes:{power:.8,rate:.6}});
   state.items.push(item);
-  const costs = getRefitInfo(state, item.id).tracks.find(track => track.id === 'power').costs;
-  for (const cost of costs) for (let i = 0; i < cost.count; i++) state.items.push(createOwnedItem(state, cost.type));
+  const costs = getRefitInfo(state, item.id).rerolls[0].costs;
+  state.scrap=15;
+  for (const cost of costs) state[cost.type] = cost.count;
   assert.equal(G.autoArrangeCargo(state).ok, true);
   const f = fixture(state);
-  f.ui.refitSelected = item.id;
-  f.actions['refit-enhance'](button({ moduleId: item.id, track: 'power' }));
+  Object.assign(f.ui,{ page:'refit', refitSelected:item.id });
+  const reroll = () => f.actions['refit-reroll'](button({ moduleId: item.id, key: 'power' }));
+  f.ui.refitBatch = [];
+  reroll();
+  f.ui.refitBatch = null;
+  f.actions['refit-reroll'](button({ moduleId: 'other', key:'power' }));
+  assert.equal(f.accepted.length,0);
+  reroll();
   assert.equal(f.accepted.at(-1).result.ok, true);
   assert.equal(f.accepted.at(-1).receipt, null, 'spending materials is not income');
-  assert.deepEqual(item.enhancements, { power: 1 });
+  assert.equal(item.refit.rollCount, 1);
+  assert.equal(item.affixes.rate,.6);
+  assert.equal(state.credits,0);
+  assert.equal(state.scrap,15);
   assert.deepEqual(state.items, [item]);
   assert.equal(G.validateState(f.saves.at(-1)), true);
-  assert.deepEqual(f.saves.at(-1).items[0].enhancements, { power: 1 });
+  assert.deepEqual(f.saves.at(-1).items[0], item);
+  const paid = structuredClone(state);
+  reroll();
+  assert.equal(f.accepted.at(-1).result.ok,false);
+  assert.deepEqual(state,paid);
+  assert.equal(f.saves.length,1);
 
   f.ui.modal = 'refit-dismantle-modal';
   f.actions['refit-dismantle-confirm'](button({ moduleId: item.id }));

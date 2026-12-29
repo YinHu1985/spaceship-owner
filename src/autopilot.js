@@ -102,9 +102,12 @@ function threatAlongRoute(route, threat, radius, horizon, isEnemy = false) {
   const collisionPenalty = closest < collision ? (1 - closest / collision) * (isEnemy ? 1400 : 750) + (isEnemy ? 260 : 180) : 0;
   return (nearPenalty + collisionPenalty) * immediate;
 }
-function riskFor(route, bullets, enemies, horizon, level) {
+function riskFor(route, bullets, enemies, horizon, level, missileHitRadius) {
   let risk = 0;
-  for (const b of bullets) risk += threatAlongRoute(route, b, (b.barrage?5:12) + (b.r || 4) + (level >= 3 ? 9 : 5), horizon);
+  for (const b of bullets) {
+    const radius=b.barrage?5:b.type==='missile'?missileHitRadius:12;
+    risk+=threatAlongRoute(route,b,radius+(b.r||4)+(level>=3?9:5),horizon);
+  }
   for (const e of enemies) {
     if (e.dead || e.surface || e.y < -50) continue;
     risk += threatAlongRoute(route, { x: e.x, y: e.y, vx: 0, vy: e.boss ? 0 : e.speed || 0 }, (e.r || 18) + 18, horizon, true);
@@ -118,9 +121,16 @@ function attackLine(player, target, weapons, width, station) {
   let bestX, cost = Infinity, bayIndex = 0, independent = false;
   for (const w of weapons) {
     const wing = isDrone(w);
-    const offset = wing ? droneLane(bayIndex++) : 0;
+    let offset = wing ? droneLane(bayIndex) : 0;
+    if(wing)bayIndex+=w.droneCount||1;
     if (w.mode === 'off' || w.mode === 'manual' || w.attackType === 'missile' || w.behavior === 'emp') continue;
-    if (!wing) return target.x;
+    if (!wing) {
+      if(w.beamSpacing && (target.coreRadius??target.r) < w.beamSpacing / 2)
+        return target.x + Math.sign(player.x-target.x || 1) * w.beamSpacing / 2;
+      return target.x;
+    }
+    if(w.model==='drone_pair')offset=player.x>target.x?-110:110;
+    if(w.model==='drone_sniper'||w.model==='drone_bomber')offset=0;
     // Reserve its original bay index but let the detached drone do the aiming.
     if (w.autonomous) { independent = true; continue; }
     const x = clamp(target.x - offset, 35, width - 35);
@@ -130,8 +140,39 @@ function attackLine(player, target, weapons, width, station) {
   return bestX ?? (independent ? station?.x ?? player.x : target.x);
 }
 
-function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station) {
-  const desired = { x: aimX, y: station?.y ?? height * .84 };
+// Close until most of the battery can actually reach the mark. A small
+// filler gun does not force a stand-off fleet into point-blank combat.
+// In particular, a single missile tube never holds a beam out of range
+// against a flagship whose point defense can stop every isolated launch.
+function attackDistance(weapons,enemy) {
+  let total=0;
+  const ranges=[];
+  for(const w of weapons){
+    if(!w.range||w.mode==='off'||w.mode==='manual'||w.behavior==='emp')continue;
+    let distance=w.range;
+    if(w.autonomous)distance=w.droneSeekRadius||w.range;
+    else if(w.model==='drone_bomber')distance+=140;
+    else if(w.model==='drone_sniper')distance-=56;
+    else if(w.loiterTime)distance=Math.min(w.range,200+w.seekRadius*.8);
+    if(w.launchMode==='side')distance*=.72;
+    const guided=w.attackType==='missile';
+    const weight=(w.damage||1)*(w.projectileCount||w.clusterCount||1)/(w.interval||1);
+    const exposed=Math.max(0,(enemy.interceptRange||0)-(w.splitRange||0))/(w.projectileSpeed||340);
+    const stopped=guided&&!w.projectileCount&&enemy.interceptDps*exposed>=w.missileHp;
+    const output=stopped?weight*.2:weight;
+    total+=output;
+    ranges.push({distance,output});
+  }
+  let available=0;
+  for(const {distance,output} of ranges.sort((a,b)=>b.distance-a.distance)){
+    available+=output;
+    if(available>=total*.8)return distance*.88+24;
+  }
+  return Infinity;
+}
+
+function assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, cruiseY) {
+  const desired = { x: aimX, y: cruiseY };
   let dx = clamp(desired.x - player.x, -100, 100), dy = clamp(desired.y - player.y, -50, 50);
   let evading = false;
   const awareness = testAutopilot ? 112 : 82;
@@ -156,11 +197,11 @@ function assistance(player, target, bullets, enemies, speed, width, height, test
     dy += ry / Math.max(1, distance) * 100;
   }
   const goal = within(approach(player, { x: player.x + dx, y: player.y + dy }, speed * .36), width, height);
-  return { ...goal, decision: evading ? '辅助驾驶 · 局部避弹' : target ? '辅助驾驶 · 对齐目标' : '辅助驾驶 · 保持巡航', target: target ? { x: target.x, y: target.y } : null, path: [goal] };
+  return { ...goal, evading, decision: evading ? '辅助驾驶 · 局部避弹' : target ? '辅助驾驶 · 对齐目标' : '辅助驾驶 · 保持巡航', target: target ? { x: target.x, y: target.y } : null, path: [goal] };
 }
 
 /** Selects a bounded movement goal from current observations. No input is mutated. */
-export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, width = COMBAT_WIDTH, height = COMBAT_HEIGHT, station = null, previous = null, testAutopilot = false } = {}) {
+export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, missileHitRadius = 12, width = COMBAT_WIDTH, height = COMBAT_HEIGHT, station = null, previous = null, testAutopilot = false } = {}) {
   testAutopilot = testAutopilot === true;
   level = clamp(Math.floor(level || 0), 0, 3);
   speed = Math.max(1, Number(speed) || 260);
@@ -178,8 +219,9 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   }
 
   const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width, station);
-  const cruiseY = station?.y ?? height * .82;
-  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, station);
+  let cruiseY = station?.y ?? height * (level===1?.84:.82);
+  if(target)cruiseY=Math.min(cruiseY,target.y+attackDistance(stats.weapons||[],target));
+  if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, cruiseY);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
   const threats = relevantBullets(bullets, player, horizon, speed, testAutopilot ? 64 : level === 3 ? 8 : 5);
   const relevantEnemies = enemies.filter(e => !e.dead && !e.surface && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
@@ -219,7 +261,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   for (const candidate of candidates) {
     const route = routeFor(player, candidate.first, candidate.second, speed, horizon);
     const end = route[route.length - 1];
-    const risk = riskFor(route, threats, relevantEnemies, horizon, level);
+    const risk = riskFor(route, threats, relevantEnemies, horizon, level, missileHitRadius);
     const alignment = Math.abs(end.x - desired.x) * .14 + Math.abs(end.y - desired.y) * .18;
     const edge = Math.max(0, 70 - end.x) * .9 + Math.max(0, end.x - width + 70) * .9 + Math.max(0, end.y - height + 95) * .7;
     const lengthCost = length(candidate.first.x - player.x, candidate.first.y - player.y) * .008;
@@ -228,10 +270,10 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     if (score < bestScore) { bestScore = score; best = { ...candidate, risk, route }; }
   }
   const baseline = routeFor(player, player, null, speed, horizon);
-  const stayingRisk = riskFor(baseline, threats, relevantEnemies, horizon, level);
+  const stayingRisk = riskFor(baseline, threats, relevantEnemies, horizon, level, missileHitRadius);
   const evading = stayingRisk > 15 || best.risk > 8;
   const decision = level === 3
     ? evading ? '预测规划 · 绕开危险弹道' : seekingPickup ? '预测规划 · 安全回收补给' : target ? '预测规划 · 选择有效火力目标' : '预测规划 · 巡航扫描'
     : evading ? '战术规避 · 预判来袭弹道' : target ? '战术规避 · 保持攻击航线' : '战术规避 · 保持安全航线';
-  return { ...best.first, decision, target: target ? { x: target.x, y: target.y } : null, path: best.route.slice(1).filter((point, i, points) => !i || point.x !== points[i - 1].x || point.y !== points[i - 1].y).map(({ x, y }) => ({ x, y })) };
+  return { ...best.first, evading, decision, target: target ? { x: target.x, y: target.y } : null, path: best.route.slice(1).filter((point, i, points) => !i || point.x !== points[i - 1].x || point.y !== points[i - 1].y).map(({ x, y }) => ({ x, y })) };
 }

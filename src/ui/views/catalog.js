@@ -1,19 +1,27 @@
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { CATALOG, RARITIES } from '../../catalog.js';
 import { COMMODITY_CATEGORIES, STATION_TYPES } from '../../location-profiles.js';
-import { resolveItem } from '../../equipment.js';
+import { scoreRange } from '../../affixes.js';
+import { resolveItem, qualityPriceMultiplier } from '../../equipment.js';
 import { icon, moduleArt } from '../../art.js';
 import { esc, fmt, pageHead, rarityStyle, rarityBadge } from '../view-helpers.js';
-import { equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
+import { affixLabel, affixPoolText, equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
+import { renderEquipmentStats } from './equipment-stats.js';
 import { renderSlotFootprint } from '../../slot-grid.js';
 import { serviceReturn } from '../../docking-ui.js';
 import { renderEnemyGuide } from '../../enemy-guide.js';
 
 export function renderCatalogShape(shape){return renderSlotFootprint(shape,{label:`${shape.length} 格占用形状`,className:'catalog-shape'});}
 
+/** Template limits are distinct from rolled affixes, even in an instance's help dialog. */
+export function renderAffixLimits(item) {
+ if(!item.affixPool?.length)return '';
+ return `<div class="gear-limits"><strong>候选词条上限</strong>${item.affixPool.map(key=>`<span>${esc(affixLabel(item,key,1))}</span>`).join('')}</div>`;
+}
+
 function catalogFields(key, item) {
  if (item.category !== 'commodity') return {
-   label:categoryNames[item.category], effect:equipmentEffect(resolveItem(key)), note:item.synergy,
+   label:categoryNames[item.category], effect:item.cargoOnly?equipmentEffect(item):'', note:item.synergy,
  };
  const ports = Object.values(STATION_TYPES);
  const producer = ports.find(port => port.specialties.includes(key));
@@ -25,17 +33,22 @@ function catalogFields(key, item) {
  };
 }
 
-const visibleItems = Object.entries(CATALOG).filter(([,item]) => !item.legacy);
+const ordinaryColors=Object.entries(RARITIES).filter(([key])=>scoreRange(key)).map(([,grade])=>grade.label+' '+grade.name).join(' ');
+const visibleItems = Object.entries(CATALOG).filter(([,item]) => !item.legacy&&!item.hullPart);
 
 export function catalogEntries(ui){
  const query=ui.catalogQuery.trim().toLowerCase();
+ const band=scoreRange(ui.catalogRarity);
  return visibleItems.filter(([key, item]) => {
    if (ui.catalogCategory !== 'all' && item.category !== ui.catalogCategory) return false;
-   if (ui.catalogRarity !== 'all' && item.rarity !== ui.catalogRarity) return false;
+   if (ui.catalogRarity !== 'all' && (item.affixPool?.length ? !band : item.rarity!==ui.catalogRarity)) return false;
    if (!query) return true;
    const rarity = RARITIES[item.rarity], fields = catalogFields(key,item);
-   return [item.name, item.description, item.synergy, categoryNames[item.category], rarity.label,
-     rarity.name, fields.label, fields.effect, fields.note].join(' ').toLowerCase().includes(query);
+   const limits=item.affixPool?.length?'候选词条上限 '+affixPoolText(item,{limits:true}):'';
+   const keywords=item.affixPool?.includes('crossGuard')?'交叉减伤':'';
+   const stats=item.cargoOnly?'':'主属性 '+equipmentEffect(resolveItem(key));
+   return [item.name, keywords, stats, limits, item.description, item.synergy, categoryNames[item.category], rarity.label,
+     rarity.name, item.affixPool?.length?ordinaryColors:'', fields.label, fields.effect, fields.note].join(' ').toLowerCase().includes(query);
  });
 
 }
@@ -44,13 +57,17 @@ export function renderCatalogRows({ui,items=catalogEntries(ui)}){
  if(!items.length)return '<tr><td colspan="5" class="catalog-empty">没有符合条件的物品，换个名称、稀有度或分类试试。</td></tr>';
  return items.map(([key,d])=>{
    const fields = catalogFields(key,d);
-   return `<tr style="${rarityStyle(key)}">
-     <td><div class="catalog-name"><span class="catalog-art rarity-surface" style="${rarityStyle(key)}">${moduleArt(key)}</span>
-       <div><strong>${esc(d.name)}</strong><small>${esc(fields.label)}</small>${rarityBadge(key)}</div></div></td>
+   const band=d.affixPool?.length&&scoreRange(ui?.catalogRarity);
+   const grade=band?{rarity:ui.catalogRarity}:key;
+   const price=band?.[1]?band.map(n=>fmt(Math.round(d.price*qualityPriceMultiplier(n/100)))).join('–'):fmt(d.price);
+   return `<tr style="${rarityStyle(grade)}">
+     <td><div class="catalog-name"><span class="catalog-art rarity-surface" style="${rarityStyle(grade)}">${moduleArt(key)}</span>
+       <div><strong>${esc(d.name)}</strong><small>${esc(fields.label)}</small>${d.affixPool?.length&&!band?'<small class="rarity-badge">白至橙</small>':rarityBadge(grade)}</div></div>
+       ${d.cargoOnly?'':`<p class="catalog-description">${esc(d.description)}</p>`}</td>
      <td><div class="catalog-footprint">${renderCatalogShape(d.shape)}<span>${d.shape.length} 格</span></div></td>
-     <td class="catalog-price">${fmt(d.price)}${d.untradeable?'<small class="special-item-tag">赠送 · 不可出售</small>':d.rarity==='red'?`<small class="reserved-label">${key==='beam_red'?'最终目标奖励':'暂未开放获取'}</small>`:''}</td>
-     <td class="catalog-effect"><strong>${esc(fields.effect)}</strong></td>
-     <td class="catalog-synergy">${esc(fields.note)}</td></tr>`;
+     <td class="catalog-price">${price}${d.untradeable?'<small class="special-item-tag">赠送 · 不可出售</small>':d.rarity==='red'?`<small class="reserved-label">${key==='beam_red'?'最终目标奖励':'暂未开放获取'}</small>`:''}</td>
+     <td class="catalog-effect">${d.cargoOnly?`<strong>${esc(fields.effect)}</strong>`:renderEquipmentStats(resolveItem(key),{showAffixes:false,compact:true})}</td>
+     <td class="catalog-synergy">${esc(fields.note)}${renderAffixLimits(d)}</td></tr>`;
  }).join('');
 }
 
@@ -59,5 +76,5 @@ export function renderCatalogTabs({ui}){return `${serviceReturn(ui)}<div class="
 export function renderCatalogPage({ui}){
  if(ui.catalogTab==='enemies')return `${pageHead(ui,'ENEMY DATABASE','敌舰图鉴','',renderCatalogTabs({ui}))}<section class="panel enemy-catalog-panel" id="enemy-catalog">${renderEnemyGuide(ui.enemyRank,{embedded:true})}</section>`;
  const items=catalogEntries(ui);
- return `${pageHead(ui,'MODULE DATABASE','装备图鉴','',`${renderCatalogTabs({ui})}<span class="catalog-count">${visibleItems.length}<small>种物品已收录</small></span>`)}<section class="panel catalog-panel"><div class="catalog-toolbar"><div class="catalog-categories">${[['all','全部'],...Object.entries(categoryNames)].map(([key,label])=>`<button data-action="catalog-category" data-category="${key}" aria-pressed="${ui.catalogCategory===key}">${label}</button>`).join('')}</div><label class="catalog-search">${icon('scan',17)}<input id="catalog-search" type="search" placeholder="搜索名称、效果或港口" aria-label="搜索物品" value="${esc(ui.catalogQuery)}"></label></div><div class="rarity-filters" aria-label="按稀有度筛选"><button data-action="catalog-rarity" data-rarity="all" aria-pressed="${ui.catalogRarity==='all'}">全部稀有度</button>${Object.entries(RARITIES).map(([key,r])=>`<button data-action="catalog-rarity" data-rarity="${key}" aria-pressed="${ui.catalogRarity===key}" style="--rarity-color:${r.color};--rarity-bg:${r.bg}"><i></i>${r.label} · ${r.name}</button>`).join('')}<span id="catalog-result-count" role="status">${items.length} 件</span></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th scope="col">物品 / 稀有度</th><th scope="col">占格形状</th><th scope="col">基础价格</th><th scope="col">${ui.catalogCategory==='commodity'?'供应港口':'装配效果 / 供应'}</th><th scope="col">${ui.catalogCategory==='commodity'?'需求港口':'相邻协同 / 收购'}</th></tr></thead><tbody id="catalog-rows">${renderCatalogRows({ui,items})}</tbody></table></div></section>`;
+ return `${pageHead(ui,'MODULE DATABASE','装备图鉴','',`${renderCatalogTabs({ui})}<span class="catalog-count">${visibleItems.length}<small>种物品已收录</small></span>`)}<section class="panel catalog-panel"><div class="catalog-toolbar"><div class="catalog-categories">${[['all','全部'],...Object.entries(categoryNames)].map(([key,label])=>`<button data-action="catalog-category" data-category="${key}" aria-pressed="${ui.catalogCategory===key}">${label}</button>`).join('')}</div><label class="catalog-search">${icon('scan',17)}<input id="catalog-search" type="search" placeholder="搜索名称、效果或港口" aria-label="搜索物品" value="${esc(ui.catalogQuery)}"></label></div><div class="rarity-filters" aria-label="按稀有度筛选"><button data-action="catalog-rarity" data-rarity="all" aria-pressed="${ui.catalogRarity==='all'}">全部稀有度</button>${Object.entries(RARITIES).map(([key,r])=>`<button data-action="catalog-rarity" data-rarity="${key}" aria-pressed="${ui.catalogRarity===key}" style="--rarity-color:${r.color};--rarity-bg:${r.bg}"><i></i>${r.label} · ${r.name}</button>`).join('')}<span id="catalog-result-count" role="status">${items.length} 件</span></div><div class="catalog-table-wrap"><table class="catalog-table"><thead><tr><th scope="col">物品 / 稀有度</th><th scope="col">占格形状</th><th scope="col">${scoreRange(ui.catalogRarity)?.[1]?'该品质标价':'基础价格'}</th><th scope="col">${ui.catalogCategory==='commodity'?'供应港口':'装配效果 / 供应'}</th><th scope="col">${ui.catalogCategory==='commodity'?'需求港口':'协同与词条 / 收购'}</th></tr></thead><tbody id="catalog-rows">${renderCatalogRows({ui,items})}</tbody></table></div></section>`;
 }

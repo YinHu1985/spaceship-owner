@@ -3,10 +3,10 @@
 import { CATALOG } from './catalog.js';
 import { EVENT_CATALOG } from './event-catalog.js';
 import { canAllocateItems, createOwnedItem } from './item-instances.js';
-import { rollLoot } from './loot-rules.js';
+import { isLootType, rollLoot, rollLootAffixes } from './loot-rules.js';
 import { rng } from './random.js';
 import { computeStats } from './ship-stats.js';
-import { bad, good, log, queueLoot } from './state-events.js';
+import { bad, good, log, queueLoot, operationLogGain } from './state-events.js';
 
 function selectEvent(source, catalog) {
   const { trigger, node, facility, npc, key } = source;
@@ -23,26 +23,33 @@ function selectEvent(source, catalog) {
 function quote(state, option, source) {
   const { cost = {}, items = [], credits = 0, scrap = 0 } = option;
   const choice = { ...option };
+  if (scrap) choice.scrap = operationLogGain(state, scrap);
   if (option.repair) choice.repair = Math.max(0, Math.min(option.repair, computeStats(state).maxHull - state.hull));
   if (option.battle && !source.startBattle) choice.disabledReason = '此处无法迎战';
   else if (option.repair && !choice.repair) choice.disabledReason = '舰体耐久已满';
   else if (state.credits < (cost.credits || 0)) choice.disabledReason = '信用点不足';
-  else if (state.scrap < (cost.scrap || 0)) choice.disabledReason = '合金不足';
-  else if (state.credits + credits - (cost.credits || 0) > 1e12 || state.scrap + scrap - (cost.scrap || 0) > 1e12)
+  else if (state.credits + credits - (cost.credits || 0) > 1e12)
     choice.disabledReason = '资源已达存储上限';
-  else if (items.length && (!canAllocateItems(state,items.length) || items.some(type => !Object.hasOwn(CATALOG,type))))
+  else if (items.length && (!canAllocateItems(state,items.length) || !items.every(isLootType)))
     choice.disabledReason = '无法创建物品实例';
+  if (items.length) {
+    // A preview and its settlement are rebuilt separately from the same seed.
+    choice.itemRolls = items.map((type, index) => {
+      const random = rng(`${source.key}:${option.id || 'automatic'}:${index}:${type}:affixes`);
+      return {type, affixes:rollLootAffixes(type, random, {source:'salvage', difficulty:source.difficulty})};
+    });
+  }
   return choice;
 }
 
 function describeResources({credits, scrap, items = []}) {
-  return [credits && `${credits} 信用点`, scrap && `${scrap} 合金`, ...items.map(type => CATALOG[type].name)]
+  return [credits && `${credits} 信用点`, scrap && `${scrap} 运行日志`, ...items.map(type => CATALOG[type].name)]
     .filter(Boolean).join('、');
 }
 
 function settle(state, source, title, option) {
   if (option.disabledReason) return bad(option.disabledReason);
-  const { cost = {}, items = [], credits = 0, scrap = 0, repair = 0, outcome = '' } = option;
+  const { cost = {}, itemRolls = [], credits = 0, scrap = 0, repair = 0, outcome = '' } = option;
   const location = `${source.node.name} · ${option.label || title}`;
   if (option.battle) {
     const encounter = source.startBattle({title, outcome});
@@ -51,11 +58,11 @@ function settle(state, source, title, option) {
     return good(message, {encounter});
   }
 
-  const loot = items.map(type => queueLoot(state, createOwnedItem(state,type)));
+  const loot = itemRolls.map(item => queueLoot(state, createOwnedItem(state, item.type, null, null, 0, item)));
   state.credits += credits - (cost.credits || 0);
-  state.scrap += scrap - (cost.scrap || 0);
+  state.scrap += scrap;
   state.hull += repair;
-  const paid = describeResources(cost), gained = describeResources(option);
+  const paid = describeResources({credits:cost.credits}), gained = describeResources(option);
   const changes = [paid && `消耗 ${paid}`, repair && `修复舰体 ${Number(repair.toFixed(2))} 点`].filter(Boolean);
   const summary = changes.length ? changes.join('，') + '。' : '';
   const message = `${location}。${outcome}${summary}${gained ? '获得 ' + gained + '。' : ''}`;

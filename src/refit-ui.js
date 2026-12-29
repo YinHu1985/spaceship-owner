@@ -1,7 +1,8 @@
 /** Equipment workbench presentation. Selecting a cargo tile never moves its item. */
 import { CATALOG } from './catalog.js';
 import { getCargoItems, getCargoSize, cargoShape as getShape } from './cargo.js';
-import { itemDisplayName, itemCategoryLabel, itemRarity, itemRarityStyle as qualityStyle } from './item-presentation.js';
+import { affixLabel, itemDisplayName, itemCategoryLabel, itemRarity, itemRarityStyle as qualityStyle } from './item-presentation.js';
+import { gearPreview, renderAffixSummary, renderEquipmentStats } from './ui/views/equipment-stats.js';
 import { icon, moduleArt } from './art.js';
 import { renderCargoGrid } from './cargo-ui.js';
 import { getShipLoadout } from './ship-management.js';
@@ -10,7 +11,6 @@ import { canDismantle, getRefitInfo, materialCounts } from './refit.js';
 import { button, esc } from './ui/view-helpers.js';
 
 const number=value=>Number((Number(value)||0).toFixed(4)).toLocaleString('zh-CN',{maximumFractionDigits:4});
-const statNames={beam:'单次光束伤害',kinetic:'单次实弹伤害',missile:'单次制导伤害',energy:'储能容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',antiAir:'拦截处理量',speed:'推进性能',armorReduction:'实弹固定减伤',shieldReduction:'光束固定减伤',antiAirReduction:'制导固定减伤'};
 
 function materialLedger(counts){
   const rows=Object.entries(counts).map(([type,count])=>{
@@ -25,32 +25,72 @@ function materialLedger(counts){
   </section>`;
 }
 
-function itemMetrics(item){
-  const rows=Object.entries(item.stats||{}).filter(([key])=>Object.hasOwn(statNames,key)).map(([key,value])=>[statNames[key],number(value)]);
-  if(item.weapon){
-    rows.push(['单次冷却',`${number(item.weapon.interval)} 秒`]);
-    rows.push(['单次耗能',number(item.weapon.energyCost)]);
-    if(item.weapon.energyCost>0&&item.weapon.interval>0)rows.push(['持续开火耗能',`${number(item.weapon.energyCost/item.weapon.interval)} / 秒`]);
-  }
-  return rows.length?`<dl class="refit-current-stats">${rows.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:'';
+const blocked=reason=>reason?`<p class="refit-blocked">${esc(reason)}</p>`:'';
+const target=(id,key)=>`data-module-id="${esc(id)}" data-key="${esc(key)}"`;
+
+function costsList(costs,caption='消耗'){
+  if(!costs.length)return '';
+  return `<div class="refit-costs"><span>${caption} · 持有 / 所需</span><ul>${costs.map(cost=>
+    `<li class="${cost.owned<cost.count?'is-short':''}"><span>${esc(cost.name)}</span><b>${number(cost.owned)} <i>/ ${number(cost.count)}</i></b></li>`
+  ).join('')}</ul></div>`;
 }
 
-function trackCard(track,itemId){
-  const maxed=track.level>=track.maxLevel;
-  const changes=(track.changes||[]).map(change=>{
-    const delta=change.after-change.before,better=change.lowerBetter?delta<0:delta>0;
-    return `<div class="refit-change"><span>${esc(change.label)}</span><span class="refit-change-values"><i>${number(change.before)}${esc(change.unit)}</i><span aria-hidden="true">→</span><b class="${delta===0?'':better?'is-better':'is-costlier'}">${number(change.after)}${esc(change.unit)}</b></span></div>`;
+function rerollPanel({item,rerolls,eligible,reason}){
+  // Explain the cap once and mark affected rows when limits differ.
+  const commonReason=rerolls.every(row=>row.reason===rerolls[0].reason)?rerolls[0].reason:'';
+  const limitedCount=rerolls.filter(row=>row.limited).length;
+  const rows=rerolls.map(({key,value,limited,ok,reason:rowReason})=>{
+    const effect=esc(affixLabel(item,key,value));
+    const status=value===1?'满变':value>1?'超限':'';
+    return `<li>
+      <div><strong${status?' class="is-perfect"':''}>${effect}</strong>${status?`<span>${status}</span>`:''}
+        ${limited&&limitedCount<rerolls.length?'<span class="refit-roll-warning">受品质限制</span>':''}</div>
+      ${eligible?`${button('refit-reroll','重铸','','primary',`${target(item.id,key)} aria-label="重铸${effect}" ${limited?'aria-describedby="refit-roll-warning"':''} ${ok?'':'disabled'}`)}
+      ${!commonReason?blocked(rowReason):''}`:''}
+    </li>`;
   }).join('');
-  const costs=(track.costs||[]).map(cost=>`<li class="${cost.owned<cost.count?'is-short':''}"><span>${esc(cost.name||CATALOG[cost.type]?.name||cost.type)}</span><b>${number(cost.owned)} <i>/ ${number(cost.count)}</i></b></li>`).join('');
-  return `<section class="refit-track${maxed?' is-maxed':''}">
-    <header><h3>${esc(track.label)}</h3><span>${track.level} <i>/ ${track.maxLevel}</i></span></header>
-    <div class="refit-track-levels" aria-label="${esc(track.label)} ${track.level} 级，最高 ${track.maxLevel} 级">${Array.from({length:track.maxLevel},(_,i)=>`<i class="${i<track.level?'filled':''}"></i>`).join('')}</div>
-    <button type="button" class="btn primary wide" data-action="refit-enhance" data-module-id="${esc(itemId)}" data-track="${esc(track.id)}" ${track.ok&&!maxed?'':'disabled'}>${icon('upgrade',16)}${maxed?'已达上限':`强化至 ${track.level+1} 级`}</button>
-    ${track.description?`<p class="refit-track-description">${esc(track.description)}</p>`:''}
-    <div class="refit-changes">${maxed?'<p class="refit-track-complete">已完成此项改造</p>':changes}</div>
-    ${!maxed?`<div class="refit-costs"><span>材料 · 持有 / 所需</span><ul>${costs}</ul></div>`:''}
-    ${!track.ok&&!maxed&&track.reason?`<p class="refit-blocked" role="status">${esc(track.reason)}</p>`:''}
+  return `<section class="refit-track refit-rolls">
+    <header><h3>词条加成</h3></header>
+    ${eligible?'<p class="refit-track-description">只重铸所选词条，<strong>结果可能降低</strong>，品质不变。</p>':''}
+    ${limitedCount?'<p class="refit-track-description" id="refit-roll-warning"><strong>装备已经逼近该品质的强化上限，重铸可能无法取得最好的结果。</strong></p>':''}
+    <ul class="refit-roll-list">${rows}</ul>
+    ${eligible?costsList(rerolls[0].costs,'每次重铸'):''}
+    ${blocked(reason||commonReason)}
   </section>`;
+}
+
+function promotionPanel({item,promotion}){
+  const {after,costs,ok,reason}=promotion;
+  const next=after&&itemRarity(after);
+  return `<section class="refit-track">
+    <header><h3>提升品质</h3>${next?`<span>${itemRarity(item).label} → <b style="color:${next.color}">${next.label}</b></span>`:''}</header>
+    ${next?`<p class="refit-track-description">提高装备的强化上限，保留原有词条和数值。每件限升一次。升品后每次重铸需 ${number(promotion.rerollCredits)} 信用点。${after.rarity==='purple'?'超限将改用奇点晶核。':''}</p>
+    ${costsList(costs)}`:''}${blocked(reason)}
+    ${button('refit-promote',next?'升至'+next.label:'无法升品','upgrade','primary wide',`data-module-id="${esc(item.id)}" ${ok?'':'disabled'}`)}
+  </section>`;
+}
+
+const limitEffect=({key,after})=>`超限后 · <span class="refit-effect-gain">${esc(affixLabel(after,key,after.affixes[key]))}</span>`;
+
+function overlimitPanel({item,overlimits}){
+  const full=overlimits.filter(row=>row.after);
+  const option=full[0]||overlimits[0];
+  return `<section class="refit-track">
+    <header><h3>超限改装</h3></header>
+    <p class="refit-track-description">选一条满变词条突破上限。品质不变，<strong>整件装备无法再改造</strong>。</p>
+    ${costsList(option.costs)}${blocked(option.reason)}
+    ${full.map(row=>button('refit-overlimit',limitEffect(row),'','wide subtle',`${target(item.id,row.key)} aria-haspopup="dialog" ${row.ok?'':'disabled'}`)).join('')||'<button class="btn wide subtle" disabled>需要满变词条</button>'}
+  </section>`;
+}
+
+export function renderOverlimitReview({item},option){
+  return `<div class="eyebrow">WORKSHOP / OVERLIMIT</div><h2>确认超限改装？</h2>
+    <h3>${esc(itemDisplayName(item))} · ${itemRarity(item).label}</h3>
+    <strong>${limitEffect(option)}</strong>
+    <p>装备品质不变。</p>
+    ${costsList(option.costs)}
+    <p class="refit-blocked">此操作不可撤销。整件装备将永久锁定，无法再重铸词条、提升品质或超限改装。</p>
+    <div class="modal-actions">${button('close-modal','取消','','subtle')}${button('refit-overlimit-confirm','确认超限','upgrade','danger',target(item.id,option.key))}</div>`;
 }
 
 function dismantleAction({instance,dismantle}){
@@ -68,7 +108,7 @@ function selectionDetail(info,counts){
     <div>
       <span class="refit-item-category">${esc(rarity.label)} · ${esc(itemCategoryLabel(item,{compact:true}))}</span>
       <h2>${esc(itemDisplayName(item,{includeEnhancements:false}))}</h2>
-      ${cargoOnly?'':`<span class="refit-item-upgrades">${item.enhancementLevel?`已完成 ${item.enhancementLevel} 次改造`:'未改造'}</span>`}
+      ${cargoOnly?'':`<span class="refit-item-upgrades">${item.refit?.overlimit?'超限锁定 · ':''}${item.refit?.promoted?'已升品 · ':''}重铸 ${number(item.refit?.rollCount)} 次${item.enhancementLevel?' · 旧版改造 '+number(item.enhancementLevel):''}</span>`}
     </div>
     ${cargoOnly?'':dismantleAction(info)}
   </header>`;
@@ -76,8 +116,16 @@ function selectionDetail(info,counts){
     const material=item.category==='material';
     return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${material?`<div class="refit-material-quantity"><span>货仓持有</span><strong>${number(counts[item.type])} 件</strong><span>强化仅扣除配方所需数量</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
   }
-  const blocked=info.dismantle.ok?'':`<p class="refit-blocked" id="refit-dismantle-reason">${esc(info.dismantle.reason)}</p>`;
-  return `<section class="panel refit-selected">${heading}${blocked}${itemMetrics(item)}<div class="refit-upgrade-area"><div class="refit-section-heading"><h3>改造项目</h3><span>预览数值不含邻接加成</span></div>${info.tracks?.length?`<div class="refit-tracks">${info.tracks.map(track=>trackCard(track,info.instance.id)).join('')}</div>`:`<div class="refit-unavailable">${icon('settings',20)}<span>${esc(info.reason||'这类特殊装备暂不支持强化')}</span></div>`}</div></section>`;
+  const dismantleReason=info.dismantle.ok?'':`<p class="refit-blocked" id="refit-dismantle-reason">${esc(info.dismantle.reason)}</p>`;
+  return `<section class="panel refit-selected">${heading}${dismantleReason}${renderEquipmentStats(item,{compact:true,showAffixes:false})}
+    <div class="refit-upgrade-area">
+      <div class="refit-section-heading"><h3>改造项目</h3><span>预览数值不含邻接加成</span></div>
+      ${item.affixScore?`<div class="refit-tracks">
+        ${rerollPanel(info)}
+        ${info.eligible?promotionPanel(info)+overlimitPanel(info):''}
+      </div>`:`<div class="refit-unavailable">${icon('settings',20)}<span>${esc(info.reason)}</span></div>`}
+    </div>
+  </section>`;
 }
 
 function installedModules(state,shipId) {
@@ -88,8 +136,10 @@ function installedModules(state,shipId) {
     ${renderShipSelector(state,loadout.ship,'选择要卸下装备的舰船')}
     <div class="refit-equipped-list">
       ${items.map(item=>`<div class="unload-bar" style="${qualityStyle(item)}">
-        ${moduleArt(item.type)}
-        <span>${esc(itemDisplayName(item))}<small>第 ${item.y+1} 行 · 第 ${item.x+1} 列</small></span>
+        <span class="refit-listed-item" ${gearPreview(item)}>
+          ${moduleArt(item.type)}
+          <span>${esc(itemDisplayName(item))}<small>第 ${item.y+1} 行 · 第 ${item.x+1} 列</small></span>
+        </span>
         <button type="button" class="btn subtle" data-action="unload-equipped" data-module-id="${esc(item.id)}" data-ship-id="${esc(loadout.ship.id)}" ${state.encounter?'disabled':''}>卸入货仓</button>
       </div>`).join('')||'<p class="muted">这艘舰船未安装模块</p>'}
     </div>
@@ -100,7 +150,10 @@ function batchList(items,editable){
   return `<ul class="refit-batch-list" aria-label="待拆解装备">${items.map(item=>{
     const name=esc(itemDisplayName(item)),position=`第 ${item.cargoY+1} 行 · 第 ${item.cargoX+1} 列`;
     return `<li style="${qualityStyle(item)}">
-      ${moduleArt(item.type)}<div><strong>${name}</strong><small>${esc(itemRarity(item).label)} · ${position}</small></div>
+      <span class="refit-listed-item" ${gearPreview(item)}>
+        ${moduleArt(item.type)}
+        <span><strong>${name}</strong><small>${esc(itemRarity(item).label)} · ${position}</small>${renderAffixSummary(item)}</span>
+      </span>
       ${editable?button('refit-batch-toggle','取消选择','minus','subtle',`data-module-id="${esc(item.id)}" aria-label="取消选择${name}，${position}"`):''}
     </li>`;
   }).join('')}</ul>`;

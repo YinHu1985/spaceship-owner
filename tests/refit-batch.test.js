@@ -23,8 +23,9 @@ function rejected(state,ids){
 }
 
 test('batch preview sums the original instance rolls and commits one cargo stack per material',()=>{
-  const {state,items,ids}=fixture('beam_red','beam_red','cannon_red','scanner');
+  const {state,items,ids}=fixture('beam_red','beam_red','magnetic','scanner');
   items[0].enhancements={power:3};
+  items[2].affixes={power:1,pierce:.5};
   const before=structuredClone(state),expected=new Map();
   for(const id of ids){
     const single=dismantleItem(structuredClone(state),id);
@@ -54,7 +55,7 @@ test('batch preview sums the original instance rolls and commits one cargo stack
 });
 
 test('batch recovery stacks on existing cargo before allocating any IDs, even with free space',()=>{
-  const {state,ids}=fixture('beam_red','beam_red','cannon_red');
+  const {state,ids}=fixture('beam_red','beam_red','magnetic');
   const expected=getBatchDismantleInfo(state,ids).yields;
   const stacks=expected.map(({type})=>createOwnedItem(state,type,null,null,0,{quantity:7}));
   state.items.push(...stacks);
@@ -120,7 +121,7 @@ test('a repeated, stale or ineligible selection rejects the whole operation with
 });
 
 test('validation repeats at commit and reserves only the merged output ID count',()=>{
-  const {state,ids,items}=fixture('beam_red','beam_red','cannon_red');
+  const {state,ids,items}=fixture('beam_red','beam_red','magnetic');
   const slots=getBatchDismantleInfo(state,ids).yields.length;
   assert.ok(slots>1);
   items[1].protected=true;

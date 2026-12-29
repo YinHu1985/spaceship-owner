@@ -36,17 +36,17 @@ export function bossLoadout(encounter,index,modelId) {
 }
 
 const salvage = {
-  plate:['armor','weave'], engine:['thruster','actuator'], rack:['missile','actuator'],
-  hangar:['drone','conductor'], shield:['shield','optics'], gun:['cannon','actuator'],
-  aa:['pointdefense','optics'], relay:['beam','conductor'], cooler:['reactor','conductor'],
+  plate:['armor_titan','weave'], engine:['booster','actuator'], rack:['missile','actuator'],
+  hangar:['drone_fighter','conductor'], shield:['shield_phase','optics'], gun:['cannon','actuator'],
+  aa:['scanner','optics'], relay:['beam_uv','conductor'], cooler:['reactor_cell','conductor'],
 };
 
-export function recoverPart(parts, difficulty) {
+// Only a civilian template crosses into settlement. No enemy instance or roll.
+export function recoverPart(parts) {
   const marked=parts?.find(part=>part.tagged);
   if(!marked) return null;
-  const [family,material]=salvage[marked.kind];
-  const grade=difficulty>=9?'purple':difficulty>=6?'blue':difficulty>=3?'green':'white';
-  return marked.dead ? 'refit_'+material : marked.itemType??(grade==='white'?family:family+'_'+grade);
+  const [template,material]=salvage[marked.kind];
+  return marked.dead ? 'refit_'+material : template;
 }
 
 export function fitBossParts(ship,encounter,index) {
@@ -55,7 +55,6 @@ export function fitBossParts(ship,encounter,index) {
     return {...part, id:-(ship.id*16+i+1),bossId:ship.id,hp,maxHp:hp,dead:false,hitAt:-20,shield:0,armorReduction:part.kind==='plate'?Math.min(5,ship.armorReduction):0};
   });
   ship.coreRadius=ship.parts.length ? (ship.major?45:36) : ship.r;
-  ship.antiAir+=4*ship.parts.filter(p=>p.kind==='aa').length;
   updatePartPositions(ship);
 }
 
@@ -97,13 +96,13 @@ export function disablePart(ship,part,elapsed) {
   if(part.kind==='shield'){
     ship.shield*=fraction;ship.maxShield*=fraction;ship.shieldReduction*=fraction;
   }
-  if(part.kind==='aa')ship.antiAir=Math.max(0,ship.antiAir-4);
-  if(part.kind==='hangar'||part.kind==='rack')ship.antiAir*=fraction;
   const remaining=ship.parts.filter(p=>!p.dead).length;
   // A complete dismantling always leaves a viable route for low per-hit builds.
   const scale=remaining/(remaining+1);
   ship.armorReduction*=part.kind==='plate'?fraction:scale;
   ship.antiAirReduction*=scale;
+  ship.armorBeamReduction=(ship.armorBeamReduction||0)*(part.kind==='plate'?fraction:scale);
+  ship.shieldKineticReduction=(ship.shieldKineticReduction||0)*(part.kind==='shield'?fraction:scale);
   if(part.kind!=='shield')ship.shieldReduction*=scale;
   ship.coreRadius=Math.min(ship.r,ship.coreRadius+(ship.r-ship.coreRadius)/(remaining+1));
   // The forward plates have their own lighter armor. Neither their reduction nor

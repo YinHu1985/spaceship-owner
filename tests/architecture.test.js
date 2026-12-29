@@ -23,10 +23,10 @@ const label = path => relative(sourceRoot, path).replaceAll('\\', '/');
 // failing check, including when it arrives indirectly through a helper module.
 const coreModules = new Set([
   'fleet.js', 'fleet-rules.js', 'combat-fleet.js', 'fleet-save.js', 'ship-management.js',
-  'hull-types.js', 'combat-hulls.js', 'combat-attachments.js', 'enemy-loadouts.js', 'combat-volley.js',
+  'hull-types.js', 'combat-hulls.js', 'combat-attachments.js', 'enemy-loadouts.js', 'combat-volley.js', 'combat-power.js', 'combat-point-defense.js',
   'arena.js', 'arena-roster.js', 'arena-combat.js',
   'contracts.js', 'routes.js',
-  'domain.js', 'catalog.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
+  'domain.js', 'catalog.js', 'weapon-models.js', 'system-models.js', 'equipment-migration.js', 'affixes.js', 'neighbor-affixes.js', 'combat-ballistics.js', 'combat-pulses.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'ship-config.js', 'starter-layout.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
   'random.js', 'state-events.js', 'inventory.js', 'material-stacks.js', 'equipment-swap.js', 'shipyard.js', 'refit.js',

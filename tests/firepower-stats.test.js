@@ -21,17 +21,17 @@ function loadout(...layout) {
 test('rates use each active weapon’s own cadence and one shared energy budget, regardless of available charge', () => {
   const state = loadout(
     ['beam',1,1], ['drone',3,1], ['cannon',1,4], ['missile',4,4,{mode:'manual'}],
-    ['missile_red',6,2,{mode:'off'}], ['railgun_red',null,null],
+    ['missile',6,2,{mode:'off'}], ['railgun',null,null],
   );
   const stats = computeStats(state);
   assert.equal(stats.energy,0);
-  assert.equal(stats.beamDps,18/.25+15/.3);
+  assert.equal(stats.beamDps,10/.2+9/.3);
   assert.equal(stats.kineticDps,13/.32);
   assert.equal(stats.missileDps,60/1.2);
   assert.equal(stats.autoDps,stats.beamDps+stats.kineticDps);
   assert.equal(stats.totalDps,stats.autoDps+stats.missileDps);
-  assert.equal(stats.fireEnergyPerSecond,9.7);
-  assert.equal(stats.totalEnergyPerSecond,round(9.7+4/1.2));
+  assert.equal(stats.fireEnergyPerSecond,7.05);
+  assert.equal(stats.totalEnergyPerSecond,round(7.05+4/1.2));
   assert.equal(stats.maxShotCost,4);
   for(const item of state.items)item.mode='off';
   const disabled = computeStats(state);
@@ -42,25 +42,24 @@ test('rates use each active weapon’s own cadence and one shared energy budget,
 
 test('the beam lance ticks for its entire duration, EMP hits one boss, and neither drains battery charge', () => {
   const stats = computeStats(loadout(['siegebeam',1,1], ['emp',4,1,{mode:'auto'}]));
-  assert.equal(stats.autoDps,180/60);
-  assert.equal(stats.beamDps,round(30*20/45+180/60));
+  assert.equal(stats.autoDps,90/60);
+  assert.equal(stats.beamDps,round(30*20/45+90/60));
   assert.equal(stats.totalDps,stats.beamDps);
-  assert.equal(stats.beam,30+180,'single impact display remains independent of the cycle average');
+  assert.equal(stats.beam,30+90,'single impact display remains independent of the cycle average');
   assert.equal(stats.maxShotCost,0);
   assert.equal(stats.totalEnergyPerSecond,0);
 });
 
-test('spread and combined missile salvos count every projectile but charge only once, while ripples ignore target caps', () => {
+test('spread and side-launch missile salvos count every projectile but charge only once, while ripples ignore target caps', () => {
   const stats = computeStats(loadout(
-    ['beam',1,1], ['beam_ripple_purple',2,1],
-    ['cannon',4,1], ['kinetic_spread_green',5,1],
-    ['missile',2,4], ['missile_salvo_green',1,4], ['missile_side_blue',4,4],
+    ['wave_lance',1,1], ['shotgun',4,1],
+    ['swarm',2,4], ['missile_side',1,4],
   ));
-  assert.equal(stats.beamDps,round(18/.325));
-  assert.equal(stats.kineticDps,round(13*.6*3/.432));
-  assert.equal(stats.missileDps,round((27*3+60)/1.587));
-  assert.equal(stats.totalEnergyPerSecond,round(1.26/.325+1.08/.432+7.6/1.587));
-  assert.equal(stats.maxShotCost,7.6);
+  assert.equal(stats.beamDps,round(30/.75));
+  assert.equal(stats.kineticDps,round(12*5/.7));
+  assert.equal(stats.missileDps,round(16*5/1.4));
+  assert.equal(stats.totalEnergyPerSecond,round(2.1/.75+2.8/.7+6.16/1.4));
+  assert.equal(stats.maxShotCost,6.16);
   assert.equal(stats.totalDps,stats.autoDps);
   assert.equal(stats.totalEnergyPerSecond,stats.fireEnergyPerSecond);
 });
@@ -73,10 +72,10 @@ test('a placement preview uses refit, adjacency and AI bonuses without changing 
   const original = structuredClone(state);
   const result = previewLoadout(state,state.items[2].id,{x:2,y:1});
   assert.ok(result.ok);
-  assert.equal(result.before.totalDps,round(19.44*1.25/.225));
-  assert.equal(result.after.totalDps,round(19.44*1.2*1.25/.225));
-  assert.equal(result.after.maxShotCost,.882);
-  assert.equal(result.after.totalEnergyPerSecond,round(.882/.225));
+  assert.equal(result.before.totalDps,round(10.8*1.14/.18));
+  assert.equal(result.after.totalDps,round(10.8*1.2*1.14/.18));
+  assert.equal(result.after.maxShotCost,.462);
+  assert.equal(result.after.totalEnergyPerSecond,round(.462/.18));
   assert.equal(result.after.energy,100);
   assert.deepEqual(state,original);
 });

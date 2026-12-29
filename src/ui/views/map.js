@@ -18,7 +18,7 @@ import { renderCampaignStatus } from './campaign-intel.js';
 import { renderNodeMenu, renderSectorMenu } from './map-menu.js';
 
 function mapTabs(state,kind) {
-  const locate = button('map-center','定位舰船','target','subtle','aria-label="定位舰船" title="定位舰船"');
+  const locate = button('map-center','定位舰船','target','subtle','aria-label="定位舰船"');
   if (getCampaignConfig(state).mode==='single') return `${locate}<span class="tag">单星区远征</span>`;
   const tabs = [['local','本区星图'],['sectors','星区总览']];
   return `${locate}<div class="map-view-tabs" role="group" aria-label="星图层级">${tabs.map(([view,label])=>
@@ -27,9 +27,9 @@ function mapTabs(state,kind) {
 
 function chartHeading(state,ui,eyebrow,title,readOnly,progress) {
   const hint=isDocked(state)?'在星港点击「出港」后可航行':'关闭后回到原界面，航行地图可操作舰船';
-  const badge = readOnly ? `<span class="tag chart-readonly" title="${hint}">只读星图</span>`
+  const badge = readOnly ? `<span class="tag chart-readonly" data-hint="${hint}">只读星图</span>`
     : '<span class="tag chart-flight">航行地图</span>';
-  const log=button('voyage-log','航行日志','catalog','subtle chart-log','aria-label="航行日志" title="航行日志"');
+  const log=button('voyage-log','航行日志','catalog','subtle chart-log','aria-label="航行日志"');
   return `<div class="chart-header">
     <div class="chart-title">${icon('map',18)}<h1>${esc(title)}</h1><span class="eyebrow">${esc(eyebrow)}</span></div>
     ${badge}<span class="chart-progress">${progress}</span>

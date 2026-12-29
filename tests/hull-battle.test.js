@@ -268,10 +268,31 @@ test('reactor overdrive boosts supply and cadence, followed by a real recovery p
   near(sim.snapshot().energy-restored,6);
 });
 
+// Precision flight is for threading dense unguided fire. A guided salvo
+// instead calls for full lateral speed, on either side of an arena duel.
+const abilityThreat=type=>type==='interceptor'?{...cannon,projectileCount:5,interval:.2}:salvo;
+
+test('the interceptor keeps full speed against a guided barrage on either side of the arena',()=>{
+  const pilot={hullType:'interceptor',speed:180,aiLevel:3,weapons:[cannon]};
+  const attacker={weapons:[salvo]};
+  for(const rival of [false,true]){
+    const sim=rival?duel(undefined,attacker,pilot):duel('interceptor',pilot,attacker,{autopilot:true});
+    let approached=false;
+    for(let tick=0;tick<240;tick++){
+      sim.step();
+      const frame=sim.frame(),ship=rival?frame.enemies[0]:frame.player;
+      if(!frame.bullets.some(b=>b.type==='missile'&&b.friendly===rival&&Math.hypot(b.x-ship.x,b.y-ship.y)<125))continue;
+      approached=true;
+      assert.equal((rival?frame.arena:frame).ability.precision,false);
+    }
+    assert.ok(approached);
+  }
+});
+
 test('all eight autopilots use their own ability under fire and replay identically across speed and batching',()=>{
   for(const type of Object.keys(HULL_TYPES)){
     const run=speed=>{
-      const sim=duel(type,{speed:180,weapons:[cannon],aiLevel:3},{weapons:[salvo]},{autopilot:true,simulationSpeed:speed});
+      const sim=duel(type,{speed:180,weapons:[cannon],aiLevel:3},{weapons:[abilityThreat(type)]},{autopilot:true,simulationSpeed:speed});
       let activated=false;
       for(let tick=0;tick<240;tick+=speed){
         sim.step(speed);
@@ -286,7 +307,7 @@ test('all eight autopilots use their own ability under fire and replay identical
 
 test('arena rivals use the same eight controllers and expose detached mirrored state',()=>{
   for(const [type,def] of Object.entries(HULL_TYPES)){
-    const sim=duel(undefined,{weapons:[salvo]},{hullType:type,speed:180,weapons:[cannon],aiLevel:3});
+    const sim=duel(undefined,{weapons:[abilityThreat(type)]},{hullType:type,speed:180,weapons:[cannon],aiLevel:3});
     for(let i=0;i<240&&!sim.snapshot().arena.ability.active;i++)sim.step();
     const remote=sim.snapshot().arena.ability;
     assert.equal(remote.name,def.abilityName);

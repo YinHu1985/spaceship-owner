@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat, DEFAULT_COMBAT_PACE } from '../src/combat.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from '../src/combat-world.js';
+import { createEnemyLoadout, hostilePower } from '../src/enemy-loadouts.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
 import { createGame, computeStats, setItemMode } from '../src/game.js';
 
@@ -166,6 +167,8 @@ test('real equipment modes integrate with the live combat controller without res
   const state = createGame(42), beam = state.items.find(i => i.type === 'beam'), battery = state.items.find(i => i.type === 'battery'), ai = state.items.find(i => i.type === 'ai_basic');
   const battle = startCombat(canvas, { stats: computeStats(state), hull: state.hull, autopilot: true, simulationSpeed: 4 });
   frame(1000 / 240);
+  assert.equal(battle.snapshot().weaponStatus.find(w=>w.id===beam.id).shots,0,'no target in range');
+  for(let i=0;i<300&&!battle.snapshot().weaponStatus.find(w=>w.id===beam.id).shots;i++)frame(1000/240);
   const first = battle.snapshot().weaponStatus.find(w => w.id === beam.id);
   assert.equal(first.shots, 1);
   assert.equal(setItemMode(state, beam.id, 'off').ok, true);
@@ -812,14 +815,22 @@ test('all ten sectors scale actual hits, boss hull and specialized defenses whil
     assert.equal(inner.snapshot.sector, sector);
     assert.ok(Math.abs(inner.snapshot.enemyScale - scale) < 1e-10);
     assert.ok(inner.firstHit);
-    const baseHits=[13,...Object.values(ENEMY_MODELS).filter(m=>!m.boss&&!m.supply).map(m=>6*m.damage)];
-    assert.ok(baseHits.some(damage=>Math.abs(inner.firstHit.damage-damage*scale)<1e-8),'actual incoming hit uses its weapon damage times regional scale');
+    // Seed 42 first connects with the ordinary lancer's charged beam.
+    const lancer=createEnemyLoadout({modelId:'lancer',difficulty:sector});
+    const attackScale=1+(scale-1)*.5;
+    const damage=hostilePower(lancer.stats.weapons[0],6*ENEMY_MODELS.lancer.damage*.4);
+    assert.ok(Math.abs(inner.firstHit.damage-damage*attackScale)<1e-8);
+    assert.ok(inner.firstHit.damage>previous.firstHit.damage);
     assert.ok(inner.snapshot.boss.maxHull > previous.snapshot.boss.maxHull);
     assert.ok(Math.abs(inner.snapshot.boss.maxHull - outer.snapshot.boss.maxHull * scale) < 1e-8);
-    const defenseType=ENEMY_MODELS[inner.snapshot.boss.modelId].defenseType;
-    assert.ok(Math.abs(inner.snapshot.boss.maxShield - (defenseType==='beam'?125*scale:0)) < 1e-8);
+    const boss=inner.snapshot.boss;
+    const kit=createEnemyLoadout({modelId:boss.modelId,parts:boss.parts,difficulty:sector}).stats;
+    const defenseType=ENEMY_MODELS[boss.modelId].defenseType;
+    const shield=defenseType==='beam'?125*scale*(.8+Math.min(200,kit.shield)/500):0;
+    assert.ok(Math.abs(boss.maxShield-shield)<1e-8);
     for (const [key,type] of [['armorReduction','kinetic'], ['shieldReduction','beam'], ['antiAirReduction','missile']]) {
-      assert.ok(Math.abs(inner.snapshot.boss[key] - (type===defenseType?5*(1+(scale-1)*.4):0)) < 1e-8);
+      const expected=type===defenseType?3.4*(1+(scale-1)*.1)+.2*kit[key]:0;
+      assert.ok(Math.abs(boss[key]-expected)<1e-8);
     }
     assert.ok(inner.snapshot.projectiles.hostile<=160,'denser battles retain the hostile projectile budget');
     previous = inner;

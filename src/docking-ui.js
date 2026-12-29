@@ -9,7 +9,7 @@ import { esc, fmt } from './ui/view-helpers.js';
 function personCard(npc) {
   const shop = npc.kind === 'standard';
   return `<button type="button" class="contact-person${shop?' shopkeeper':''}" data-action="npc-talk" data-npc="${esc(npc.id)}"
-    aria-label="与${shop?esc(npc.role)+' ':''}${esc(npc.name)}交谈" title="${esc(npc.name)} · ${esc(npc.role)} · 友好">
+    aria-label="与${shop?esc(npc.role)+' ':''}${esc(npc.name)}交谈" data-hint="${esc(npc.name)} · ${esc(npc.role)} · 友好${npc.stockLabel?' · '+esc(npc.stockLabel):''}">
     <span class="contact-face">${npcPortrait(npc)}</span>
     <span class="contact-copy">
       <strong>${esc(shop?npc.role:npc.name)}</strong>
@@ -80,7 +80,7 @@ const returnLabels={...shipPages,refit:'装备改造',fleet:'编队',catalog:'�
 
 export function closeButton(action,destination) {
   const label=esc('关闭，'+destination);
-  return `<button type="button" class="window-close" data-action="${action}" aria-label="${label}" title="${label} (Esc)">${icon('close',20)}</button>`;
+  return `<button type="button" class="window-close" data-action="${action}" aria-label="${label}" data-hint="${label} (Esc)">${icon('close',20)}</button>`;
 }
 
 export function serviceReturn(ui) {

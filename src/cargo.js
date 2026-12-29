@@ -47,6 +47,9 @@ export function canFitCargo(items,size,item,x,y,rotation=item?.rotation??0,ignor
   return part!==null&&occupied!==null&&(part&occupied)===0n;
 }
 function candidatesFor(item,size) {
+  // A retired or unknown ID has no footprint. Do not derive an unbounded
+  // search area from Math.max(...[]) during validation or a stale preview.
+  if(!validSize(size)||!Object.hasOwn(CATALOG,item.type))return [];
   const candidates=[],shapes=new Set(),start=Number.isInteger(item.rotation)?item.rotation:0;
   for(let turn=0;turn<4;turn++){
     const rotation=(start+turn)%4,shape=cargoShape(item.type,rotation),key=shape.map(c=>c.join(',')).sort().join(';');

@@ -25,7 +25,7 @@ function formation(deployed,selectedId) {
       const {ship,hull,stats}=entry;
       const integrity=Math.max(0,Math.min(100,hull/stats.maxHull*100));
       return `<button type="button" class="fleet-slot" data-action="fleet" ${shipId(ship)}
-        aria-pressed="${ship.id===selectedId}" title="${shipName(ship)} · ${family(ship)} · 船体 ${fmt(hull)}/${precise(stats.maxHull)}">
+        aria-pressed="${ship.id===selectedId}" data-hint="${shipName(ship)} · ${family(ship)} · 船体 ${fmt(hull)}/${precise(stats.maxHull)}">
         ${miniature(ship)}
         <span class="fleet-slot-copy"><small>${role}<span> · ${family(ship)}</span></small>
           <b>${shipName(ship)}</b>
@@ -40,7 +40,7 @@ function roster(entries,selectedId) {
   return entries.map(entry=>{
     const {ship,stats,hull}=entry;
     return `<button type="button" data-action="fleet" ${shipId(ship)} aria-pressed="${ship.id===selectedId}"
-      title="${shipName(ship)} · ${family(ship)}">
+      data-hint="${shipName(ship)} · ${family(ship)}">
       ${miniature(ship)}
       <span class="fleet-brief"><b>${shipName(ship)}</b><small>${family(ship)} · <span class="${hull<stats.maxHull?'damaged':''}">${fmt(hull)}/${precise(stats.maxHull)}</span></small></span>
       <em class="${entry.flagship?'command':entry.deployed?'escort':''}">${rowRole(entry)}</em>
@@ -74,7 +74,7 @@ function ownedDetails(state,entry) {
   const reasons=blocked||[!flagship&&pilot.reason,!flagship&&escort.reason,damage&&state.credits<price&&'维修信用点不足。'].filter(Boolean).join(' ');
   const main=shipBaySize(ship),cargo=getCargoSize(state);
   return `<header class="fleet-detail-title">
-      <strong title="${shipName(ship)}">${shipName(ship)}</strong><span>${rowRole(entry)}</span>
+      <strong data-hint="${shipName(ship)}">${shipName(ship)}</strong><span>${rowRole(entry)}</span>
       ${damage?button('fleet-repair','维修 '+fmt(price),'credits','subtle',id+` aria-label="维修${shipName(ship)}，${fmt(price)} 信用点" ${repairable?'':'disabled'}`):''}
     </header>
     <div class="hull-preview">${renderHullPreview(ship,entry.items)}</div>
@@ -84,7 +84,7 @@ function ownedDetails(state,entry) {
         ${fleetStat('预期 DPS',precise(stats.totalDps))}
         ${fleetStat('护盾',precise(stats.shield))}
         ${fleetStat('装甲',precise(stats.armor))}
-        ${fleetStat('防空',precise(stats.antiAir))}
+        ${fleetStat('拦截威力/秒',precise(stats.interceptDps))}
         ${fleetStat('推进性能',precise(stats.speed))}
       </div>
       <div class="fleet-caption">主仓 ${main.usable} 格 · 舰队货仓 ${cargo.width}×${cargo.height}</div>
@@ -113,6 +113,7 @@ function purchaseDetails(state,key) {
       </div>
       ${renderShipCost(state,key,offer)}
       ${offer.sources?`<div class="fleet-caption">回收来源 · ${esc(offer.sources)}</div>`:''}
+      <div class="fleet-caption">装备商和冒险者偶尔出售本型零件。</div>
     </div>
     <footer class="fleet-command">
       ${!offer.ok?`<div class="fleet-warning">${esc(offer.reason)}</div>`:''}
@@ -125,7 +126,6 @@ export function renderShipCost(state,key,offer) {
   const cost=(label,value,owned,glyph)=>`<span class="${owned<value?'cost-short':''}">${icon(glyph,15)}<small>${label}</small><b>${fmt(owned)} / ${fmt(value)}</b></span>`;
   return `<div class="fleet-cost"><small>持有 / 所需</small>
     ${cost('信用点',offer.credits,state.credits,'credits')}
-    ${cost('合金',offer.scrap,state.scrap,'scrap')}
     ${cost(HULL_TYPES[key].name+'零件',offer.parts,offer.ownedParts,'upgrade')}
   </div>`;
 }

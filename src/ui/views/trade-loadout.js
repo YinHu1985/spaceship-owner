@@ -1,7 +1,8 @@
 import { CATALOG } from '../../catalog.js';
 import { icon, moduleArt } from '../../art.js';
 import { resolveItem } from '../../equipment.js';
-import { equipmentEffect, itemDisplayName, itemRarity } from '../../item-presentation.js';
+import { renderEquipmentStats } from './equipment-stats.js';
+import { itemDisplayName, itemRarity } from '../../item-presentation.js';
 import { shipBaySize } from '../../ship-config.js';
 import { getShipLoadout } from '../../ship-management.js';
 import { esc, installed, MODE_NAMES, rarityStyle } from '../view-helpers.js';
@@ -13,11 +14,10 @@ function comparisonCard(item,label,empty,aboard=false) {
   const def=resolveItem(item);
   const mode=aboard?MODE_NAMES[def.mode]?.replace('发射',''):'';
   const meta=[itemRarity(item).label,def.shape.length+' 格',mode].filter(Boolean);
-  const effects=equipmentEffect(def).split(' · ').map(effect=>`<span>${esc(effect)}</span>`).join('');
   return `<div class="trade-spec" style="${rarityStyle(item)}">
     <small>${label} · ${meta.join(' · ')}</small>
     <strong>${moduleArt(item.type)}${esc(itemDisplayName(item))}</strong>
-    <div class="trade-effects">${effects}</div>
+    ${renderEquipmentStats(def,{compact:true})}
   </div>`;
 }
 
@@ -28,10 +28,10 @@ export function tradeComparison(state,inspection,stock) {
   const pinned=modules.find(item=>item.id===inspection.pinned);
   const offer=stock&&!CATALOG[stock.type].cargoOnly?stock:null;
   const template=offer&&CATALOG[offer.type];
-  const match=template&&modules.find(item=>{
+  const match=template&&(modules.find(item=>item.type===offer.type)||modules.find(item=>{
     const def=CATALOG[item.type];
     return def.family===template.family || (def.category==='ai'&&template.category==='ai');
-  });
+  }));
   const current=pinned||match||(offer?null:modules[0]);
   const label=pinned?'已锁定':match?'同类舰装':'已装备';
   return {

@@ -3,7 +3,9 @@ import { readShop } from '../../commerce.js';
 import { previewLoadout } from '../../loadout-preview.js';
 import { isLoadoutLocked } from '../../encounter-state.js';
 import { icon, moduleArt } from '../../art.js';
-import { itemDisplayName as itemName, itemRarity as rarityOf, itemRarityStyle, equipmentEffect, ITEM_CATEGORY_LABELS as categoryNames } from '../../item-presentation.js';
+import { itemDisplayName as itemName, itemRarityStyle } from '../../item-presentation.js';
+import { renderItemTooltip } from '../views/equipment-stats.js';
+import { createTooltips } from './tooltips.js';
 import { renderSlotItemContents } from '../../slot-grid.js';
 import { gridPoint, pointerToCell, grabOffset, dragPlacement, occupiedCell, rotateGrab } from '../../grid-pointer.js';
 import { tradeComparison } from '../views/trade-loadout.js';
@@ -19,6 +21,8 @@ export function createInventoryController({
 }) {
   const events = createEventScope(), gridEvents = createEventScope();
   const getState=()=>selectedLoadout(getCampaign(),getUI());
+  const tooltip=createTooltips({document,window});
+  const tipTargets='[data-item],.exchange-item,.offer-item,[data-loot-item],[data-action="refit-select"],[data-action="refit-batch-toggle"],[data-gear-preview],[data-hint]';
   let mounted = false;
   let pointerDrag = null, ignoreClickUntil = 0, previewKey = '', suppressedPointer = null, rotationPressPointer = null;
   let suppressDragMenu = false;
@@ -191,11 +195,26 @@ export function createInventoryController({
    }
    ui.rotation=next;ui.grab=grab;refreshInventory();
   }
-  function inspectModule(target){
-   const state=getState(),ui=getUI();
-   const id=target.dataset.item||target.dataset.tradeId;
-   const item=state.items.find(i=>i.id===id)||(ui.page==='trade'?readShop(state,ui.npcId).find(i=>i.id===id):null);
-   if(!item||ui.modal||isCombatActive()||pointerDrag?.started||ui.selected===id||now()<ignoreClickUntil)return;
+  function inspectModule(target,allowTooltip){
+   tooltip.hide();
+   if(pointerDrag?.started||now()<ignoreClickUntil)return;
+   const {hint,gearPreview,item:ownedId,tradeId,lootItem,moduleId}=target.dataset;
+   if(hint){
+    if(allowTooltip)tooltip.show(target);
+    return;
+   }
+   const ui=getUI();
+   if(isCombatActive())return;
+   const state=getState(),id=ownedId||tradeId||lootItem||moduleId;
+   let item;
+   if(gearPreview){
+    item=JSON.parse(gearPreview);
+   }else{
+    if(ui.modal&&ui.modal!=='loot-modal')return;
+    item=ui.page==='trade'&&target.dataset.side==='buy'
+      ?readShop(state,ui.npcId).find(i=>i.id===id):inventoryItem(id);
+    if(!item||ui.selected===id||ui.lootSelected===id)return;
+   }
    if(ui.page==='trade'&&ui.tradeInspection&&target.dataset.side==='buy'&&!G.CATALOG[item.type].cargoOnly){
     // A hover must not replace either grid, steal focus, or cancel an active drag.
     const pane=$('.trade-comparison');
@@ -208,12 +227,7 @@ export function createInventoryController({
      }
     }
    }
-   if(window.innerWidth<721)return;
-   const d=G.resolveItem(item);document.getElementById('item-tooltip')?.remove();
-   const tip=document.createElement('div');tip.id='item-tooltip';tip.setAttribute('role','tooltip');
-   tip.style.cssText=rarityStyle(item.type);
-   tip.innerHTML=`<div class="tooltip-title">${moduleArt(item.type)}<div><strong>${esc(itemName(item))}</strong><small>${rarityOf(item.type).label} · ${categoryNames[d.category]} · ${d.cargoOnly?'货仓专用':G.getShape(item.type).length+' 格'}</small></div></div><p class="tooltip-effect">${equipmentEffect(d)}</p><div class="tooltip-synergy">${icon('bolt',14)} ${esc(d.synergy)}</div>`;
-   document.body.append(tip);const r=target.getBoundingClientRect();tip.style.left=`${Math.max(12,Math.min(window.innerWidth-300,r.right+12))}px`;tip.style.top=`${Math.max(12,Math.min(window.innerHeight-tip.offsetHeight-16,r.top))}px`;
+   if(allowTooltip)tooltip.show(target,renderItemTooltip(item,state),rarityStyle(item));
   }
 
   function insideRect(x,y,r){return r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
@@ -247,12 +261,12 @@ export function createInventoryController({
   function drawDragGhost(d){
    let ghost=document.getElementById('drag-ghost');
    if(!ghost){ghost=document.createElement('div');ghost.id='drag-ghost';document.body.append(ghost);}
-   ghost.className=`rarity-surface${d.inventory?' grid-drag-ghost':''}`;ghost.style.cssText=rarityStyle(d.item.type);
+   ghost.className=`rarity-surface${d.inventory?' grid-drag-ghost':''}`;ghost.style.cssText=rarityStyle(d.item);
    if(d.inventory){
     const m=readGridMetrics(dragGrid(d)),shape=G.getShape(d.item.type,d.rotation),w=Math.max(...shape.map(c=>c[0]))+1,h=Math.max(...shape.map(c=>c[1]))+1;
     ghost.style.setProperty('--iw',w);ghost.style.setProperty('--ih',h);ghost.style.setProperty('--slot-gap',`${m.columnGap}px`);
     ghost.style.width=`${w*m.cellWidth+(w-1)*m.columnGap}px`;ghost.style.height=`${h*m.cellHeight+(h-1)*m.rowGap}px`;
-    ghost.innerHTML=`${renderSlotItemContents(d.item,{rotation:d.rotation})}<button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" title="旋转 90°">${icon('rotate',17)}</button>`;
+    ghost.innerHTML=`${renderSlotItemContents(d.item,{rotation:d.rotation})}<button class="component-rotate drag-rotate" data-action="rotate-drag" aria-label="旋转拖动中的组件" data-hint="旋转 90°">${icon('rotate',17)}</button>`;
    }else ghost.innerHTML=`${moduleArt(d.item.type)}<span>${esc(itemName(d.item))}</span>`;
   }
   function updateDragVisual(d){
@@ -304,7 +318,7 @@ export function createInventoryController({
     }
     clearDragVisuals();
     previewKey = '';
-    document.getElementById('item-tooltip')?.remove();
+    tooltip.hide();
   }
   function mount() {
     if (mounted) return;
@@ -316,11 +330,20 @@ export function createInventoryController({
      if(now()>=ignoreClickUntil)return;
      if(e.detail!==0&&(e.pointerId===undefined||e.pointerId===suppressedPointer)){ignoreClickUntil=0;e.preventDefault();e.stopImmediatePropagation();}
     },true);
-    events.listen(document,'pointerover',e=>{const item=e.target.closest('[data-item],.exchange-item');if(item&&!item.contains(e.relatedTarget))inspectModule(item);});
-    events.listen(document,'pointerout',e=>{const item=e.target.closest('[data-item],.exchange-item');if(item&&!item.contains(e.relatedTarget))document.getElementById('item-tooltip')?.remove();});
-    events.listen(document,'focusin',e=>{const item=e.target.closest('[data-item],.exchange-item');if(item)inspectModule(item);});
-    events.listen(document,'focusout',()=>document.getElementById('item-tooltip')?.remove());
-    events.listen(document,'scroll',()=>document.getElementById('item-tooltip')?.remove(),true);
+    events.listen(document,'pointerover',e=>{
+      const target=e.target.closest(tipTargets);
+      if(target&&!target.contains?.(e.relatedTarget))inspectModule(target,e.pointerType!=='touch');
+    });
+    events.listen(document,'pointerout',e=>{
+      const target=e.target.closest(tipTargets);
+      if(target&&!target.contains?.(e.relatedTarget))tooltip.hide();
+    });
+    events.listen(document,'focusin',e=>{
+      const target=e.target.closest(tipTargets);
+      if(target)inspectModule(target,target.matches?.(':focus-visible'));
+    });
+    events.listen(document,'focusout',tooltip.hide);
+    events.listen(document,'scroll',tooltip.hide,true);
     // A second mouse button emits mousedown but not another pointerdown.
     events.listen(document,'mousedown',e=>{
      suppressDragMenu=e.button===2 && (e.buttons&1)!==0 && draggingWithMouse();
@@ -334,6 +357,7 @@ export function createInventoryController({
      suppressDragMenu=false;
     });
     events.listen(document,'pointerdown',e=>{
+     tooltip.hide();
      const state=getState(),ui=getUI();
      ignoreClickUntil=0;suppressedPointer=null;rotationPressPointer=null;
      const action=e.target.closest('[data-action]');
@@ -365,7 +389,7 @@ export function createInventoryController({
      if(!d.started&&Math.hypot(e.clientX-d.startX,e.clientY-d.startY)<(d.pointerType==='touch'?9:6))return;
      e.preventDefault();
      if(!d.started){
-      d.started=true;document.getElementById('item-tooltip')?.remove();d.target.setPointerCapture?.(d.pointerId);d.target.classList.add('drag-source');
+      d.started=true;tooltip.hide();d.target.setPointerCapture?.(d.pointerId);d.target.classList.add('drag-source');
       if(d.inventory){
        ui.clickSwapId=null;ui.selected=d.pending?null:d.id;ui.lootSelected=d.pending?d.id:null;ui.rotation=d.rotation;ui.grab=d.grab;
        document.querySelectorAll('[data-item]').forEach(n=>n.classList.toggle('selected',n.dataset.item===d.id));
@@ -401,8 +425,9 @@ export function createInventoryController({
     events.listen(document,'pointerup',finishDrag);
     events.listen(document,'pointercancel',e=>{if(e.pointerId===pointerDrag?.pointerId)cancelDrag();});
     events.listen(document,'lostpointercapture',e=>{const d=pointerDrag;if(d?.started&&e.pointerId===d.pointerId&&!d.target.hasPointerCapture?.(d.pointerId))cancelDrag();});
-    events.listen(window,'blur',cancelDrag);
-    events.listen(window,'resize',cancelDrag);
+    const resetPointer=()=>{tooltip.hide();cancelDrag();};
+    events.listen(window,'blur',resetPointer);
+    events.listen(window,'resize',resetPointer);
   }
   function destroy() {
     events.clear();

@@ -9,8 +9,8 @@ export function repair(state) {
 }
 
 export const UPGRADES={
-  hull:{name:'舰体结构',description:'每级最大舰体 +35',baseCredits:260,baseScrap:12,max:5},
-  scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,baseScrap:10,max:5},
+  hull:{name:'舰体结构',description:'每级最大舰体 +35',baseCredits:260,max:5},
+  scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,max:5},
 };
 
 const GRID_PRICE_STEP=10;
@@ -29,7 +29,7 @@ export function upgradeCost(state,key) {
   if(!Object.hasOwn(UPGRADES,key))return null;
   const def=UPGRADES[key], level=state.ship.upgrades[key]||0;
   return {
-    credits:def.baseCredits*(level+1),scrap:def.baseScrap*(level+1),
+    credits:def.baseCredits*(level+1),
     parts:1+Math.floor(level/2),ownedParts:state.fleet.parts[state.ship.hullType],
     level,max:def.max,
   };
@@ -80,12 +80,11 @@ export function upgrade(state,key,selection) {
   const cost=upgradeCost(state,key);
   if(!cost)return bad('未知升级项目。');
   if(cost.level>=cost.max)return bad('这项升级已达到最高等级。');
-  if(state.credits<cost.credits||state.scrap<cost.scrap)return bad(`需要 ${cost.credits} 信用点与 ${cost.scrap} 合金。`);
+  if(state.credits<cost.credits)return bad(`需要 ${cost.credits} 信用点。`);
   const type=state.ship.hullType;
   if(cost.ownedParts<cost.parts)return bad(`${HULL_TYPES[type].name}回收零件不足，需要 ${cost.parts} 个。`);
   state.fleet.parts[type]-=cost.parts;
   state.credits-=cost.credits;
-  state.scrap-=cost.scrap;
   state.ship.upgrades[key]++;
   if(key==='hull')state.hull+=35;
   const message=`${UPGRADES[key].name}升至 ${state.ship.upgrades[key]} 级。`;

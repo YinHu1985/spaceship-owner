@@ -12,7 +12,7 @@ const missile = { id: 'missile', family: 'missile', attackType: 'missile', damag
 const spread = { id: 'spread', family: 'cannon', attackType: 'kinetic', damage: 9, interval: .32, energyCost: 2,
   mode: 'manual', projectilePattern: 'spread', projectileCount: 3, spreadAngle: Math.PI / 5 };
 const ripple = { id: 'ripple', family: 'beam', attackType: 'beam', damage: 10, interval: .25, energyCost: 3,
-  mode: 'manual', projectilePattern: 'ripple', rippleMaxWidth: 280, rippleMaxTargets: 5, rippleGrowthDistance: 360 };
+  mode: 'manual', projectilePattern: 'ripple', rippleMaxWidth: 280, range: 900, rippleGrowthDistance: 360 };
 const base = { maxHull: 100000, shield: 0, energy: 100, regen: 0, speed: 4, aiLevel: 1,
   armorReduction: 10000, shieldReduction: 10000, antiAirReduction: 10000, antiAir: 0, weapons: [] };
 const encounter = { seed: 42, danger: 1, difficulty: 1, bossCount: 1, supplyRun: false, majorBoss: false, stellarType: 'blackhole' };
@@ -27,18 +27,22 @@ const friendly = simulation => simulation.frame().bullets.filter(projectile => p
 const shots = events => events.filter(event => event.type === 'sound' && event.sound.type === 'weapon');
 
 test('every catalog modifier produces a live firing profile accepted by the simulation', () => {
-  const families = { beam_ripple:'beam', kinetic_spread:'cannon', missile_salvo:'missile', missile_side:'missile',
-    beam_charge:'beam', missile_cluster:'missile', swing_mount:'railgun', linked_fire:'cannon', drone_autonomy:'drone' };
+  const models = { missile_side:'missile', beam_charge:'beam', swing_mount:'shotgun', linked_fire:'cannon', drone_autonomy:'drone' };
   for(const [type,definition]of Object.entries(CATALOG).filter(([,definition])=>definition.weaponModifier)) {
-    const family=families[definition.weaponModifier.kind],maxX=Math.max(...CATALOG[family].shape.map(([x])=>x));
-    const state={ship:{upgrades:{}},items:[{id:'weapon',type:family,x:0,y:0,rotation:0,mode:'manual'},
+    const model=models[definition.weaponModifier.kind],maxX=Math.max(...CATALOG[model].shape.map(([x])=>x));
+    const state={ship:{upgrades:{}},items:[{id:'weapon',type:model,x:0,y:0,rotation:0,mode:'manual'},
       {id:'modifier',type,x:maxX+1,y:0,rotation:0,mode:'on'}]};
+    if(type==='linked_fire')state.items.push({id:'paired',type:'cannon',x:maxX+3,y:0,rotation:0,mode:'auto'});
     const stats={...computeStats(state),energy:1000};
+    assert.ok(stats.weapons[0].modifierFamilies.includes(type),type);
     const {simulation}=battle([]);
     assert.equal(simulation.updateLoadout(stats).ok,true,type);
     assert.equal(simulation.manualFire('weapon').ok,true,type);
-    if (family === 'missile' && stats.weapons[0].projectileCount > 2) simulation.step((stats.weapons[0].projectileCount - 1) * gap);
-    assert.equal(friendly(simulation).length,stats.weapons[0].projectileCount||1,type);
+    if(stats.weapons[0].chargeTime){
+      assert.equal(friendly(simulation).length,0);
+      simulation.step(1+Math.round(stats.weapons[0].chargeTime*60));
+    }
+    assert.equal(friendly(simulation).filter(b=>b.weaponId==='weapon').length,stats.weapons[0].projectileCount||1,type);
     simulation.step(10);
     assert.ok(friendly(simulation).every(projectile=>[projectile.x,projectile.y,projectile.vx,projectile.vy].every(Number.isFinite)),type);
   }
@@ -212,7 +216,7 @@ test('one missile salvo meets interception and fixed reduction separately for ev
     assert.ok(hit.blocked>0&&hit.blocked<=boss.antiAirReduction);
     assert.equal(hit.hullDamage,weapon.damage-hit.blocked);
   }
-  assert.equal(hp-after.hp,core.reduce((total,e)=>total+e.hullDamage,0));
+  assert.equal(after.hp,core.reduce((remaining,e)=>remaining-e.hullDamage,hp));
   assert.equal(friendly(simulation).length, 0);
   assert.equal(simulation.snapshot().shotsFired.find(entry => entry.id === weapon.id).shots, 1);
 });
@@ -232,35 +236,36 @@ test('a kinetic fan resolves each pellet against armor instead of merging its vo
   const after=simulation.frame().enemies.find(enemy=>enemy.id===boss.id);
   assert.equal(after.hp,hp,'intact plates stand in front of the core');
   const lost=boss.parts.reduce((total,p,i)=>total+p.hp-after.parts[i].hp,0);
-  assert.ok(Math.abs(lost-weapon.projectileCount*(weapon.damage-boss.armorReduction))<1e-8);
+  const plate=boss.parts.find(p=>p.kind==='plate');
+  assert.ok(plate.armorReduction>0);
+  assert.ok(Math.abs(lost-weapon.projectileCount*(weapon.damage-plate.armorReduction))<1e-8);
   assert.equal(friendly(simulation).length, 0);
 });
 
-test('ripple survives its first hit, never hits the same enemy twice and obeys its finite target budget', () => {
-  const run = limit => {
-    const { simulation } = battle([{ ...ripple, damage:1, rippleMaxTargets:limit }]);
-    simulation.step(180); simulation.manualFire(ripple.id);
-    const hits = [];
-    for (let tick=0;tick<120;tick++) {
-      const before = new Map(simulation.frame().enemies.map(enemy => [enemy.id,enemy.hp]));
-      simulation.step();
-      for(const enemy of simulation.frame().enemies)if(before.has(enemy.id)&&before.get(enemy.id)>enemy.hp)
-        hits.push({id:enemy.id,damage:before.get(enemy.id)-enemy.hp});
-    }
-    return hits;
+test('a ripple is limited by range, never target count, and strikes each hull only once', () => {
+  const run=range=>{
+    const {simulation,events}=battle([{...ripple,damage:10,rippleMaxWidth:450,range}],{
+      encounter:{danger:3,difficulty:10,battleType:'swarm'},
+    });
+    simulation.step(750);
+    assert.ok(simulation.manualFire(ripple.id).ok);
+    simulation.step(120);
+    assert.equal(friendly(simulation).length,0);
+    const hits=events.filter(e=>e.type==='enemy-hit');
+    assert.equal(new Set(hits.map(hit=>hit.enemyId)).size,hits.length,'both edges of one ring share the same hit record');
+    return hits.map(hit=>hit.enemyId);
   };
-  const hits = run(5);
-  assert.ok(hits.length >= 2 && hits.length <= 5, 'one wave reaches multiple enemies within its target budget');
-  assert.equal(new Set(hits.map(hit => hit.id)).size, hits.length);
-  assert.ok(hits.every(hit => hit.damage === 1), 'front and rear arcs cannot damage the same enemy twice');
-  assert.deepEqual(run(1), hits.slice(0,1), 'the first real impact consumes the last remaining target slot');
+  const near=run(360),far=run(900);
+  assert.ok(near.length>0&&near.length<far.length);
+  assert.deepEqual(near,far.slice(0,near.length));
+  assert.ok(far.length>7,'a single wave can reach the whole formation');
 });
 
 test('invalid pattern updates fail atomically instead of corrupting an active weapon', () => {
   const { simulation, stats } = battle([missile]);
   const before = simulation.snapshot();
   for (const invalid of [{ ...missile, projectileCount: 8 }, { ...missile, projectileCount: 2.5 },
-    { ...spread, spreadAngle: NaN }, { ...ripple, rippleMaxTargets: Infinity }, { ...ripple, rippleMaxWidth: 23 },
+    { ...spread, spreadAngle: NaN }, { ...ripple, range: Infinity }, { ...ripple, rippleMaxWidth: 23 },
     { ...ripple, rippleGrowthDistance: 0 }, { ...spread, launchMode: 'side' }]) {
     assert.equal(simulation.updateLoadout({ ...stats, weapons: [invalid] }).ok, false);
     assert.deepEqual(simulation.snapshot(), before);

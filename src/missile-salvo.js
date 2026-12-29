@@ -46,6 +46,7 @@ export function createMissileSalvo(counts, launch) {
   function start(weapon, weapons, tick, elapsed, delayScale, reserveTicks) {
     const angles = volleyAngles(weapon, elapsed);
     const { paired, gap } = cadence(weapons, delayScale, reserveTicks);
+    const burstGap = weapon.burstInterval ? Math.max(1,Math.round(weapon.burstInterval*60)) : gap;
     // Single-shot tubes on the same hull also form a fan, even though they
     // trigger independently. A lone rack alternates a shallower arc.
     let singleLane = 0;
@@ -56,7 +57,7 @@ export function createMissileSalvo(counts, launch) {
     }
     // Freeze the paid payload and side parity. The muzzle and targets are
     // sampled separately at the moment each missile leaves the ship.
-    burst = { rack: { ...weapon }, angles, singleLane, index: 0, size: paired || angles.length === 2 ? 2 : 1, gap };
+    burst = { rack: { ...weapon }, angles, singleLane, index: 0, size: paired || angles.length === 2 ? 2 : 1, gap: Math.min(gap,burstGap) };
     counts.reserved += angles.length;
     advance(tick);
   }

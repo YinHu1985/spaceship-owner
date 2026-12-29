@@ -1,9 +1,8 @@
 import { CATALOG } from './catalog.js';
 import { canFitCargo, cargoShape, findCargoPlacement, getCargoItems, getCargoSize } from './cargo.js';
 import { isLoadoutLocked } from './encounter-state.js';
-import { placeItem } from './inventory.js';
+import { commitEquipmentPlacement, placeItem } from './inventory.js';
 import { canPlace } from './ship-layout.js';
-import { computeStats } from './ship-stats.js';
 import { bad, good, log } from './state-events.js';
 
 /** For both drag and click placement, test each footprint with the other
@@ -52,9 +51,7 @@ export function dropEquipment(state,id,x,y,rotation=0) {
   if(!plan)return placeItem(state,id,x,y,rotation);
   if(!plan.ok)return plan;
   const {old,position}=plan;
-  Object.assign(old,position);
-  Object.assign(item,{x,y,rotation:((rotation%4)+4)%4,cargoX:null,cargoY:null});
-  state.hull=Math.min(state.hull,computeStats(state).maxHull);
+  commitEquipmentPlacement(state,item,x,y,rotation,plan);
   const message=position.x===null
     ?'已安装'+CATALOG[item.type].name+'，'+CATALOG[old.type].name+'已退回货仓。'
     :CATALOG[item.type].name+'与'+CATALOG[old.type].name+'已交换位置。';

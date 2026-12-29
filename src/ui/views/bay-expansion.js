@@ -14,7 +14,7 @@ export function expansionButton(state,key) {
   const main=key==='grid',reason=dockRestriction(state,'扩容');
   const hint=reason||(maxed?'已达上限':`${main?'多选扩容 · 下一格':'加一排'} ${fmt(credits)} 信用点`);
   return button('upgrade',maxed?'已满':'扩容','expand','subtle deck-expand',
-    `data-key="${key}" aria-label="${bayName(key)}扩容" title="${hint}" ${reason||maxed?'disabled':''}`);
+    `data-key="${key}" aria-label="${bayName(key)}扩容" data-hint="${esc(hint)}" ${reason||maxed?'disabled':''}`);
 }
 
 export function renderCapacityCard(state) {

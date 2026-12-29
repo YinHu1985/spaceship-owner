@@ -15,7 +15,7 @@ function flight(type,rival, weapons=[gun],escorts=[]){
   });
 }
 
-function render(frame,quality=true){
+function render(frame,quality=true,events=[]){
   const trace=[],stack=[],state={globalAlpha:1};
   const ctx=new Proxy(state,{
     get(target,key){
@@ -36,7 +36,9 @@ function render(frame,quality=true){
   });
   const before=structuredClone(frame);
   const renderer=createCombatRenderer({width:W,height:H,getContext:()=>ctx},{shipAppearance:{hullType:frame.ability.type}});
-  renderer.setQuality(quality);renderer.draw(frame);
+  renderer.setQuality(quality);
+  for(const event of events)renderer.acceptEvent(event);
+  renderer.draw(frame);
   assert.equal(stack.length,0);
   assert.deepEqual(frame,before);
   return trace;
@@ -101,13 +103,57 @@ test('charged muzzles follow offsets and both friendly and hostile split missile
   const missile={id:'cluster',family:'missile',attackType:'missile',mode:'manual',damage:6,
     interval:1,energyCost:2,clusterCount:3,clusterAngle:1,splitRange:130};
   const sim=flight('energy',null,[gun,missile]);
-  sim.manualFire(gun.id);sim.step(48);sim.manualFire(missile.id);
+  sim.manualFire(gun.id);sim.step(12);sim.manualFire(missile.id);
   const frame=sim.frame(),charged=frame.weapons[0];
   assert.ok(charged.charge>0&&charged.charge<1);
   frame.bullets.push({...frame.bullets.find(b=>b.clusterCount),friendly:false,y:72,vy:300});
   const trace=render(frame);
   assert.ok(trace.some(([op,x,y,r])=>op==='arc'&&x===frame.player.x+charged.offset&&y===frame.player.y-29&&r===2+charged.charge*4));
-  assert.equal(trace.filter(([op,x,y])=>op==='scale'&&x===.57&&y===.57).length,2);
+  assert.equal(trace.filter(([op,x,y])=>op==='scale'&&x===.8&&y===.8).length,2);
+});
+
+test('missile silhouettes survive quality changes and both pilots recognize a torpedo at any damage multiplier',()=>{
+  const frame=flight('spinal','spinal').frame();
+  for(const quality of [true,false])for(const friendly of [true,false]){
+    const shape=fields=>{
+      frame.bullets=[{x:324,y:442,vx:23,vy:friendly?-360:360,type:'missile',friendly,...fields}];
+      // No paint information in these traces. The silhouettes alone must differ.
+      return render(frame,quality).filter(([op])=>op==='moveTo'||op==='lineTo');
+    };
+    const light=shape({missileClass:'light'}),medium=shape({missileClass:'medium'});
+    const heavy=shape({missileClass:'heavy'}),torpedo=shape({missileClass:'torpedo'});
+    assert.equal(new Set([light,medium,heavy,torpedo].map(s=>JSON.stringify(s))).size,4);
+    for(const model of ['swarm','missile_hunter'])assert.deepEqual(shape({model,damage:168}),light);
+    for(const model of ['missile','loiter','drone_missile'])assert.deepEqual(shape({model,damage:168}),medium);
+    assert.deepEqual(shape({model:'cluster',damage:18}),heavy);
+    assert.deepEqual(shape({model:'torpedo',damage:15}),torpedo);
+    assert.deepEqual(shape({damage:168}),torpedo);
+    const warning=torpedo.filter(([op,x,y])=>op==='lineTo'&&Math.abs(x)===20&&y===-14);
+    assert.equal(warning.length,friendly?0:2);
+  }
+});
+
+test('defense hits draw tracers and partial health, reserving destruction rings for kills',()=>{
+  const frame=flight('spinal').frame();
+  const torpedo={x:321,y:642,vx:25,vy:340,type:'missile',model:'torpedo',hp:66,maxHp:66};
+  const warhead={modelId:'warhead',x:521,y:487,vx:-12,speed:150,rank:0,hp:8,maxHp:20};
+  frame.enemies.push(warhead);
+  const event={tick:frame.simTick,x:frame.player.x,y:frame.player.y,toX:torpedo.x,toY:torpedo.y};
+  for(const quality of [true,false]){
+    const renderEvent=type=>render(frame,quality,[{...event,type}]);
+    const contact=([op,x,y])=>op==='lineTo'&&x===torpedo.x&&y===torpedo.y;
+    const kill=([op,x,y])=>op==='arc'&&x===torpedo.x&&y===torpedo.y;
+    const meter=([op,x,y,w,h])=>op==='fillRect'&&x===306&&y===610&&w===15&&h===3;
+    frame.bullets=[torpedo];
+    assert.ok(!render(frame,quality).some(meter));
+    frame.bullets=[{...torpedo,hp:33}];
+    const hit=renderEvent('intercept-hit');
+    assert.ok(hit.some(contact)&&hit.some(meter)&&!hit.some(kill));
+    assert.ok(hit.some(([op,x,y,w,h])=>op==='fillRect'&&x===511&&y===465&&w===8&&h===3));
+    frame.bullets=[];
+    const destroyed=renderEvent('intercept');
+    assert.ok(destroyed.some(contact)&&destroyed.some(kill)&&!destroyed.some(meter));
+  }
 });
 
 test('missile wake follows sampled turns behind both pilots and destructible warheads',()=>{
@@ -128,9 +174,9 @@ test('missile wake follows sampled turns behind both pilots and destructible war
         const turn=at('lineTo',x,y),tip=at('lineTo',b.x,b.y);
         assert.ok(turn>=0&&turn<tip&&tip<at('translate',b.x,b.y));
       }
-      const flames=trace.filter(([op,x,y,w])=>op==='fillRect'&&x===-1.5&&y===4&&w===3);
-      assert.equal(flames.length,2);
-      assert.notEqual(flames[0][4],flames[1][4]);
+      const flames=trace.flatMap(([op,x,y],i)=>op==='moveTo'&&x===-2&&y===4?[trace[i+1][2]]:[]);
+      assert.equal(flames.length,3);
+      assert.notEqual(flames[0],flames[1]);
     }
   }
 });
@@ -155,6 +201,9 @@ test('crossing trails share strokes by squadron and taper at both quality levels
     }
     const enemy=strokes(quality,[{...missile,friendly:false}]);
     assert.notEqual(enemy[0][3],single[0][3]);
+    const wakes=['light','medium','heavy','torpedo'].map(missileClass=>strokes(quality,[{...missile,missileClass}]));
+    assert.ok(wakes[0][0][0]>wakes[1][0][0]&&wakes[1][0][0]>wakes[2][0][0]);
+    for(let i=1;i<wakes.length;i++)assert.ok(wakes[i][0][1]>wakes[i-1][0][1]);
     assert.deepEqual(strokes(quality,[{...missile,dead:true},{...missile,type:'kinetic'},{...missile,trail:[]}]),[]);
   }
 });

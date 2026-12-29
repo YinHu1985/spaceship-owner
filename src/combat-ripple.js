@@ -1,11 +1,11 @@
-/** Pure geometry for an expanding elliptical stroke. Simulation owns hit budgets. */
+/** Pure geometry for an expanding elliptical stroke. One contact per hull. */
 const CONTACT_EPSILON = 1e-6;
 const DEFAULTS = Object.freeze({ maxWidth: 160, initialWidth: 24, growthDistance: 360, heightRatio: .22, thickness: 6 });
 
 function settings(options) {
   const values = { ...DEFAULTS, ...options };
   for (const key of Object.keys(DEFAULTS)) {
-    if (!Number.isFinite(values[key]) || values[key] <= 0) throw new RangeError(`Invalid ripple ${key}`);
+    if (!Number.isFinite(values[key]) || (key==='initialWidth' ? values[key]<0 : values[key]<=0)) throw new RangeError(`Invalid ripple ${key}`);
   }
   if (values.maxWidth < values.initialWidth || values.heightRatio > 1) throw new RangeError('Invalid ripple proportions');
   return values;
@@ -27,6 +27,7 @@ export function getRippleShape(distance = 0, options = {}) {
 // equation. The horizontal-axis case also covers interior points whose nearest
 // perimeter lies above/below them rather than at the far left/right endpoint.
 function boundaryDistance(x, y, a, b) {
+  if(a===0)return Math.hypot(x,y);
   x = Math.abs(x); y = Math.abs(y);
   if (x === 0) return Math.abs(y - b);
   if (y === 0) {

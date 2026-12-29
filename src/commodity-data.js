@@ -18,7 +18,7 @@ export const COMMODITIES = Object.freeze({
   // 报价依次为采掘、机电、能源、科研。最后一对是产地货物商 1 级和 10 级的每批供应件数。
   ore_iron_nickel: good('mineral','铁镍矿','blue',1200,square,'舰体铸造用的大宗金属矿石。',
     [34,20], [128,85], [90,53], [94,47], [7,5]),
-  ore_titanium: good('mineral','钛晶矿','purple',4500,corner,'提炼舰体合金所需的高纯度矿物。',
+  ore_titanium: good('mineral','钛晶矿','purple',4500,corner,'造船厂用来生产舰壳板材的高纯度矿物。',
     [40,25], [130,84], [100,65], [90,50], [6,7]),
   rare_earth: good('mineral','稀土精矿','purple',12000,bar,'分离磁性材料和激光晶体所需的混合精矿。',
     [43,27], [128,83], [105,67], [135,88], [2,3]),

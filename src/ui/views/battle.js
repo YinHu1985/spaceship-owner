@@ -1,3 +1,5 @@
+import { effectiveReduction } from '../../combat-damage.js';
+import { POWER_PRIORITIES } from '../../combat-power.js';
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
 import { getEncounterPlan } from '../../encounter-plan.js';
@@ -11,6 +13,13 @@ export function renderPauseLabel(paused) {
   return paused ? icon('play',17) + '继续战斗' : icon('pause',17) + '暂停战斗';
 }
 
+const powerHints={
+  balanced:'按实际需求供电，不预留电量',
+  weapons:'为已开启武器中耗电最高的一次开火预留电量',
+  defense:'为护盾维持和回充预留一秒电量，并为每门近防炮各预留一发电量',
+  drive:'为一秒满速推进预留电量',
+};
+
 /** One stable call sign per deployed ship. A disabled vessel keeps its number.
  * These are full AI pilots, never the launchers in a ship's drone wing. */
 export function renderEscortStatus(escorts=[]) {
@@ -20,7 +29,7 @@ export function renderEscortStatus(escorts=[]) {
     const status=disabled?'失能':fmt(Math.ceil(hp))+' / '+fmt(maxHull);
     const name=esc(ship.name)+'号';
     const label=`AI 僚舰 ${i+1} · ${name} · ${HULL_TYPES[ship.hullType]?.name||''} · 船体 ${status}${maxShield?' · 护盾 '+fmt(shield)+' / '+fmt(maxShield):''}`;
-    return `<div class="escort-readout${disabled?' disabled':''}" data-escort-id="${esc(ship.id)}" title="${label}" role="group" aria-label="${label}">
+    return `<div class="escort-readout${disabled?' disabled':''}" data-escort-id="${esc(ship.id)}" data-hint="${label}" role="group" aria-label="${label}">
       <b class="escort-number">${i+1}</b><span class="escort-name"><small>AI<span> 僚舰</span></small>${name}</span><strong>${status}</strong>
       <div class="escort-bars" aria-hidden="true">
         ${maxShield?`<i class="escort-shield" style="width:${width(shield,maxShield)}%"></i>`:''}
@@ -42,7 +51,7 @@ export function renderBattlePage({state,ui,stats:st}) {
         ${[['hull','船体',arena?st.maxHull:state.hull,''],['shield','护盾',st.shield,'blue'],['energy','能量',st.energy,'amber']].map(([key,label,value,color])=>`<div><span>${label}</span><b id="hud-${key}">${fmt(value)}</b></div><div class="progress-track ${color}"><i id="bar-${key}"></i></div>`).join('')}
       </div>
       ${arena?'':'<div id="battle-escorts" aria-label="AI 僚舰" hidden></div>'}
-      <div class="battle-defense"><span>护盾减伤<b id="hud-shield-reduction">${precise(st.shieldReduction)}</b></span><span>装甲减伤<b id="hud-armor-reduction">${precise(st.armorReduction)}</b></span><span>防空减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>${arena?'剩余时间':'击毁目标'}</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
+      <div class="battle-defense"><span>光束减伤<b id="hud-shield-reduction">${precise(effectiveReduction(st,'beam'))}</b></span><span>实弹减伤<b id="hud-armor-reduction">${precise(effectiveReduction(st,'kinetic'))}</b></span><span>制导减伤<b id="hud-antiair-reduction">${precise(st.antiAirReduction)}</b></span></div><div class="battle-score"><span>${arena?'剩余时间':'击毁目标'}</span><strong id="hud-kills">0</strong><small id="hud-time">00:00</small></div>
       ${button('pause',renderPauseLabel(false),'','subtle wide','id="battle-pause-control"')}
       <div class="autopilot-panel" id="flight-autopilot">
         <div class="ai-panel-heading">${icon('cpu',18)}<h3>驾驶控制</h3><span class="ai-level-badge" id="hud-ai-level">${st.aiLevel?AI_NAMES[st.aiLevel]:'OFF'}</span></div>
@@ -58,6 +67,10 @@ export function renderBattlePage({state,ui,stats:st}) {
       <div class="pause-console">
         <h2>战斗已暂停</h2>
         ${button('resume','继续战斗','play','primary wide')}
+        <div class="power-priority" role="group" aria-label="旗舰供电优先">
+          <span>供电优先</span>
+          ${Object.entries(POWER_PRIORITIES).map(([key,label])=>`<button type="button" data-action="power-priority" data-priority="${key}" data-hint="${powerHints[key]}" aria-pressed="${key==='balanced'}">${label}</button>`).join('')}
+        </div>
         <div class="pause-secondary">${button('battle-report','战斗统计','target','subtle')}${button('main-menu','返回主菜单','home','subtle')}</div>
         <div class="pause-secondary flight-compact">${button('battle-bay','舰载格仓','cargo','subtle')}${button('settings','设置','settings','subtle')}${contextHelp('battle','操作')}</div>
         ${arena?`<div class="pause-escape">

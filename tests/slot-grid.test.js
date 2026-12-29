@@ -43,7 +43,7 @@ test('common item renderer preserves irregular holes, instance rotation and sele
 
 test('rectangular item hit regions include internal gaps across ship, cargo and battle, while irregular holes remain open',()=>{
   const state=createGame(32);
-  for(const [type,solid]of [['missile_salvo_green',true],['missile',true],['reactor',false]])for(let rotation=0;rotation<4;rotation++){
+  for(const [type,solid]of [['missile_side',true],['missile',true],['reactor',false]])for(let rotation=0;rotation<4;rotation++){
     const item={id:'hit-region',type,rotation,x:2,y:2,cargoX:2,cargoY:2};
     state.items=[item];
     const views=[
@@ -103,7 +103,7 @@ test('drag contents and placed items rotate the same footprint from an explicit 
   const contents=renderSlotItemContents(item,{rotation}),placed=renderSlotItem({item,x:2,y:3,rotation});
   assert.deepEqual(tilePositions(contents),getShape(item.type,rotation));
   assert.deepEqual(tilePositions(placed),tilePositions(contents));
-  assert.match(placed,/grid-column:3\/span 3;grid-row:4\/span 1/);
+  assert.match(placed,/grid-column:3\/span 2;grid-row:4\/span 1/);
   assert.match(contents,/rotate\(90deg\)/);
   assert.equal(item.rotation,0,'a preview cannot mutate the actual item');
 });

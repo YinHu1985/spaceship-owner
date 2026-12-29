@@ -18,7 +18,7 @@ export function orbitOffset(age, side, radius) {
 
 // One controller per ship, outside the inventory. Equipment toggles cannot
 // replace it, refill its cooldown or repair a broken panel.
-export function createHullController(stats, player, arena, damageScale, prefix='') {
+export function createHullController(stats, player, arena, damageScale, prefix, canPower) {
   const type=stats.hullType, def=HULL_TYPES[type];
   let tick=0, next=0, until=0, trigger=-Infinity, precision=false;
   let reserveCursor=0;
@@ -76,7 +76,7 @@ export function createHullController(stats, player, arena, damageScale, prefix='
     if(type==='arsenal'){
       const racks=weapons.filter(w=>regular(w)&&w.reserve>=1);
       if(!racks.length)return '无可用储备';
-      if(!racks.some(w=>w.energyCost<=player.energy+1e-9))return '能量不足';
+      if(!racks.some(canPower))return '能量不足';
     }
     return '';
   }
@@ -116,7 +116,9 @@ export function createHullController(stats, player, arena, damageScale, prefix='
     const danger=()=>threats.some(b=>!b.friendly&&!b.dead&&distance(b,player)<105&&
       Math.hypot(b.x+.18*b.vx-player.x,b.y+.18*b.vy-player.y)<45);
     if(type==='interceptor'){
-      const slow=threats.filter(b=>!b.friendly&&!b.dead&&distance(b,player)<125).length>=4;
+      // Thread dense unguided fire slowly, but keep lateral speed for a salvo.
+      const incoming=threats.some(b=>!b.friendly&&!b.dead&&b.type==='missile'&&distance(b,player)<190);
+      const slow=!incoming&&threats.filter(b=>!b.friendly&&!b.dead&&distance(b,player)<125).length>=4;
       return slow!==precision?{}:null;
     }
     if(type==='phase'||type==='guardian'){
@@ -167,7 +169,7 @@ export function createHullController(stats, player, arena, damageScale, prefix='
     const start=reserveCursor;
     for(let i=0;i<weapons.length;i++){
       const index=(start+i)%weapons.length, w=weapons[index];
-      if(!regular(w)||w.reserve<1||w.energyCost>player.energy+1e-9)continue;
+      if(!regular(w)||w.reserve<1||!canPower(w))continue;
       // Missile rails have their own cadence; polling them only on gun ticks
       // would miss free slots in the one-second barrage.
       if(w.attackType!=='missile'&&(tick-trigger)%6!==1)continue;

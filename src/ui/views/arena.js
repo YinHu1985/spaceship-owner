@@ -6,6 +6,7 @@ import { ARENA_SECONDS } from '../../arena-combat.js';
 import { icon, moduleArt, shipArt } from '../../art.js';
 import { renderContactRail } from '../../docking-ui.js';
 import { itemDisplayName } from '../../item-presentation.js';
+import { gearPreview } from './equipment-stats.js';
 import { computeStats } from '../../ship-stats.js';
 import { renderFlightControls } from './battle.js';
 import { esc, fmt, precise, button, panelHead, rarityStyle } from '../view-helpers.js';
@@ -30,13 +31,13 @@ function roster(current) {
 function contender(ship) {
   return `<div class="arena-contender">
     <div class="arena-berth">${shipArt(ship)}${inspectShip(ship)}</div>
-    <strong title="${esc(ship.name)}号">${esc(ship.name)}号</strong>
+    <strong data-hint="${esc(ship.name)}号">${esc(ship.name)}号</strong>
   </div>`;
 }
 
 const attributes=[
-  ['maxHull','船体上限'], ['shield','护盾容量'], ['shieldReduction','护盾减伤'],
-  ['armorReduction','装甲减伤'], ['antiAirReduction','防空减伤'], ['totalDps','账面 DPS'],
+  ['maxHull','船体上限'], ['shield','护盾容量'], ['shieldReduction','护盾减光束'], ['shieldKineticReduction','护盾减实弹'],
+  ['armorReduction','装甲减实弹'], ['armorBeamReduction','装甲减光束'], ['antiAirReduction','制导减伤'], ['interceptDps','拦截威力/秒'], ['totalDps','账面 DPS'],
 ];
 function matchup(player, rival) {
   return `<dl class="arena-stats">${attributes.map(([key,label])=>{
@@ -56,7 +57,7 @@ function loadout(current, rival, stats) {
     ${panelHead(current.name+'号 · '+current.style)}
     <p><b>${HULL_TYPES[rival.ship.hullType].name} · ${HULL_TYPES[rival.ship.hullType].abilityName}</b><br>${esc(current.description)}</p>
     <ul aria-label="对手舰装">${Array.from(equipment.values(),({item,count})=>`
-      <li style="${rarityStyle(item)}">${moduleArt(item.type)} ${esc(itemDisplayName(item))}
+      <li style="${rarityStyle(item)}" ${gearPreview(item)}>${moduleArt(item.type)} ${esc(itemDisplayName(item))}
         ${count>1?`<b>× ${count}</b>`:''}</li>`).join('')}
     </ul>
     <dl class="arena-systems">

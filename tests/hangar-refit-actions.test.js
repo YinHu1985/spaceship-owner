@@ -150,12 +150,14 @@ test('workbench sorting repacks cargo and keeps single and batch selections atta
   sort();
   assert.equal(ui.refitSelected,chosen.id);
   assert.match(view(),/refit-selected-header/);
+  assert.equal(view().match(/class="refit-listed-item" data-gear-preview=/g)?.length,installed.length);
   actions['refit-batch-start']();
   for(const item of modules)actions['refit-batch-toggle']({dataset:{moduleId:item.id}});
   sort();
   assert.deepEqual(ui.refitBatch,modules.map(item=>item.id));
   const html=view();
   assert.equal(html.match(/class="cargo-batch-check"/g)?.length,modules.length);
+  assert.equal(html.match(/class="refit-listed-item" data-gear-preview=/g)?.length,modules.length);
   for(const item of modules)assert.ok(html.includes(`第 ${item.cargoY+1} 行 · 第 ${item.cargoX+1} 列`));
   assert.doesNotMatch(buttons(html,'refit-batch-review')[0],/disabled/);
 });
@@ -171,12 +173,6 @@ test('only the selected equipment header offers dismantling and the confirmation
   assert.match(header,/拆解装备/);
   assert.equal(buttons(html,'refit-dismantle-confirm').length,0);
   assert.ok(!html.includes('refit-salvage-preview'));
-  assert.equal(buttons(html,'refit-enhance').length,info.tracks.length);
-  for (const track of info.tracks) {
-    assert.ok(html.includes('data-track="' + track.id + '"'));
-    assert.ok(track.costs.every(cost => html.includes(cost.name)));
-    assert.ok(track.changes.every(change => html.includes(change.label)));
-  }
   actions['refit-dismantle']({dataset:{moduleId:item.id}});
   assert.deepEqual(confirmations,[item.id]);
   assert.ok(state.items.includes(item));
@@ -189,4 +185,69 @@ test('only the selected equipment header offers dismantling and the confirmation
   assert.ok(toCargo(state,protectedItem.id).ok);
   const locked = renderRefit(state,{selectedId:protectedItem.id});
   assert.match(buttons(locked,'refit-dismantle')[0],/disabled/);
+});
+
+const capWarning='装备已经逼近该品质的强化上限，重铸可能无法取得最好的结果。';
+
+test('workbench shows effects, material shortages and upgrade outcomes without revealing scores', () => {
+  const {state,item}=fixture();
+  assert.ok(toCargo(state,item.id).ok);
+  const view=()=>renderRefit(state,{selectedId:item.id});
+  assert.match(view(),/白色装备没有可改造的词条/);
+  item.affixes={power:1,rate:.25};
+  state.scrap=0;
+  const before=structuredClone(state);
+  const info=getRefitInfo(state,item.id),html=view();
+  assert.deepEqual(state,before);
+  assert.match(html,/class="gear-stats\b[^]*主属性[^]*词条加成[^]*refit-roll-list/);
+  assert.equal(html.match(/>词条加成</g)?.length,1);
+  assert.match(html,/class="is-perfect">威力 \+35%/);
+  assert.doesNotMatch(html,/总强度|词条强度|重铸范围|每 0\.05 一档|品质上限|现有词条最多可达/);
+  assert.match(html,/结果可能降低[^]*品质不变/);
+  assert.match(html,/威力 \+35%<\/strong><span>满变<\/span>/);
+  assert.match(html,/射速 \+6\.25%<\/strong>\s*<span class="refit-roll-warning">受品质限制/);
+  assert.ok(html.includes(capWarning));
+  assert.match(html,/提升品质[^]*蓝色 → [^]*紫色/);
+  assert.match(html,/升品后每次重铸需 450 信用点。/);
+  assert.match(html,/超限将改用奇点晶核。/);
+  assert.match(html,/超限后 · <span class="refit-effect-gain">威力 \+42%/);
+  assert.doesNotMatch(html,/合金|运行日志不足/);
+  assert.match(html,/微晶导体不足|光学基片不足|精密传动件不足/);
+  assert.equal(buttons(html,'refit-reroll').length,2);
+  assert.equal(buttons(html,'refit-overlimit').length,1);
+  assert.match(buttons(html,'refit-overlimit')[0],/data-key="power"[^]*disabled/);
+  assert.match(buttons(html,'refit-promote')[0],/disabled/);
+  assert.doesNotMatch(html,/refit-enhance|refit-overlimit-confirm|强化至/);
+  for(const option of [...info.rerolls,info.promotion,...info.overlimits]){
+    for(const {name,count,owned} of option.costs){
+      const pair=owned.toLocaleString('zh-CN')+' <i>/ '+count.toLocaleString('zh-CN');
+      assert.ok(html.includes(name+'</span><b>'+pair));
+    }
+  }
+  state.credits=149;
+  assert.ok(buttons(view(),'refit-reroll').every(tag=>tag.includes('disabled')));
+});
+
+test('the cap warning is shown once and only linked to rerolls that cannot reach a perfect roll',()=>{
+  const {state,item}=fixture();
+  assert.ok(toCargo(state,item.id).ok);
+  const view=()=>renderRefit(state,{selectedId:item.id});
+  state.credits=2000;
+  for(const [affixes,limited] of [
+    [{},[]],
+    [{power:.5,rate:.5},[]],
+    [{power:.8,rate:.8},[]],
+    [{power:1,rate:1},[]],
+    [{power:1,rate:.25},['rate']],
+    [{power:.8,rate:.8,efficiency:.3},['power','rate','efficiency']],
+    [{power:.05,rate:.7},['rate']],
+  ]){
+    item.affixes=affixes;
+    const html=view();
+    const marked=buttons(html,'refit-reroll').filter(b=>b.includes('aria-describedby="refit-roll-warning"'));
+    assert.deepEqual(marked.map(b=>b.match(/data-key="([^"]+)"/)[1]),limited);
+    assert.equal(html.split(capWarning).length,limited.length?2:1);
+  }
+  state.encounter={};
+  assert.ok(!view().includes(capWarning));
 });

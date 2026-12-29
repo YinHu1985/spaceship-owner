@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
-import { familyVariant } from '../src/catalog.js';
+import { equipmentEffect } from '../src/item-presentation.js';
 import { createOwnedItem } from '../src/item-instances.js';
 
 const snapshot=state=>JSON.stringify(state);
@@ -17,17 +17,20 @@ function legacyShip(seed) {
   return {state,gift};
 }
 
-test('EMP grades share the same screen-clear damage and independently shorten long recharge',()=>{
+test('pulse models specialize in different fields, all charge independently and accept charge affixes',()=>{
+  const models=Object.values(G.CATALOG).filter(d=>d.family==='emp');
+  assert.equal(models.length,6);
   const intervals=[];
-  for(const [index,rarity] of Object.keys(G.RARITIES).entries()){
-    const type=familyVariant('emp',rarity),definition=G.CATALOG[type],s=G.createGame(91);
-    s.items=[installed('pulse',type)];
+  for (const {model:type,weapon:base} of models){
+    const s=G.createGame(91);
+    s.items=[{...installed('pulse',type),affixes:{charge:1}}];
     const weapon=G.computeStats(s).weapons[0];
-    assert.equal(definition.rarity,rarity);assert.equal(definition.price,300*[1,2,4,20,100,1000][index]);
-    assert.equal(weapon.behavior,'emp');assert.equal(weapon.attackType,'beam');assert.equal(weapon.damage,180);assert.equal(weapon.energyCost,0);assert.equal(weapon.mode,'manual');
-    intervals.push(weapon.interval);
+    assert.equal(weapon.behavior,'emp');assert.equal(weapon.attackType,'beam');
+    assert.equal(weapon.energyCost,0);assert.equal(weapon.mode,'manual');
+    assert.equal(weapon.interval,base.interval/1.25);
+    intervals.push(base.interval);
   }
-  assert.deepEqual(intervals,[60,52,44,36,28,20]);
+  assert.deepEqual(intervals.sort((a,b)=>a-b),[18,32,36,40,42,60]);
 });
 
 test('legacy lance instances have independent profiles and immutable template protections before migration',()=>{
@@ -42,11 +45,11 @@ test('legacy lance instances have independent profiles and immutable template pr
 });
 
 test('customized tactical weapon descriptions use each resolved instance damage and profile',()=>{
-  const emp=G.resolveItem({...installed('custom-emp','emp_blue'),upgradeLevel:1,statBonuses:{beam:7}});
-  assert.equal(emp.stats.beam,205);assert.match(emp.description,/205 点光束伤害/);assert.match(emp.description,/44 秒/);
+  const emp=G.resolveItem({...installed('custom-emp','emp'),affixes:{charge:1},upgradeLevel:1,statBonuses:{beam:7}});
+  assert.equal(emp.stats.beam,106);assert.match(equipmentEffect(emp),/光束 106.*48 秒充能/);
   const lance=G.resolveItem({...installed('custom-lance','siegebeam'),upgradeLevel:2,statBonuses:{beam:5}});
-  assert.equal(lance.stats.beam,41);assert.match(lance.description,/0\.15 秒独立结算 41 点光束伤害/);assert.match(lance.description,/持续照射 3 秒/);assert.match(lance.description,/45 秒/);
-  assert.equal(G.CATALOG.emp_blue.stats.beam,180);assert.equal(G.CATALOG.siegebeam.stats.beam,30);
+  assert.equal(lance.stats.beam,41);assert.match(equipmentEffect(lance),/41 \/ 段.*45 秒充能.*持续 3 秒/);
+  assert.equal(G.CATALOG.emp.stats.beam,90);assert.equal(G.CATALOG.siegebeam.stats.beam,30);
 });
 
 test('the built-in spinal hull replaces installed and stored lances, preserving other bindings and all cargo',()=>{
@@ -127,11 +130,11 @@ test('save validation rejects malformed shortcut maps and item flags, while clea
 test('AI fire control applies once in manual and automatic weapon modes and highest module wins',()=>{
   const s=G.createGame(98);s.items=[installed('gun','beam'),installed('basic','ai_basic',5,0),installed('tactical','ai_tactical',6,0),installed('advanced','ai_advanced',5,4)];
   for(const mode of ['auto','manual']){
-    G.setItemMode(s,'gun',mode);const stats=G.computeStats(s);assert.equal(stats.aiLevel,3);assert.equal(stats.aiDamageBonus,.25);assert.equal(stats.beam,22.5);assert.equal(stats.weapons[0].damage,22.5);
+    G.setItemMode(s,'gun',mode);const stats=G.computeStats(s);assert.equal(stats.aiLevel,3);assert.equal(stats.aiDamageBonus,.14);assert.equal(stats.beam,11.4);assert.equal(stats.weapons[0].damage,11.4);
   }
-  G.setItemMode(s,'advanced','off');assert.equal(G.computeStats(s).aiDamageBonus,.16);
-  G.setItemMode(s,'tactical','off');assert.equal(G.computeStats(s).aiDamageBonus,.08);
-  G.setItemMode(s,'basic','off');const stats=G.computeStats(s);assert.equal(stats.aiLevel,1);assert.equal(stats.aiDamageBonus,0);assert.equal(stats.weapons[0].damage,18);
+  G.setItemMode(s,'advanced','off');assert.equal(G.computeStats(s).aiDamageBonus,.04);
+  G.setItemMode(s,'tactical','off');assert.equal(G.computeStats(s).aiDamageBonus,.04);
+  G.setItemMode(s,'basic','off');const stats=G.computeStats(s);assert.equal(stats.aiLevel,1);assert.equal(stats.aiDamageBonus,0);assert.equal(stats.weapons[0].damage,10);
 });
 
 test('recovered special-enemy drops become independent pending items once, only on victory',()=>{

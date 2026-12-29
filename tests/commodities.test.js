@@ -61,7 +61,7 @@ test('all NPCs in a city share commodity quotes, so same-city buying and reselli
     const sale=transact(s,{npcId:roster[0].id,sellIds:[bought.bought[0].id]});
     assert.equal(sale.ok,true);assert.ok(s.credits<before);
     assert.deepEqual(sale.discardedByShop,[bought.bought[0].id]);
-    assert.ok(getShop(s,roster[0].id).every(i=>!CATALOG[i.type].cargoOnly));
+    assert.ok(getShop(s,roster[0].id).every(i=>CATALOG[i.type].category!=='commodity'));
   }
 });
 

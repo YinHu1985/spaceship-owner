@@ -140,6 +140,7 @@
   padding:0 2px;background:#071018eb;border-radius:2px;pointer-events:none;
   font:bold 11px/14px var(--mono,monospace);color:#bcf7ed;
 }
+.refit-cargo-grid .cargo-quantity { padding-inline:1px; }
 .cargo-trade-grid .cargo-quantity { top:1px;bottom:auto;right:auto;left:1px;font-size:10px;line-height:12px; }
 .cargo-trade-grid { max-width:none; }
 .cargo-grid-frame,.cargo-grid-wrap { flex:none;padding:0 13px 14px;min-width:0; }

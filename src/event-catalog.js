@@ -6,7 +6,7 @@ export const EVENT_CATALOG = [
     description: '一艘货船的备用电源仍在工作。剩余电量只够开启一道舱门。',
     choices: ({credits, scrap}) => [
       {id: 'hold', label: '打开货舱', scrap: scrap * 2,
-        outcome: '货架已经脱落，成捆的合金板还牢牢绑在一起。'},
+        outcome: '货架已经脱落，货舱记录器还在工作。我们复制了整段航程的装卸数据。'},
       {id: 'workshop', label: '打开维修间', items: ['refit_actuator'], credits,
         outcome: '工具柜里有一盒备件，维修终端还存着一笔备用金。'},
     ],
@@ -39,7 +39,7 @@ export const EVENT_CATALOG = [
     description: '漂浮的主镜上有一道贯穿裂纹。镜面仍对着一颗彗星，观测站愿意收购最后一张长曝光照片。',
     choices: ({credits, scrap}) => [
       {id: 'expose', label: '接电完成曝光', credits, scrap,
-        outcome: '彗尾在底片上分成两股。观测站付了款，也放弃了对镜架的回收权。'},
+        outcome: '彗尾在底片上分成两股。观测站付了款，还发来了镜头的校准记录。'},
       {id: 'polish', label: '切取完好的镜面', items: ['refit_optics', 'refit_optics', 'refit_conductor'],
         outcome: '裂纹刚好绕过两块子镜，背面的加热线路也完好无损。'},
     ],
@@ -50,8 +50,8 @@ export const EVENT_CATALOG = [
     description: '一段设备舱卡在碎船机入口。顺转能把它压成金属块，反转拖出来得先给绞盘补几颗齿。',
     choices: ({scrap, loot}) => [
       {id: 'crush', label: '启动压碎程序', scrap: scrap * 2,
-        outcome: '出料口整齐地吐出一排金属方锭。'},
-      {id: 'reverse', label: '修好绞盘倒转', cost: {scrap: 3}, items: [loot(), 'refit_actuator'],
+        outcome: '出料口吐出一排金属方锭，控制台传回了完整的拆船记录。'},
+      {id: 'reverse', label: '修好绞盘倒转', items: [loot(), 'refit_actuator'],
         outcome: '设备舱滑出夹口，里面还有一套能用的传动机构。'},
     ],
   },
@@ -73,8 +73,8 @@ export const EVENT_CATALOG = [
     choices: ({scrap}) => [
       {id: 'quench', label: '急冷拆炉', scrap, items: ['refit_weave', 'refit_weave'],
         outcome: '炉衬完整剥落，夹层里的纤维仍有弹性。'},
-      {id: 'grow', label: '等待晶体长成', items: ['refit_core'],
-        outcome: '炉壁渐渐暗下去，一枚完整的晶核悬在坩埚中央。'},
+      {id: 'grow', label: '等待晶体长成', items: ['refit_optics', 'refit_optics'],
+        outcome: '炉壁渐渐暗下去。切片机从长成的晶体上切下两片透亮的光学基片。'},
     ],
   },
   {
@@ -85,7 +85,7 @@ export const EVENT_CATALOG = [
       {id: 'barge', label: '登上驳船', items: [loot()],
         outcome: '拖缆断裂前，货架上最后一件货物被拉进了气闸。'},
       {id: 'tug', label: '接管拖船', credits, scrap,
-        outcome: '码头结清了拖船的返航报酬，卷缆筒也归你了。'},
+        outcome: '码头结清了拖船的返航报酬，拖船的航行记录也已同步。'},
       {id: 'skiff', label: '借用船尾抢修艇', repair: 28, credits: Math.ceil(credits / 2),
         outcome: '抢修艇补好了舰壳，船东支付了送回小艇的酬金。'},
     ],
@@ -118,9 +118,9 @@ export const EVENT_CATALOG = [
   {
     id: 'repair_swarm', trigger: 'investigation', nodeType: 'anomaly',
     title: '认错船的蜂群',
-    description: '一群维修蜂把本舰识别成了失联多年的母舰。它们拍打着舷窗，等你打开供料口。',
+    description: '一群维修蜂把本舰识别成了失联多年的母舰。它们带着最后一批补片，等你下达指令。',
     choices: ({scrap}) => [
-      {id: 'feed', label: '供料修补舰壳', cost: {scrap: 2}, repair: 52,
+      {id: 'feed', label: '指挥蜂群修补舰壳', repair: 52,
         outcome: '蜂群填平最后一道裂缝，排成两列钻回了休眠舱。'},
       {id: 'return', label: '下令交回余料', scrap, items: ['refit_weave'],
         outcome: '每只维修蜂都在气闸前放下了一小块补片。'},
@@ -143,7 +143,7 @@ export const EVENT_CATALOG = [
     description: '废弃工厂准时响起换班铃。打卡机上挂着一张临时工牌，可用于结算夜班工资或换购一份工具包。',
     choices: ({credits, scrap}) => [
       {id: 'clock', label: '替夜班签退', credits, scrap: Math.ceil(scrap / 2),
-        outcome: '结算槽滑出一张工资卡和半盒车间余料。'},
+        outcome: '结算槽滑出一张工资卡和一份夜班交接记录。'},
       {id: 'electric', label: '购买电工包', cost: {credits: 40}, items: ['refit_conductor', 'refit_conductor', 'refit_optics'],
         outcome: '纸盒里整齐地码着两片导体和一块光学基片。'},
       {id: 'mechanic', label: '购买机修包', cost: {credits: 40}, items: ['refit_actuator', 'refit_actuator', 'refit_weave'],
@@ -168,9 +168,9 @@ export const EVENT_CATALOG = [
     title: '回声舱',
     description: '每次雷达脉冲都会收到上千次回波。源头是一座仍在运转的材料实验舱，舱外留着一张有偿测试单。',
     choices: ({credits}) => [
-      {id: 'sample', label: '提供合金做测试', cost: {scrap: 4}, credits: credits * 2, items: ['refit_core'],
-        outcome: '样本在共振中化为粉末，实验舱送出了测试晶核和报酬。'},
-      {id: 'log', label: '下载往期测试记录', credits, items: ['refit_conductor'],
+      {id: 'sample', label: '启动共振测试', credits, items: ['refit_actuator', 'refit_actuator'],
+        outcome: '振动台停了下来。实验舱结清了报酬，试验架上还有两套完好的精密传动件。'},
+      {id: 'log', label: '下载往期测试记录', credits: credits * 2, items: ['refit_conductor'],
         outcome: '实验室买回了旧记录，拷贝接口的导体也可以带走。'},
     ],
   },
@@ -180,7 +180,7 @@ export const EVENT_CATALOG = [
     description: '一片碎屑悬在磁场里，拼出了飞船解体那一刻的轮廓。维持磁场的电容只够再撑几十秒。',
     choices: ({credits, scrap, loot}) => [
       {id: 'survey', label: '扫描解体现场', credits, scrap,
-        outcome: '保险公司收下了扫描件。磁场消散时，你又捞到几块外板。'},
+        outcome: '保险公司收下了扫描件，舰载计算机也复原了飞船解体前的运行记录。'},
       {id: 'retrieve', label: '锁定轮廓中心的货箱', items: [loot()],
         outcome: '碎片散开的瞬间，牵引器恰好勾住了货箱。'},
       {id: 'weld', label: '引导外板贴合舰体', repair: 34, items: ['refit_weave'],

@@ -13,7 +13,7 @@ export function campaignSummary(source){const c=getCampaignConfig(source);return
 function frame(content, variant = '') {
   return `<main class="title-screen ${variant}">
     ${variant==='menu-screen'?'<div class="title-scenery" aria-hidden="true"><img fetchpriority="high" src="./src/assets/scenes/wake.webp" alt=""></div>':''}
-    <header class="title-wordmark">${icon('ship',25)}<span>FRONTIER DRIFTER</span><button class="icon-button" data-action="settings" aria-label="设置">${icon('settings',19)}</button></header>
+    <header class="title-wordmark">${icon('ship',25)}<span>FRONTIER DRIFTER</span><button class="icon-button" data-action="settings" aria-label="设置" data-hint="设置">${icon('settings',19)}</button></header>
     ${content}
   </main>`;
 }
@@ -59,7 +59,7 @@ export function renderMainMenu(state = null, { battlePaused = false } = {}) {
 export function renderDifficultyPreview(config){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG;
   const levels=c.mode==='single'?Array.from({length:10},(_,i)=>i+1):Array.from({length:c.sectorCount},(_,i)=>getSectorInfo(i+1,c).difficulty);
-  return `<div class="voyage-difficulty${levels.length>15?' dense-difficulty':''}" role="img" aria-label="${c.mode==='single'?'距离':'各星区'}难度：${levels.join('、')}">${levels.map((level,index)=>`<span style="--threat:${level}" title="${c.mode==='single'?'距离段':'星区'} ${index+1} · 难度 ${level}"><b>${level}</b></span>`).join('')}</div><div class="voyage-scale-labels"><span>${c.mode==='single'?'起点':'边境'}</span><span>最终目标 · 难度 10</span></div>`;
+  return `<div class="voyage-difficulty${levels.length>15?' dense-difficulty':''}" role="img" aria-label="${c.mode==='single'?'距离':'各星区'}难度：${levels.join('、')}">${levels.map((level,index)=>`<span style="--threat:${level}" data-hint="${c.mode==='single'?'距离段':'星区'} ${index+1} · 难度 ${level}"><b>${level}</b></span>`).join('')}</div><div class="voyage-scale-labels"><span>${c.mode==='single'?'起点':'边境'}</span><span>最终目标 · 难度 10</span></div>`;
 }
 
 export function renderPressureSettings(config){
@@ -87,7 +87,7 @@ export function renderShipSetup(shipOptions={}){
     <div class="voyage-name-field">
       <label for="voyage-ship-name-input">舰名</label>
       <div><input id="voyage-ship-name-input" type="text" maxlength="32" value="${esc(shipOptions.name??ship.name)}" autocomplete="off" aria-describedby="voyage-ship-name-help">
-        <button type="button" class="icon-button" data-action="random-ship-name" aria-label="随机舰名" title="随机舰名">${icon('reset',18)}</button></div>
+        <button type="button" class="icon-button" data-action="random-ship-name" aria-label="随机舰名" data-hint="随机舰名">${icon('reset',18)}</button></div>
       <small id="voyage-ship-name-help">最多 16 字 · 不含“号”</small>
     </div>
     <div class="voyage-paint-heading"><span>舰体涂装</span><b id="voyage-paint-name">${SHIP_COLORS[ship.color].name}</b></div>

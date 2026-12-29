@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {renderCargoGrid,renderLootChoices} from '../src/cargo-ui.js';
+import {renderIncome,renderLootDiscard} from '../src/ui/views/dialogs.js';
 import {getShape} from '../src/game.js';
 
 const item=(id,type,cargoX,cargoY,rotation=0)=>({id,type,x:null,y:null,cargoX,cargoY,rotation});
@@ -12,7 +13,7 @@ test('cargo exposes exactly its finite cells and persisted module coordinates',(
   assert.match(html,/data-cols="8" data-rows="8"/);
   assert.match(html,/data-x="7" data-y="7" data-cargo-x="7" data-cargo-y="7"/);
   assert.doesNotMatch(html,/data-cargo-y="8"/);
-  assert.match(cargoModule(html,'beam-1'),/grid-column:6\/span 1;grid-row:3\/span 3/);
+  assert.match(cargoModule(html,'beam-1'),/grid-column:6\/span 1;grid-row:3\/span 2/);
   assert.match(cargoModule(html,'beam-1'),/data-inventory="cargo"/);
   assert.equal(stored.cargoX,5);
   assert.equal(stored.cargoY,2);
@@ -104,4 +105,24 @@ test('commodities have rotation controls and loot choices expose independent pic
   assert.match(choices,/data-loot-item="beam-2" draggable="false" aria-pressed="false"/);
   assert.match(choices,/紫色 · 3 格 · 贸易货物/);
   assert.match(renderLootChoices([]),/货仓物品拖回这里暂存.*完成整理/);
+});
+
+test('pending loot and cargo labels distinguish different native bonuses on the same model',()=>{
+  const shots = [{...item('one','beam',0,0),affixes:{power:1}}, {...item('two','beam',1,0),affixes:{rate:.4}}];
+  const before = structuredClone(shots);
+  const grid=renderCargoGrid({items:shots,selectedId:'one'});
+  assert.doesNotMatch(grid,/\stitle=/);
+  assert.match(cargoModule(grid,'one'),/aria-label="红激光炮，蓝色，货仓，2 格，词条加成，威力 \+35%"/);
+  assert.match(cargoModule(grid,'two'),/aria-label="红激光炮，绿色，货仓，2 格，词条加成，射速 \+10%"/);
+  const choices=renderLootChoices(shots);
+  assert.match(choices,/蓝色 · 2 格[^]*威力 \+35%/);
+  assert.match(choices,/绿色 · 2 格[^]*射速 \+10%/);
+  const state={pendingLoot:shots};
+  for(const html of [choices,renderIncome({state,receipt:{items:shots,gains:{}}}),renderLootDiscard(state)]) {
+    assert.doesNotMatch(html,/\stitle=/);
+    assert.equal(html.match(/class="gear-roll-summary"/g).length,2);
+    assert.match(html,/词条加成[^]*威力 \+35%[^]*满变[^]*词条加成[^]*射速 \+10%/);
+    if(html!==choices)assert.equal(html.match(/data-gear-preview=/g).length,2);
+  }
+  assert.deepEqual(shots,before);
 });

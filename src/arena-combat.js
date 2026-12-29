@@ -15,6 +15,8 @@ function rivalTactics(stats) {
   const close=guns.some(w=>w.attackType==='kinetic');
   const period=carrier?6:8;
   return (plan, elapsed)=>{
+    // A scripted pass must not push the pilot back into a predicted hit.
+    if(plan.evading)return plan;
     const pass=Math.sin(elapsed*Math.PI/period)**4;
     const offset=guided?Math.sin(elapsed*1.7)*86:carrier?Math.sin(elapsed)*90:0;
     return { ...plan, x:plan.x+offset, y:plan.y-pass*(close?204:carrier?156:75) };
@@ -30,7 +32,7 @@ export function createArenaCombat(options, createFlight) {
   const cpu = createFlight({
     stats:arena.stats, hull:rivalMax, autopilot:true,
     onEvent(event) {
-      if (event.type === 'intercept') options.onEvent?.({
+      if (event.type === 'intercept' || event.type === 'intercept-hit') options.onEvent?.({
         ...event, y:COMBAT_HEIGHT-event.y, toY:COMBAT_HEIGHT-event.toY,
       });
     },
@@ -63,6 +65,7 @@ export function createArenaCombat(options, createFlight) {
     const data=self.frame();
     data.bullets.push(...rival.threats(true));
     data.arena={ability:rival.ability(),ship:{...ship}, seconds:Math.ceil((ROUND_TICKS-data.simTick)*COMBAT_STEP),
+      fields:rival.fields().map(f=>({...f,y:COMBAT_HEIGHT-f.y,hostile:true})),
       drones:rival.drones().map(drone=>({...drone,y:COMBAT_HEIGHT-drone.y}))};
     return data;
   }

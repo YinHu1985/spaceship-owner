@@ -1,15 +1,23 @@
 import * as G from '../../domain.js';
 import { installed } from '../view-helpers.js';
 import { localContact } from '../locations.js';
-import { enhanceItem, dismantleItem, canDismantle, getBatchDismantleInfo, dismantleItems } from '../../refit.js';
-import { renderBatchReview } from '../../refit-ui.js';
+import { getRefitInfo, rerollAffix, promoteItem, overlimitAffix, dismantleItem, canDismantle, getBatchDismantleInfo, dismantleItems } from '../../refit.js';
+import { renderBatchReview, renderOverlimitReview } from '../../refit-ui.js';
 import { renderMarketReport } from '../views/market-report.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop}) {
   // Every toggle replaces the selection. Only the reviewed selection can be committed.
-  let reviewedBatch=null;
+  let reviewedBatch=null,reviewedLimit=null;
   const editingBatch=ui=>ui.page==='refit'&&!ui.modal&&Array.isArray(ui.refitBatch);
+  function selectedForRefit(id,modal=null) {
+    const ui=getUI();
+    return ui.page==='refit'&&!ui.refitBatch&&ui.modal===modal&&id&&ui.refitSelected===id;
+  }
+  function finishRefit(result) {
+    act(result,{showIncome:false});
+    render();
+  }
   function finishDismantle(result) {
     const ui=getUI();
     if(act(result,{showIncome:false})){
@@ -76,9 +84,28 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       if(ui.refitBatch||ui.modal)return;
       ui.refitSelected=button.dataset.moduleId;render();
     },
-    'refit-enhance'(button) {
-      if(getUI().refitBatch||getUI().modal)return;
-      act(enhanceItem(getState(),button.dataset.moduleId,button.dataset.track));render();
+    'refit-reroll'({dataset:{moduleId,key}}) {
+      if(selectedForRefit(moduleId))finishRefit(rerollAffix(getState(),moduleId,key));
+    },
+    'refit-promote'({dataset:{moduleId}}) {
+      if(selectedForRefit(moduleId))finishRefit(promoteItem(getState(),moduleId));
+    },
+    'refit-overlimit'({dataset:{moduleId,key}}) {
+      if(!selectedForRefit(moduleId))return;
+      const info=getRefitInfo(getState(),moduleId);
+      const option=info.overlimits.find(row=>row.key===key);
+      if(!option?.ok)return notify(option?.reason||info.reason||'未找到该词条。',true);
+      reviewedLimit={instance:info.instance,key};
+      host.show(renderOverlimitReview(info,option),'refit-overlimit-modal');
+    },
+    'refit-overlimit-confirm'({dataset:{moduleId,key}}) {
+      if(!selectedForRefit(moduleId,'refit-overlimit-modal')||!reviewedLimit||
+        reviewedLimit.key!==key||reviewedLimit.instance.id!==moduleId)return;
+      const state=getState(),{instance}=reviewedLimit;
+      reviewedLimit=null;
+      host.close();
+      if(!state.items.includes(instance))return notify('装备已变更，请重新选择。',true);
+      finishRefit(overlimitAffix(state,moduleId,key));
     },
     'refit-dismantle'(button) {
       if(!getUI().refitBatch&&!getUI().modal)dialogs.confirmDismantle(button.dataset.moduleId);

@@ -125,7 +125,7 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
     if (local && gate) actions.push(gateAction(state,info));
     else if (!local) {
       if (hops>1) {
-        actions.push(button('route-detail','航线','','subtle','aria-label="查看航线详情" title="查看航线详情"'));
+        actions.push(button('route-detail','航线','','subtle','aria-label="查看航线详情" data-hint="查看航线详情"'));
       }
       actions.push(travelButton(route));
     }
@@ -177,7 +177,7 @@ export function renderSectorMenu(state,ui,selected) {
   const gate = state.map.nodes.find(n=>n.type==='gate'&&n.targetSector===target);
   const access = gate && getGateAccess(state,gate);
   const links = [selected.id-1,selected.id+1].filter(id=>id>=1&&id<=getSectorCount(state));
-  const actions = links.map(id=>`<button type="button" class="chart-neighbor" data-sector-select="${id}" title="${esc(getSectorInfo(id,state).name)}" aria-label="选择第 ${id} 星区">${id<selected.id?'‹ ':''}${number(id)}${id>selected.id?' ›':''}</button>`);
+  const actions = links.map(id=>`<button type="button" class="chart-neighbor" data-sector-select="${id}" data-hint="${esc(getSectorInfo(id,state).name)}" aria-label="选择第 ${id} 星区">${id<selected.id?'‹ ':''}${number(id)}${id>selected.id?' ›':''}</button>`);
   actions.push(current?button('map-view','查看本区星图','map','primary','data-view="local"'):
     button('locate-gate',selected.id>state.sector?'定位内圈星门':'定位返程星门','scan','primary',gate?`data-node-id="${esc(gate.id)}"`:'disabled'));
   return menu({
@@ -185,7 +185,7 @@ export function renderSectorMenu(state,ui,selected) {
     art:renderSectorRegion(state,selected.id,{detail:true,instance:'selection'}),
     subtitle:`${selected.region} · 难度 ${selected.difficulty} · ${current?'所在星区':map?'已抵达':'未探索'}`,
     body:`${row('敌舰强度',`×${precise(selected.enemyScale)}`)}
-      ${row('收益',`信用点 ×${precise(selected.rewardScale)} · 合金 ×${precise(Math.sqrt(selected.rewardScale))}`)}
+      ${row('收益',`信用点 ×${precise(selected.rewardScale)} · 运行日志 ×${precise(Math.sqrt(selected.rewardScale))}`)}
       ${map?row('已到访',`${map.nodes.filter(n=>n.visited).length} / ${map.nodes.length}`):''}
       ${renderSectorOccupationIntel(state,selected.id,map)}
       ${access&&!access.open?`<p class="gate-lock-reason">${esc(access.reason)}</p>`:''}`,

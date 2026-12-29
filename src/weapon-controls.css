@@ -23,13 +23,7 @@
 .boss-phase { display:block;color:#e8c58b;margin:5px 0; }
 @media(max-width:650px) { .weapon-hotbar { gap:4px;padding:5px; }.weapon-hotkey { grid-template-columns:17px minmax(0,1fr);padding:5px 3px;min-height:59px; }.weapon-hotkey strong { font-size:10px; }.hotkey-state { font-size:10px; }.hotkey-art { width:22px; }.weapon-hotkey kbd { left:3px;font-size:11px; }.game-shell .battle-layout { grid-template-rows:123px clamp(350px,51dvh,470px) auto; } }
 
-/* Equipment controls use the same physical bay at every screen width. */
-.game-shell .battle-bay .bay-selected-stats {
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px 10px;
-}
-.bay-selected-stats b,.combat-arena kbd { font-variant-numeric:tabular-nums; }
+.combat-arena kbd { font-variant-numeric:tabular-nums; }
 .battle-tactical-status .boss-phase { color:#e7c98d; }
 .battle-tactical-status .boss-card:is([data-attack-phase="locked"],[data-attack-phase="firing"]) .boss-phase { color:#ffad96; }
 

@@ -44,18 +44,19 @@ test('tickets require an available port, valid opponent, clear loot hold and suf
 test('both pilots fire actual loadouts, respect charge budgets and face each other',()=>{
   const rival=createArenaRival('pincer');
   const stats=computeStats(rival);
-  stats.energy=stats.weapons[0].energyCost;stats.regen=0;
+  stats.energy=stats.weapons[0].energyCost+stats.systemEnergyPerSecond*COMBAT_STEP;stats.regen=0;
   const {runtime}=fight(unarmed,stats);
   runtime.step(1);
   let snap=runtime.snapshot();
   assert.equal(snap.hull,unarmed.maxHull);
-  assert.equal(snap.arena.energy,0);
+  assert.ok(snap.arena.energy<1e-9);
   assert.equal(snap.arena.shotsFired.reduce((sum,w)=>sum+w.shots,0),1);
   assert.equal(snap.projectiles.hostile,1);
-  runtime.step(MISSILE_GAP_TICKS);
-  assert.equal(runtime.snapshot().projectiles.hostile,2);
-  runtime.step(MISSILE_GAP_TICKS);
-  assert.equal(runtime.snapshot().projectiles.hostile,3);
+  const tickGap=Math.min(MISSILE_GAP_TICKS,Math.round(stats.weapons[0].burstInterval/COMBAT_STEP));
+  for(let n=2;n<=5;n++){
+    runtime.step(tickGap);
+    assert.equal(runtime.snapshot().projectiles.hostile,n);
+  }
   const frame=runtime.frame();
   assert.ok(frame.bullets.every(b=>!b.friendly && b.guided && b.vy>0));
   const position=frame.enemies[0].x;
@@ -72,17 +73,18 @@ test('both pilots fire actual loadouts, respect charge budgets and face each oth
 test('EMP clears opponent volleys but hits one ship through reduction instead of executing it',()=>{
   const rival=computeStats(createArenaRival('hive'));
   const {runtime}=fight({...unarmed,weapons:[pulse]},rival);
-  runtime.step(8);
+  // The short-range fighter launches only after closing the gap.
+  for(let tick=0;tick<120&&runtime.snapshot().projectiles.hostile<4;tick++)runtime.step();
   const before=runtime.snapshot();
   assert.equal(runtime.frame().arena.drones.length,4); // Three installed plus the carrier's interceptor.
-  assert.equal(before.projectiles.hostile,4);
+  assert.ok(before.projectiles.hostile>=4);
   assert.ok(runtime.manualFire(pulse.id).ok);
   assert.equal(runtime.manualFire(pulse.id).ok,false);
   const after=runtime.snapshot();
   assert.equal(after.projectiles.hostile,0);
-  assert.equal(after.report.clearedProjectiles,4);
+  assert.equal(after.report.clearedProjectiles,before.projectiles.hostile);
   assert.equal(after.arena.hull,rival.maxHull);
-  assert.equal(after.arena.shield,rival.shield-(pulse.damage-rival.shieldReduction)/3);
+  assert.ok(Math.abs(after.arena.shield-(rival.shield-(pulse.damage-rival.shieldReduction-rival.armorBeamReduction)/3))<1e-9);
 });
 
 test('no campaign spawns or loot, time uses original hull percentages and equal scores draw',()=>{

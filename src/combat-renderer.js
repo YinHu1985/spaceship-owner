@@ -6,14 +6,14 @@ import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import {
   drawPilot, drawPilotDrone, drawCommanderWake, drawCommanderReactor,
-  drawAxialBeam, drawChargedGuns, drawClusterMissile,
+  drawAxialBeam, drawChargedGuns, drawWarheadPods,
 } from './ui/views/hull-effects.js';
 import { normalizeShipIdentity } from './ship-identity.js';
 import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { getRippleShape } from './combat-ripple.js';
-import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissileTrails, missileFlame } from './combat-effects.js';
+import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissile, drawMissileHealth, drawMissileTrails } from './combat-effects.js';
 import { enemyHeading } from './ui/views/flight-attitude.js';
 import { createFlightStage } from './ui/views/flight-stage.js';
 
@@ -131,10 +131,15 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         break;
       case 'tank-burst':
         explosions.push({x:event.x,y:event.y,radius:155,duration:.45,life:.45});break;
-      case 'intercept':
-        if (interceptEffects.length < 24) interceptEffects.push({ x: event.x, y: event.y, toX: event.toX, toY: event.toY, life: .18 });
-        burst(event.toX, event.toY, '#c8a8ff', 7, .5);
+      case 'intercept-hit':
+      case 'intercept': {
+        const destroyed = event.type === 'intercept';
+        if (interceptEffects.length < 24) interceptEffects.push({
+          x: event.x, y: event.y, toX: event.toX, toY: event.toY, destroyed, life: destroyed ? .18 : .11,
+        });
+        burst(event.toX, event.toY, destroyed ? '#c8a8ff' : '#ffdc88', destroyed ? 7 : 3, .5);
         break;
+      }
       case 'pickup': burst(event.x, event.y, event.pickupType === 'hull' ? '#a5e5ab' : '#a899ed', 8, .5, PICKUP_EFFECT_SECONDS); break;
     }
   }
@@ -173,6 +178,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const heading=enemyHeading(e);
     if(heading)ctx.rotate(heading);
     drawEnemyHull(ctx,e,{elapsed,quality,stage});
+    if(e.modelId==='warhead')drawWarheadPods(ctx,false,1+.15*Math.sin(elapsed*29));
     if(e.boss) {
       if(e.overload&&!e.suppressed)drawCommanderReactor(ctx,elapsed);
       const color=ENEMY_RANKS[e.rank].color,barY=e.final?-116:e.major?-105:e.modelId==='prism'?-94:-82;
@@ -181,7 +187,45 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       if(e.shield>0){ctx.fillStyle='#7cf5ee';ctx.fillRect(-66,barY-6,132*e.shield/e.maxShield,2);}
     }
     ctx.restore();
+    if(e.modelId==='warhead')drawMissileHealth(ctx,e,viewport.ink);
     if (defenses.has(e.id)) drawDefensePulse(ctx, defenses.get(e.id), e, quality);
+  }
+  function drawFields(fields,elapsed) {
+    for(const f of fields||[]){
+      const progress=Math.max(0,Math.min(1,(elapsed-f.start)/(f.until-f.start)));
+      ctx.save();
+      const tint=f.hostile?'#fa858b':f.kind==='blast'?'#ffc282':f.kind==='emp_slow'?'#bea8ff':'#90ebfa';
+      ctx.strokeStyle=tint;ctx.lineWidth=2;
+      if(f.kind==='trace'){
+        const length=f.hostile?f.range:-f.range;
+        ctx.globalAlpha=1-progress;
+        ctx.fillStyle=tint+'68';ctx.fillRect(f.x-f.width/2,f.y,f.width,length);
+        ctx.strokeRect(f.x-f.width/2,f.y,f.width,length);
+        ctx.fillStyle='#fff5df';ctx.fillRect(f.x-1,f.y,2,length);
+      }else{
+        const blast=f.kind==='blast',lock=f.kind==='lock';
+        const radius=blast?f.radius*(1-(1-progress)**3):f.radius;
+        ctx.globalAlpha=blast?.8*(1-progress):.84;
+        ctx.fillStyle=tint+(blast?'42':'12');
+        ctx.beginPath();ctx.arc(f.x,f.y,radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+        if(!blast){
+          ctx.setLineDash([6,7]);
+          ctx.beginPath();ctx.arc(f.x,f.y,lock?radius*(1-progress):radius-6,-Math.PI/2,Math.PI*(1.5-2*progress));ctx.stroke();
+          if(lock){ctx.fillStyle=tint;ctx.fillRect(f.x-9,f.y-1,18,2);ctx.fillRect(f.x-1,f.y-9,2,18);}
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function drawMine(b,elapsed) {
+    ctx.save();
+    ctx.strokeStyle=b.friendly?'#f4c783':'#ff7c80';
+    ctx.fillStyle='#392838';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(b.x,b.y,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(b.x-2,b.y-2,4,4);
+    ctx.globalAlpha=.45+.22*Math.sin(elapsed*8);ctx.lineWidth=1;ctx.setLineDash([4,6]);
+    ctx.beginPath();ctx.arc(b.x,b.y,b.triggerRadius,0,Math.PI*2);ctx.stroke();
+    ctx.restore();
   }
   function draw(frame) {
     const { alive, paused, elapsed, simTick, player, escorts=[], maxEnergy, environment,
@@ -224,6 +268,9 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.fillStyle = '#7895a544'; ctx.fillRect(20, y, 7, 1); ctx.fillRect(W - 27, y, 7, 1);
     }
     drawMissileTrails(ctx, bullets, enemies, quality, viewport.ink);
+    drawFields(frame.fields,elapsed);
+    drawFields(frame.arena?.fields,elapsed);
+    for(const escort of escorts)drawFields(escort.fields,elapsed);
     for (const p of pickups) {
       if(p.type==='equipment'){const def=CATALOG[p.itemType],cargo=def?.cargoOnly;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(def?.category==='material'?'材':cargo?'货':'装',0,5);ctx.font='12px system-ui';ctx.fillText(def?.name||'补给',0,-25);ctx.restore();continue;}
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(elapsed * .8);
@@ -255,37 +302,31 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     for(const p of pulseEffects){ctx.globalAlpha=p.life/.65;ctx.strokeStyle='#96eaf5';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x,p.y,25+(1-p.life/.65)*Math.hypot(W,H),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
 
     for (const b of bullets) {
-      if (!b.friendly) continue;
+      if (!b.friendly || b.dead) continue;
       const escort=b.escortId!=null;
       ctx.globalAlpha=escort?.58:1;
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
-      if (b.clusterCount) {
-        drawClusterMissile(ctx,b,quality&&!escort,missileFlame(b),stage);
+      if(b.mined)drawMine(b,elapsed);
+      else if (b.type==='missile') {
+        drawMissile(ctx,b,quality&&!escort,viewport.ink,stage);
       } else if (b.projectilePattern === 'ripple') {
-        const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance });
+        const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance,initialWidth:0 });
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#7cf5ee88'; ctx.lineWidth = shape.thickness; ctx.stroke();
         ctx.strokeStyle = '#d0fff8'; ctx.lineWidth = 1.5; ctx.stroke();
-      } else if (b.fromDrone) {
+      } else if (b.fromDrone&&b.type==='beam') {
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x, b.y + 12);
         if (quality&&!escort) { ctx.strokeStyle = '#74eafa50'; ctx.lineWidth = 6; ctx.stroke(); }
         ctx.strokeStyle = '#adf4ff'; ctx.lineWidth = 2.5; ctx.stroke();
       } else if (b.type === 'beam') {
-        ctx.lineWidth = 3;
+        ctx.lineWidth = Math.max(1,b.r);
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .02, b.y - b.vy * .023); ctx.stroke();
         if(escort)continue;
-        if (quality) { ctx.lineWidth = 8; ctx.strokeStyle = '#7cf5ee18'; ctx.stroke(); }
-        // Two visible cores remain one logical attack and one reduction check.
+        if (quality) { ctx.lineWidth = b.r*2; ctx.strokeStyle = '#7cf5ee38'; ctx.stroke(); }
         ctx.strokeStyle = '#cffff2'; ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (const offset of [-2, 2]) { ctx.moveTo(b.x + offset, b.y); ctx.lineTo(b.x + offset, b.y + 17); }
         ctx.stroke();
       } else if (b.type === 'kinetic') {
         ctx.beginPath(); ctx.ellipse(b.x, b.y, 2.5, 6, Math.atan2(-b.vx, b.vy), 0, Math.PI * 2); ctx.fill();
-      } else {
-        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
-        polygon([[-4, 5], [-2, 0], [0, -8], [2, 0], [4, 5], [0, 3]], palette.missile);
-        ctx.fillStyle = '#7ed3ff'; ctx.fillRect(-1.5, 4, 3, 9 * missileFlame(b)); ctx.restore();
       }
     }
     ctx.globalAlpha=1;
@@ -305,9 +346,11 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     }
     for (const effect of interceptEffects) {
       ctx.globalAlpha = Math.min(1, effect.life / .12);
-      ctx.strokeStyle = '#d5b8ff'; ctx.lineWidth = 1.7;
+      ctx.strokeStyle = effect.destroyed ? '#d5b8ff' : '#ffdc88'; ctx.lineWidth = 1.7;
       ctx.beginPath(); ctx.moveTo(effect.x, effect.y); ctx.lineTo(effect.toX, effect.toY); ctx.stroke();
-      ctx.beginPath(); ctx.arc(effect.toX, effect.toY, 4 + (1 - effect.life / .18) * 16, 0, Math.PI * 2); ctx.stroke();
+      if (effect.destroyed) {
+        ctx.beginPath(); ctx.arc(effect.toX, effect.toY, 4 + (1 - effect.life / .18) * 16, 0, Math.PI * 2); ctx.stroke();
+      }
     }
     for (const p of particles) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, p.size, p.size); }
     ctx.globalAlpha = 1;
@@ -339,20 +382,23 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.clusterCount)drawClusterMissile(ctx,b,quality,missileFlame(b),stage);
+      if(b.mined)drawMine(b,elapsed);
       else if(b.projectilePattern==='ripple'){
-        const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance});
+        const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance,initialWidth:0});
         ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);
         ctx.strokeStyle='#f670c28c';ctx.lineWidth=shape.thickness;ctx.stroke();
         ctx.strokeStyle='#ffe0f8';ctx.lineWidth=2;ctx.stroke();
       }else if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type],viewport.ink);
-      else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality,viewport.ink);
+      else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality,viewport.ink,stage);
     }
     if(enemies.some(e=>e.survival&&!e.dead))drawHitPoint(ctx,player,simTick);
     else if(frame.ability?.precision)drawHitPoint(ctx,player,simTick,true);
     const poweredAuto=weaponStates.filter(w=>w.mode==='auto'&&w.damage>0&&w.energyCost>0);
-    if (poweredAuto.length&&player.energy+1e-9<Math.min(...poweredAuto.map(w=>w.energyCost))) {
-      ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(maxEnergy<1?'未安装电池 · 武器缺少能源':poweredAuto.every(w=>w.energyCost>maxEnergy)?'电池容量不足 · 武器缺少能源':'能源不足 · 等待充能', W / 2, H - 45);
+    const cheapest=Math.min(...poweredAuto.map(w=>w.energyCost));
+    if (poweredAuto.length&&(frame.weaponEnergy??player.energy)+1e-9<cheapest) {
+      const reason=maxEnergy<1?'未安装电池 · 武器缺少能源':cheapest>maxEnergy?'电池容量不足 · 武器缺少能源':
+        player.energy+1e-9>=cheapest?'电量已预留 · 暂停可调整供电':'能源不足 · 等待充能';
+      ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(reason, W / 2, H - 45);
     }
     ctx.restore();
     if (flash > 0) { ctx.fillStyle = `rgba(230,94,91,${flash * .65})`; ctx.fillRect(0, 0, W, H); }

@@ -21,8 +21,9 @@ test('cargo footprints use real irregular cells, preserve holes, and rotate with
   assert.equal(canFitCargo(items,size,reactor,-1,0,0),false);
   assert.equal(canFitCargo(items,size,reactor,2,0,0),false);
   const rail=module('rail','railgun');
-  assert.deepEqual(packCargo([rail],{width:4,height:1}),[{id:'rail',cargoX:0,cargoY:0,rotation:1}]);
-  assert.equal(packCargo([rail],{width:3,height:1}),null);
+  assert.deepEqual(packCargo([rail],{width:3,height:2}),[{id:'rail',cargoX:0,cargoY:0,rotation:1}]);
+  assert.equal(packCargo([rail],{width:6,height:1}),null);
+  assert.equal(packCargo([module('stale','cannon_red')],size),null);
   assert.deepEqual(reactor,module('reactor','reactor'),'planning leaves original instances untouched');
 });
 
@@ -48,7 +49,7 @@ test('trade rejects installed items and lack of player space without spending, a
   fillOwned(s);const before=snapshot(s),quote=G.quoteTrade(s,{buyIds:[offer.id]});
   assert.equal(quote.ok,false);assert.equal(quote.buyTotal,offer.price);assert.match(quote.message,/我方货仓没有足够空间/);
   assert.equal(G.transact(s,{buyIds:[offer.id]}).ok,false);assert.equal(snapshot(s),before);
-  assert.equal(G.transact(s,{buyIds:[offer.id],sellIds:['single-0']}).ok,false);assert.equal(snapshot(s),before,'one free square cannot hold a three-cell gun');
+  assert.equal(G.transact(s,{buyIds:[offer.id],sellIds:['single-0']}).ok,false);assert.equal(snapshot(s),before,'one free square cannot hold a two-cell gun');
   const swap=G.transact(s,{buyIds:[offer.id],sellIds:['single-0','single-8','single-16']});assert.equal(swap.ok,true);
   assert.equal(swap.bought[0].cargoX,0);assert.equal(swap.bought[0].cargoY,0);assert.equal(G.validateState(s),true);
 });

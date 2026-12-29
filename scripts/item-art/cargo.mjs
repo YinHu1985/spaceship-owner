@@ -129,8 +129,24 @@ export function cargo(s,family){
       fan(30,30,10,()=>box(0,21,9,11,13,copper,2));
       bezel(30,30,13,13);break;
     case 'refit_core':
-      s.lathe(30,30,[[0,22],[14,14,mint],[22,7,paint(0x379ed5)]],6);
+      s.lathe(30,30,[[0,22],[14,14,glow(0xca8eff)],[22,7,paint(0x7144c6)]],6);
       for(const d of [-1,1])box(30+d*20,30,6,22,11,brass,2);
+      break;
+    case 'refit_singularity':
+      // An orange containment ring around a dark core, with three radial clamps.
+      bezel(31,32,8,23,copper);
+      fan(31,32,3,()=>{
+        box(0,-21,12,11,13,gunmetal,3);
+        box(0,-22,8,7,15,brass,2);
+        box(0,-21,4,5,16,amber,1);
+      });
+      s.lathe(31,32,[[0,12],[9,12,paint(0x120a18,.12)],[11,16,glow(0xffeaa0)],
+        [15,14,glow(0xff7b19)],[18,11,paint(0xac3923)],[19,9,brass]]);
+      at(31,32,-.36,()=>{
+        rod(-24,0,24,0,2,15,amber);
+        rod(-23,0,23,0,.8,17,glow(0xfff6ca));
+      });
+      dome(31,32,8,16,paint(0x0e0815,.15),3);
       break;
     case 'refit_weave':
       at(30,30,.2,()=>{

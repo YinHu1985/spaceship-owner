@@ -202,7 +202,7 @@ export function startCombat(canvas, { flightPad, ...options }) {
   raf = requestAnimationFrame(loop);
   return {
     pause: () => setPaused(true), resume: () => setPaused(false),
-    setAutopilot, setTestAutopilot: simulation.setTestAutopilot, setSpeed: simulation.setSpeed,
+    setAutopilot, setTestAutopilot: simulation.setTestAutopilot, setSpeed: simulation.setSpeed, setPowerPriority:simulation.setPowerPriority,
     updateLoadout: simulation.updateLoadout, manualFire: simulation.manualFire, activateAbility:simulation.activateAbility, snapshot: simulation.snapshot,
     setQuality(value) {
       if (!alive || simulation.status().done) return;

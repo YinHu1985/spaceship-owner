@@ -25,11 +25,14 @@ export function importSingleShip(s,dimensions) {
   if(s.ship.gridHeight!==oldHeight&&s.ship.gridHeight!==dimensions.main.height)return false;
   const old={ship:{gridWidth:8,gridHeight:oldHeight},items:s.items};
   const installed=s.items.filter(i=>i.x!==null&&i.type!=='siegebeam');
-  if(s.ship.gridHeight===oldHeight&&!installed.every(i=>canPlace(old,i,i.x,i.y,i.rotation,i.id)))return false;
+  if(s.equipmentVersion!==undefined&&s.ship.gridHeight===oldHeight&&!installed.every(i=>canPlace(old,i,i.x,i.y,i.rotation,i.id)))return false;
   s.fleet=newFleet(s.ship.hullType);
   s.ship.id='ship-1';
   s.ship.gridHeight=dimensions.main.height;
   if(!s.pendingLoot)s.pendingLoot=[];
+  // The tiered models changed shape as well. Their complete fleet is packed
+  // once, after the old model IDs are converted by migrateEquipment.
+  if(s.equipmentVersion===undefined)return true;
   const overflow=[];
   for(const item of installed) {
     if(canPlace(s,item,item.x,item.y,item.rotation,item.id))continue;

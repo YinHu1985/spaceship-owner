@@ -44,9 +44,12 @@ test('all survey stories are reachable, deterministic and have a free alternativ
         const result = investigate(s,site,selection);
         assert.ok(result.ok, event.title + ' / ' + choice.label);
         assert.equal(s.hull,state.hull+(choice.repair||0));
-        assert.equal(s.scrap,state.scrap+(choice.scrap||0)-(choice.cost?.scrap||0));
+        assert.equal(choice.cost?.scrap,undefined);
+        assert.equal(s.scrap,state.scrap+(choice.scrap||0));
         assert.equal(s.credits,state.credits+(choice.credits||0)-(choice.cost?.credits||0));
         assert.deepEqual(s.pendingLoot.map(item=>item.type),choice.items||[]);
+        assert.ok(s.pendingLoot.every(item=>!['refit_core','refit_singularity'].includes(item.type)));
+        assert.deepEqual(s.pendingLoot.map(item=>item.affixes || {}),(choice.itemRolls||[]).map(item=>item.affixes));
         assert.ok(s.pendingLoot.every(({type}) => !CATALOG[type].untradeable && CATALOG[type].rarity!=='red' && CATALOG[type].category!=='commodity'));
         assert.equal(new Set(s.pendingLoot.map(item=>item.id)).size,s.pendingLoot.length);
         assert.equal(!!s.encounter,!!choice.battle);
@@ -93,15 +96,54 @@ test('repair caps at actual damage and still issues a receipt when no items or f
   assert.match(event.choices.find(o=>o.id==='feed').disabledReason,/已满/);
   unchanged(state,choose);
   state.hull = 113;
-  state.scrap = 1;
-  unchanged(state,choose);
-  state.scrap = 2;
+  state.scrap = 0;
   assert.equal(investigate(state).event.choices.find(o=>o.id==='feed').repair,7);
   const result = choose();
   assert.ok(result.receipt);
   assert.equal(result.eventTitle,event.title);
-  assert.match(result.message,/消耗 2 合金，修复舰体 7 点/);
+  assert.match(result.message,/修复舰体 7 点/);
+  assert.doesNotMatch(result.message,/消耗/);
   assert.deepEqual([state.hull,state.scrap],[120,0]);
+});
+
+test('a full operation log leaves other investigation rewards available',()=>{
+  const state=at(48,'n3');
+  state.scrap=1e12;
+  const {event}=investigate(state);
+  const option=event.choices.find(c=>c.id==='clock');
+  assert.equal(option.scrap,0);
+  const result=investigate(state,'n3',{key:event.key,choiceId:option.id});
+  assert.ok(result.ok);
+  assert.ok(result.income.credits>0);
+  assert.equal(result.income.scrap,0);
+  assert.equal(reload(state).scrap,1e12);
+});
+
+test('crystal growth and resonance testing pay ordinary materials, never dismantling cores',()=>{
+  for(const [seed,site,choiceId,material] of [[43,'n1','grow','refit_optics'],[31,'n3','sample','refit_actuator']]){
+    const state=at(seed,site);
+    state.credits=0;
+    const {event}=investigate(state);
+    const result=investigate(state,site,{key:event.key,choiceId});
+    assert.ok(result.ok,event.id);
+    assert.deepEqual(state.pendingLoot.map(item=>item.type),[material,material]);
+    assert.doesNotMatch(result.message,/晶核/);
+    assert.equal(state.scrap,0);
+    assert.equal(reload(state).pendingLoot[0].type,material);
+  }
+});
+
+test('an event cannot grant either core directly even alongside valid cargo',()=>{
+  const state=at(43,'n1');
+  const catalog=[{
+    id:'invalid-core',trigger:'investigation',nodeType:'salvage',title:'测试',
+    choices:()=>['refit_core','refit_singularity'].map(id=>({id,items:['refit_conductor',id]})),
+  }];
+  const {event}=investigate(state,'n1',null,catalog);
+  for(const choice of event.choices){
+    assert.ok(choice.disabledReason);
+    unchanged(state,()=>investigate(state,'n1',{key:event.key,choiceId:choice.id},catalog));
+  }
 });
 
 test('taking the bait opens a resumable preparation and pays only for victory', () => {

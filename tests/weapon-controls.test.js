@@ -22,6 +22,9 @@ test('hotbar follows instance bindings, renders four touch controls and leaves c
   assert.ok(html.includes('电磁脉冲发生器'));assert.equal(JSON.stringify(state),before);
   assert.equal(bindWeapon(state,'t',gift.id).ok,true);
   const controls=renderWeaponBindings(state,gift);assert.ok(controls.includes(`data-slot="t" data-module-id="${gift.id}" aria-pressed="true"`));
+  assert.match(html,/aria-keyshortcuts="Space" data-hint="[^"]+"/);
+  assert.match(controls,/data-hint="解除绑定"/);
+  assert.doesNotMatch(html+controls,/\stitle=/);
   assert.equal(toCargo(state,gift.id).ok,true);
   assert.ok(renderWeaponHotbar(state).includes('货仓中'));assert.equal(renderWeaponBindings(state,gift),'');
 });

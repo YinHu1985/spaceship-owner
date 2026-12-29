@@ -9,7 +9,7 @@ import { renderCatalogRows } from '../src/ui/views/catalog.js';
 import { renderBattleBay } from '../src/battle-bay.js';
 import { createGame } from '../src/game.js';
 
-const equipment = Object.entries(CATALOG).filter(([, def]) => def.category !== 'commodity');
+const equipment = Object.entries(CATALOG).filter(([, def]) => def.category !== 'commodity'&&!def.hullPart);
 
 test('the local miniature atlas has transparent tiles for every model', () => {
   const webp = readFileSync(new URL('../src/assets/industrial-parts.webp', import.meta.url));
@@ -18,7 +18,17 @@ test('the local miniature atlas has transparent tiles for every model', () => {
   assert.equal(webp.readUIntLE(24, 3) + 1, tile * columns);
   assert.equal(webp.readUIntLE(27, 3) + 1, tile * rows);
   assert.equal(plates.length, new Set(plates).size);
-  for (const { family } of Object.values(CATALOG)) assert.ok(plates.includes(family), family);
+  for (const [type,def] of Object.entries(CATALOG)) if(!def.hullPart)assert.ok(plates.includes(type), type);
+});
+
+test('all eight fleet parts show the matching hull miniature at the merchant',()=>{
+  const offers=Object.entries(CATALOG).filter(([,def])=>def.hullPart);
+  assert.equal(offers.length,8);
+  for(const [type,def] of offers){
+    const path='./src/assets/fleet/'+def.hullPart+'-teal.png';
+    assert.ok(moduleArt(type).includes('href="'+path+'"'));
+    assert.ok(readFileSync(new URL('../'+path, import.meta.url)).length>0);
+  }
 });
 
 test('equipment and materials use local art matching their unrotated footprint', () => {
@@ -40,12 +50,12 @@ test('equipment and materials use local art matching their unrotated footprint',
   }
 });
 
-test('families use distinct drawings, with a separate emitter spectrum per beam tier', () => {
+test('each equipment model has an individual sprite irrespective of quality', () => {
   const drawings = new Map();
   for (const [type, { family }] of equipment) {
     const svg = moduleArt(type);
     const drawing = svg.slice(svg.indexOf('>') + 1).replace(/#[a-f0-9]{6}/gi, '#');
-    const variant = family === 'beam' ? type : family;
+    const variant = type;
     if (drawings.has(variant)) assert.equal(drawing, drawings.get(variant), type);
     else {
       assert.ok(![...drawings.values()].includes(drawing), type);
@@ -62,9 +72,8 @@ test('rotated tiles, battle bay and catalog share the drawing and preserve tier 
   const installed = state.items.filter(item => Number.isInteger(item.x));
   assert.ok(installed.length > 0);
   for (const item of installed) assert.ok(battle.includes(moduleArt(item.type)), item.type);
-  const examples = ['refit_core', 'ai_advanced', 'siegebeam', 'reactor', 'drone', 'beam_green',
-    'drone_autonomy_green', 'drone_autonomy_blue', 'drone_autonomy_purple',
-    'missile', 'missile_red', 'missile_salvo_blue', 'missile_side_green', 'missile_cluster_purple'];
+  const examples = ['refit_core', 'ai_advanced', 'siegebeam', 'reactor', 'drone', 'beam_uv','beam_red','drone_autonomy','wave_fan',
+    'missile', 'swarm', 'missile_side', 'cluster'];
   const catalog = renderCatalogRows({ items: examples.map(type => [type, CATALOG[type]]) });
   for (const type of examples) {
     const tiles = [0, 1, 2, 3].map(rotation => {

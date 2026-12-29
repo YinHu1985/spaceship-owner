@@ -24,19 +24,23 @@ flowchart TD
 
 ## 模块职责
 
+型号、基础属性和价格见[装备目录](EQUIPMENT.md)。[装备设计](docs/EQUIPMENT-DESIGN.md)记录词条上限、弹道和装配取舍。[敌方舰装与难度](docs/ENEMIES.md)记录敌舰预设、部件回收和竞技场平衡样本。
+
 | 层次 | 模块 | 所负责的规则或能力 |
 | --- | --- | --- |
-| 定义 | `catalog`、`refit-data`、`weapon-profiles` | 装备模板、强化参数、基础武器行为 |
-| 实例 | `equipment`、`item-instances` | 解析本件最终属性、复制定制字段、分配独立实例 ID |
+| 定义 | `catalog`、`weapon-models`、`system-models`、`refit-data`、`weapon-profiles` | 型号与占格、基础弹道、词条池、挂件兼容性与强化参数 |
+| 实例 | `affixes`、`neighbor-affixes`、`equipment`、`item-instances`、`equipment-migration` | 词条抽取与校验、邻接支援、实例属性和品质、物品 ID 分配、旧档型号迁移 |
 | 舱室 | `cargo`、`ship-layout`、`ship-stats`、`inventory` | 形状与空间计算、装配属性、放置/领取/暂存/运行模式命令 |
 | 单舰整备 | `ship-management` | 按舰船 ID 查询装配和提交命令，协调指定舰船主仓与共享货仓的物品归属 |
 | 舰队 | `ship-config`、`ship-identity`、`shipyard`、`fleet`、`fleet-rules`、`fleet-save` | 舱格、身份、编队、回收、维修、单舰升级与存档校验 |
 | 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
-| 改造 | `refit` | 配方、强化预览、材料消耗、拆解回收 |
+| 改造 | `refit` | 词条重铸、提升品质、超限改装的预览与扣费、拆解回收 |
 | 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
 | 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
 | 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
-| 战斗规则 | `combat-simulation`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、独立伤害、AI、敌舰/地表、世界尺寸 |
+| 战斗规则 | `combat-simulation`、`combat-power`、`combat-point-defense`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、供电与耗能、逐炮拦截、独立伤害、AI、敌舰/地表、世界尺寸 |
+| 开火与弹道 | `weapon-modifiers`、`combat-attachments`、`combat-volley`、`combat-ballistics`、`combat-ripple`、`combat-pulses` | 共边挂件、整轮发射、预热与连发、扫掠碰撞、脉冲持续区 |
+| 敌舰 | `enemy-loadouts`、`boss-parts`、`combat-bosses`、`combat-survival` | 军用配装、部件绑定与独立回收表、首领行动与生存战 |
 | 竞技场 | `arena`、`arena-roster`、`arena-combat` | 真实配装名册、一次性门票与奖金结算、双方在各自坐标系下同步运行同一套舰船战斗规则 |
 | 存档 | `save-state`、`platform/save-storage` | 平台无关验证，以及宿主提供的存储接口 |
 | 页面视图 | `ui/views/*`、`ui/view-helpers`、`ui/map-display` | 显式接收数据，生成页面、弹窗、地图与通用控件 HTML |
@@ -109,9 +113,35 @@ flowchart TD
 
 - `GameState` 是可序列化对象，包含舰船、物品实例、地图/星区、NPC/商店、资源、当前遭遇与待收取物品。玩家、NPC 和待收取物品均保留各自的实例 ID。
 - `material-stacks.js` 为收取、整理与交易规划同类改造原料的合并。仅原料允许正整数 `quantity`，旧实例缺省为 1。每堆占一格，强化按单位消耗。从货仓移回暂存区时保留实例和武器绑定。只有战利品整理的确认窗口可调用 `discardPendingLoot` 清除暂存区物品和相应绑定，不能直接丢弃货仓物品或舰上装备。
-- 模板只描述基础属性；实例保存 `type`、位置、运行模式、保护标记以及 `enhancements` / `statBonuses` 等定制数据。创建和转移实例使用统一工厂，不能把商店价格或源实例的 ID 当作定制属性复制。
+- 型号定义由 `CATALOG[type]` 提供。实例保存位置、模式、保护标志、当前词条 `affixes` 和可选改造记录 `refit`。兼容字段 `enhancements`、`upgradeLevel`、`statBonuses` 保留旧档收益。创建和转移实例使用统一工厂，源实例的定制字段按值复制。
 - 领域命令就地更新传入状态，返回 `{ok, message, ...结果数据}`。宿主持有状态并决定何时刷新界面、弹出收入窗口和保存。规则内部不打开窗口、不写磁盘、不播放声音。
 - `state-events.js` 只提供状态内的日志与待收取队列操作，不是全局事件总线。
+
+### 装备与奖励
+
+1. `affixes.js` 定义词条上限和受益字段。每个普通型号的 `affixPool` 至少有五种不同候选。实例用 `{power:0.7,rate:0.6,efficiency:0.3}` 这样的对象保存各项达到上限的比例，空对象表示无词条。新生成时按 `AFFIX_STEP`（0.05）分配整数档，每项 0.05～1.00，最多四项，初始总分最多 2.50。旧档数值在重铸对应条目之前原样保留。
+2. `resolveItem()` 读取模板和实例，应用当前词条、旧强化和改造记录，派生品质、价格、最终单件属性和弹道。有改造记录时按初始品质与升品标志决定显示品质，按初始分数标价。固定红色、货物和材料沿用定义的品质。视图应读取具体实例的 `itemRarity()` 或解析后的属性。
+3. `computeStats()` 处理启用状态、共边、挂件、舰载计算机与防护权重。`neighbor-affixes.js` 对每个目标按词条选择最强的启用邻居。支援强度从来源的单件属性读取，增量只作用于本次布局的副本。`weapon-modifiers.js` 对兼容挂件按种类去重，按坐标从上到下、同一排从左到右选择。联动火控需要同组至少两门启用武器，其中至少一门自动。
+4. `commerce.js` 用 NPC、刷新步数和库存编号派生稳定的型号与词条。交易预览和读档不重抽。战利品用 `loot-rules.js` 挑选品种，创建归玩家所有的实体时再按来源与难度抽取词条。商店、战利品和战斗 AI 分别使用自己的随机序列。
+5. `equipment-migration.js` 处理旧分级型号、固定品质设备和改为独立武器的原挂件。迁移保留原物品编号。新形状依次尝试原位、邻近空位和旋转，装不下的物品交给暂存区。已迁移存档带有 `equipmentVersion`，再次读取不重做转换。
+
+### 运行日志与商人额外货位
+
+运行日志沿用 `state.scrap` 和 `income.scrap` 的数值存储，以便旧档余额原样读入。新航程从 0 开始，战斗、调查和事件只会增加这项计数。舰船和装备操作都不再扣减，经验等级逻辑尚未启用。航行记录仍单独保存在 `state.log`。
+
+`commerce.js` 的 `EXTRA_STOCK_RATES` 控制装备商与冒险者的额外货位。材料和舰型零件各自使用独立的随机序列，保留原装备的编号与词条。常规材料按堆结算。随机备货时通过 `isRefitCore()` 排除两种晶核。玩家卖出的晶核可留在装备商、货物商和冒险者的库存中，按正常的资金、容量和补货周期处理，允许在下一次补货前回购。
+
+带有 `hullPart` 的型号只用于商人货位。交易报价阶段检查对应的 `fleet.parts` 库存上限，成功交割时直接增加库存。零件不占玩家货仓，不分配玩家物品编号，不计入图鉴装备数量或随机战利品池。
+
+### 装备改造
+
+`refit-data.js` 维护 `REFIT_COSTS` 和各系列主辅材。升品配方以目标品质为键。`refit.js` 在命令执行时重新检查货仓实例、可用选项和全部资源，校验通过后才扣费。首次改造保存 `refit = {baseRarity, baseScore, rollCount, promoted, overlimit}`。买卖、转舰和存档保留这份记录。
+
+- 拆解按 `resolveItem()` 返回的当前品质计算全部材料。白、绿、蓝装不产出晶核。紫装有 35% 概率回收 1 枚稳态晶核（`refit_core`），橙装有 35% 概率回收 1 枚奇点晶核（`refit_singularity`）。红色特装只回收普通材料。升品后按新品质回收。随机战利品、事件和商人补货都不会新增晶核。
+- `rerollAffix` 按当前品质扣费。升品后立即使用新费率，重铸使强度下降不改变费率。用航程种子、物品编号、已重铸次数和词条键派生独立随机序列。上限为当前品质额度扣除其他词条后与 1.00 的较小值，向下取整到 0.05 档。只能重抽已有词条，每档等概率。只有扣费重铸才递增 `rollCount`。
+- `promoteItem` 只改变 `promoted`。每件最多升一档，现有条数必须足以让可用额度实际增加。
+- `overlimitCosts(rarity)` 按装备当前品质选择晶核。蓝装用 4 枚稳态晶核，紫装和橙装用 4 枚奇点晶核。绿装总分上限不足 1.00，无法满变。
+- `overlimitAffix` 把已满 1.00 的一项改为 1.20，将词条键写入 `overlimit` 并禁止后续三种改造。`validAffixes` 校验时把该项还原为 1.00 核对品质上限。
 
 ### 查询与命令
 
@@ -147,11 +177,25 @@ const scene = battle.frame(); // 实体画面数据；绘图端不持有可变�
 
 当前旗舰使用 `ship`、`hull`、`weaponBindings` 与 `items` 的已安装子集。`fleet.ships` 仅保存其余各舰与各自主仓内的实例。更换旗舰时对调单舰记录。若新旗舰原为僚舰，原旗舰同时接替它的出战席位。共享货仓由 `state.cargo` 记录实际行数，初始 8×8，可逐排扩至 8×16。未安装物品始终保存在 `state.items` 中，所有物品使用同一编号序列。`ship-config.js` 将舰型轮廓、旧档已购等级和 `ship.expandedCells` 中单独购买的格子合并为有效主仓。
 
-`combat-fleet.js` 准备僚舰快照与战场密度参数。编队共享一个固定步长时钟、一个遭遇流程和同一批敌人与弹体，只有旗舰推进遭遇及结算。僚舰按舰船编号区分武器事件。结算按舰船编号写回耐久，战损僚舰撤编。回收零件使用独立种子抽取，仅在胜利结算时写入 `fleet.parts`。
+`combat-fleet.js` 准备僚舰快照与战场密度参数。编队共享一个固定步长时钟、一个遭遇流程和同一批敌人与弹体，只有旗舰推进遭遇及结算。僚舰按舰船编号区分武器事件。结算按舰船编号写回耐久，战损僚舰撤编。战斗回收的零件使用独立种子抽取，仅在胜利结算时写入 `fleet.parts`。
 
 `hull-types.js` 定义舰型，`combat-hulls.js` 为每艘参战舰管理能力、储备与冷却。自动驾驶和玩家通过同一命令触发能力。战时启停模块会更新属性，保留当前能力状态。竞技场为双方各建立一份独立模拟。
 
-`enemy-loadouts.js` 根据敌舰型号、难度与部件生成格仓实例，战前情报和野外战斗共用这份生成规则。部件与装备实例按 ID 绑定，受损停机后重新计算邻接关系。`ship-stats.js` 汇总属性，`combat-volley.js` 处理射角、扣能和冷却，`combat-attachments.js` 处理动态挂件。野外敌人的瞄准、攻击时机和难度倍率仍由遭遇逻辑控制，大型首领保留专属阶段。
+`ship-stats.js` 将满速推进和护盾维持的每秒耗能相加得到 `systemEnergyPerSecond`，再加所有启用武器的 `weaponEnergyPerSecond` 得到 `totalEnergyPerSecond`。自动模式用 `fireEnergyPerSecond` 代替全武器耗能。回盾单价 `shieldEnergyPerPoint` 按有效盾容加权。已启用近防炮的实战属性保存在 `pointDefenses`。面板用 `interceptDps` 汇总各炮射速乘威力，`interceptRange` 取最大半径，`interceptEnergyCost` 是按射速加权的展示均价。
+
+`combat-power.js` 按参战舰分别管理供电权限。暂停时可调整本场旗舰的预留策略，切换优先级和重新装配都不转移电量。防御优先预留一秒维盾、最多一秒所缺护盾的回充和每门已启用近防炮各开一发的总电量。战斗按移动距离、维盾时间、回盾点数和各炮实际开火逐项扣电。`combat-telemetry.js` 记录分项耗能，并按近防炮实例记录开火、击落、实际削减的耐久和耗能。缺电限制推进、回盾、拦截与开火，保留现有护盾、舰体基础移动和已启用的被动效果。
+
+`combat-guidance.js` 的 `missileBody()` 在发射时从武器取得 `missileClass` 和 `missileHp`，每枚导弹独立保存 `hp` 与 `maxHp`。火力倍率与耐久分开计算。玩家、僚舰与竞技场对手的制导弹按实装弹速确定末段直飞距离，取 `max(64, speed × 0.2)`。集束母弹再加上分裂距离，分裂时沿弹体方向散射，避免在引信触发时再次瞄准。战役巡逻和地面导弹由 `guideHostileMissile()` 单独计算横向修正，仍在 64 距离停止转向。首领可以从挂载武器取得属性，同时用独立的飞行与分裂规则。`combat-effects.js` 按弹种绘制轮廓和尾焰，受损后再绘制耐久条。
+
+`combat-point-defense.js` 为每艘参战舰按炮位实例 ID 保存独立冷却，重新装配时保留计时。只在各炮的 `interceptRange` 内按预计命中或分裂时间选敌，时间相近时优先重弹。能一击击落时选威力足够的最小一门，否则先用最强的一门，扣能成功后立即扣除目标耐久，剩余炮位可继续集火。普通命中发出 `intercept-hit`，归零时才发出 `intercept` 并销毁弹体。受损导弹的伤害不变，集束母弹分裂后按实弹处理。舰队各舰共享同一批来弹，竞技场镜像防守方坐标，保留发射方坐标系中的弹体与剩余耐久。敌舰外露炮位从各自的实体位置开火，内置炮位以舰体中心为原点。阵列被击毁时只移除相应的炮位，其他炮位保持原冷却。
+
+`combat-volley.js` 按整轮处理射角、扣能与冷却，`combat-attachments.js` 处理联动和摆动等动态行为。`combat-ballistics.js` 在扳机触发时保存预热、连发和回扫参数，按射程裁剪最后一步移动，再检测命中。光束按穿透保留率衰减。波动对接触的舰体去重，按射程终止，不设命中数上限。实弹可命中引爆、近炸或布雷。`combat-pulses.js` 按型号分别处理消弹、减速、压制和定点爆破。
+
+`ship-stats.js` 以装甲耐久分别加权 `armorReduction`、`armorBeamReduction`，以盾容分别加权 `shieldReduction`、`shieldKineticReduction`，近防按射速 `antiAir` 加权 `antiAirReduction`。`combat-damage.js` 逐发结算。先以命中前盾量判定能否叠加护盾的两类减伤，再按弹种合并减伤、应用破防、扣盾和扣船体。破防的常规上限为 55%，`pierceOverflow` 仅记录武器和挂件穿甲词条超出 1.00 的贡献，`pierceLimit()` 将这部分计入上限。破盾溢出只结算一次。
+
+`enemy-loadouts.js` 为巡逻、地面和全部九种首领生成真实格仓与固定词条，战前情报与实战共用生成规则。可拆部件按实例编号关联系统，停机后重算邻接，保留其余武器的冷却。战役按敌方行为表决定瞄准、预警和攻击时机。竞技场通过 `arena-roster.js` 生成对手，`arena-combat.js` 在两个坐标系间同步双方射击、场效果和命中，结算仅处理门票与奖金。
+
+`boss-parts.js` 的 `recoverPart()` 只依据标记部件的种类及存活状态返回回收型号或材料编号。`result.recoveredDrops` 仅包含品种编号。`voyage.completeBattle()` 在胜利时过滤无效、红色和退役品种，以独立种子生成玩家实例。敌舰的装备编号和预设词条不会写入玩家库存。首次完成最终目标时另发 `beam_red`。
 
 `combat-formations.js` 负责种子编队计划，`combat-maneuvers.js` 负责进场、攻击与撤离阶段的纯数学航迹；绘图端只消费位置和朝向。`combat-telemetry.js` 按武器实例累计战斗事实，随 `snapshot().report` 与最终 `result.report` 输出脱离内部可变状态的报告。统计不影响随机流、伤害结算或战斗时钟。UI 的 `lastBattleReport` 只保留本次会话的最近结果，不属于存档。
 
@@ -184,4 +228,4 @@ const restored = repository.load(); // GameState 或 null
 
 UI 已按状态、视图、控制器、动作与宿主服务分离，但 HTML、CSS、DOM 焦点/指针和 Canvas 仍属于网页实现。更换客户端时可对应复用或移植状态与动作流程，再替换视图和宿主能力；更换语言时仍需按数据契约重写相应模块。当前没有引入通用 ECS、插件系统或网络同步协议。
 
-验证入口：`npm test` 覆盖领域规则、内存存储、无浏览器战斗、只读视图、UI 动作/生命周期和浏览器适配器；`npm run check` 检查所有源码语法；`npm run build` 仅生成本地静态文件。
+运行 `npm test` 检查领域规则、内存存储、无浏览器战斗、只读视图、交互生命周期和浏览器适配器。运行 `node scripts/verify-enemies.mjs` 重放首领样本并检查竞技场配装、供电与对静止靶的伤害。`npm run check` 检查源码语法，`npm run build` 生成本地静态文件。

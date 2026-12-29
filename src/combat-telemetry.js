@@ -7,8 +7,9 @@ const emptyIncoming = type => ({ type, hits: 0, shieldDamage: 0, hullDamage: 0, 
 const incomingTypes = ['beam', 'kinetic', 'missile', 'collision', 'other'];
 
 export function createCombatTelemetry(weapons = []) {
-  const records = new Map();
+  const records = new Map(), batteries = new Map();
   const incoming = new Map(incomingTypes.map(type => [type, emptyIncoming(type)]));
+  const systems = {driveEnergyUsed:0,shieldUpkeepEnergyUsed:0,shieldRechargeEnergyUsed:0,interceptEnergyUsed:0};
   let intercepted = 0, clearedProjectiles = 0;
 
   function register(weapon) {
@@ -60,14 +61,29 @@ export function createCombatTelemetry(weapons = []) {
       const key = source === 'collision' ? 'collision' : incoming.has(type) ? type : 'other';
       addHit(incoming.get(key), result);
     },
+    recordDefenseShot(gun, damage, killed) {
+      let row=batteries.get(gun.id);
+      if(!row){
+        row={id:gun.id,type:gun.type,shots:0,kills:0,damage:0,energySpent:0};
+        batteries.set(gun.id,row);
+      }
+      row.shots++;
+      row.damage+=nonnegative(damage);
+      row.energySpent+=nonnegative(gun.interceptEnergyCost);
+      if(killed)row.kills++;
+    },
     recordIntercept(amount = 1) { intercepted += count(amount); },
+    recordSystemEnergy(field,amount) {
+      if(Object.hasOwn(systems,field))systems[field]+=nonnegative(amount);
+    },
     recordClear(amount = 1) { clearedProjectiles += count(amount); },
     snapshot(elapsed = 0) {
       const rows = [...records.values()].map(row => ({ ...row }));
-      const totals = emptyWeapon();
+      const totals = {...emptyWeapon(),...systems};
       for (const row of rows) for (const key of fields) totals[key] += row[key];
       return {
         version: 1, elapsed: nonnegative(elapsed), weapons: rows, totals,
+        pointDefenses:[...batteries.values()].map(row=>({...row})),
         incoming: [...incoming.values()].filter(row => row.hits > 0).map(row => ({ ...row })),
         intercepted, clearedProjectiles,
       };

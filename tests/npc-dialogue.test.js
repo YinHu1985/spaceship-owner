@@ -33,3 +33,9 @@ test('saved names and dialogue cannot inject markup or styles into the conversat
   assert.match(html,/&lt;img src=x&gt;/);
   assert.equal(renderNpcDialogue(null),'');
 });
+
+test('the trade action advertises specialties without exposing internal level data',()=>{
+  const html=renderNpcDialogue({...contact(),stockLabel:'波动炮与战术脉冲'});
+  assert.match(html,/看看你的货物 · 波动炮与战术脉冲/);
+  assert.doesNotMatch(html,/等级|level/);
+});

@@ -30,6 +30,7 @@ export function createBattleActions({getUI,battle,dialogs}) {
       refreshFlightControls('flight-speed');
     },
     'toggle-auto': () => battle.toggleAutopilot(),
+    'power-priority': button => battle.setPowerPriority(button.dataset.priority),
     'battle-speed': button => battle.setSpeed(Number(button.dataset.speed)),
     'battle-report': button => battle.openReport(button?.dataset.reportSource),
     'battle-report-back': () => battle.closeReport(),

@@ -7,7 +7,7 @@ const layouts = {
     ['reactor',2,1], ['shield',0,2], ['thruster',2,3], ['ai_basic',5,4],
   ],
   assault: [
-    ['railgun',0,2,1], ['cannon',7,0], ['capacitor',3,3,1], ['capacitor',2,0],
+    ['magnetic',0,2,1], ['cannon',7,0], ['capacitor',3,3,1], ['capacitor',2,0],
     ['reactor',3,1,2], ['shield',5,0], ['thruster',5,2], ['ai_basic',2,3],
   ],
   interceptor: [
@@ -15,24 +15,25 @@ const layouts = {
     ['reactor',5,3], ['shield',4,1], ['booster',5,5,1], ['ai_basic',3,0],
   ],
   guardian: [
-    ['beam',4,0], ['drone',5,1,3], ['battery',2,0],
+    ['beam',4,0], ['drone_pair',5,1,3], ['battery',2,0],
     ['reactor',3,2], ['shield',1,2], ['thruster',2,4], ['ai_basic',5,0],
   ],
+  // The two highest-draw fits use a helium reactor touching a capacitor.
   carrier: [
-    ['drone',1,0], ['drone',4,0], ['capacitor',3,3,1], ['capacitor',5,3,1],
-    ['reactor',1,2,3], ['shield',0,1], ['thruster',3,1], ['ai_basic',5,2],
+    ['drone_pair',1,0], ['drone_pair',4,0], ['capacitor',3,1], ['capacitor',5,3,1],
+    ['reactor_helium',1,2,2], ['shield',0,1], ['booster',4,1], ['ai_basic',5,2],
   ],
   arsenal: [
     ['missile',5,2], ['missile',6,0], ['cannon',7,2],
-    ['capacitor',3,2,1], ['capacitor',3,3,1], ['reactor',1,2,2],
-    ['shield',0,0], ['thruster',0,3], ['ai_basic',6,4],
+    ['capacitor',6,4,1], ['capacitor',3,3,1], ['reactor_helium',1,2],
+    ['shield',0,0], ['thruster',0,3], ['ai_basic',0,2],
   ],
   phase: [
     ['beam',2,1], ['missile',3,4], ['capacitor',3,2,1], ['capacitor',7,2],
     ['reactor',5,1], ['shield',3,0], ['thruster',5,3], ['ai_basic',2,4],
   ],
   energy: [
-    ['beam',0,0,1], ['beam',5,0,1], ['capacitor',3,0,1], ['capacitor',4,3,1],
+    ['beam',1,0,1], ['beam',5,0,1], ['capacitor',3,0,1], ['capacitor',4,3,1],
     ['reactor',4,1], ['shield',6,1], ['thruster',2,2], ['ai_basic',3,1],
   ],
 };

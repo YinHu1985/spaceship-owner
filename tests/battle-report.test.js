@@ -29,6 +29,20 @@ test('result report links are optional for adapters without telemetry and can re
   assert.match(renderBattleReport(report, { returnToResult: true }), /data-action="battle-report-back"/);
 });
 
+test('energy breakdown is a fleet total of weapon fire and actual system usage, without empty categories',()=>{
+  const report={totals:{energySpent:24.25,driveEnergyUsed:2,shieldUpkeepEnergyUsed:1.5,shieldRechargeEnergyUsed:0,interceptEnergyUsed:1.2}};
+  const html=renderBattleReport(report);
+  assert.match(html,/能耗明细 <span>全编队合计 28\.95/);
+  assert.match(html,/武器<\/dt><dd>24\.25.*推进<\/dt><dd>2.*护盾维持<\/dt><dd>1\.5.*近防开火<\/dt><dd>1\.2/);
+  assert.doesNotMatch(html,/护盾恢复|NaN|undefined/);
+  const telemetry=createCombatTelemetry();
+  telemetry.recordSystemEnergy('shieldRechargeEnergyUsed',.0021);
+  const recharge=renderBattleReport(telemetry.snapshot());
+  assert.match(recharge,/护盾恢复<\/dt><dd>0\.0021/);
+  assert.doesNotMatch(recharge,/<dt>武器<\/dt>/);
+  assert.doesNotMatch(renderBattleReport({totals:{energySpent:24.25}}),/能耗明细|NaN|undefined/);
+});
+
 test('recent report is UI-only and resets when starting or loading another campaign', () => {
   const state = { map: { currentId: 'n1' }, sector: 1 }, ui = createUIState(state);
   assert.equal(ui.lastBattleReport, null);

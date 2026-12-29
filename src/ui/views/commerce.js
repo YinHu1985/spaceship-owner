@@ -11,6 +11,7 @@ import { getUpgradeInfo } from '../../shipyard.js';
 import { getTradePrice, getTradeView } from '../../commerce.js';
 import { icon, moduleArt, npcPortrait } from '../../art.js';
 import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp, rarityStyle } from '../view-helpers.js';
+import { renderAffixSummary } from './equipment-stats.js';
 import { itemDisplayName as itemName, equipmentEffect } from '../../item-presentation.js';
 import { closeButton, serviceReturn } from '../../docking-ui.js';
 import { contactsAt, tradeReturn } from '../locations.js';
@@ -34,20 +35,23 @@ function renderTradeFooter({side,credits,note,refreshInSteps}){
  return `<footer class="trade-panel-footer"><div class="trade-cargo-status"><span>${icon('cargo',15)} ${note}</span>${refreshInSteps===undefined?'':`<small>距补货 ${refreshInSteps} 步</small>`}</div><div class="trade-funds" data-party="${side}"><span>${side==='player'?'我方':'对方'}资金</span><span class="trade-funds-amount">${icon('credits',15)}<b>${fmt(credits)}</b></span></div></footer>`;
 }
 
-function renderOfferItem(item, side, price) {
+function renderOfferItem(state, item, side, price) {
   const purchase = side === 'buy';
   const direction = purchase ? '购入' : '出售';
   const name = itemName(item);
   const definition = CATALOG[item.type];
-  const note = definition.category === 'commodity'
+  const held = definition.hullPart ? state.fleet.parts[definition.hullPart] : 0;
+  const note = definition.hullPart
+    ? `舰队零件 ${fmt(held)} → ${fmt(held+1)} · 不占货仓`
+    : definition.category === 'commodity'
     ? COMMODITY_CATEGORIES[definition.commodityCategory].name + ' · ' + definition.shape.length + ' 格'
     : equipmentEffect(resolveItem(item));
-  return `<button type="button" class="offer-item rarity-surface" style="${rarityStyle(item.type)}"
+  return `<button type="button" class="offer-item rarity-surface" style="${rarityStyle(item)}"
     data-trade-id="${esc(item.id)}" data-side="${side}" aria-label="移除${direction}项，${esc(name)}，${fmt(price)} 信用点">
     <span class="offer-art">${moduleArt(item.type)}</span>
     <span class="offer-line-copy"><strong>${esc(name)}</strong>
       <span class="offer-line-value"><span>${direction}</span><b>${purchase ? '−' : '+'}${fmt(price)}</b></span>
-      <em>${esc(note)}</em>
+      ${renderAffixSummary(item)||`<em>${esc(note)}</em>`}
     </span>${icon('close',14)}</button>`;
 }
 
@@ -61,12 +65,12 @@ function renderMerchantActions(state, ui, npc) {
   const hint = pending ? '请先确认交易或清空交换区' : `与${next.name}交易`;
   const label = ui.facility === 'shop' ? next.role : '下一位';
   return button('npc-trade', esc(label), 'chevron', 'subtle trade-next',
-    `data-npc="${esc(next.id)}" title="${esc(hint)}" aria-label="${esc(label)}，${esc(hint)}" ${pending ? 'disabled' : ''}`);
+    `data-npc="${esc(next.id)}" data-hint="${esc(hint)}" aria-label="${esc(label)}，${esc(hint)}" ${pending ? 'disabled' : ''}`);
 }
 
 function renderExchange(state, ui, quote, staged, sellPrices) {
   const canConfirm = staged.length && quote.ok && quote.net <= state.credits;
-  const items = staged.map(item => renderOfferItem(item, item.side,
+  const items = staged.map(item => renderOfferItem(state, item, item.side,
     item.side === 'buy' ? item.price : sellPrices[item.id])).join('');
   const discarded = countUnits(staged.filter(item=>quote.discardedByShop?.includes(item.id)));
   return `<section class="panel offer-panel">
@@ -121,20 +125,18 @@ export function renderTradePage({state,ui,stats}){
    ${renderTradeFooter({side:'player',credits:state.credits,note:`出售待选 · ${countUnits(own)} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
  </section>
  ${renderExchange(state,ui,quote,staged,sellPrices)}
- <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.kind==='standard'?npc.stockLabel:'冒险者货舱 · 稀有藏品',renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
+ <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockLabel,renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
 }
 
 function renderUpgradeCard(state, station, key,glyph,title,effect) {
  const info = getUpgradeInfo(state,key);
  const shortCredits = state.credits < info.credits;
- const shortAlloy = state.scrap < info.scrap;
  const shortParts = info.ownedParts < info.parts;
- const affordable = !shortCredits && !shortAlloy && !shortParts;
+ const affordable = !shortCredits && !shortParts;
  const enabled = station && !info.maxed && affordable;
  const label = info.maxed ? '已达上限' : !station ? '需港口服务' : affordable ? '升级' : '资源不足';
  const cost = info.maxed ? '' : `<div class="upgrade-cost" data-cost="${key}">
    <span class="${shortCredits?'cost-short':''}">${icon('credits',16)} ${fmt(info.credits)} <small>信用点</small></span>
-   <span class="${shortAlloy?'cost-short':''}">${icon('scrap',16)} ${fmt(info.scrap)} <small>合金</small></span>
    <span class="upgrade-parts ${shortParts?'cost-short':''}">${icon('upgrade',16)} <small>${HULL_TYPES[state.ship.hullType].name}回收零件</small> ${fmt(info.ownedParts)} / ${fmt(info.parts)}</span>
  </div>`;
  return `<section class="panel upgrade-card">

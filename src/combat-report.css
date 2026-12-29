@@ -4,6 +4,7 @@
 .combat-report-summary>div{padding:14px 12px;background:#101e27;min-width:0}
 .combat-report-summary dt{font-size:11px;color:#94a9b2;margin-bottom:9px}
 .combat-report-summary dd{font-size:19px;font-variant-numeric:tabular-nums;color:#d9d7c2;margin:0;overflow-wrap:anywhere}
+.combat-report-summary.combat-report-energy { grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr)); }
 .combat-report-section{margin:0;border-top:1px solid #3c535e}
 .combat-report-section>summary{cursor:pointer;padding:15px 0;font-size:14px;color:#d6c69f}
 .combat-report-section>summary>span{float:right;color:#91a7b0;font-size:12px;font-variant-numeric:tabular-nums}
@@ -37,6 +38,21 @@
 }
 .game-shell .pause-console h2 { margin:0 0 16px; font-size:21px; color:#efe9d9; }
 .game-shell .pause-console .btn { margin:0; min-height:36px; }
+.power-priority {
+  display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center;
+  margin:12px 0; gap:4px; color:#a5b6bd; font-size:12px;
+}
+.power-priority span { margin-right:4px; }
+.power-priority button {
+  padding:4px 0; min-height:32px; color:#c8d7da; background:#132833;
+  border:1px solid #425762; font:inherit; cursor:pointer;
+}
+.power-priority button:is(:hover,:focus-visible) { border-color:#d0ba84; }
+.power-priority button[aria-pressed=true] { background:#d0ba84; border-color:#d0ba84; color:#111f29; font-weight:bold; }
+@media(max-height:640px) {
+  .game-shell .pause-console { padding-block:12px; }
+  .power-priority { margin-block:7px; }
+}
 .pause-secondary,.pause-escape,.pause-utility {
   display:flex;
   align-items:center;

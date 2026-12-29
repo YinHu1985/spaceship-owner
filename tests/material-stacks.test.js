@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as G from '../src/domain.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {countUnits} from '../src/material-stacks.js';
-import {materialCounts,enhanceItem} from '../src/refit.js';
+import {materialCounts,overlimitAffix} from '../src/refit.js';
 import {renderLoot,renderLootDiscard} from '../src/ui/views/dialogs.js';
 import {renderCargoGrid} from '../src/cargo-ui.js';
 
@@ -34,24 +34,26 @@ test('full cargo accepts additional material units without consuming space or lo
   assert.match(renderCargoGrid({items:state.items}),/cargo-quantity"[^>]*>×11</);
 });
 
-test('manually merged legacy stacks use one cell and enhancements deduct the exact recipe',()=>{
-  const state=G.createGame(42),beam=item(state,'beam'),optics=item(state,'refit_optics',5);
-  const conductor=item(state),other=item(state,undefined,2);
-  state.items=[beam,optics,conductor];
+test('manually merged legacy stacks use one cell and overlimit deducts the exact recipe',()=>{
+  const state=G.createGame(42),beam=item(state,'beam'),optics=item(state,'refit_optics',9);
+  const conductor=item(state),other=item(state,undefined,4);
+  beam.affixes={power:1,rate:.5};
+  state.credits=2000;
+  state.items=[beam,optics,conductor,item(state,'refit_core',4)];
   assert.ok(G.autoArrangeCargo(state).ok);
   state.pendingLoot=[other];
   assert.ok(G.collectLoot(state,other.id,{x:7,y:7,rotation:0}).ok);
-  assert.equal(materialCounts(state).refit_conductor,3);
+  assert.equal(materialCounts(state).refit_conductor,5);
   assert.ok(G.placeCargoItem(state,other.id,conductor.cargoX,conductor.cargoY).ok);
-  assert.equal(state.items.length,3);
-  assert.equal(conductor.quantity,3);
-  assert.ok(enhanceItem(state,beam.id,'power').ok);
-  assert.equal(conductor.quantity,2);assert.equal(optics.quantity,3);
-  assert.ok(enhanceItem(state,beam.id,'power').ok);
-  assert.equal(materialCounts(state).refit_optics,0);
+  assert.equal(state.items.length,4);
+  assert.equal(conductor.quantity,5);
+  assert.ok(overlimitAffix(state,beam.id,'power').ok);
+  assert.equal(conductor.quantity,1);assert.equal(optics.quantity,1);
+  assert.equal(state.credits,500);
+  assert.equal(materialCounts(state).refit_core,0);
   assert.equal(materialCounts(roundTrip(state)).refit_conductor,1);
   const before=structuredClone(state);
-  assert.equal(enhanceItem(state,beam.id,'power').ok,false);
+  assert.equal(overlimitAffix(state,beam.id,'power').ok,false);
   assert.deepEqual(state,before);
 });
 

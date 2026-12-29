@@ -91,7 +91,13 @@ export function updateSurvival(ship, { difficulty, enemyScale, emitBullet }) {
   }
   ship.hp = ship.survivalTicks ? Math.max(0, ship.hp - ship.maxHp / SURVIVAL_TICKS) : 0;
   if (!ship.hp) return;
-  const tick = active - 1;
+  // Residual EMP slows only the pattern clock, never the survival timer.
+  // Keep showing the gate warning when its clock repeats a frame.
+  const tick = Math.max(0,active-1-Math.floor(ship.barrageDelay||0));
+  if(ship.barrageDelay){
+    if(ship.patternTick===tick)emitBullet=()=>{};
+    ship.patternTick=tick;
+  }
   const tier = difficulty >= 8 ? 2 : difficulty >= 4 ? 1 : 0;
   if (tick < GATES) {
     ship.survivalPhase = '旋臂';

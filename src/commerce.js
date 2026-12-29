@@ -1,11 +1,14 @@
 /** NPC inventories, local prices and atomic two-sided cargo exchanges. */
-import { CATALOG, RARITIES, COMMODITY_TYPES } from './catalog.js';
+import { CATALOG, COMMODITY_TYPES } from './catalog.js';
 import { COMMODITIES } from './commodity-data.js';
 import { getCargoItems, getCargoSize, SHOP_CARGO, NPC_CARGO, packCargo, packCargoPartial, validCargoLayout } from './cargo.js';
-import { getCommercialNpcs, getNpc, getNpcRecord, ensureNpcState, npcStockKey } from './npcs.js';
-import { resolveItem, normalizeItemInstance } from './equipment.js';
+import { ADVENTURER_STOCK, getCommercialNpcs, getNpc, getNpcRecord, ensureNpcState, npcStockKey } from './npcs.js';
+import { resolveItem, normalizeItemInstance, rollAffixes } from './equipment.js';
+import { chooseWeighted, equipmentPool, isLootType } from './loot-rules.js';
 import { makeItemInstance, createOwnedItem, canAllocateItems } from './item-instances.js';
 import { countUnits, itemQuantity, planMaterialStacks } from './material-stacks.js';
+import { MATERIAL_TYPES, isRefitCore } from './refit-data.js';
+import { HULL_TYPES } from './hull-types.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
 import { rng } from './random.js';
 import { getStationProfile, getCommodityPrice, stationDemandGoods } from './location-profiles.js';
@@ -13,14 +16,14 @@ import { isLocationServiceAvailable } from './campaign-pressure.js';
 import { chartDistances } from './routes.js';
 
 export { getCommodityPrice };
-export const SHOP_CATALOG_VERSION = 7;
-const knownType = type => typeof type === 'string' && Object.hasOwn(CATALOG, type);
+export const SHOP_CATALOG_VERSION = 8;
+export const EXTRA_STOCK_RATES = Object.freeze({ material:.20, hullPart:.10 });
+const shopMaterials = MATERIAL_TYPES.filter(type => !isRefitCore(type));
+const hullPartTypes = Object.keys(CATALOG).filter(type => CATALOG[type].hullPart);
 const fail = message => ({ ok: false, message });
 const cargoSizeFor = npc => npc?.kind === 'standard' ? SHOP_CARGO : NPC_CARGO;
-const rarityPools = Object.fromEntries(Object.keys(RARITIES).map(rarity => [rarity,
-  Object.keys(CATALOG).filter(type => CATALOG[type].rarity === rarity && !CATALOG[type].cargoOnly && !CATALOG[type].untradeable),
-]));
-const starterAttachments = rarityPools.green.filter(type => CATALOG[type].weaponModifier);
+const staples = ['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile',
+  'drone', 'ai_basic', 'ai_tactical', 'emp', 'scanner', 'prism', ...equipmentPool.filter(type => CATALOG[type].weaponModifier)];
 
 function resolveTrader(state, reference = 'standard') {
   if (reference === 'blackmarket') return getCommercialNpcs(state).filter(npc => npc.kind === 'traveler')[3] || null;
@@ -34,11 +37,14 @@ export function getShopCargoSize(state, npcId = 'standard') {
 }
 
 function allowedStock(type, rule) {
-  if (!knownType(type) || CATALOG[type].untradeable) return false;
+  if (CATALOG[type]?.hullPart) return rule !== 'commodity';
+  // Player sales can be bought back even though cores are never generated.
+  if (isRefitCore(type)) return true;
+  if (!isLootType(type)) return false;
   const item = CATALOG[type];
   if (rule === 'commodity') return item.category === 'commodity';
-  if (rule === 'standard') return !item.cargoOnly && RARITIES[item.rarity].order <= 2;
-  return item.cargoOnly || item.rarity !== 'red';
+  // The generation cap doesn't apply to player sales retained for buyback.
+  return rule !== 'standard' || !item.cargoOnly || item.material;
 }
 
 function filterStock(stock, rule) {
@@ -73,7 +79,8 @@ export function getCommodityMarkets(state, item) {
 }
 
 function resolvedTradePrice(state, itemOrType, resolved, side, npc) {
-  if (resolved.cargoOnly) return cargoPrice(state.map.nodes.find(n => n.id === state.map.currentId), resolved, side);
+  if (resolved.hullPart && side === 'sell') return 0;
+  if (resolved.cargoOnly && !resolved.hullPart) return cargoPrice(state.map.nodes.find(n => n.id === state.map.currentId), resolved, side);
   if (side === 'sell') return Math.floor(resolved.price * .6);
   if (!npc || npc.kind === 'standard') return resolved.price;
   const id = typeof itemOrType === 'string' ? itemOrType : itemOrType.id || resolved.type;
@@ -116,7 +123,8 @@ function commodityOffers(state, level, random) {
 function fitShopCargo(stock, npc) {
   const size = cargoSizeFor(npc);
   if (validCargoLayout(stock, size)) return stock;
-  const { placements, rejected } = packCargoPartial(stock, size);
+  const ordered = [...stock].sort((a, b) => CATALOG[b.type].shape.length - CATALOG[a.type].shape.length);
+  const { placements, rejected } = packCargoPartial(ordered, size);
   const byId = new Map(placements.map(p => [p.id, p])), reject = new Set(rejected.map(i => i.id));
   for (let i = stock.length - 1; i >= 0; i--) {
     if (reject.has(stock[i].id)) stock.splice(i, 1);
@@ -132,30 +140,44 @@ export function normalizeNpcStocks(state) {
     if (!record) { delete state.shops[key]; continue; }
     const rule = record.kind === 'standard' ? record.stockRule : 'adventurer';
     // Rebuild only pre-expansion counters so every newly advertised product is available.
-    if (rule === 'commodity' && state.shopCatalogVersion < 7) { delete state.shops[key]; continue; }
+    if (rule === 'commodity' && state.shopCatalogVersion < 7 && !items.some(item=>isRefitCore(item.type))) {
+      delete state.shops[key]; continue;
+    }
     fitShopCargo(filterStock(items, rule), record);
   }
   state.shopCatalogVersion = SHOP_CATALOG_VERSION;
 }
 
-function randomNpcModule(random, npc) {
-  const progression = (npc.level - 1) / 9;
+function stockAffixes(type, random, npc) {
+  if (CATALOG[type].cargoOnly) return {};
+  const t = (npc.level - 1) / 9;
   const rates = npc.kind === 'standard'
-    ? [['white', .55 - .4 * progression], ['green', .32], ['blue', .13 + .4 * progression]]
-    : [['white', .26 - .20 * progression], ['green', .39 - .12 * progression], ['blue', .25 + .08 * progression], ['purple', .09 + .215 * progression], ['orange', .01 + .025 * progression]];
-  let roll = random(), rarity = rates.at(-1)[0];
-  for (const [candidate, chance] of rates) { roll -= chance; if (roll < 0) { rarity = candidate; break; } }
-  const pool = rarityPools[rarity];
-  return pool[Math.floor(random() * pool.length)];
+    ? [['white', .55 - .4 * t], ['green', .385 + .20 * t], ['blue', .065 + .20 * t]]
+    : [['white', .26 - .21 * t], ['green', .47 - .155 * t], ['blue', .21 + .245 * t],
+       ['purple', .05 + .10 * t], ['orange', .01 + .02 * t]];
+  const preferred = ADVENTURER_STOCK[npc.profileId]?.preferred;
+  return rollAffixes(type, random, { rarity:chooseWeighted(random, rates), preferred });
+}
+
+function specialty(type, profile) {
+  const def = CATALOG[type];
+  return profile.compact && def.shape.length <= 2 || profile.fittings && def.weaponModifier ||
+    profile.families?.includes(def.family) || profile.types?.includes(type);
 }
 
 function stockTypes(state, record, random) {
   if (record.kind === 'standard' && record.stockRule === 'commodity') return commodityOffers(state, record.level, random);
-  const tier = record.level >= 8 ? '_blue' : record.level >= 4 ? '_green' : '';
-  const types = record.kind === 'standard'
-    ? [...['beam', 'cannon', 'battery', 'reactor', 'armor', 'shield', 'thruster', 'missile', 'drone'].map(type => type + tier), 'ai_basic', 'ai_tactical', 'emp', ...starterAttachments] : [];
-  const count = record.kind === 'standard' ? types.length + 2 : 8;
-  while (types.length < count) types.push(randomNpcModule(random, record));
+  const types = record.kind === 'standard' ? [...staples] : [];
+  const profile = ADVENTURER_STOCK[record.profileId];
+  const count = record.kind === 'standard' ? types.length + 4 : 8;
+  const pool = equipmentPool.filter(type => !types.includes(type));
+  while (types.length < count && pool.length) {
+    const preferred = profile && (types.length < 2 || random() < .4) ? pool.filter(type => specialty(type, profile)) : [];
+    const candidates = preferred.length ? preferred : pool;
+    const chosen = candidates[Math.floor(random() * candidates.length)];
+    types.push(chosen);
+    pool.splice(pool.indexOf(chosen), 1);
+  }
   if (record.kind === 'traveler') {
     const offer = rng(`${state.seed}:${record.id}:commodities-v5`);
     if (offer() < .4) types.push(COMMODITY_TYPES[Math.floor(offer() * COMMODITY_TYPES.length)]);
@@ -165,12 +187,27 @@ function stockTypes(state, record, random) {
 
 function createStock(state, npc) {
   const key = npcStockKey(npc), record = getNpcRecord(state, npc.id);
-  const random = rng(`${state.seed}:${key}:${record.lastRefreshStep}`);
-  return stockTypes(state, record, random).map((type, i) => {
-    const item = makeItemInstance(type, { id: `stock-${npc.id}-${record.lastRefreshStep}-${i}` });
+  const seed = `${state.seed}:${key}:${record.lastRefreshStep}`;
+  function offer(type, slot, quantity) {
+    const id = `stock-${npc.id}-${record.lastRefreshStep}-${slot}`;
+    const affixes = stockAffixes(type, rng(`${state.seed}:${id}:affixes`), record);
+    const item = makeItemInstance(type, { id, source:{affixes,quantity} });
     item.price = stockPrice(state, npc, item);
     return item;
-  });
+  }
+  const stock = stockTypes(state, record, rng(seed)).map((type,i) => offer(type,i));
+  if (npc.stockRule === 'commodity') return stock;
+  // Extra lots have independent streams and IDs so equipment and its rolls
+  // stay identical even when either supplement is missing or sold out.
+  const material = rng(`${seed}:material-v1`), part = rng(`${seed}:part-v1`);
+  if (material() < EXTRA_STOCK_RATES.material) {
+    const type = shopMaterials[Math.floor(material()*shopMaterials.length)];
+    stock.push(offer(type,'material',1+Math.floor(material()*3)));
+  }
+  if (part() < EXTRA_STOCK_RATES.hullPart) {
+    stock.push(offer(hullPartTypes[Math.floor(part()*hullPartTypes.length)],'part'));
+  }
+  return stock;
 }
 
 function prepareStock(state, npc, stock) {
@@ -215,13 +252,23 @@ function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   const buys = shop.filter(i => buySet.has(i.id)), sells = state.items.filter(i => sellSet.has(i.id));
   if (buys.length !== buySet.size || sells.length !== sellSet.size) return rejectEmpty('交易物品已变化，请重新选择。');
   if (sells.some(item => resolveItem(item).untradeable)) return rejectEmpty('特殊物品不可出售，请从交易清单中移除。');
+  if (sells.some(item => CATALOG[item.type].hullPart)) return rejectEmpty('舰型零件不能出售。');
   const buyTotal = buys.reduce((sum, item) => sum + item.price, 0);
   const sellTotal = sells.reduce((sum, item) => sum + resolvedTradePrice(state, item, resolveItem(item), 'sell', npc), 0);
   const result = { ok: true, message: '', npcId: npc.id, buyTotal, sellTotal, net: buyTotal - sellTotal, discardedByShop: [] };
   const reject = message => ({ ...result, ok: false, message });
   if (sells.some(item => item.x !== null || item.y !== null)) return reject('已安装的装备不能交易，请先卸入货仓。');
   const cargoRemaining = getCargoItems(state).filter(i => !sellSet.has(i.id));
-  const {slots,merged} = planMaterialStacks(buys,cargoRemaining);
+  // Hull parts are fleet counters. Reserve neither cargo space nor instance IDs.
+  const cargoBuys = [], hullParts = {};
+  for (const item of buys) {
+    const type = CATALOG[item.type].hullPart;
+    if (!type) { cargoBuys.push(item); continue; }
+    hullParts[type] = (hullParts[type] || 0) + 1;
+    const held = state.fleet?.parts?.[type];
+    if (!Number.isSafeInteger(held) || held < 0 || held + hullParts[type] > 1e12) return reject('舰型零件库存异常或已达上限。');
+  }
+  const {slots,merged} = planMaterialStacks(cargoBuys,cargoRemaining);
   const cargoPlacements = packCargo(slots, getCargoSize(state), cargoRemaining);
   if (!cargoPlacements) return reject('我方货仓没有足够空间，无法完成交易。请整理货仓或出售部分物品。');
   for(const [id,mergeInto] of merged)cargoPlacements.push({id,mergeInto});
@@ -239,7 +286,7 @@ function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   }
   if (result.net > state.credits) return reject(`信用点不足，还差 ${result.net - state.credits}。`);
   if (-result.net > npc.credits) return reject(`对方资金不足，还差 ${-result.net - npc.credits} 信用点。请减少出售数量，或用货物交换。`);
-  return { ...result, cargoPlacements, shopPlacements };
+  return { ...result, cargoPlacements, shopPlacements, hullParts };
 }
 
 /** One resolved contact supplies the entire UI; neither previews nor failures mutate state. */
@@ -274,6 +321,7 @@ export function transact(state, selection = {}) {
   const destinations = new Map(state.items.map(item=>[item.id,item]));
   const purchases = shop.filter(i => buySet.has(i.id)), bought = new Set(), added = [];
   for(const source of purchases){
+    if (CATALOG[source.type].hullPart) continue;
     const position = ownedPlacement.get(source.id);
     if(position.mergeInto){
       const stack=destinations.get(position.mergeInto);
@@ -299,9 +347,12 @@ export function transact(state, selection = {}) {
   }
   state.credits -= quote.net;
   getNpcRecord(state, trader.id).credits += quote.net;
+  const parts = Object.entries(quote.hullParts);
+  for (const [type,count] of parts) state.fleet.parts[type] += count;
+  const received = parts.map(([type,count]) => HULL_TYPES[type].name+'零件 ×'+count).join('、');
   const disposed = countUnits(sold.filter(i=>!stockPlacement.has(i.id)));
-  const message = `交易完成：买入 ${countUnits(purchases)} 件，售出 ${countUnits(sold)} 件，${quote.net >= 0 ? '支付' : '获得'} ${Math.abs(quote.net)} 信用点。${disposed ? `商店已回收处理 ${disposed} 件无法陈列的物品。` : ''}`;
+  const message = `交易完成：买入 ${countUnits(purchases)} 件，售出 ${countUnits(sold)} 件，${quote.net >= 0 ? '支付' : '获得'} ${Math.abs(quote.net)} 信用点。${received ? received+' 已计入舰队库存。' : ''}${disposed ? `商店已回收处理 ${disposed} 件无法陈列的物品。` : ''}`;
   state.log.unshift({ day: state.day, message }); state.log = state.log.slice(0, 30);
   return { ok: true, message, buyTotal: quote.buyTotal, sellTotal: quote.sellTotal, net: quote.net,
-    bought:[...bought], discardedByShop: quote.discardedByShop, income: { credits: Math.max(0, -quote.net) } };
+    bought:[...bought], hullParts:quote.hullParts, discardedByShop: quote.discardedByShop, income: { credits: Math.max(0, -quote.net) } };
 }

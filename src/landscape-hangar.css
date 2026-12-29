@@ -147,9 +147,9 @@
   .game-shell.page-hangar .hangar-layout:has(.hangar-inspect[aria-expanded=true])>.ship-inspector { display:flex; }
   .game-shell.page-hangar .item-inspector { grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:start; }
   .game-shell.page-hangar .item-inspector>.panel { min-width:0; }
-  .game-shell.page-hangar .detail-art { height:60px;margin:6px 0; }
-  .game-shell.page-hangar .detail-art svg { width:56px;height:56px; }
-  .game-shell.page-hangar .detail-panel>h2 { margin:6px 0;font-size:15px; }
+  .game-shell.page-hangar .detail-heading { padding-block:6px; }
+  .game-shell.page-hangar .detail-heading>.module-art { width:36px;height:36px; }
+  .game-shell.page-hangar .detail-heading strong { font-size:14px; }
   .game-shell.page-hangar .ship-inspector:has(.detail-panel)>.ship-panel { display:none; }
   .game-shell.page-hangar .ship-inspector>.ship-panel { padding:8px; }
   .game-shell.page-hangar .ship-panel>.ship-visual { width:100%;height:80px;margin:0;position:relative;inset:auto; }
@@ -182,24 +182,16 @@
   .game-shell.page-refit .refit-cargo-grid .slot-grid * { touch-action:manipulation; }
   .game-shell.page-refit .refit-material-ledger { padding-block:3px;margin-bottom:5px; }
   .game-shell.page-refit .refit-material-ledger h3 { display:none; }
-  .game-shell.page-refit .refit-material-row { flex-wrap:nowrap;padding-inline:6px;gap:4px;font-size:10px; }
-  .game-shell.page-refit .refit-material-row>span:nth-child(2) { order:0;width:auto; }
-  .game-shell.page-refit .refit-material-row>b { margin-left:auto; }
+  .game-shell.page-refit .refit-material-list { row-gap:2px; }
+  .game-shell.page-refit .refit-material-row { padding-inline:6px;gap:4px;font-size:10px; }
+  .game-shell.page-refit .refit-material-row>b { font-size:12px; }
   .game-shell.page-refit .refit-material-symbol { width:20px;height:20px; }
   .game-shell.page-refit .refit-material-symbol>svg { width:18px;height:18px; }
-  @media(max-width:635px) {
-    .game-shell.page-refit .refit-material-row { gap:2px;padding-inline:3px; }
-    .game-shell.page-refit .refit-material-row>b { font-size:11px; }
-  }
-  @media(max-width:545px) {
-    .game-shell.page-refit .refit-material-symbol { display:none; }
-  }
   .game-shell.page-refit .refit-selected-header .refit-dismantle { min-height:32px;padding:0 6px;font-size:11px; }
   .game-shell.page-refit .refit-empty { gap:6px;padding:8px;justify-content:safe center; }
   .game-shell.page-refit .refit-empty h2 { font-size:17px; }
   .game-shell.page-refit .refit-empty-icon { margin:0; }
   .game-shell.page-refit .refit-selected {
-    container:workbench / inline-size;
     display:flex;
     flex-direction:column;
   }
@@ -212,29 +204,24 @@
     display:flex;align-items:center;gap:1px 6px;flex-wrap:wrap;
   }
   .game-shell.page-refit .refit-selected-header h2 { width:100%;order:1; }
-  .game-shell.page-refit .refit-current-stats { grid-template-columns:repeat(auto-fit,minmax(90px,1fr)); }
-  .game-shell.page-refit .refit-current-stats>div { padding:4px 6px; }
-  .game-shell.page-refit .refit-current-stats dt { margin-bottom:2px; }
-  .game-shell.page-refit .refit-current-stats dd { font-size:12px; }
+  .game-shell.page-refit .refit-selected>.gear-stats { margin:6px 6px 0; }
   .game-shell.page-refit .refit-upgrade-area { padding:6px; }
   .game-shell.page-refit .refit-section-heading { margin-bottom:6px; }
-  .game-shell.page-refit .refit-tracks { grid-template-columns:repeat(auto-fit,minmax(137px,1fr));gap:5px; }
+  .game-shell.page-refit .refit-tracks { gap:5px; }
+  @container workbench (max-width:310px) {
+    .game-shell.page-refit .refit-tracks { grid-template-columns:minmax(0,1fr); }
+  }
   .game-shell.page-refit .refit-track { padding:8px; }
   .game-shell.page-refit .refit-track h3 { font-size:13px; }
-  .game-shell.page-refit .refit-track>:is(header,.refit-track-levels,.btn,.refit-changes,.refit-track-description) {
+  .game-shell.page-refit .refit-track>:is(header,.refit-track-description) {
     margin-bottom:6px;
   }
   .game-shell.page-refit .refit-track>.btn { min-height:34px; }
-  .game-shell.page-refit .refit-changes { gap:5px; }
+  .game-shell.page-refit .refit-roll-list li { column-gap:6px;padding-block:4px; }
+  .game-shell.page-refit .refit-roll-list .btn { padding-inline:8px; }
   .game-shell.page-refit .refit-costs { padding-top:6px; }
   .game-shell.page-refit .refit-costs ul { margin:6px 0;gap:4px; }
-  /* When the metrics would wrap onto a second line, show upgrade actions
-     first. The project cards include the exact before and after values. */
   @container workbench (max-width:366px) {
-    .game-shell.page-refit .refit-current-stats { order:1; }
     .game-shell.page-refit .refit-track { padding:6px; }
-  }
-  @media (max-height:315px) {
-    .game-shell.page-refit .refit-current-stats { order:1; }
   }
 }

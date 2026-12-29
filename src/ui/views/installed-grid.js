@@ -1,4 +1,5 @@
 import { icon } from '../../art.js';
+import { gearPreviewData } from './equipment-stats.js';
 import { cargoShape } from '../../cargo.js';
 import { resolveItem } from '../../equipment.js';
 import { itemDisplayName, itemRarity } from '../../item-presentation.js';
@@ -10,7 +11,7 @@ import { esc, installed, MODE_NAMES } from '../view-helpers.js';
 
 function rotationControl(item) {
   const [x,y] = cargoShape(item.type,item.rotation).sort((a,b)=>a[1]-b[1]||b[0]-a[0])[0];
-  return `<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${esc(item.id)}" style="grid-column:${item.x+x+1};grid-row:${item.y+y+1}" aria-label="旋转${esc(itemDisplayName(item))}" title="旋转 90°">${icon('rotate',17)}</button>`;
+  return `<button class="component-rotate grid-rotate" data-action="rotate" data-module-id="${esc(item.id)}" style="grid-column:${item.x+x+1};grid-row:${item.y+y+1}" aria-label="旋转${esc(itemDisplayName(item))}" data-hint="旋转 90°">${icon('rotate',17)}</button>`;
 }
 
 /** The trade view shares the ship geometry but exposes only inspection buttons.
@@ -23,9 +24,9 @@ export function renderInstalledGrid({state,stats=computeStats(state),selectedId,
     const def=resolveItem(item),decoration=synergyItemDecoration(synergy,item);
     const selected=selectedId===item.id;
     const controls=preview
-      ? {role:'img',tabindex:undefined,title:itemDisplayName(item)}
+      ? {role:'img',tabindex:undefined,'data-gear-preview':gearPreviewData(item)}
       : inspection
-      ? {'data-action':'trade-inspect','data-module-id':item.id,'aria-pressed':selected,'data-match':item.id===matchId?true:undefined}
+      ? {'data-action':'trade-inspect','data-gear-preview':gearPreviewData(item),'data-module-id':item.id,'aria-pressed':selected,'data-match':item.id===matchId?true:undefined}
       : {'data-item':item.id,'data-inventory':'ship'};
     return renderSlotItem({
       item,x:item.x,y:item.y,selected,tag:inspection?'button':'div',

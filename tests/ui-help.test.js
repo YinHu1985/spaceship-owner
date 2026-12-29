@@ -2,7 +2,45 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG } from '../src/catalog.js';
 import { HULL_TYPES } from '../src/hull-types.js';
+import { computeStats } from '../src/ship-stats.js';
+import { createGame } from '../src/voyage.js';
 import { renderHelpContent } from '../src/ui-help.js';
+
+test('power help distinguishes passive bonuses, active costs and battle reserves',()=>{
+  for (const topic of ['defense','modes']) {
+    const html=renderHelpContent(topic);
+    assert.match(html,/按实际移动距离耗电.*舰体基础速度/);
+    assert.match(html,/回盾按实际恢复点数另扣电.*保留已有护盾/);
+    assert.match(html,/近防炮每开火一发都扣电.*未能击落.*制导减伤仍然生效/);
+    assert.match(html,/扫描仪、计算机和装甲无需供电/);
+  }
+  assert.match(renderHelpContent('defense'),/全部启用武器齐射、满速推进和护盾维持.*回盾和主动拦截按需另计/);
+  const battle=renderHelpContent('battle');
+  assert.match(battle,/暂停.*本场旗舰.*「均衡」不预留.*「火力」.*一轮射击.*「防御」.*维持一秒护盾和每门已启用的近防炮各开一发.*「机动」.*满速移动/);
+  const stats=computeStats(createGame(42,undefined,{hullType:'spinal'}));
+  const refit=renderHelpContent('refit');
+  assert.ok(refit.includes(`武器齐射每秒耗电 ${stats.weaponEnergyPerSecond}，满速推进 ${stats.driveEnergyPerSecond}，护盾维持 ${stats.shieldEnergyPerSecond}，合计 ${stats.totalEnergyPerSecond}`));
+  const seconds=Math.round(stats.energy/(stats.totalEnergyPerSecond-stats.regen));
+  assert.ok(refit.includes(`${stats.energy} 点储能约可支撑 ${seconds} 秒`));
+});
+
+test('point defense help covers partial hits, individual guns and identifying torpedoes',()=>{
+  const defense=renderHelpContent('defense'), battle=renderHelpContent('battle');
+  for(const html of [defense,battle]){
+    assert.match(html,/独立耐久.*拦截威力.*归零才击落.*耐久条.*完整威力/);
+    assert.match(html,/每门近防炮.*独立冷却.*拦截半径.*集火.*即将命中或分裂/);
+    assert.doesNotMatch(html,/共用一次拦截|成功拦截一枚导弹扣|undefined|NaN/);
+  }
+  const power=CATALOG.pointdefense_short.stats.interceptPower;
+  assert.equal(Math.ceil(CATALOG.missile.weapon.missileHp/power),1);
+  assert.equal(Math.ceil(CATALOG.torpedo.weapon.missileHp/power),3);
+  assert.ok(defense.includes(`末端近防炮每发拦截威力 ${power}，一发就能击落耐久 ${CATALOG.missile.weapon.missileHp} 的高爆导弹。耐久 ${CATALOG.torpedo.weapon.missileHp} 的重型鱼雷需要命中三发`));
+  assert.match(defense,/最大拦截半径.*射程最远.*制导减伤和平均单发耗能按各自射速加权/);
+  assert.match(battle,/小飞镖.*三角翼.*双舱.*双道警示纹和三股尾焰/);
+  assert.ok(battle.includes(`重型反舰鱼雷单发伤害 ${CATALOG.torpedo.stats.missile}`));
+  assert.match(battle,/每门近防炮单独记录开火、击落、削减耐久和耗电/);
+  assert.match(renderHelpContent('refit'),/弹体耐久.*近防射速.*拦截威力.*拦截半径/);
+});
 
 test('hull help lists each ship ability and links back from the relevant screens', () => {
   const html = renderHelpContent('hulls');
@@ -79,25 +117,87 @@ test('help distinguishes selecting a ship for outfitting from changing the forma
   }
 });
 
+test('help distinguishes accumulated logs, occasional vendor offers and core recovery',()=>{
+  for(const topic of ['campaign','cargo','battle','hulls','upgrade','refit','trade']){
+    assert.doesNotMatch(renderHelpContent(topic),/合金|undefined/);
+  }
+  assert.match(renderHelpContent('cargo'),/运行日志从 0 开始累计.*不会消耗或触发升级/);
+  assert.match(renderHelpContent('trade'),/装备商和冒险者每批有 20%.*1～3 份.*10%.*舰型零件.*不占货仓/);
+  assert.match(renderHelpContent('trade'),/不会随机生成稳态晶核或奇点晶核.*装备商、货物商或冒险者.*下次补货前买回.*资金和货仓空间/);
+  const refit=renderHelpContent('refit');
+  assert.match(refit,/白装、绿装、蓝装和红色特装只回收普通材料.*蓝装升紫后按紫装拆解.*紫装升橙后按橙装拆解/);
+  assert.match(refit,/稳态晶核（紫色，基价 150 信用点）.*紫装.*35%.*1 枚/);
+  assert.match(refit,/奇点晶核（橙色，基价 300 信用点）.*橙装.*35%.*1 枚/);
+  assert.match(refit,/四种普通材料和两种稀有晶核/);
+  assert.match(refit,/打捞.*战斗.*运输机.*调查事件.*不会直接产出晶核/);
+  assert.doesNotMatch(refit,/余热结晶炉|回声舱|蓝装最多 1 枚|原生品质/);
+});
+
 test('catalog count excludes retired equipment and cargo', () => {
-  const gear = Object.values(CATALOG).filter(item => !item.legacy && !item.cargoOnly);
+  const gear = Object.values(CATALOG).filter(item => !item.legacy && !item.cargoOnly && !item.hullPart);
   assert.ok(renderHelpContent('catalog').includes(`当前共有 ${gear.length} 种装备`));
+});
+
+test('equipment descriptions leave variable stats to the live readout and retain fixed flight geometry',()=>{
+  for(const type of ['beam','beam_charge','swarm','prism','emp_line']){
+    assert.doesNotMatch(CATALOG[type].description,/\d/,type);
+  }
+  assert.match(CATALOG.dual_heavy.description,/420.*交叉/);
+  assert.match(CATALOG.drone_pair.description,/110/);
+  assert.match(CATALOG.cluster.description,/100.*48°.*220/);
+  assert.doesNotMatch(CATALOG.cluster.description,/110°|760/);
+});
+
+test('help describes actual equipment effects and adjacency without exposing roll scores',()=>{
+  const hangar=renderHelpContent('hangar');
+  assert.match(hangar,/计入词条和改造后的属性.*词条加成单独列出.*耗能降低标绿，耗能增加标红/);
+  assert.match(hangar,/主格仓内的装备.*「自身」.*「含邻接」.*相邻设备和挂件/);
+  assert.match(hangar,/全舰火控增伤在邻接之后单独计算/);
+  for(const topic of ['catalog','trade','refit','hangar']){
+    assert.doesNotMatch(renderHelpContent(topic),/词条强度|总分|分数|强度上限|可用额度|0\.05 一档|1\.00 的满变|1\.20，|满变概率/);
+  }
+});
+
+test('catalog and trade help agree on equipment grades and native affix limits', () => {
+  const catalog=renderHelpContent('catalog'), trade=renderHelpContent('trade');
+  assert.match(catalog,/绿色 · 1～2 条原生词条/);
+  assert.match(catalog,/蓝色 · 2～3 条原生词条/);
+  assert.match(catalog,/紫色 · 2～4 条原生词条/);
+  assert.match(catalog,/橙色 · 3～4 条原生词条/);
+  assert.match(catalog,/候选词条和常规最大加成.*重铸后品质不变/);
+  assert.match(catalog,/至少 5 种候选词条.*单件最多获得 4 条.*互不重复/);
+  assert.match(renderHelpContent('hangar'),/共边.*斜角相接无效.*相同的邻接词条.*最高.*不同邻接词条可以同时生效/);
+  assert.match(trade,/冒险者还可能携带紫色和橙色装备/);
+  assert.doesNotMatch(catalog+trade,/黄|每 0\.5 强度/);
+});
+
+test('refit help explains the conditional warning, single promotion, final lock and appraisal', () => {
+  const refit=renderHelpContent('refit');
+  assert.match(refit,/词条重铸.*绿色 50、蓝色 150、紫色 450、橙色 1000 信用点.*下降，品质不变.*没有保底/);
+  assert.match(refit,/只有所选词条受当前品质限制、无法重铸到满变时，界面才会提示/);
+  assert.match(refit,/提升品质.*每件最多提升一档.*数值不变.*不能升品/);
+  assert.match(refit,/升至蓝色需 2 主材，无需晶核.*升至紫色需 4 主材和 1 枚稳态晶核.*升至橙色需 6 主材和 1 枚奇点晶核/);
+  assert.match(refit,/超限改装.*满变词条的加成再提高 20%.*1500 信用点、8 主材和 4 辅材.*不能再重铸、升品或超限/);
+  assert.match(refit,/按装备当前品质消耗晶核.*蓝色需 4 枚稳态晶核，紫色需 4 枚奇点晶核，橙色需 4 枚奇点晶核/);
+  assert.doesNotMatch(refit,/每个方向|循环加速|不参与强化/);
+  assert.match(renderHelpContent('trade'),/型号和初始词条，改造后不变/);
+  assert.match(renderHelpContent('defense'),/常规穿甲.*55%.*穿甲词条超限.*6 个百分点.*2 个百分点/);
 });
 
 test('hangar and battle help explain new modifier interactions and the limits of DPS estimates', () => {
   for (const key of ['hangar','battle']) {
     const html = renderHelpContent(key);
-    assert.match(html, /蓄能器.*普通光束炮.*可搭配波纹/);
+    assert.match(html, /蓄能器.*预热.*单发伤害.*射击间隔变长.*每轮耗能增加/);
     assert.match(html, /同舰导弹分批发射.*0\.1 秒.*同一发射器每批最多发射 2 枚/);
-    assert.match(html, /集束弹头优先于齐射和侧射.*装甲减伤/);
-    assert.match(html, /摆动炮架.*波纹优先于摆动/);
-    assert.match(html, /联动火控器.*两门.*自动武器.*冷却缩短/);
-    assert.match(html, /自主作战控制器.*自主寻敌.*80% \/ 60% \/ 40%/);
+    assert.match(html, /集束导弹.*母弹.*六枚实弹.*装甲削弱/);
+    assert.match(html, /摆动炮架.*往复扫射/);
+    assert.match(html, /联动火控器.*两门.*自动炮.*冷却缩短/);
+    assert.match(html, /自主作战控制器.*离舰索敌.*60%/);
     assert.doesNotMatch(html, /undefined|NaN/);
   }
   const estimates = renderHelpContent('defense');
   assert.match(renderHelpContent('battle'),/手动模式下仍需你开火.*集中出击.*恢复原先的飞行方式/);
   assert.match(renderHelpContent('battle'),/每轮只扣一次电.*联动.*整轮/);
-  assert.match(estimates, /集束弹头的破片计入实弹/);
+  assert.match(estimates, /集束导弹破片计入实弹/);
   assert.match(estimates, /联动火控器.*不计入预期 DPS/);
 });

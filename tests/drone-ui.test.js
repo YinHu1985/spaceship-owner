@@ -17,7 +17,7 @@ function loadout() {
   return {state,ui:createUIState(state),item};
 }
 
-test('drone bays have a separate searchable catalog category and beam firing costs',()=>{
+test('drone bays have a separate searchable catalog category and model-specific firing costs',()=>{
   const ui={...createUIState(createGame(71)),page:'catalog',catalogCategory:'drone',catalogQuery:'僚机'};
   const drones=catalogEntries(ui);
   assert.equal(drones.length,6);
@@ -25,7 +25,10 @@ test('drone bays have a separate searchable catalog category and beam firing cos
   for(const [type,def] of drones){
     assert.equal(def.family,'drone');
     assert.equal(itemCategoryLabel(def),'无人机');
-    assert.match(equipmentEffect(resolveItem(type)),/每舱 1 架僚机.*光束火力.*秒 \/ 发.*电能 \/ 发/);
+    const effect=equipmentEffect(resolveItem(type));
+    assert.match(effect,/秒 \/ 轮.*电能 \/ 轮.*每舱 [12] 架僚机/);
+    assert.ok(effect.includes('独立发射'+({beam:'光束',kinetic:'实弹',missile:'中型导弹'})[def.weapon.attackType]));
+    if(def.weapon.attackType==='missile')assert.match(effect,/弹体耐久 13/);
   }
   const weapons=catalogEntries({...ui,catalogCategory:'weapon',catalogQuery:''});
   assert.ok(weapons.some(([,def])=>def.family==='missile'));
@@ -35,25 +38,26 @@ test('drone bays have a separate searchable catalog category and beam firing cos
 test('autonomy controllers are searchable as utility items with their respective energy costs',()=>{
   const ui={...createUIState(createGame(71)),page:'catalog',catalogCategory:'utility',catalogQuery:'自主寻敌'};
   const controllers=catalogEntries(ui);
-  assert.equal(controllers.length,3);
+  assert.equal(controllers.length,1);
   for(const [type,def] of controllers){
     assert.equal(def.family,'drone_autonomy');
-    assert.ok(equipmentEffect(type).includes(`每发耗能 +${{green:80,blue:60,purple:40}[def.rarity]}%`));
+    assert.ok(equipmentEffect(type).includes('每轮耗能 +60%'));
+    assert.ok(equipmentEffect({type,affixes:{autonomousSaving:1}}).includes('每轮耗能 +36%'));
   }
 });
 
 test('hangar, removal preview and battle controls distinguish autonomous movement from manual fire',()=>{
   const options=loadout(),{state,item}=options;
-  const controller=createOwnedItem(state,'drone_autonomy_blue',4,1);
+  const controller=createOwnedItem(state,'drone_autonomy',2,1);
   state.items.push(controller);
   assert.equal(setItemMode(state,item.id,'manual').ok,true);
   for(const view of [renderItemDetail(options),renderBattleBay(state,item.id)]){
     assert.match(view,/自主寻敌 · 独立发射光束/);
-    assert.match(view,/1\.44/);
+    assert.match(view,/0\.86/);
   }
   const removal=renderInitialPreview({...options,item:controller});
-  assert.match(removal,/自主寻敌 · 独立发射光束 → 随舰飞行/);
-  assert.match(removal,/1\.44 → 0\.9/);
+  assert.match(removal,/自主寻敌 · 独立发射光束.* → 随舰飞行/);
+  assert.match(removal,/0\.86 → 0\.54/);
   assert.equal(setItemMode(state,controller.id,'off').ok,true);
   assert.equal(battleModuleMode(item),'manual');
   assert.match(renderBattleBay(state,item.id),/随舰飞行 · 独立发射光束/);

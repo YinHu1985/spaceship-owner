@@ -30,6 +30,7 @@ export function icon(name, size = 20) {
     engine: '<path d="M8 3h8l2 12H6ZM8 15l-2 5m6-5v7m4-7 2 5M9 7h6m-5 4h4"/>',
     credits: '<path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="M15 8h-4a4 4 0 0 0 0 8h4"/>',
     scrap: '<path d="m4 7 6-4 10 6-2 10-7 2-8-7Z"/><path d="m4 7 7 5 9-3m-9 3v9m-6-7 5 3m3-12 4 4"/>',
+    operations: '<path d="M15 2H5v20h14V6zM15 2v5h4M8 12h2l1-3 2 6 1-3h2M8 18h8"/>',
     fuel: '<path d="M5 3h10v18H5Zm0 7h10m-7-4h4m3 7h3v5a2 2 0 0 0 4 0V8l-4-4M3 21h14"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -56,6 +57,15 @@ export function icon(name, size = 20) {
 
 export function moduleArt(type) {
   const definition = CATALOG[type];
+  if (definition?.hullPart) {
+    const hull=definition.hullPart;
+    return `<svg class="module-art" viewBox="0 0 60 60" data-hull-part="${hull}" aria-hidden="true">
+      <path d="M5 17V5H17M43 5H55V17M55 43V55H43M17 55H5V43" fill="none" stroke="${definition.color}" stroke-width="3"/>
+      <image href="./src/assets/fleet/${hull}-teal.png" x="4" y="1" width="52" height="51"/>
+      <path d="M45 32l11 6v12l-11 6-11-6V38Z" fill="#162942" stroke="#91d2ff" stroke-width="2"/>
+      <circle cx="45" cy="44" r="4" stroke="#91d2ff" stroke-width="3" fill="#091828"/>
+    </svg>`;
+  }
   if (definition?.category === 'commodity') return commodityArt(type, definition);
   return equipmentArt(definition?.family || type, definition);
 }

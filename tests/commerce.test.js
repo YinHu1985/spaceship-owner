@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { CATALOG, createGame, validateState } from '../src/game.js';
 import { getCommercialNpcs, getNpcRecord, npcStockKey } from '../src/npcs.js';
 import { getShop, readShop, quoteTrade, getTradeView, transact } from '../src/commerce.js';
+import { resolveItem } from '../src/equipment.js';
 
 test('stock previews are pure even before the NPC inventory has been initialized', () => {
   const state = createGame(41), npc = getCommercialNpcs(state).find(n => n.kind === 'traveler');
@@ -15,6 +16,21 @@ test('stock previews are pure even before the NPC inventory has been initialized
   assert.equal(view.quote.ok, true);
   assert.equal(JSON.stringify(state), before, 'opening stock and quote views cannot initialize saved inventory');
   assert.deepEqual(getShop(state, npc.id), stock, 'the explicit command commits exactly the previewed deterministic stock');
+});
+
+test('fresh station and adventurer offers use the full green and blue score bands and affix counts', () => {
+  const state = createGame(41);
+  state.shops = {};
+  for (const record of Object.values(state.npcs.records)) record.level = 10;
+  for (const kind of ['standard', 'traveler']) {
+    const offers = getCommercialNpcs(state).filter(npc => npc.kind === kind && npc.stockRule !== 'commodity')
+      .flatMap(npc => readShop(state, npc.id)).map(resolveItem).filter(item => !item.cargoOnly);
+    const green = offers.filter(i => i.rarity === 'green'), blue = offers.filter(i => i.rarity === 'blue');
+    assert.ok(green.some(i => i.affixScore > .50));
+    assert.ok(blue.some(i => i.affixScore > 1));
+    assert.ok(green.every(i => i.affixScore >= .25 && i.affixScore <= .75 && [1,2].includes(Object.keys(i.affixes).length)));
+    assert.ok(blue.every(i => i.affixScore >= .80 && i.affixScore <= 1.5 && [2,3].includes(Object.keys(i.affixes).length)));
+  }
 });
 
 test('an extraneous stock rule in a save cannot turn a traveler into a bulk supplier', () => {
@@ -88,4 +104,31 @@ test('multi-item purchases refuse exhausted instance IDs before committing even 
   assert.equal(result.ok, false);
   assert.match(result.message, /物品实例/);
   assert.equal(JSON.stringify(state), before);
+});
+
+test('buying, selling, save validation and buying back retain affixes and price without sharing references', () => {
+  const state = createGame(7);
+  state.credits = 100000;
+  const base = getShop(state).find(item => item.type === 'beam');
+  const affixes = structuredClone(base.affixes);
+  assert.ok(Object.keys(affixes).length);
+  const bought = transact(state,{buyIds:[base.id]}).bought[0];
+  assert.deepEqual(bought.affixes,affixes);
+  assert.notStrictEqual(bought.affixes,base.affixes);
+  // A high-quality player sale is eligible for buyback even in a low-level shop.
+  bought.affixes = {power:1,rate:.9,efficiency:.45};
+  const price = resolveItem(bought).price;
+  const sale = transact(state,{sellIds:[bought.id]});
+  assert.ok(sale.ok);
+  assert.equal(sale.sellTotal,Math.floor(price*.6));
+  const resale = getShop(state).find(item => item.id === bought.id);
+  assert.notStrictEqual(resale.affixes,bought.affixes);
+  assert.deepEqual(resale.affixes,bought.affixes);
+  assert.equal(resolveItem(resale).rarity,'orange');
+  const loaded = JSON.parse(JSON.stringify(state));
+  assert.ok(validateState(loaded));
+  const purchase = transact(loaded,{buyIds:[resale.id]});
+  assert.equal(purchase.buyTotal,price);
+  assert.deepEqual(purchase.bought[0].affixes,bought.affixes);
+  assert.notEqual(purchase.bought[0].id,bought.id);
 });

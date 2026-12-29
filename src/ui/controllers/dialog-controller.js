@@ -112,8 +112,9 @@ export function createDialogController({ events, getState, getUI, document, host
     host.show(renderHelpContent(topic,{enemyRank:ui.enemyRank}), topic === 'enemies' ? 'enemy-guide-modal' : 'context-help-modal');
   }
   function itemHelp(id) {
-    const item = selectedLoadout(getState(),getUI()).items.find(item => item.id === id);
-    if (item) host.show(renderItemHelp(item), 'context-help-modal');
+    const loadout = selectedLoadout(getState(),getUI());
+    const item = loadout.items.find(item => item.id === id);
+    if (item) host.show(renderItemHelp(item,loadout), 'context-help-modal');
   }
   return {
     openIncome, openLootDialog, finishLootCollection, requestClose,

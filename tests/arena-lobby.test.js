@@ -61,7 +61,13 @@ test('the duelling preview follows the chosen rival, exposes real equipment and 
     assert.ok(html.includes(opponent.name+'号'));
     assert.ok(html.includes(opponent.description));
     assert.ok(launchButton(html).includes(`data-opponent="${opponent.id}"`));
-    for (const item of createArenaRival(opponent.id).items) assert.ok(html.includes(itemDisplayName(item)));
+    const loadout=html.match(/<ul aria-label="对手舰装">[^]*?<\/ul>/)[0];
+    const previews=[...loadout.matchAll(/data-gear-preview="([^"]+)"/g)].map(([,encoded])=>JSON.parse(encoded.replaceAll('&quot;','"')));
+    assert.doesNotMatch(loadout,/\stitle=/);
+    for(const item of createArenaRival(opponent.id).items){
+      assert.ok(loadout.includes(itemDisplayName(item)));
+      assert.deepEqual(previews.find(p=>p.type===item.type)?.affixes,item.affixes);
+    }
     assert.doesNotMatch(html,/data-action="npc-talk"|data-action="rotate"|data-trade-id=/);
   }
   assert.deepEqual(state,before);

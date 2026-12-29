@@ -17,6 +17,8 @@ test('new voyage configuration exposes current selections and the exact stepped 
   const config={mode:'sectors',sectorCount:5,sectorSize:50},html=renderNewGame(config);
   assert.match(html,/id="voyage-count"[^>]*value="5"/);assert.match(html,/option value="50" selected/);
   assert.match(renderDifficultyPreview(config),/各星区难度：2、4、6、8、10/);
+  assert.match(html,/data-hint="星区 1 · 难度 2"/);
+  assert.doesNotMatch(html,/\stitle=/);
   assert.match(renderDifficultyPreview({...config,sectorCount:20}),/1、1、2、2、3、3/);
   const single=renderNewGame({mode:'single',sectorCount:1,sectorSize:120});assert.doesNotMatch(single,/id="voyage-count"/);assert.match(single,/option value="120" selected/);
   assert.equal(campaignSummary({mode:'single',sectorCount:1,sectorSize:80}),'单星区远征 · 80 个地点');
@@ -34,4 +36,6 @@ test('large local maps expose every reachable selection, difficulty markers and 
   assert.equal((html.match(/data-node=/g)||[]).length,120);assert.match(html,/expanded-map/);assert.match(html,/dense-map/);
   assert.match(html,/final-boss/);assert.equal((html.match(/class="starmap-level"/g)||[]).length,120);
   assert.match(html,/最终目标，难度 10/);assert.doesNotMatch(html,/NaN|undefined/);
+  assert.match(html,/aria-label="[^"]*最终目标，难度 10/);
+  assert.doesNotMatch(html,/<button class="starmap-node [^>]*\s(?:title|data-hint)=/);
 });

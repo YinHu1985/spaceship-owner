@@ -2,6 +2,7 @@
  * Geometry here only draws those relationships; it never decides a bonus. */
 import { cargoShape } from './cargo.js';
 import { itemDisplayName } from './item-presentation.js';
+import { renderAffixSummary } from './ui/views/equipment-stats.js';
 import { SLOT_CELL_SIZE, SLOT_GAP } from './slot-grid.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,10 +64,11 @@ export function renderSynergyConnections(view,columns,rows) {
   return segments?`<svg class="slot-synergy-connections" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" aria-hidden="true" focusable="false">${segments}</svg>`:'';
 }
 
-function effectText(link){
+function renderEffect(link,source){
   // Keep the rule's own effect text: raw stat deltas precede weapon modifiers
   // and AI multipliers, so displaying them as final damage would be misleading.
-  return link.kind==='modifier'?link.description.split('；')[0]:`${link.name} · ${link.description}`;
+  if(link.kind!=='modifier')return esc(`${link.name} · ${link.description}`);
+  return esc(link.description.split('；')[0])+(source?renderAffixSummary(source):'');
 }
 
 export function renderSynergyDetails(view,itemId) {
@@ -75,5 +77,9 @@ export function renderSynergyDetails(view,itemId) {
   return `<section class="active-synergy-details" aria-label="当前生效的邻接协同"><h3>邻接协同 <b>${module.incoming.length+module.outgoing.length}</b></h3><ul>${[
     ...module.incoming.map(link=>({link,other:link.sourceId,label:'来自',role:'source'})),
     ...module.outgoing.map(link=>({link,other:link.targetId,label:'支援',role:'target'})),
-  ].map(({link,other,label,role})=>{const item=view.items.get(other);return `<li class="${role}" data-synergy-source="${esc(link.sourceId)}" data-synergy-target="${esc(link.targetId)}"><div><span>${label}</span><b>${esc(itemDisplayName(item))}</b><small>${item.x+1},${item.y+1}</small></div><p>${esc(effectText(link))}</p></li>`;}).join('')}</ul></section>`;
+  ].map(({link,other,label,role})=>{
+    const item=view.items.get(other);
+    const effect=renderEffect(link,role==='source'?item:null);
+    return `<li class="${role}" data-synergy-source="${esc(link.sourceId)}" data-synergy-target="${esc(link.targetId)}"><div><span>${label}</span><b>${esc(itemDisplayName(item))}</b><small>${item.x+1},${item.y+1}</small></div><p>${effect}</p></li>`;
+  }).join('')}</ul></section>`;
 }

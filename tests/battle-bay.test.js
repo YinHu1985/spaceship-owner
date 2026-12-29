@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, CATALOG, getShape, placeItem } from '../src/game.js';
 import { renderBattleBay, renderBattleModuleControls, battleModuleMode } from '../src/battle-bay.js';
+import { renderItemDetail } from '../src/ui/views/hangar.js';
 import { hullDimensions } from '../src/ship-config.js';
 
 const count=(html,text)=>html.split(text).length-1;
@@ -30,15 +31,36 @@ test('weapon and system controls expose distinct modes and legacy defaults',()=>
   assertNoNestedButtons(weaponHtml);assertNoNestedButtons(systemHtml);
 });
 
+test('hangar and combat use the same installed stats and show affix bonuses separately',()=>{
+  const state=createGame(71),item=state.items.find(i=>i.type==='beam');
+  item.affixes={power:1,rate:.25};
+  const before=structuredClone(state);
+  const views=[renderItemDetail({state,item,ui:{rotation:0}}),renderBattleModuleControls(state,item.id)];
+  for(const html of views){
+    assert.match(html,/class="gear-primary"[^]*主属性[^]*自身[^]*含邻接[^]*class="gear-rolls"[^]*词条加成/);
+    assert.match(html,/威力 \+35%[^]*满变[^]*射速 \+6\.25%/);
+    assert.doesNotMatch(html,/基础 →|gear-prior|gear-roll-value|强度 1\.25/);
+    assert.equal(count(html,'class="gear-roll-effect"'),2);
+  }
+  const block=html=>html.match(/<dl>[^]*?<\/dl>/)?.[0];
+  assert.match(block(views[0]),/光束伤害.*?gear-gain">13\.5<.*?gear-gain">16\.2</);
+  assert.equal(block(views[0]),block(views[1]));
+  assert.deepEqual(state,before);
+});
+
 test('manual weapon has separate selection and firing controls plus live telemetry hooks',()=>{
   const state=createGame(10),weapon=state.items.find(i=>i.type==='beam');weapon.mode='manual';
   const html=renderBattleBay(state,weapon.id);
   assert.ok(html.includes('weapon mode-manual selected'));
   assert.equal(count(html,`data-weapon-status="${weapon.id}"`),2);
+  assert.ok(html.includes(`data-hint="红激光炮 · 手动" data-weapon-status="${weapon.id}" data-bay-label="红激光炮"`));
+  assert.doesNotMatch(html,/bay-hover-status/);
   assert.equal(count(html,`data-weapon-cooldown="${weapon.id}"`),2);
   assert.equal(count(html,`data-module-mode="${weapon.id}"`),2);
   assert.equal(count(html,`data-action="fire-weapon" data-module-id="${weapon.id}"`),2);
   assert.ok(html.includes('data-fire-label="发射" disabled'));
+  assert.doesNotMatch(html,/class="bay-inline-fire"[^>]*data-hint/);
+  assert.match(html,/class="bay-fire-button"[^>]*data-hint="等待战斗遥测"/);
   assert.ok(html.includes(`data-action="battle-module" data-module-id="${weapon.id}"`));
   assertNoNestedButtons(html);
 });
@@ -47,7 +69,8 @@ test('disabled modules retain rarity styling and cannot fire before telemetry ar
   const state=createGame(10),weapon=state.items.find(i=>i.type==='beam');weapon.mode='off';
   const html=renderBattleBay(state,weapon.id);
   assert.ok(html.includes('weapon mode-off selected'));assert.ok(html.includes('--rarity-color:'));
-  assert.ok(html.includes('disabled title="武器已关闭"'));assert.ok(html.includes('已关闭'));
+  assert.ok(html.includes('disabled data-hint="武器已关闭"'));assert.ok(html.includes('已关闭'));
+  assert.doesNotMatch(html,/\stitle=/);
   assert.ok(html.includes('装配锁定'));
   assert.ok(html.includes('data-topic="modes" aria-label="装备控制说明"'));
   assert.ok(!html.includes('bay-mode-description'));

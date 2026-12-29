@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG } from '../src/catalog.js';
 import { resolveItem } from '../src/equipment.js';
-import { itemDisplayName, itemCategoryLabel, itemStorageLabel, itemHelpLink, itemRarity, itemRarityStyle, equipmentEffect } from '../src/item-presentation.js';
+import { itemDisplayName, itemCategoryLabel, itemStorageLabel, itemHelpLink, itemRarity, itemRarityStyle, equipmentEffect, affixText } from '../src/item-presentation.js';
 import { renderCargoGrid, renderLootChoices } from '../src/cargo-ui.js';
 import { renderRefit } from '../src/refit-ui.js';
 import { renderPageHeading, renderPanelHeading } from '../src/ui-headings.js';
+import { renderItemHelp } from '../src/ui/views/dialogs.js';
 
 test('instance names and weapon descriptions agree across cargo and refit without changing the item',()=>{
   const item={id:'custom-beam',type:'beam',x:null,y:null,cargoX:0,cargoY:0,rotation:0,upgradeLevel:2,enhancements:{power:1,cooldown:1},statBonuses:{},mode:'auto'};
@@ -16,11 +17,23 @@ test('instance names and weapon descriptions agree across cargo and refit withou
   assert.match(renderLootChoices([item]),/红激光炮 \+2 · 改造 2/);
   const workshop=renderRefit({items:[item],ship:{hullType:'spinal',upgrades:{grid:0}},cargo:{width:8,height:8}},{selectedId:item.id});
   assert.match(workshop,/<h2>红激光炮 \+2<\/h2>/);
-  assert.match(workshop,/已完成 2 次改造/);
-  assert.match(workshop,/0\.2375 秒/);
-  assert.match(equipmentEffect(item),/光束火力 \+23\.33/);
-  assert.match(equipmentEffect(item),/1\.1 电能 \/ 发/);
+  assert.match(workshop,/旧版改造 2/);
+  assert.match(workshop,/0\.19 秒/);
+  assert.match(equipmentEffect(item),/光束 12\.96/);
+  assert.match(equipmentEffect(item),/0\.58 电能 \/ 轮/);
   assert.deepEqual(item,before);
+});
+
+test('refitted equipment identifies the locked affix and stored color without showing the quality budget',()=>{
+  const item={id:'refitted',type:'beam',affixes:{power:1.2,rate:1,velocity:.5},
+    refit:{baseRarity:'purple',baseScore:1.9,rollCount:8,promoted:true,overlimit:'power'}};
+  assert.equal(itemDisplayName(item),'红激光炮 · 超限');
+  assert.equal(itemRarity(item).label,'橙色');
+  assert.match(affixText(item),/威力 \+42%（超限）/);
+  const help=renderItemHelp(item);
+  assert.doesNotMatch(help,/2\.70 \/ 2\.50|总强度|gear-roll-value/);
+  assert.match(help,/威力 \+42%.*超限/);
+  assert.match(help,/重铸 8 次 · 已升品 · 超限锁定/);
 });
 
 test('materials retain their own category, storage label and help route rather than becoming trade goods',()=>{
@@ -34,19 +47,33 @@ test('materials retain their own category, storage label and help route rather t
   assert.deepEqual(itemHelpLink(material),{topic:'refit',label:'改造说明'});
   assert.deepEqual(itemHelpLink(goods),{topic:'trade',label:'贸易规则'});
   assert.match(equipmentEffect(material),/改造材料 · 单格存储/);
-  assert.match(renderLootChoices([material]),/蓝色 · 1 格 · 改造材料/);
+  assert.match(renderLootChoices([material]),/紫色 · 1 格 · 改造材料/);
+  assert.match(renderLootChoices([{...material,type:'refit_singularity'}]),/橙色 · 1 格 · 改造材料/);
   assert.doesNotMatch(renderLootChoices([material]),/贸易货物/);
 });
 
 test('rarity presentation accepts templates, instances and resolved gear with identical colors',()=>{
-  const item={type:'beam_blue',enhancements:{power:1}},resolved=resolveItem(item);
-  assert.deepEqual(itemRarity(item),itemRarity('beam_blue'));
-  assert.deepEqual(itemRarity(resolved),itemRarity(CATALOG.beam_blue));
+  const item={type:'beam_uv',affixes:{power:.85},enhancements:{power:1}},resolved=resolveItem(item);
+  assert.equal(itemRarity(item).label,'蓝色');
+  assert.equal(itemRarity(CATALOG.beam_uv).label,'白色');assert.deepEqual(itemRarity(resolved),itemRarity(item));
   assert.equal(itemRarityStyle(item),itemRarityStyle(resolved));
   assert.match(itemRarityStyle(item,{includeItemColor:true}),/^--item-color:/);
-  assert.match(equipmentEffect('beam_blue'),/1\.73 电能 \/ 发/);
-  assert.match(equipmentEffect('siegebeam'),/照射 3s/);
-  assert.match(equipmentEffect('emp'),/清除敌弹与非首领单位/);
+  assert.match(equipmentEffect('beam_uv'),/2\.4 电能 \/ 轮/);
+  assert.match(equipmentEffect('siegebeam'),/持续 3 秒/);
+  assert.match(equipmentEffect('emp'),/全屏消弹，击毁普通敌机/);
+});
+
+test('neighbor bonuses appear once as rolled affixes and never as raw stats on their provider',()=>{
+  for(const [type,def] of Object.entries(CATALOG)){
+    for(const key of def.affixPool?.filter(k=>k.startsWith('neighbor'))||[]){
+      const item={type,id:'provider',affixes:{[key]:.5}};
+      const label=affixText(item),html=renderItemHelp(item);
+      assert.match(label,/邻接.+ \+[\d.]+%/,key);
+      assert.equal(equipmentEffect(item),equipmentEffect(type),key);
+      assert.equal(html.split(label).length,2,key);
+      assert.doesNotMatch(html,/neighbor[A-Z]|undefined|NaN/);
+    }
+  }
 });
 
 test('trade headings render imported NPC names as text while retaining explicit action markup',()=>{

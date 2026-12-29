@@ -173,6 +173,29 @@ test('a side rail at either wall still bends forward and cannot chase a target b
   }
 });
 
+test('the final approach scales with actual launch speed, without changing patrol steering',()=>{
+  const mark={...target,x:310,y:480};
+  function guided(speed){
+    const m={...shot(),speed,vy:-speed};
+    updateMissileGuidance(m,[mark],[m],W,H,1,dt);
+    return m;
+  }
+  // The same target is 140.4 units away. A boosted shot is already in
+  // its 160-unit terminal approach. The slower shot can still steer.
+  const fast=guided(800),normal=guided(430);
+  assert.ok(fast.ballistic);
+  assert.equal(fast.vx,0);
+  assert.ok(!normal.ballistic&&normal.vx>0);
+  const slow={...shot(),speed:250,vy:-250};
+  updateMissileGuidance(slow,[{...mark,y:560}],[slow],W,H,1,dt);
+  assert.ok(slow.ballistic,'slow shots still have a minimum straight approach');
+  const patrol={x:300,y:340,vy:155,vx:0,guidanceTick:0};
+  guideHostileMissile(patrol,mark,1,dt);
+  assert.ok(!patrol.ballistic&&patrol.vx>0);
+  guideHostileMissile(patrol,{...mark,y:400},2,dt);
+  assert.ok(patrol.ballistic);
+});
+
 test('arena missile hits a stationary pilot but misses a late strafe without point defense',()=>{
   function duel(dodge) {
     const sim=createCombatSimulation({stats:unarmed,arena:{ship:{name:'试验舰'},

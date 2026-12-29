@@ -8,7 +8,7 @@ import { ENEMY_HULL_TYPES } from '../src/enemy-types.js';
 
 function fleet(types=['carrier','phase']){
   const state=G.createGame(42);
-  state.credits=50000;state.scrap=1500;
+  state.credits=50000;
   for(const key of types){
     state.fleet.parts[key]+=3;
     const result=G.buyShip(state,key);
@@ -23,6 +23,8 @@ test('purchases and each upgrade charge only the matching parts and reject short
   assert.equal(s.fleet.parts.spinal,2);
   s.fleet.parts.carrier=80;
   const offer=G.getShipOffer(s,'assault');
+  assert.equal(offer.scrap,undefined);
+  assert.equal(s.scrap,0);
   const before=structuredClone(s);
   assert.equal(G.buyShip(s,'assault').ok,false);
   assert.deepEqual(s,before);
@@ -30,7 +32,7 @@ test('purchases and each upgrade charge only the matching parts and reject short
   assert.ok(G.buyShip(s,'assault').ok);
   assert.equal(s.fleet.parts.assault,0);
   assert.equal(s.credits,before.credits-offer.credits);
-  assert.equal(s.scrap,before.scrap-offer.scrap);
+  assert.equal(s.scrap,before.scrap);
   assert.equal(s.fleet.ships[0].items.length,offer.moduleCount);
   assert.equal(s.fleet.parts.carrier,80);
   for(const key of Object.keys(G.UPGRADES)){
@@ -43,6 +45,7 @@ test('purchases and each upgrade charge only the matching parts and reject short
     for(const price of prices){
       assert.equal(G.getUpgradeInfo(s,key).parts,price);
       assert.ok(G.upgrade(s,key).ok);
+      assert.equal(s.scrap,0);
     }
     assert.equal(s.fleet.parts.spinal,0);
     assert.equal(G.upgrade(s,key).ok,false);

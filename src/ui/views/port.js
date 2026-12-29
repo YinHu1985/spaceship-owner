@@ -30,7 +30,7 @@ function yardPanel(state, ui) {
     const hint=fleet.blocked||`${target}，${desc}${short?'，信用点不足':''}`;
     const attrs=all?'':`data-ship-id="${esc(ship.id)}" `;
     return button(action,`${label}<small>${desc}</small>`,'',`subtle${short?' cost-short':''}`,
-      `${attrs}title="${esc(hint)}" ${!price||short||fleet.blocked?'disabled':''}`);
+      `${attrs}data-hint="${esc(hint)}" ${!price||short||fleet.blocked?'disabled':''}`);
   };
   return `<aside class="panel yard-services" aria-label="船坞服务">
     ${renderShipSelector(state,ship,'选择维修舰船',optionNote)}

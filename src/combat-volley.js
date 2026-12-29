@@ -21,18 +21,34 @@ export function shotVector(angle,speed,friendly) {
 
 export function validAttachments(w) {
   const angle=value=>Number.isFinite(value)&&value>0&&value<=Math.PI;
-  if(w.clusterCount!==undefined && (w.attackType!=='missile'||w.projectileCount||w.launchMode||
+  if(w.clusterCount!==undefined && (w.attackType!=='missile'||w.projectileCount>1||
     !Number.isInteger(w.clusterCount)||w.clusterCount<2||w.clusterCount>7||
     !angle(w.clusterAngle)||!Number.isFinite(w.splitRange)||w.splitRange<=0))return false;
   if(w.swingAngle!==undefined&&(!angle(w.swingAngle)||w.projectilePattern==='ripple'||w.attackType==='missile'))return false;
-  if(w.chargeTime!==undefined&&(w.attackType!=='beam'||!Number.isFinite(w.chargeTime)||w.chargeTime<0))return false;
+  if(w.chargeTime!==undefined&&(!Number.isFinite(w.chargeTime)||w.chargeTime<0))return false;
+  for(const key of ['range','projectileSpeed','armingDistance','sideDistance']){
+    if(w[key]!==undefined&&(!Number.isFinite(w[key])||w[key]<0))return false;
+  }
+  for(const key of ['burstInterval','beamSpacing','triggerRadius','splashRadius','fragmentSpeed','fragmentRange',
+    'turnRate','radius','droneSpeed','droneSeekRadius','convergeDistance','returnDelay','mineDuration','loiterTime','seekRadius']){
+    if(w[key]!==undefined&&(!Number.isFinite(w[key])||w[key]<=0))return false;
+  }
+  if(w.attackType==='missile'&&w.projectileSpeed===0)return false;
+  for(const key of ['pierce','pierceOverflow','pierceRetention','splashFactor','linkSaving','slow','afterSlow']){
+    if(w[key]!==undefined&&(!Number.isFinite(w[key])||w[key]<0||w[key]>1))return false;
+  }
   return w.linkId===undefined||(typeof w.linkId==='string'&&Number.isFinite(w.linkBoost)&&w.linkBoost>0&&w.linkBoost<1);
+}
+export function energyDue(weapon) {
+  return weapon.energyCost * (1 - (weapon.nextSaving || 0));
 }
 // Commit only once the emitter has accepted the volley. Delayed triggers
 // cannot accumulate catch-up shots. A reserve spends charge but never resets
 // the regular cooldown or grants a second link benefit on the same cycle.
 export function commitVolley(ship, weapon, weapons, tick, delayScale=1, reserve=false) {
-  ship.energy=Math.max(0,ship.energy-weapon.energyCost);
+  const cost=energyDue(weapon);
+  ship.energy=Math.max(0,ship.energy-cost);
+  weapon.nextSaving=0;
   if(!reserve){
     const base=weapon.cadenceContinuous&&tick-weapon.nextTick<1-1e-9?weapon.nextTick:tick;
     weapon.nextTick=Math.round((base+weapon.intervalTicks*delayScale)*1e8)/1e8;
@@ -41,4 +57,5 @@ export function commitVolley(ship, weapon, weapons, tick, delayScale=1, reserve=
   weapon.shots++;
   if(!reserve)triggerLinkedFire(weapon,weapons,tick);
   else if(weapon.linkedShot===weapon.shots-1)weapon.linkedShot=weapon.shots;
+  return cost;
 }

@@ -27,7 +27,8 @@ test('each bay launches its own beam from the visible muzzle and only its own sc
   const stats = loadout();
   const [left, right, main] = stats.weapons;
   assert.equal(stats.droneCount,2);
-  assert.deepEqual([left.damage,right.damage,stats.missile,stats.beam],[18,15,0,33+main.damage]);
+  assert.deepEqual([left.damage,right.damage,stats.missile,stats.beam],[9.72,9,0,18.72+main.damage]);
+  assert.ok(Math.abs(left.projectileSpeed-right.projectileSpeed*1.1)<1e-6);
   const battle = createCombatSimulation({stats});
   battle.setControls({moveX:1,moveY:-1});
   battle.step(10);
@@ -48,7 +49,7 @@ test('each bay launches its own beam from the visible muzzle and only its own sc
   assert.equal(center.x,player.x);
   assert.equal(center.y,player.y-29);
   assert.equal(center.fromDrone,undefined);
-  assert.ok(Math.abs(player.energy - (stats.energy - 1.8 - main.energyCost)) < 1e-8);
+  assert.ok(Math.abs(player.energy - (stats.energy - 1.08 - main.energyCost)) < 1e-8);
 });
 
 test('manual, off and automatic wing modes share battery and preserve cooldown and in-flight fire', () => {
@@ -70,9 +71,13 @@ test('manual, off and automatic wing modes share battery and preserve cooldown a
   battle.step(17);
   assert.equal(battle.frame().bullets.length,1);
   battle.step();
+  assert.equal(battle.snapshot().weaponStatus[0].ready,true);
+  assert.equal(battle.snapshot().weaponStatus[0].shots,1,'automatic fire waits until a target enters its own flight lane');
+  battle.setAutopilot(true);
+  for(let i=0;i<600&&battle.snapshot().weaponStatus[0].shots<2;i++)battle.step();
   assert.deepEqual(battle.snapshot().weaponStatus.map(w=>w.shots),[2,0,0]);
   assert.ok(battle.manualFire(right.id).ok);
-  const empty = createCombatSimulation({stats:{...stats,energy:.8,regen:0}});
+  const empty = createCombatSimulation({stats:{...stats,energy:.5,regen:0}});
   empty.step(30);
   assert.equal(empty.manualFire(right.id).ok,false);
   assert.equal(empty.frame().bullets.length,0);

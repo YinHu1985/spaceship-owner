@@ -42,7 +42,7 @@ function fixture({ pending = false } = {}) {
   const rowsAdded=main.height-state.ship.gridHeight;
   state.ship.gridHeight=main.height;
   for (const module of state.items) if (module.y!==null) module.y+=rowsAdded;
-  const item = createOwnedItem(state,'beam',1,0);
+  const item = createOwnedItem(state,'beam_uv',1,0);
   state.items.push(item);
   const ui = { screen: 'game', page: 'hangar', modal: null, selected: null, lootSelected: null, rotation: 0, grab: null };
   const nodes = new Map();
@@ -152,7 +152,7 @@ test('click replacement previews the larger fit and selects the returned item fo
 test('a failed click preserves selection and an adjacent empty tile can anchor a replacement', () => {
   const f=fixture(),state=f.state();
   Object.assign(f.item,{type:'prism',x:2,y:5});
-  const incoming=Object.assign(createOwnedItem(state,'beam'),{cargoX:0,cargoY:0});
+  const incoming=Object.assign(createOwnedItem(state,'beam_uv'),{cargoX:0,cargoY:0});
   state.items=[f.item,incoming];
   f.controller.mount();
   f.controller.selectModule(incoming);
@@ -521,4 +521,50 @@ test('inventory queries follow the replacement game rather than retaining the pr
   f.replaceState(next);
   assert.equal(f.controller.selectedItem(), next.items[0]);
   assert.equal(f.controller.inventoryItem(f.item.id), undefined);
+});
+
+test('only one game tooltip is active, including in loot dialogs and for read-only previews',()=>{
+  for(const pending of [false,true]){
+    const f=fixture({pending});
+    f.item.affixes={power:1,rate:.2};
+    const saved=structuredClone(f.state());
+    f.controller.mount();
+    const tip=()=>f.nodes.get('item-tooltip');
+    f.pointer('pointerover',{pointerType:'mouse'});
+    assert.match(tip().innerHTML,/主属性.*词条加成.*威力 \+35%/);
+    f.pointer('pointerout',{pointerType:'mouse'});
+    assert.equal(tip(),undefined);
+    f.pointer('pointerover',{pointerType:'touch'});
+    assert.equal(tip(),undefined);
+    f.module.matches=selector=>selector===':focus-visible';
+    f.document.fire('focusin',{target:f.module});
+    assert.match(tip().innerHTML,/紫外脉冲炮/);
+    f.document.fire('scroll');
+    assert.equal(tip(),undefined);
+    const target={...f.module,dataset:{hint:'<舰船>'},closest(){return this;}};
+    f.pointer('pointerover',{pointerType:'mouse',target});
+    assert.equal(f.nodes.get('ui-tooltip').textContent,'<舰船>');
+    f.ui.modal='encounter';
+    target.dataset={gearPreview:JSON.stringify({type:'cannon',affixes:{power:.5}})};
+    f.pointer('pointerover',{pointerType:'mouse',target});
+    assert.match(tip().innerHTML,/物质炮.*主属性.*词条加成.*威力 \+17.5%/);
+    assert.equal(f.nodes.get('ui-tooltip'),undefined);
+    f.controller.beforeRender();
+    assert.equal(tip(),undefined);
+    f.controller.destroy();
+    assert.deepEqual(f.state(),saved);
+  }
+});
+
+test('tooltip placement flips at the right edge and clears when dragging starts',()=>{
+  const f=fixture();
+  f.controller.mount();
+  f.module.getBoundingClientRect=()=>({left:1150,right:1186,top:742,bottom:778});
+  f.pointer('pointerover',{pointerType:'mouse'});
+  const tip=f.nodes.get('item-tooltip');
+  assert.ok(parseFloat(tip.style.left)+tip.offsetWidth<1150);
+  assert.ok(parseFloat(tip.style.top)+tip.offsetHeight<800);
+  f.pointer('pointerdown',{pointerType:'mouse'});
+  assert.equal(f.nodes.get('item-tooltip'),undefined);
+  f.controller.destroy();
 });

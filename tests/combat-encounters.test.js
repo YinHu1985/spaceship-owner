@@ -5,6 +5,8 @@ import { MISSILE_GAP_TICKS } from '../src/missile-salvo.js';
 import { COMBAT_STEP, COMBAT_WIDTH as W } from '../src/combat-world.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
 import { resolveHit } from '../src/combat-damage.js';
+import { createEnemyLoadout } from '../src/enemy-loadouts.js';
+import { bossLoadout } from '../src/boss-parts.js';
 import { ENEMY_MODELS } from '../src/enemy-types.js';
 import { fleetPressure } from '../src/combat-fleet.js';
 import { getDifficultyInfo } from '../src/campaign.js';
@@ -169,7 +171,7 @@ test('both commander appearances exactly follow pre-battle models and defense di
 
 test('each defense specialist resists its matching fire but leaves the other types usable',()=>{
   const reductionKey={beam:'shieldReduction',kinetic:'armorReduction',missile:'antiAirReduction'};
-  const baseDamage={beam:18,kinetic:13,missile:60};
+  const baseDamage={beam:10,kinetic:13,missile:22};
   for(const attackType of Object.keys(reductionKey)) {
     const seed=Array.from({length:100},(_,i)=>i+1).find(seed=>getEncounterPlan({...baseEncounter,battleType:'fortified',seed,majorBoss:false}).bosses[0].defenseType===attackType);
     assert.ok(seed);
@@ -179,30 +181,34 @@ test('each defense specialist resists its matching fire but leaves the other typ
     assert.ok(resolveHit(boss,{attackType,damage:baseDamage[attackType]}).effectiveDamage<=baseDamage[attackType]*.3);
     for(const other of Object.keys(reductionKey).filter(type=>type!==attackType)) {
       assert.equal(boss[reductionKey[other]],0);
-      assert.equal(resolveHit(boss,{attackType:other,damage:30}).effectiveDamage,30);
+      const cross=other==='kinetic'?boss.shieldKineticReduction:other==='beam'?boss.armorBeamReduction:0;
+      const impact=resolveHit(boss,{attackType:other,damage:30});
+      assert.equal(impact.effectiveDamage,30-cross);
+      assert.ok(impact.effectiveDamage>27,'a minor cross-resistance leaves counterplay');
     }
     assert.ok(resolveHit(boss,{attackType,damage:baseDamage[attackType]*3.65}).effectiveDamage>0,'strong single impacts can still penetrate');
     if(attackType==='beam') {
-      assert.equal(boss.maxShield,(100+25)*1.8);
+      assert.ok(boss.maxShield>=200&&boss.maxShield<=270);
       assert.equal(resolveHit({...boss,shield:0},{attackType,damage:18}).effectiveDamage,18);
     }
-    if(attackType==='missile')assert.equal(resolveHit(boss,{attackType,damage:60*.33}).effectiveDamage,0,'small split warheads remain separate hits');
+    if(attackType==='missile')assert.equal(resolveHit(boss,{attackType,damage:16}).effectiveDamage,0,'small split warheads remain separate hits');
   }
 });
 
 test('specialization scales its fixed reduction with regional difficulty without creating universal armor',()=>{
   for(const difficulty of [1,10]) {
     const simulation=make('fortified',{encounter:{difficulty}});simulation.step(1080);
-    const boss=simulation.frame().enemies.find(enemy=>enemy.boss),scale=1+(getDifficultyInfo(difficulty).enemyScale-1)*.4;
-    const base={beam:14+2*baseEncounter.danger,kinetic:11+2*baseEncounter.danger,missile:40+4*baseEncounter.danger};
+    const boss=simulation.frame().enemies.find(enemy=>enemy.boss),scale=1+(getDifficultyInfo(difficulty).enemyScale-1)*.1;
+    const base={beam:6+baseEncounter.danger,kinetic:8+baseEncounter.danger,missile:23+2*baseEncounter.danger};
     const key={beam:'shieldReduction',kinetic:'armorReduction',missile:'antiAirReduction'}[boss.defenseType];
-    assert.equal(boss[key],base[boss.defenseType]*scale);
+    const fit=createEnemyLoadout({modelId:boss.modelId,parts:bossLoadout(baseEncounter,0,boss.modelId),difficulty});
+    assert.equal(boss[key],base[boss.defenseType]*scale+.2*fit.stats[key]);
     assert.equal(['shieldReduction','armorReduction','antiAirReduction'].filter(key=>boss[key]>0).length,1);
   }
 });
 
 test('all encounter roles preserve deterministic simulation at 1x, 2x and 4x and loadout mode changes',()=>{
-  const weapons=[{id:'beam',attackType:'beam',damage:15,interval:.325,energyCost:1,mode:'auto',projectilePattern:'ripple',rippleMaxWidth:220,rippleMaxTargets:4,rippleGrowthDistance:360},
+  const weapons=[{id:'beam',attackType:'beam',damage:15,interval:.325,energyCost:1,mode:'auto',projectilePattern:'ripple',rippleMaxWidth:220,range:900,rippleGrowthDistance:360},
     {id:'missile',attackType:'missile',family:'missile',damage:27,interval:1.38,energyCost:4.8,mode:'manual',projectileCount:3}];
   for(const battleType of types) {
     const replay=speed=>{

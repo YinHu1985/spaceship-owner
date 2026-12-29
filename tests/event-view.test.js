@@ -17,8 +17,9 @@ test('event choices distinguish costs from rewards and group repeated cargo with
   assert.match(html, /<h2>失压货舱<\/h2>/);
   assert.match(html, /data-action="event-choice" data-choice="reclaim"/);
   assert.doesNotMatch(html, /host-only-id|data-site|investigation-choice/);
-  assert.match(html, /消耗.*1,500 信用点.*4 合金/);
-  assert.match(html, /收益.*200 信用点.*16 合金.*红激光炮 × 2.*电解电容器/);
+  assert.match(html, /消耗.*1,500 信用点/);
+  assert.doesNotMatch(html, /合金|4 运行日志/);
+  assert.match(html, /收益.*200 信用点.*16 运行日志.*红激光炮 × 2.*电解电容器/);
   assert.equal(html.match(/红激光炮/g).length, 1);
 });
 
@@ -47,6 +48,20 @@ test('location encounters announce preparation only for battle choices', () => {
   assert.match(html, /接近信标[\s\S]*进入战前准备[\s\S]*继续航行/);
   assert.equal(html.match(/战前准备/g).length, 1);
   assert.doesNotMatch(html, /收益|消耗|undefined|NaN/);
+});
+
+test('duplicate equipment models keep separate affix lines and colors in reward previews', () => {
+  const html = show('investigation', {
+    id:'recover',label:'回收',items:['beam','beam'],
+    itemRolls:[{type:'beam',affixes:{power:1}},{type:'beam',affixes:{rate:.4}}],
+  });
+  assert.equal(html.match(/红激光炮/g).length, 2);
+  assert.doesNotMatch(html,/\stitle=/);
+  const previews=[...html.matchAll(/data-gear-preview="([^"]+)"/g)].map(([,encoded])=>JSON.parse(encoded.replaceAll('&quot;','"')));
+  assert.deepEqual(previews,[{type:'beam',affixes:{power:1}},{type:'beam',affixes:{rate:.4}}]);
+  const rows=html.split('class="event-item"').slice(1);
+  assert.match(rows[0], /红激光炮.*词条加成.*威力 \+35%.*满变/);
+  assert.match(rows[1], /红激光炮.*词条加成.*射速 \+10%/);
 });
 
 test('all event text and choice identifiers are escaped', () => {

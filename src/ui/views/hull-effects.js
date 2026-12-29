@@ -212,13 +212,28 @@ const shell={ink:'#081525',metal:'#d3e5ee',hardware:'#637992',dark:'#28384c',fla
 const friendlyPaint={...shell,body:'#4bb8b1',edge:'#b9fcff',optic:'#ffc472'};
 const hostilePaint={...shell,body:'#cf5b4a',edge:'#ffbf95',optic:'#ff6445'};
 
+// Two lit side pods distinguish the fragment carrier even when its metal
+// surface is in shadow. Both the campaign warhead and the smaller missile
+// use the same local coordinates (nose down).
+export function drawWarheadPods(ctx,friendly,flame) {
+  for(const side of sides){
+    const x=side*10;
+    ctx.fillStyle=friendly?'#36c8ff':'#ff5930';
+    ctx.beginPath();ctx.moveTo(x-2,-14);ctx.lineTo(x,-14-13*flame);ctx.lineTo(x+2,-14);ctx.fill();
+    ctx.fillStyle=friendly?'#9dfaff':'#ffc24e';
+    ctx.fillRect(x-2,-11,4,12);
+    ctx.fillStyle='#fffce1';
+    ctx.fillRect(x-2,-8,4,4);
+  }
+}
+
 /** A scaled version of the destructible warhead, distinguishable before it splits. */
-export function drawClusterMissile(ctx,b,quality,flame=1,stage) {
+export function drawClusterMissile(ctx,b,quality,flame,stage,ink) {
   const heading=Math.atan2(b.vy,b.vx)-TAU/4;
   ctx.save();ctx.translate(b.x,b.y);ctx.rotate(heading);
-  ctx.scale(.57,.57);
-  ctx.fillStyle=b.friendly?'#7ef1ef':'#ff826d';ctx.fillRect(-2,-14-14*flame,4,14*flame);
+  ctx.scale(.8*ink,.8*ink);
   if(stage)stage.missile(ctx,b.friendly,heading);
   else paintCanvas(ctx,quality?missile:simpleMissile,b.friendly?friendlyPaint:hostilePaint);
+  drawWarheadPods(ctx,b.friendly,flame);
   ctx.restore();
 }

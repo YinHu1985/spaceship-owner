@@ -1,3 +1,4 @@
+import { missileBody } from './combat-guidance.js';
 import { outsideIn, volleyAngles } from './combat-volley.js';
 import { hostilePower } from './enemy-loadouts.js';
 import { activeParts, updatePartPositions } from './boss-parts.js';
@@ -90,11 +91,11 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
     }
     case 'spinal': {
       const relays=activeParts(e,'relay');
-      if(e.salvo%3===0&&relays.length){
+      if(e.salvo%3===0&&relays.length&&discharge(main)){
         e.attackPhase='locked';e.beamWidth=relays.length===2?72:48;
         e.beamX=e.x;e.phaseUntil=elapsed+1.15;
       }else{
-        if(discharge(main))enemyBullet(e,aim,main.attackType,hostilePower(main,damage*(relays.length ? .64 : .34)),285+danger*5,0,main.id);
+        if(discharge(main))enemyBullet(e,aim,main.attackType,hostilePower(main,damage*(relays.length ? .52 : .34)),285+danger*5,0,main.id);
         for(const part of relays) {
           const gun=getGun(part);
           if(discharge(gun))enemyBullet(e,aim+Math.sign(part.dx)*.065,gun.attackType,hostilePower(gun,damage*.55),285+danger*5,part.dx,gun.id);
@@ -110,8 +111,8 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
         const gun=getGun(rack);
         if(!discharge(gun))continue;
         const payload={
-          weaponId:gun.id,clusterCount:gun.clusterCount,clusterAngle:gun.clusterAngle,splitRange:165,
-          damage:hostilePower(gun,(5+danger*.55)/.42)*enemyScale,
+          ...missileBody(gun),weaponId:gun.id,clusterCount:gun.clusterCount,clusterAngle:gun.clusterAngle,splitRange:165,
+          damage:hostilePower(gun,5+danger*.55)*enemyScale,
         };
         queueMissile(e,()=>{
           if(!rack.dead)launch('warhead',rack.x,rack.y,Math.sign(rack.dy),payload);
@@ -121,7 +122,7 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
     }
     case 'assault':
       if(discharge(main))for(const angle of volleyAngles(main,e.age)){
-        enemyBullet(e,angle,main.attackType,hostilePower(main,damage*1.15),205+danger*5,0,main.id);
+        enemyBullet(e,angle,main.attackType,hostilePower(main,damage*.9),205+danger*5,0,main.id);
       }
       delay=.95;break;
   }

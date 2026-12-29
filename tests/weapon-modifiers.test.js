@@ -4,6 +4,8 @@ import { createGame } from '../src/voyage.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { resolveItem } from '../src/equipment.js';
 import { computeStats } from '../src/ship-stats.js';
+import { resolveHit } from '../src/combat-damage.js';
+import { createCombatSimulation } from '../src/combat-simulation.js';
 import { previewLoadout } from '../src/loadout-preview.js';
 import { equipmentEffect } from '../src/item-presentation.js';
 import { renderItemDetail, renderLoadoutPreview, renderStatsPanel } from '../src/ui/views/hangar.js';
@@ -18,123 +20,191 @@ function fixture(family, modifier) {
   return {state,gun,addon};
 }
 const profile=(state,id)=>computeStats(state).weapons.find(weapon=>weapon.id===id);
-const round=value=>Math.round(value*10000)/10000;
+const close=(a,b)=>assert.ok(Math.abs(a-b)<.00001,a+' ≠ '+b);
 
-test('autonomy tiers only increase drone firing cost and combine with scanner and bay refits',()=>{
-  for(const [index,tier] of ['green','blue','purple'].entries()){
-    const {state,gun}=fixture('drone',`drone_autonomy_${tier}`);
-    const first=computeStats(state),w=first.weapons[0];
-    assert.equal(w.autonomous,true);
-    assert.deepEqual(w.modifierFamilies,['drone_autonomy']);
-    assert.equal(w.energyCost,[1.62,1.44,1.26][index]);
-    assert.equal(first.fireEnergyPerSecond,[5.4,4.8,4.2][index]);
-    assert.equal(first.totalDps,50);
-    gun.type='drone_blue';
-    gun.enhancements={power:1,cooldown:1,efficiency:2};
-    state.items.push(createOwnedItem(state,'scanner',2,1));
-    const upgraded=profile(state,gun.id),base=resolveItem(gun);
-    assert.equal(upgraded.damage,round(base.stats.beam*1.2));
-    assert.equal(upgraded.interval,base.weapon.interval);
-    assert.equal(upgraded.energyCost,round(base.weapon.energyCost*[1.8,1.6,1.4][index]));
+test('new mount rolls reach the emitted projectile without changing wave growth or drone flight',()=>{
+  for(const [type,mount,affixes,range,speed,pierce] of [
+    ['wave_arc','beam_charge',{mountRange:1,mountPierce:1},1.15,1,.1],
+    ['cannon','swing_mount',{mountRange:1,mountPierce:1},1.15,1,.1],
+    ['missile','missile_side',{mountRange:1,swingSpeed:1},1.15,1.18,0],
+    ['drone','drone_autonomy',{swingSpeed:1,mountPierce:1},1,1.18,.1],
+  ]){
+    const {state,gun,addon}=fixture(type,mount);
+    gun.mode='manual';
+    addon.affixes=affixes;
+    const base=resolveItem(gun).weapon;
+    const stats={...computeStats(state),energy:100};
+    const sim=createCombatSimulation({stats,encounter:{seed:7}});
+    assert.ok(sim.manualFire(gun.id).ok,type);
+    if(mount==='beam_charge')sim.step(18);
+    const shot=sim.frame().bullets.find(b=>b.friendly);
+    close(shot.range,base.range*range);
+    close(Math.hypot(shot.vx,shot.vy),base.projectileSpeed*speed);
+    close(shot.pierce||0,pierce);
+    assert.equal(shot.rippleGrowthDistance,base.rippleGrowthDistance);
+    assert.equal(stats.weapons[0].droneSpeed,base.droneSpeed);
+    sim.destroy();
   }
 });
 
-test('one autonomy controller supports edge-adjacent bays only, with independent modes and best tier per bay',()=>{
-  const state=createGame(804),left=createOwnedItem(state,'drone',0,1),right=createOwnedItem(state,'drone',4,1);
-  const diagonal=createOwnedItem(state,'drone',0,3),beam=createOwnedItem(state,'beam',3,3);
-  const shared=createOwnedItem(state,'drone_autonomy_green',3,1);
-  const better=createOwnedItem(state,'drone_autonomy_purple',0,0,1);
-  state.items=[left,right,diagonal,beam,shared,better];
-  left.mode='manual';
-  const stats=computeStats(state);
-  assert.deepEqual(stats.weapons.map(w=>[w.mode,!!w.autonomous,w.energyCost]),[
-    ['manual',true,1.26],['auto',true,1.62],['auto',false,.9],['auto',false,1.05],
-  ]);
-  assert.deepEqual(stats.synergies.map(s=>s.ids),[[left.id,better.id],[right.id,shared.id]]);
-  better.mode='off';
-  assert.equal(profile(state,left.id).energyCost,1.62);
-  right.mode='off';
-  assert.equal(profile(state,right.id).autonomous,undefined);
-  shared.mode='off';
-  assert.equal(profile(state,left.id).energyCost,.9);
-  assert.equal(computeStats(state).synergies.length,0);
+test('adjacent mount rolls respect model compatibility, position and the combat piercing cap',()=>{
+  const {state,gun,addon}=fixture('beam_uv','beam_charge');
+  const left=createOwnedItem(state,'beam_charge',1,2);
+  const swing=createOwnedItem(state,'swing_mount',1,4);
+  state.items.push(left,swing);
+  gun.affixes={pierce:1,velocity:.25};
+  swing.affixes={mountPierce:1,mountRange:1};
+  addon.affixes={mountPierce:1,mountRange:1};
+  close(profile(state,gun.id).pierce,.4);
+  close(profile(state,gun.id).range,840*1.15);
+  left.mode='off';
+  close(profile(state,gun.id).pierce,.5);
+  close(profile(state,gun.id).range,840*1.15*1.15);
+  gun.type='magnetic';
+  close(profile(state,gun.id).pierce,.55);
+  close(profile(state,gun.id).range,980*1.15);
 });
 
-test('ripple tiers retain cannon damage and form finite waves without changing charged weapons',()=>{
-  for(const [index,tier] of ['green','blue','purple'].entries()){
-    const {state,gun,addon}=fixture('beam',`beam_ripple_${tier}`),before=structuredClone(state),w=profile(state,gun.id);
-    assert.equal(w.projectilePattern,'ripple');
-    assert.equal(w.damage,resolveItem(gun).stats.beam);
-    assert.equal(w.rippleMaxWidth,[160,220,280][index]);
-    assert.equal(w.rippleMaxTargets,3+index);
-    assert.equal(w.interval,.325);assert.equal(w.energyCost,1.26);
-    assert.equal(w.behavior,undefined,'ordinary wave weapons still consume ship energy');
-    assert.deepEqual(state,before);
-    for(const type of ['siegebeam','emp','cannon','missile','drone']){
-      gun.type=type;addon.x=type==='missile'||type==='emp'?4:3;
-      assert.equal(profile(state,gun.id).projectilePattern,undefined);
+test('only overlimit pierce bypasses the shared cap on a live magnetic shot',()=>{
+  const {state,gun,addon}=fixture('magnetic','swing_mount');
+  gun.mode='manual';
+  for(const [item,key] of [[gun,'pierce'],[addon,'mountPierce']]){
+    item.affixes={[key]:1.2};
+    item.refit={baseRarity:'blue',baseScore:1,promoted:false,rollCount:0,overlimit:key};
+  }
+  const stats={...computeStats(state),energy:100};
+  close(stats.weapons[0].pierce,.63);
+  const sim=createCombatSimulation({stats,encounter:{seed:7}});
+  assert.ok(sim.manualFire(gun.id).ok);
+  const shot=sim.frame().bullets.find(b=>b.friendly);
+  close(resolveHit({hull:100,armorReduction:10},shot).blocked,3.7);
+  sim.destroy();
+});
+
+test('autonomy changes positioning and consumption without converting the payload',()=>{
+  for(const type of ['drone','drone_pair','drone_missile','drone_bomber','drone_fighter','drone_sniper']){
+    const {state,gun,addon}=fixture(type,'drone_autonomy');
+    gun.enhancements={power:2,efficiency:1};
+    addon.affixes={autonomousSaving:1,flight:.4,search:.5};
+    const base=resolveItem(gun),w=profile(state,gun.id);
+    assert.ok(w.autonomous);
+    assert.equal(w.attackType,base.weapon.attackType);
+    close(w.damage,base.stats[w.attackType]);
+    assert.equal(w.droneSeekRadius,550);close(w.droneSpeed,352);
+    close(w.interval,base.weapon.interval);
+    close(w.energyCost,base.weapon.energyCost*1.36);
+    assert.match(equipmentEffect(addon),/自主寻敌 550.*36%/);
+  }
+});
+
+test('one controller supports both edge-adjacent bays, but neither diagonal nor off bays',()=>{
+  const {state,gun,addon}=fixture('drone','drone_autonomy');
+  state.items.push(createOwnedItem(state,'drone',4,2),createOwnedItem(state,'drone',4,4));
+  const enabled=()=>computeStats(state).weapons.filter(w=>w.autonomous).map(w=>w.id);
+  assert.deepEqual(enabled(),[gun.id,state.items[2].id]);
+  gun.mode='off';assert.deepEqual(enabled(),[state.items[2].id]);
+  addon.mode='off';assert.deepEqual(enabled(),[]);
+});
+
+test('long narrow and short wide waves preserve their range and contact rules through charging',()=>{
+  for (const [type,range,width] of [['wave_lance',900,180],['wave_arc',600,270],['wave_fan',360,450]]){
+    const {state,gun,addon}=fixture(type,'beam_charge');
+    gun.affixes={range:1,width:1};addon.affixes={preheat:1,chargePower:.5};
+    const w=profile(state,gun.id),base=resolveItem(gun);
+    close(w.range,range*1.2);close(w.rippleMaxWidth,width*1.2);
+    assert.equal(w.rippleGrowthDistance,range);
+    assert.equal(w.rippleMaxTargets,undefined);
+    close(w.damage,base.stats.beam*2.4*1.06);
+    close(w.chargeTime,.21);
+    close(w.interval,base.weapon.interval*3);
+    close(w.energyCost,base.weapon.energyCost*2.7);
+    assert.match(renderItemDetail({state,item:gun,ui:{rotation:0}}),/不限目标数/);
+  }
+});
+
+test('swinging changes the aim, keeps pellet count and can trade mounting space for efficiency',()=>{
+  const {state,gun,addon}=fixture('shotgun','swing_mount');
+  addon.affixes={swingSaving:1,swingRate:1,swingSpeed:.5};
+  const w=profile(state,gun.id);
+  assert.equal(w.projectileCount,5);
+  close(w.spreadAngle,32*Math.PI/180);close(w.swingAngle,24*Math.PI/180);
+  close(w.energyCost,2.8*.92);close(w.interval,.7/1.1);
+  close(w.projectileSpeed,720*1.09);
+  const incompatible=fixture('wave_arc','swing_mount');
+  assert.equal(profile(incompatible.state,incompatible.gun.id).swingAngle,undefined);
+  assert.deepEqual(computeStats(incompatible.state).synergies,[]);
+});
+
+test('side launch preserves each rack’s round and does not add free missiles',()=>{
+  for(const type of ['missile','cluster','swarm','missile_hunter','loiter','torpedo']){
+    const {state,gun,addon}=fixture(type,'missile_side');
+    addon.affixes={sideSaving:1,sideTurn:1,bank:.5};
+    const w=profile(state,gun.id),base=resolveItem(gun).weapon;
+    assert.equal(w.projectileCount,base.projectileCount);
+    assert.equal(w.clusterCount,base.clusterCount);
+    assert.equal(w.interval,base.interval);
+    if(type==='torpedo'){
+      assert.equal(w.launchMode,undefined);assert.equal(w.energyCost,base.energyCost);
+    }else{
+      assert.equal(w.launchMode,'side');close(w.energyCost,base.energyCost*1.04);
+      close(w.turnRate,base.turnRate*1.2);close(w.sideDistance,76.5);
     }
   }
 });
 
-test('scatter modifies each ordinary kinetic family while preserving one cost and interval per volley',()=>{
-  for(const family of ['cannon','railgun'])for(const [index,tier]of ['green','blue','purple'].entries()){
-    const {state,gun}=fixture(family,`kinetic_spread_${tier}`),w=profile(state,gun.id),base=resolveItem(gun);
-    assert.equal(w.projectilePattern,'spread');assert.equal(w.projectileCount,[3,5,7][index]);
-    assert.equal(w.damage,round(base.stats.kinetic*[.6,.42,.34][index]));
-    assert.equal(Math.round(w.spreadAngle*180/Math.PI),[36,54,72][index]);
-    assert.equal(w.interval,round(base.weapon.interval*1.35));
-    assert.equal(w.energyCost,round(base.weapon.energyCost*[1.35,1.5,1.65][index]));
-    assert.equal(computeStats(state).kinetic,round(w.damage*w.projectileCount));
-    assert.equal(computeStats(state).fireEnergyPerSecond,round(w.energyCost/w.interval));
+test('mounted details, battle controls and removal previews show the effective volley',()=>{
+  const {state,gun,addon}=fixture('swarm','missile_side');
+  for(const view of [renderBattleModuleControls(state,gun.id),renderItemDetail({state,item:gun,ui:{rotation:0}})]){
+    assert.match(view,/侧向制导/);assert.match(view,/整轮伤害.*80/);assert.match(view,/6\.16/);
+    assert.doesNotMatch(view,/NaN|undefined/);
   }
+  assert.match(renderStatsPanel({state,stats:computeStats(state)}),/16 × 5 枚/);
+  const result=previewLoadout(state,addon.id,{remove:true});
+  assert.ok(result.ok);
+  assert.match(renderLoadoutPreview(result,'拆下导轨'),/侧向制导.*6\.16 → 5\.6/);
+  assert.equal(result.after.weapons[0].launchMode,undefined);
 });
 
-test('side launch and split salvos combine by adding side missiles rather than multiplying counts',()=>{
-  for(const [index,tier]of ['green','blue','purple'].entries()){
-    const {state,gun}=fixture('missile',`missile_salvo_${tier}`);
-    const side=createOwnedItem(state,`missile_side_${tier}`,1,2);state.items.push(side);
-    const w=profile(state,gun.id);
-    assert.equal(w.launchMode,'side');assert.equal(w.projectileCount,[3,5,7][index]);
-    assert.deepEqual(w.modifierFamilies,['missile_salvo','missile_side']);
-    assert.equal(w.damage,round(60*([3,4,5][index]*[.45,.38,.33][index]+index)/[3,5,7][index]));
-    assert.equal(w.interval,round(1.2*1.15*[1.05,1.15,1.25][index]));
-    assert.equal(w.energyCost,round(4*([1.2,1.3,1.4][index]+[1.05,1.7,2.4][index]-1)));
-    side.mode='off';
-    assert.equal(profile(state,gun.id).launchMode,undefined);
-    assert.equal(profile(state,gun.id).projectileCount,[3,4,5][index]);
-  }
+test('two adjacent mounts of one kind use position, never price, color or iteration order',()=>{
+  const {state,gun,addon}=fixture('beam','beam_charge');
+  const left=createOwnedItem(state,'beam_charge',1,2);
+  state.items.push(left);addon.affixes={chargePower:1,chargeSaving:1};
+  close(profile(state,gun.id).damage,24);
+  state.items.reverse();
+  close(profile(state,gun.id).damage,24);
+  left.mode='off';
+  close(profile(state,gun.id).damage,26.88);
+  assert.equal(computeStats(state).synergies[0].sourceId,addon.id);
 });
 
-test('mounted weapon details and previews describe the effective salvo, while cargo retains base stats',()=>{
-  const {state,gun,addon}=fixture('missile','missile_salvo_green'),ui={selected:gun.id,rotation:0};
-  const original=structuredClone(state),stats=computeStats(state);
-  const detail=renderItemDetail({state,ui,item:gun}),battle=renderBattleModuleControls(state,gun.id);
-  for(const html of [detail,battle]){
-    assert.match(html,/每枚伤害/);assert.match(html,/整轮伤害/);assert.match(html,/81/);
-    assert.match(html,/1\.38/);assert.match(html,/4\.8/);assert.match(html,/3 枚 \/ 轮/);
-  }
-  assert.match(renderStatsPanel({state,stats}),/27 × 3 枚 \/ 轮/);
-  assert.match(equipmentEffect(addon),/导弹/);
-  assert.doesNotMatch(equipmentEffect(addon),/增强光束武器/);
-  const preview=renderLoadoutPreview(previewLoadout(state,addon.id,{remove:true}),'卸载效果预览');
-  assert.match(preview,/多目标齐射/);assert.match(preview,/常规弹道/);
-  assert.match(preview,/27 × 3 枚 \/ 轮 → 60 \/ 次/);
-  assert.match(preview,/冷却：1\.38 → 1\.2 秒；整轮耗能：4\.8 → 4/);
-  assert.deepEqual(state,original);
-  gun.x=null;gun.y=null;
-  const cargo=renderItemDetail({state,ui,item:gun});
-  assert.doesNotMatch(cargo,/每枚伤害|多目标齐射/);
-  assert.match(cargo,/60/);assert.match(cargo,/1\.2 秒/);
-});
-
-test('highest-tier selection applies independently to each compatible modifier family',()=>{
-  const {state,gun}=fixture('missile','missile_salvo_green');
-  state.items.push(createOwnedItem(state,'missile_salvo_purple',1,2));
-  const side=createOwnedItem(state,'missile_side_blue',2,4),duplicate=createOwnedItem(state,'missile_side_green',2,0,1);
-  state.items.push(side,duplicate);
+test('linked discounts require two participating weapons and an automatic receiver',()=>{
+  const {state,gun,addon}=fixture('beam','linked_fire');
+  addon.affixes={linkCost:1,linkSaving:.5,sync:1};
+  assert.equal(profile(state,gun.id).linkId,undefined);
+  close(profile(state,gun.id).energyCost,.55);
+  const other=createOwnedItem(state,'cannon',5,3);
+  state.items.push(other);
+  gun.mode='manual';
   const w=profile(state,gun.id);
-  assert.equal(w.projectileCount,6);assert.equal(w.damage,26.5);
-  assert.equal(w.energyCost,8.4);
-  assert.equal(computeStats(state).synergies.filter(s=>s.ids.includes(gun.id)).length,2);
+  assert.equal(w.linkId,addon.id);close(w.linkBoost,.2);
+  close(w.energyCost,.55*.94);close(profile(state,other.id).linkSaving,.05);
+  other.mode='manual';
+  assert.equal(profile(state,gun.id).linkId,undefined);
+  assert.deepEqual(computeStats(state).synergies,[]);
+});
+
+test('only a live fire-control group receives the link damage and projectile speed rolls',()=>{
+  const {state,gun,addon}=fixture('beam','linked_fire');
+  addon.affixes={linkDamage:1,swingSpeed:1};
+  const other=createOwnedItem(state,'cannon',5,3);
+  state.items.push(other);
+  gun.mode='manual';
+  for(const mode of ['manual','auto','off']){
+    other.mode=mode;
+    for(const item of [gun,other]){
+      const w=profile(state,item.id),base=resolveItem(item);
+      close(w.damage,base.stats[w.attackType]*(mode==='auto'?1.06:1));
+      close(w.projectileSpeed,base.weapon.projectileSpeed*(mode==='auto'?1.18:1));
+    }
+  }
 });

@@ -1,4 +1,5 @@
 import { importSingleShip, validateFleet } from './fleet-save.js';
+import { migrateEquipment } from './equipment-migration.js';
 import { HULL_TYPES } from './hull-types.js';
 /** Platform-independent save validation and normalization, performed in place. */
 import { CATALOG, COMMODITY_TYPES } from './catalog.js';
@@ -27,7 +28,7 @@ import { getPatrolInfo } from './investigation.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
-const knownType = type => typeof type==='string'&&Object.hasOwn(CATALOG,type);
+const knownType = type => typeof type==='string'&&Object.hasOwn(CATALOG,type)&&(!CATALOG[type].legacy||type==='siegebeam');
 const safeId = id => typeof id==='string'&&/^[A-Za-z0-9:._-]{1,150}$/.test(id);
 
 function validSectorMap(map,sector,seed,day,source) {
@@ -124,15 +125,16 @@ function validSave(s) {
     s.cargo.version!==2||s.cargo.height<=FLEET_CARGO.height||s.cargo.height>MAX_CARGO_ROWS)return false;
   if(s.pendingLoot===undefined)s.pendingLoot=[];
   if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
+  if(!migrateEquipment(s,legacyCargo))return false;
   const ids=new Set();
   for(const item of s.items) {
-    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
+    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||CATALOG[item.type].hullPart||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
     ids.add(item.id);
     if(item.type==='siegebeam'||item.x===null&&item.y===null)continue;
     if(!canPlace(s,item,item.x,item.y,item.rotation,item.id))return false;
   }
   for(const item of s.pendingLoot){
-    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3||item.x!==null||item.y!==null)return false;
+    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||CATALOG[item.type].hullPart||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3||item.x!==null||item.y!==null)return false;
     if(item.cargoX!=null||item.cargoY!=null)return false;
     item.cargoX=null;item.cargoY=null;ids.add(item.id);
   }

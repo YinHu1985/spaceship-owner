@@ -99,7 +99,7 @@ test('a reserve upgrade and armor changes affect its own hull, global costs and 
   const cost=G.upgradeCost(view(),'hull');
   assert.ok(run(reserve,G.upgrade,'hull').ok);
   assert.deepEqual([state.credits,state.scrap,state.fleet.parts.phase],
-    [funds[0]-cost.credits,funds[1]-cost.scrap,funds[2]-cost.parts]);
+    [funds[0]-cost.credits,funds[1],funds[2]-cost.parts]);
   assert.equal(target.hull,155);
   assert.equal(target.ship.upgrades.hull,1);
   assert.ok(run(reserve,G.upgrade,'grid',2).ok);
@@ -110,8 +110,8 @@ test('a reserve upgrade and armor changes affect its own hull, global costs and 
   assert.equal(state.log.length,30);
   assert.match(state.log[0].message,/安装/);
   assert.strictEqual(target.items.find(i=>i.id===armor.id),armor);
-  target.hull=G.computeStats(view()).maxHull;
-  assert.ok(target.hull>155);
+  assert.equal(target.hull,G.computeStats(view()).maxHull);
+  assert.equal(target.hull,200);
   assert.ok(run(reserve,G.setItemMode,armor.id,'off').ok);
   assert.equal(target.hull,155);
   assert.ok(run(reserve,G.setItemMode,armor.id,'on').ok);
@@ -168,7 +168,7 @@ test('rejected ship discards preserve installed and shared equipment and their b
   const gun=state.items.find(i=>i.type==='beam');
   assert.ok(run(active,G.bindWeapon,'r',gun.id).ok);
   assert.ok(run(active,G.toCargo,gun.id).ok);
-  const drone=record(wing).items.find(i=>i.type==='drone');
+  const drone=record(wing).items.find(i=>i.type==='drone_pair');
   assert.ok(run(wing,G.bindWeapon,'t',drone.id).ok);
   const before=structuredClone(state);
   for(const shipId of [active,wing,reserve]){

@@ -1,5 +1,6 @@
 /** Physical item construction shared by ownership, commerce and workshop output. */
 import { normalizeItemInstance } from './equipment.js';
+import { CATALOG } from './catalog.js';
 
 /** Build a new physical record; source contributes customization, never identity or placement. */
 export function makeItemInstance(type, {
@@ -13,6 +14,8 @@ export function makeItemInstance(type, {
     upgradeLevel: source.upgradeLevel,
     statBonuses: source.statBonuses === undefined ? {} : source.statBonuses,
     enhancements: source.enhancements === undefined ? {} : source.enhancements,
+    ...(source.affixes!==undefined?{affixes:source.affixes}:{}),
+    ...(source.refit!==undefined?{refit:source.refit}:{}),
     mode: source.mode,
   };
   if (!normalizeItemInstance(item)) throw new TypeError(`Invalid item instance: ${type}`);
@@ -27,6 +30,7 @@ export function canAllocateItems(state, count = 1) {
 
 /** Allocate only after construction succeeds, so invalid requests cannot consume IDs. */
 export function createOwnedItem(state, type, x = null, y = null, rotation = 0, source = {}) {
+  if (CATALOG[type]?.hullPart) throw new TypeError('Fleet parts cannot be stored in player cargo.');
   if (!canAllocateItems(state)) {
     throw new RangeError('Item instance ID capacity exhausted.');
   }

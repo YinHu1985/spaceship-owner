@@ -7,14 +7,34 @@ import { computeStats } from '../src/ship-stats.js';
 
 const near = (a,b) => assert.ok(Math.abs(a-b)<1e-7, `${a} ≉ ${b}`);
 const item = (id,type,x,y,mode) => ({id,type,x,y,mode,rotation:0});
-function loadout({controller='on', mode='manual', hullType='interceptor', tier='blue'}={}) {
-  return computeStats({ship:{upgrades:{},hullType},items:[
-    item('bay','drone',0,1,mode),item('control','drone_autonomy_'+tier,3,1,controller),
+function loadout({controller='on', mode='manual', hullType='interceptor', arenaRange=true}={}) {
+  const stats=computeStats({ship:{upgrades:{},hullType},items:[
+    item('bay','drone',0,1,mode),item('control','drone_autonomy',1,1,controller),
     item('battery','battery',2,4,'on'),
   ]});
+  // Isolate guidance over the full height of the practice field. The real
+  // mount's acquisition boundary is tested separately, below.
+  if(arenaRange&&controller==='on')stats.weapons[0].droneSeekRadius=1100;
+  return stats;
 }
 const trainingShip = {maxHull:10000, speed:31, energy:200, weapons:[]};
 const arena = {stats:trainingShip,ship:{name:'训练舰'}};
+
+test('the autonomous bay uses the actual mount radius to acquire and release a contact',()=>{
+  const stats=loadout({arenaRange:false});
+  const wing=createDroneWing(),player={x:410,y:930};
+  const enemy={id:2,x:410,y:410,r:17,hp:80};
+  assert.equal(stats.weapons[0].droneSeekRadius,500);
+  wing.sync(stats.weapons,player,0);
+  wing.update(player,1,{enemies:[enemy]});
+  assert.ok(!wing.get('bay').targetId);
+  enemy.y+=10;
+  wing.update(player,2,{enemies:[enemy]});
+  assert.equal(wing.get('bay').targetId,2);
+  enemy.y-=10;
+  wing.update(player,3,{enemies:[enemy]});
+  assert.equal(wing.get('bay').targetId,null);
+});
 
 test('detached drones split visible targets, converge on a lone boss and return smoothly without screening',()=>{
   const wing=createDroneWing(), player={x:W/2,y:H-110};
@@ -62,24 +82,25 @@ test('manual autonomous bays steer without firing and hot toggles preserve the a
   near(projectile.x,drone.x);
   near(projectile.y,drone.y+DRONE_MUZZLE_Y);
   assert.equal(projectile.vx,0);
-  assert.equal(projectile.damage,15);
+  assert.equal(projectile.damage,9);
   assert.ok(sim.updateLoadout(loadout({controller:'off'})).ok);
   const recalled=sim.snapshot();
   near(recalled.drones[0].x,drone.x);
   near(recalled.drones[0].y,drone.y);
-  near(recalled.energy,100-1.44);
-  near(recalled.weaponStatus[0].energyCost,.9);
+  near(recalled.energy,100-.864);
+  near(recalled.weaponStatus[0].energyCost,.54);
   sim.step(17);
   assert.match(sim.manualFire('bay').message,/冷却/);
   sim.step();
   assert.ok(sim.manualFire('bay').ok);
-  near(sim.snapshot().energy,100-1.44-.9);
+  near(sim.snapshot().energy,100-.864-.54);
   sim.step(100);
   assert.ok(Math.abs(sim.frame().drones[0].y-player.y)<35);
   assert.ok(sim.updateLoadout(loadout({mode:'auto'})).ok);
   sim.step();
   assert.equal(sim.frame().drones[0].targetId,1);
-  near(sim.snapshot().report.totals.energySpent,1.44*2+.9);
+  for(let i=0;i<180&&sim.snapshot().weaponStatus[0].shots===2;i++)sim.step();
+  near(sim.snapshot().report.totals.energySpent,.864*2+.54);
   assert.ok(sim.updateLoadout(loadout({mode:'off'})).ok);
   assert.equal(sim.frame().drones.length,0);
 });
@@ -101,7 +122,7 @@ test('a large wing spreads into separate rows on a single boss without leaving i
 });
 
 test('the carrier takes temporary control of all active drones, then only fitted bays resume autonomous fire',()=>{
-  const stats=loadout({hullType:'carrier',mode:'auto',tier:'purple'});
+  const stats=loadout({hullType:'carrier',mode:'auto'});
   const sim=createCombatSimulation({stats,arena});
   sim.step(130);
   const [bay,scout]=sim.frame().drones;
@@ -116,7 +137,7 @@ test('the carrier takes temporary control of all active drones, then only fitted
   sim.step(180);
   const during=sim.snapshot();
   assert.ok(during.weaponStatus[0].shots-shots>=16);
-  near(during.report.totals.energySpent,during.weaponStatus[0].shots*1.26);
+  near(during.report.totals.energySpent,during.weaponStatus[0].shots*.864);
   sim.step(80);
   const after=sim.frame();
   assert.ok(after.drones.every(d=>!d.deployed));

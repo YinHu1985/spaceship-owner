@@ -1,3 +1,4 @@
+import { effectiveReduction } from '../../combat-damage.js';
 import * as G from '../../domain.js';
 import { returnToShipPosition, returnFromEncounter } from '../model.js';
 import { selectedLoadout, serviceShipId } from '../ship-context.js';
@@ -27,15 +28,17 @@ export function createBattleController({
   function describeReport(report, outcome) {
     if (!report) return null;
     const state = getState();
+    function describeModule(row){
+      const [shipId,itemId]=String(row.id).split('/');
+      const escort=itemId&&state.fleet?.ships.find(s=>s.ship.id===shipId);
+      const item=(escort||state).items.find(item=>item.id===(escort?itemId:row.id));
+      const label=item?itemDisplayName(item):row.type;
+      return { ...row, name:escort?escort.ship.name+'号 · '+label:label };
+    }
     return { ...report, outcome,
       location: match ? '竞技场 · '+match.opponent.name+'号' : state.map.nodes.find(node => node.id === state.map.currentId)?.name || '',
-      weapons: (report.weapons || []).map(row => {
-        const [shipId,weaponId]=String(row.id).split('/');
-        const escort=weaponId&&state.fleet?.ships.find(s=>s.ship.id===shipId);
-        const item=(escort||state).items.find(item=>item.id===(escort?weaponId:row.id));
-        const label=item?itemDisplayName(item):row.type;
-        return { ...row, name:escort?escort.ship.name+'号 · '+label:label };
-      }),
+      weapons: (report.weapons || []).map(describeModule),
+      pointDefenses:(report.pointDefenses||[]).map(describeModule),
     };
   }
   function openReport(source) {
@@ -130,6 +133,9 @@ export function createBattleController({
       }
     }
     battleHud=data;if(!$('#hud-hull'))return;
+    if(data.paused)document.querySelectorAll('[data-action="power-priority"]').forEach(button=>{
+      button.setAttribute('aria-pressed',String(button.dataset.priority===(data.powerPriority||'balanced')));
+    });
     const escortPanel=$('#battle-escorts');
     if(escortPanel){
       const markup=renderEscortStatus(data.escorts);
@@ -144,8 +150,8 @@ export function createBattleController({
     $('#hud-kills').textContent=data.arena?data.arena.seconds+' 秒':data.kills;
     $('#battle-scene').textContent=data.scene?.name||'纵向突围';
     if(!match)$('#escape-probability').textContent=pct(st.escapeChance)+'%';
-    $('#hud-shield-reduction').textContent=data.shield>0?precise(st.shieldReduction):'失效';
-    $('#hud-armor-reduction').textContent=precise(st.armorReduction);$('#hud-antiair-reduction').textContent=precise(st.antiAirReduction);
+    $('#hud-shield-reduction').textContent=precise(effectiveReduction(st,'beam',data.shield>0));
+    $('#hud-armor-reduction').textContent=precise(effectiveReduction(st,'kinetic',data.shield>0));$('#hud-antiair-reduction').textContent=precise(st.antiAirReduction);
     $('#hud-ai-level').textContent=st.aiLevel?AI_NAMES[st.aiLevel]:'OFF';
     $('#hud-time').textContent=`${String(Math.floor(data.elapsed/60)).padStart(2,'0')}:${String(Math.floor(data.elapsed%60)).padStart(2,'0')}`;
     $('#battle-wave').textContent=typeof data.wave==='string'?data.wave:`第 ${data.wave||1} 波`;
@@ -168,7 +174,11 @@ export function createBattleController({
    const status=new Map((data.weaponStatus||[]).map(w=>[w.id,w]));
    for(const el of document.querySelectorAll('[data-weapon-status]')){
     const w=status.get(el.dataset.weaponStatus);if(!w)continue;
-    el.textContent=w.mode==='off'?'已关闭':data.paused?'战斗暂停中':w.activeRemaining>0?`照射中 ${w.activeRemaining.toFixed(1)}s`:w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.mode==='manual'?(w.canFire?`就绪 · 已发 ${w.shots} 次`:w.blockedReason):`自动发射 · 已发 ${w.shots} 次`;
+    const label=w.mode==='off'?'已关闭':data.paused?'战斗暂停中':w.activeRemaining>0?`照射中 ${w.activeRemaining.toFixed(1)}s`:w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.mode==='manual'?(w.canFire?`就绪 · 已发 ${w.shots} 次`:w.blockedReason):`自动发射 · 已发 ${w.shots} 次`;
+    if(el.dataset.bayLabel){
+     const hint=`${el.dataset.bayLabel} · ${label}`;
+     if(el.dataset.hint!==hint)el.dataset.hint=hint;
+    }else if(el.textContent!==label)el.textContent=label;
    }
    for(const el of document.querySelectorAll('[data-weapon-cooldown]')){
     const w=status.get(el.dataset.weaponCooldown),spec=combatStats?.weapons.find(v=>v.id===w?.id);if(!w||!spec)continue;
@@ -176,8 +186,13 @@ export function createBattleController({
     el.closest('[role="progressbar"]')?.setAttribute('aria-valuenow',String(Math.round(ready)));
    }
    for(const button of document.querySelectorAll('[data-action="fire-weapon"]')){
-    const w=status.get(button.dataset.moduleId);button.disabled=!w?.canFire;button.title=w?.canFire?`发射一次 · 消耗 ${precise(w.energyCost)} 电能`:w?.blockedReason||'等待战斗遥测';
+    const w=status.get(button.dataset.moduleId);button.disabled=!w?.canFire;
     const inline=button.classList.contains('bay-inline-fire');
+    // Grid buttons already expose the bay's live hover status.
+    if(!inline){
+     const hint=w?.canFire?`发射一次 · 消耗 ${precise(w.energyCost)} 电能`:w?.blockedReason||'等待战斗遥测';
+     if(button.dataset.hint!==hint)button.dataset.hint=hint;
+    }
     button.querySelector('span').textContent=w?.mode==='manual'&&!w.canFire?(inline?(data.paused?'暂停':w.cooldownRemaining>0?'冷却':w.blockedReason.includes('能量')||w.blockedReason.includes('电池')?'缺能':'等待'):(w.cooldownRemaining>0?`冷却 ${w.cooldownRemaining.toFixed(1)}s`:w.blockedReason)):button.dataset.fireLabel;
    }
   }
@@ -209,7 +224,8 @@ export function createBattleController({
     if(!w)continue;
     const label=w.mode==='off'?'已关闭':data.paused?'暂停':w.activeRemaining>0?`照射 ${w.activeRemaining.toFixed(1)}s`:w.mode!=='manual'?'自动模式':w.cooldownRemaining>0?`${w.cooldownRemaining.toFixed(1)}s`:w.canFire?'就绪':w.blockedReason;
     button.querySelector('.hotkey-state').textContent=label;
-    button.title=w.canFire?`${button.dataset.slot.toUpperCase()} 发射`:w.blockedReason||label;
+    const hint=w.canFire?`${button.dataset.slot.toUpperCase()} 发射`:w.blockedReason||label;
+    if(button.dataset.hint!==hint)button.dataset.hint=hint;
     button.querySelector('.hotkey-charge').style.width=(w.mode==='off'?0:Math.max(0,Math.min(100,(1-w.cooldownRemaining/(spec?.interval||1))*100)))+'%';
    }
   }
@@ -346,6 +362,7 @@ export function createBattleController({
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
     pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},
     toggleAutopilot:()=>combat?.setAutopilot(!battleHud?.autopilot),
+    setPowerPriority:value=>{if(battleHud?.paused&&!getUI().modal)combat?.setPowerPriority(value);},
     setSpeed:value=>combat?.setSpeed(value),setQuality:value=>combat?.setQuality(value),
     setTestAutopilot:value=>combat?.setTestAutopilot(value),
     refreshAfterMenu(){

@@ -140,8 +140,11 @@ test('NPC level biases appearances and equipment quality without hard-locking tr
   }
   assert.ok(highTotal>lowTotal*2);assert.ok(farAtLow>0);
   const lowOwner=getCommercialNpcs(low)[0],highOwner=getCommercialNpcs(high)[0];assert.ok(highOwner.credits>lowOwner.credits);
-  assert.ok(G.getShop(high,highOwner.id).some(i=>i.type==='beam_blue'));
-  assert.ok(G.getShop(high,highOwner.id).filter(i=>!G.CATALOG[i.type].cargoOnly).every(i=>G.RARITIES[G.CATALOG[i.type].rarity].order<=2));
+  const quality = (s,owner)=>G.getShop(s,owner.id).map(i=>G.resolveItem(i).affixScore);
+  const lowRolls=quality(low,lowOwner),highRolls=quality(high,highOwner);
+  assert.ok(G.getShop(high,highOwner.id).some(i=>i.type==='beam'));
+  assert.ok(highRolls.every(score=>score<=1.5));
+  assert.ok(highRolls.reduce((a,b)=>a+b) > lowRolls.reduce((a,b)=>a+b));
 });
 
 test('malformed persistent funds or clocks and obsolete pre-NPC saves fail validation',()=>{

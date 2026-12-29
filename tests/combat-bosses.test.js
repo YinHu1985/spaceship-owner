@@ -32,6 +32,7 @@ test('one seeded layout drives preflight paint, part locations, salvage and deta
   const ship=boss(),parts=bossLoadout(encounter,0,ship.modelId);
   assert.equal(ship.modelId,'siege');
   assert.match(html,/可回收 · 输能器/);
+  assert.ok(html.includes(CATALOG.beam_uv.name+'（独立抽取词条）'));
   assert.deepEqual([...html.matchAll(/data-boss-part="(\w+)"/g)].map(m=>m[1]),parts.map(p=>p.kind));
   assert.deepEqual(ship.parts.map(({kind,dx,dy,r,tagged})=>({kind,dx,dy,r,tagged})),parts.map(p=>({tagged:undefined,...p})));
   for(const part of ship.parts)assert.deepEqual([part.x,part.y],[ship.x+part.dx,ship.y+part.dy]);
@@ -63,7 +64,7 @@ test('a precision hit on a relay interrupts a locked beam and substitutes salvag
     pulse(boss().x);
     assert.equal(boss(),undefined);
     const crate=simulation.frame().pickups.find(p=>p.type==='equipment');
-    assert.equal(crate.itemType,breakRelay?'refit_conductor':'beam_blue');
+    assert.equal(crate.itemType,breakRelay?'refit_conductor':'beam_uv');
     assert.equal(simulation.snapshot().bosses,1);
   }
 });
@@ -125,9 +126,9 @@ test('support links repair or protect a nearby fighter, and an intercepted warhe
     assert.equal(target.shield,modelId==='aegis'?20:0);
   }
   for(const stopped of [true,false]){
-    const warhead={modelId:'warhead',...auxiliaryStats('warhead',300,612,1,1)};
+    const warhead={modelId:'warhead',dead:stopped,...auxiliaryStats('warhead',300,612,1,1)};
     const fan=[];
-    moveAuxiliary(warhead,{player:{x:300,y:730},intercept:()=>stopped,aimEnemy:()=>0,difficulty:6,danger:3,enemyBullet:(e,a)=>fan.push(a)});
+    moveAuxiliary(warhead,{player:{x:300,y:730},aimEnemy:()=>0,difficulty:6,danger:3,enemyBullet:(e,a)=>fan.push(a)});
     assert.equal(fan.length,stopped?0:7);
   }
 });
@@ -193,6 +194,12 @@ test('warheads on the same broadside separate and begin closing before they spli
   for(let i=0;i<60&&firstPair().length<2;i++)simulation.step();
   const [left,right]=firstPair();
   assert.deepEqual([left.side,right.side],[-1,1]);
+  for(const carrier of [left,right]){
+    assert.equal(carrier.model,'cluster');
+    assert.equal(carrier.missileClass,'heavy');
+    assert.equal(carrier.hp,28);
+    assert.equal(carrier.maxHp,28);
+  }
   simulation.step(155);
   const [a,b]=firstPair();
   assert.deepEqual([a.id,b.id],[left.id,right.id]);
@@ -207,7 +214,7 @@ test('warheads split by proximity in either half of the field and never fire bac
   for(const [x,y,range,expected] of [[300,210,120,5],[300,210,75,0],[300,90,120,0],[500,210,120,0]]){
     const warhead={modelId:'warhead',splitRange:range,...auxiliaryStats('warhead',300,110,1,1)};
     const fragments=[];
-    moveAuxiliary(warhead,{player:{x,y},intercept:()=>false,difficulty:1,danger:1,bullet:b=>fragments.push(b)});
+    moveAuxiliary(warhead,{player:{x,y},difficulty:1,danger:1,bullet:b=>fragments.push(b)});
     assert.equal(fragments.length,expected);
     assert.ok(fragments.every(b=>Number.isFinite(b.damage)&&b.vy>0));
   }
@@ -283,17 +290,21 @@ test('barrage and advanced pilot are deterministic at 1×/2×/4× and leave manu
 });
 
 test('point defense can catch an arsenal warhead before its split distance',()=>{
-  const {simulation,events}=run({seed:10},{stats:{...durable,antiAir:45}});
+  const {simulation,events}=run({seed:10},{stats:{...durable,pointDefenses:[
+    {id:'pd',antiAir:1.65,interceptPower:36,interceptRange:300,interceptEnergyCost:.48}]}});
   simulation.step(31*60);
-  assert.ok(events.some(e=>e.type==='intercept'&&e.tick>18*60&&Math.hypot(e.toX-e.x,e.toY-e.y)>165));
+  const stopped=events.find(e=>e.type==='intercept'&&e.tick>18*60&&e.maxHp===28);
+  assert.ok(stopped);
+  assert.equal(stopped.damage,28);
+  assert.ok(Math.hypot(stopped.toX-stopped.x,stopped.toY-stopped.y)>165);
 });
 
 test('a low impact kinetic build can unseal fortified front plates even when the core blocks direct fire',()=>{
-  const stats={...durable,speed:300,weapons:[{id:'rapid',attackType:'kinetic',damage:18,interval:.05,mode:'auto',energyCost:0}]};
+  const stats={...durable,speed:300,weapons:[{id:'rapid',attackType:'kinetic',damage:13,interval:.05,mode:'auto',energyCost:0}]};
   const {simulation,boss}=run({seed:4,danger:3,difficulty:4,majorBoss:false,battleType:'fortified'},{stats});
   simulation.step(16*60);
   assert.equal(boss().modelId,'bastion');
-  assert.ok(boss().armorReduction>18);
+  assert.ok(boss().armorReduction>13);
   const first=boss().hp;
   for(let i=0;i<280&&boss()&&boss().hp===first;i++){
     simulation.setControls({target:{x:boss().x,y:780}});simulation.step(6);

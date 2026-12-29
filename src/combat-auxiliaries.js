@@ -1,8 +1,9 @@
+import { CATALOG } from './catalog.js';
 import { clusterFragments } from './combat-attachments.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
 import { rng } from './random.js';
 
-const sizes={ tender:[23,52,85], aegis:[23,48,82], tank:[21,16,87], rock:[26,35,76], warhead:[15,18,159], dart:[17,20,200] };
+const sizes={ tender:[23,52,85], aegis:[23,48,82], tank:[21,16,87], rock:[26,35,76], warhead:[15,CATALOG.cluster.weapon.missileHp,159], dart:[17,20,200] };
 
 export function escortPlan(seed,surface){
   const random=rng(`${seed}:escort`);
@@ -11,11 +12,12 @@ export function escortPlan(seed,surface){
 }
 
 export function auxiliaryStats(modelId,x,y,side,scale) {
-  const [r,base,speed]=sizes[modelId],hp=base*scale;
-  return {auxiliary:true,r,hp,maxHp:hp,x,y,baseX:x,speed,side,shotAt:1.1,antiAir:modelId==='aegis'?8:0};
+  const [r,base,speed]=sizes[modelId],hp=modelId==='warhead'?base:base*scale;
+  return {auxiliary:true,r,hp,maxHp:hp,x,y,baseX:x,speed,side,shotAt:1.1};
 }
 
-export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,intercept,enemyBullet,aimEnemy,bullet}) {
+export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,enemyBullet,aimEnemy,bullet}) {
+  if(e.dead)return;
   e.y+=e.speed*STEP;
   if(e.y>H+50){e.dead=true;return;}
   if(e.modelId==='warhead'){
@@ -28,7 +30,6 @@ export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,i
       e.vx = Math.max(-115,Math.min(115,(player.x-e.x)*.62+e.side*78*spread));
     }
     e.x += (e.vx || 0)*STEP;
-    if(intercept(player,e))return;
     // Staying ahead of a warhead or passing it to the side evades the fan.
     if(!e.ballistic && Math.hypot(player.x-e.x,player.y-e.y)<=(e.splitRange??165)){
       const fragments=clusterFragments({x:e.x,y:e.y,weaponId:e.weaponId,friendly:false,

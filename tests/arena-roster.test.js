@@ -5,11 +5,12 @@ import { createGame } from '../src/domain.js';
 import { enemyHullDimensions } from '../src/ship-config.js';
 import { SHIP_COLORS } from '../src/ship-identity.js';
 import { canPlace } from '../src/ship-layout.js';
+import { resolveItem } from '../src/equipment.js';
 import { computeStats } from '../src/ship-stats.js';
 
 test('arena opponents have legal bays, independent equipment and sustained automatic fire', () => {
   const ids = new Set();
-  for (const { id, name } of ARENA_OPPONENTS) {
+  for (const { id, name, level } of ARENA_OPPONENTS) {
     const rival = createArenaRival(id);
     const { ship, items } = rival;
     const { main } = enemyHullDimensions(ship.hullType,ship.upgrades.grid);
@@ -18,6 +19,11 @@ test('arena opponents have legal bays, independent equipment and sustained autom
     assert.deepEqual([ship.gridWidth, ship.gridHeight], [main.width, main.height]);
     for (const item of items) {
       assert.ok(!ids.has(item.id), item.id);
+      assert.equal(item.untradeable,true);
+      const def=resolveItem(item);
+      assert.equal(def.rarity,['white','green','blue','blue','purple','orange'][level-1]);
+      assert.equal(Object.keys(def.affixes).length,[0,2,3,3,3,3][level-1]);
+      assert.ok(!def.legacy&&def.affixScore<=2.5);
       ids.add(item.id);
       assert.ok(canPlace(rival, item, item.x, item.y), `${name} / ${item.type}`);
     }
@@ -59,9 +65,17 @@ test('arena progression starts below the starter ship and scales rewards, firepo
 test('each specialist actually fires the advertised patterns via its mounted modules', () => {
   const weapons = id => computeStats(createArenaRival(id)).weapons;
   assert.ok(weapons('bulwark').every(w => w.projectilePattern === 'spread'));
-  assert.equal(weapons('pincer').filter(w => w.attackType === 'missile').reduce((n,w) => n + w.projectileCount, 0), 6);
+  assert.equal(weapons('pincer').filter(w => w.attackType === 'missile').reduce((n,w) => n + (w.projectileCount||1), 0), 6);
   assert.equal(weapons('hive').filter(w => w.family === 'drone').length, 3);
   assert.ok(weapons('prism').some(w => w.projectilePattern === 'ripple'));
   assert.ok(weapons('prism').some(w => w.attackType === 'beam' && !w.projectilePattern));
   assert.deepEqual(new Set(weapons('sovereign').map(w => w.attackType)), new Set(['beam','kinetic','missile']));
+});
+
+
+test('arena shields and armor cover the opposing damage type only when their source is available',()=>{
+  const pincer=computeStats(createArenaRival('pincer'));
+  const bulwark=computeStats(createArenaRival('bulwark'));
+  assert.ok(pincer.shieldKineticReduction>pincer.shieldReduction);
+  assert.ok(bulwark.armorBeamReduction>0&&bulwark.shield===0);
 });

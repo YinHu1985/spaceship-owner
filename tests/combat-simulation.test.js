@@ -174,7 +174,7 @@ test('victory draws in all visible supplies and waits for the last pickup effect
   assert.deepEqual(collected.pickups, []);
   assert.equal(collected.hull, start.hull + 12);
   assert.equal(collected.energy, start.energy + 8);
-  assert.deepEqual([...collected.recoveredDrops].sort(), [crate.itemType,'reactor'].sort());
+  assert.deepEqual([...collected.recoveredDrops].sort(), [crate.itemType,'reactor_cell'].sort());
   assert.equal(events.filter(event => event.type === 'pickup').length, 4);
   battle.step(Math.ceil(PICKUP_EFFECT_SECONDS / COMBAT_STEP) - 1);
   assert.equal(results.length, 0);
@@ -218,6 +218,6 @@ test('the last frame includes partially visible crates but excludes those alread
     assert.ok(crate.y > COMBAT_HEIGHT);
     assert.equal(crate.y - 17 <= COMBAT_HEIGHT, visible);
     battle.step(120);
-    assert.deepEqual(results[0].recoveredDrops, visible ? [crate.itemType,'reactor'] : ['reactor']);
+    assert.deepEqual(results[0].recoveredDrops, visible ? [crate.itemType,'reactor_cell'] : ['reactor_cell']);
   }
 });

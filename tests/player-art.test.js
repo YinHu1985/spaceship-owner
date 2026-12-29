@@ -60,16 +60,16 @@ test('wing drones use the player paint, stay compact, and bank around the beam o
   assert.ok(!idle.some(([key,,y])=>key==='lineTo'&&y>8));
 });
 
-test('every drone launcher tile shows its parked airframe in a T-shaped rack',()=>{
+test('every drone launcher tile shows its parked airframe on its own rack',()=>{
   const airframe='<image href="./src/assets/fleet/drone.png"';
-  for(const rarity of ['','_green','_blue','_purple','_orange','_red']){
-    const tile=moduleArt('drone'+rarity);
-    assert.match(tile,/viewBox="0 0 180 120"/);
+  for(const type of ['drone','drone_pair','drone_sniper','drone_fighter','drone_bomber','drone_missile']){
+    const tile=moduleArt(type);
+    assert.equal(tile.split(airframe).length-1,['drone_pair','drone_missile'].includes(type)?2:1);
     assert.match(tile,/industrial-parts\.webp/);
     assert.ok(tile.indexOf(airframe)>tile.indexOf('industrial-parts.webp'));
     assert.doesNotMatch(tile,/undefined|NaN/);
   }
-  assert.ok(moduleArt('drone_autonomy_blue').includes(airframe));
+  assert.ok(moduleArt('drone_autonomy').includes(airframe));
 });
 
 test('random ship names are selected from a fixed pool without immediately repeating the current name',()=>{

@@ -7,11 +7,11 @@ const module=(id,type,x,y,statBonuses={})=>({id,type,x,y,rotation:0,upgradeLevel
 const close=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-8,`${actual} versus ${expected}`);
 
 test('the item factory copies customization independently while assigning explicit identity and placement',()=>{
-  const source={id:'source',type:'beam_blue',x:3,y:4,cargoX:2,cargoY:3,rotation:2,price:999,
+  const source={id:'source',type:'beam_uv',x:3,y:4,cargoX:2,cargoY:3,rotation:2,price:999,
     upgradeLevel:2,statBonuses:{beam:3},enhancements:{power:2,cooldown:1},mode:'manual',untradeable:false,protected:true};
   const before=structuredClone(source);
-  const stock=makeItemInstance('beam_blue',{id:'stock',source,cargoX:1,cargoY:2,rotation:1});
-  assert.equal(stock.id,'stock');assert.equal(stock.type,'beam_blue');assert.equal(stock.rotation,1);
+  const stock=makeItemInstance('beam_uv',{id:'stock',source,cargoX:1,cargoY:2,rotation:1});
+  assert.equal(stock.id,'stock');assert.equal(stock.type,'beam_uv');assert.equal(stock.rotation,1);
   assert.deepEqual([stock.x,stock.y,stock.cargoX,stock.cargoY],[null,null,1,2]);assert.equal(Object.hasOwn(stock,'price'),false);
   assert.equal(stock.mode,'manual');assert.equal(stock.upgradeLevel,2);assert.equal(stock.untradeable,false);assert.equal(stock.protected,true);
   assert.deepEqual(resolveItem(stock).stats,resolveItem(source).stats);assert.deepEqual(source,before);
@@ -47,17 +47,17 @@ test('each weapon instance resolves its own upgrade and bonuses without changing
   first.upgradeLevel=1;first.statBonuses={beam:2};s.items.push(module('second-beam','beam',6,0));
   const stats=computeStats(s),weapons=stats.weapons.filter(w=>w.attackType==='beam');
   assert.equal(weapons.length,2);assert.equal(stats.weaponCount,3);
-  close(weapons.find(w=>w.id===first.id).damage,26.16);assert.equal(weapons.find(w=>w.id==='second-beam').damage,18);
-  close(stats.beam,44.16);close(stats.fireEnergyPerSecond,10.9);
-  for(const weapon of weapons){assert.equal(weapon.interval,.25);assert.equal(weapon.energyCost,1.05);}
-  assert.equal(CATALOG.beam.stats.beam,18);assert.equal(resolveItem(s.items.at(-1)).stats.beam,18);
-  const resolved=resolveItem(first);resolved.stats.beam=999;resolved.statBonuses.beam=500;assert.equal(first.statBonuses.beam,2);assert.equal(CATALOG.beam.stats.beam,18);
-  const customShield=resolveItem({...module('shield-description','shield',null,null,{shieldReduction:6}),upgradeLevel:1});assert.match(customShield.description,/77/);assert.match(customShield.description,/减伤 8/);
-  toCargo(s,first.id);assert.equal(computeStats(s).beam,18);assert.equal(computeStats(s).weapons.filter(w=>w.attackType==='beam').length,1);
+  close(weapons.find(w=>w.id===first.id).damage,15.6);assert.equal(weapons.find(w=>w.id==='second-beam').damage,10);
+  close(stats.beam,25.6);close(stats.fireEnergyPerSecond,8);
+  for(const weapon of weapons){assert.equal(weapon.interval,.2);assert.equal(weapon.energyCost,.55);}
+  assert.equal(CATALOG.beam.stats.beam,10);assert.equal(resolveItem(s.items.at(-1)).stats.beam,10);
+  const resolved=resolveItem(first);resolved.stats.beam=999;resolved.statBonuses.beam=500;assert.equal(first.statBonuses.beam,2);assert.equal(CATALOG.beam.stats.beam,10);
+  const customShield=resolveItem({...module('shield-description','shield',null,null,{shieldReduction:6}),upgradeLevel:1});assert.equal(customShield.stats.shield,77);assert.equal(customShield.stats.shieldReduction,11);
+  toCargo(s,first.id);assert.equal(computeStats(s).beam,10);assert.equal(computeStats(s).weapons.filter(w=>w.attackType==='beam').length,1);
 });
 
 test('defense pools add capacities and compute fixed reductions by capacity weighting',()=>{
-  for(const [type,capacity,reduction,base]of [['armor','armor','armorReduction',45],['shield','shield','shieldReduction',70],['pointdefense','antiAir','antiAirReduction',22]]){
+  for(const [type,capacity,reduction,base]of [['armor','armor','armorReduction',45],['shield','shield','shieldReduction',70]]){
     const s=createGame(1),baseReduction=CATALOG[type].stats[reduction];
     s.items=[module('high',type,1,1,{[capacity]:100-base,[reduction]:8-baseReduction})];
     const high=computeStats(s);assert.equal(high[capacity],100);assert.equal(high[reduction],8);
@@ -70,9 +70,29 @@ test('defense pools add capacities and compute fixed reductions by capacity weig
 test('adjacency adds defense capacity before weighting, without adding another fixed reduction',()=>{
   const s=createGame(1);
   s.items=[module('high','shield',1,1,{shield:30,shieldReduction:6}),module('low','shield',5,4,{shield:30}),module('power','reactor',3,1)];
-  const stats=computeStats(s);assert.equal(stats.shield,220);close(stats.shieldReduction,(120*8+100*2)/220);
-  s.items=[module('high','pointdefense',1,1,{antiAir:78,antiAirReduction:5}),module('low','pointdefense',5,4,{antiAir:78}),module('scan','scanner',3,1)];
-  const air=computeStats(s);assert.equal(air.antiAir,208);close(air.antiAirReduction,(108*8+100*3)/208);
+  const stats=computeStats(s);assert.equal(stats.shield,220);close(stats.shieldReduction,(120*11+100*5)/220);
+  s.items=[module('high','pointdefense',1,1,{antiAir:11,antiAirReduction:5}),module('low','pointdefense',5,4,{antiAir:11}),module('scan','scanner',3,1)];
+  // A legacy +11 on the old 22-point gun retains its +50% contribution.
+  const air=computeStats(s);assert.equal(air.antiAir,12.9);close(air.antiAirReduction,(6.9*8+6*3)/12.9);
+  close(air.interceptDps,12.9*13);
+  assert.equal(s.items[0].statBonuses.antiAir,11);
+});
+
+test('legacy point defense rolls and permanent bonuses retain their relative fire-rate benefits',()=>{
+  for(const [type,old] of [['pointdefense',22],['pointdefense_short',12],['pointdefense_far',18],['pointdefense_burst',33]]){
+    const base=CATALOG[type].stats;
+    const item={type,statBonuses:{antiAir:old/2},upgradeLevel:2,enhancements:{capacity:1},
+      affixes:{capacity:.5,guard:.5,interceptSaving:.5,reach:.5}};
+    const snapshot=structuredClone(item);
+    const {stats,affixes}=resolveItem(item);
+    close(stats.antiAir,Math.round(base.antiAir*(1.2+.5)*1.2*1.08*1e4)/1e4);
+    close(stats.interceptRange,base.interceptRange+18);
+    close(stats.interceptPower,base.interceptPower);
+    close(stats.interceptEnergyCost,base.interceptEnergyCost*.85);
+    close(stats.antiAirReduction,base.antiAirReduction+1.5);
+    assert.deepEqual(affixes,item.affixes);
+    assert.deepEqual(item,snapshot);
+  }
 });
 
 test('legacy defaults migrate independently and invalid instance customization is rejected',()=>{
@@ -89,7 +109,7 @@ test('buy, sell, repurchase and save preserve customized instances while assigni
   const s=createGame(2);s.credits=10000;
   const stock=getShop(s),offer=stock.find(i=>i.type==='beam');offer.upgradeLevel=2;offer.statBonuses={beam:3};
   const first=transact(s,{buyIds:[offer.id]});assert.equal(first.ok,true);
-  const owned=first.bought[0];assert.notEqual(owned.id,offer.id);assert.equal(owned.upgradeLevel,2);assert.deepEqual(owned.statBonuses,{beam:3});close(resolveItem(owned).stats.beam,24.6);
+  const owned=first.bought[0];assert.notEqual(owned.id,offer.id);assert.equal(owned.upgradeLevel,2);assert.deepEqual(owned.statBonuses,{beam:3});close(resolveItem(owned).stats.beam,15);
   owned.statBonuses.beam=4;assert.equal(offer.statBonuses.beam,3);
   const sale=transact(s,{sellIds:[owned.id]});assert.equal(sale.ok,true);assert.equal(sale.sellTotal,Math.floor(resolveItem(owned).price*.6));
   const offered=getShop(s).find(i=>i.id===owned.id);assert.deepEqual(offered.statBonuses,{beam:4});

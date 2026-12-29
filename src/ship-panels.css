@@ -135,8 +135,18 @@
 }
 .game-shell .page-heading .catalog-count { font-variant-numeric: tabular-nums; }
 .game-shell .catalog-table .catalog-name strong { font-size: 14px; }
+.catalog-description { max-width:210px;margin:7px 0 0;line-height:1.55;color:#a7bac4;overflow-wrap:anywhere; }
 .game-shell .catalog-panel .catalog-effect { line-height: 1.65; }
+@media (min-width:801px) and (min-height:621px) {
+  .game-shell .catalog-panel .catalog-effect { width:30%; }
+}
 .game-shell .catalog-panel .catalog-synergy { color: #aabfb9; line-height: 1.65; }
+.gear-limits {
+  display:flex;flex-wrap:wrap;gap:3px 12px;margin-top:8px;padding-top:8px;
+  border-top:1px solid #40505c;color:#bfced8;font-size:12px;line-height:1.5;
+}
+.gear-limits>strong { flex-basis:100%;color:#d7be8a;font-weight:600; }
+.gear-limits>span { overflow-wrap:anywhere;font-variant-numeric:tabular-nums; }
 .game-shell .catalog-panel .catalog-table-wrap { scrollbar-width: thin; scrollbar-color: #52636a #0f1a22; }
 .game-shell .upgrade-cost .cost-short { color: #f2ad93; }
 .game-shell .upgrade-cost > span:first-child { margin-left: 0; }
@@ -182,7 +192,7 @@
   .game-shell .catalog-table .catalog-footprint { align-items: flex-end; flex-direction: column; gap: 4px; }
   .catalog-price::before { content: '基础价格 '; font: 11px var(--font); color: #a6b8c1; }
   .catalog-effect::before, .catalog-synergy::before { display: block; color: #a9bac3; font-size: 11px; }
-  .catalog-effect::before { content: '装配效果'; }
+  .catalog-effect:not(:has(.gear-stats))::before { content: '用途 / 供应'; }
   .catalog-synergy::before { content: '相邻协同 / 用途'; }
 }
 @media (max-width: 600px) {
@@ -276,6 +286,16 @@
 .ship-flow small { display:inline-block;min-width:21px;color:#93aab2;font-size:10px; }
 .ship-flow .flow-loss dd { color:#ffb48d; }
 .ship-flow .flow-gain dd { color:#8dddc2; }
+.power-readout { min-width:0; }
+.power-readout .power-balance { padding-top:5px;border-top:0; }
+.power-parts {
+  display:flex;flex-wrap:wrap;gap:1px 10px;margin-top:3px;
+  color:#94aeb8;font-size:11px;line-height:1.55;
+}
+.power-parts>span { white-space:nowrap; }
+.power-parts b { color:#bfd3d8; }
+.power-extra>span:first-child { color:#dbc291; }
+.power-readout .output-auto { flex-wrap:wrap; }
 .ship-power-warning { padding:6px 8px;margin-top:7px;border-left:2px solid #d59b5f;background:#d5964912;color:#d8bfa0;font-size:11px;line-height:1.55; }
 .ship-power-warning b { color:#f0c28e;margin-bottom:1px; }
 .ship-overview :is(.ship-systems,.ship-defenses,.ship-volley) {

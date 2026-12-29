@@ -258,6 +258,41 @@ test('shop street allows a batch order and switches back to the equipment counte
   app.destroy();
 });
 
+test('a mixed merchant purchase stores materials and credits hull parts directly to the fleet',()=>{
+  const browser=browserFixture(),state=createGame(31),services=serviceFixture();
+  const npc=getCommercialNpcs(state).find(n=>n.stockRule==='standard');
+  const shop=getShop(state,npc.id),part=shop.find(i=>i.type==='hull_part_spinal'),material=shop.find(i=>i.type==='refit_optics');
+  const core=createOwnedItem(state,'refit_core');
+  state.items.push(core);
+  assert.ok(autoArrangeCargo(state).ok);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();browser.click('continue-game');
+  browser.click('visit-facility',{facility:'shop'});
+  browser.click('npc-trade',{npc:npc.id});
+  assert.match(html(),/data-hull-part="spinal"/);
+  stageTrade(browser,part.id,'buy');
+  stageTrade(browser,material.id,'buy');
+  stageTrade(browser,core.id,'sell');
+  assert.match(html(),/主炮舰零件[^]*舰队零件 2 → 3 · 不占货仓/);
+  assert.match(html(),/光学基片 ×3/);
+  assert.doesNotMatch(html(),/出售后无法回购|商店将回收处理/);
+  assert.equal(state.fleet.parts.spinal,2);
+  browser.click('confirm-trade');
+  assert.equal(state.fleet.parts.spinal,3);
+  assert.equal(state.items.find(i=>i.type===material.type).quantity,3);
+  assert.ok(!state.items.some(i=>i.type===part.type||i.id===core.id));
+  assert.ok(!getShop(state,npc.id).some(i=>i.id===part.id));
+  assert.ok(getShop(state,npc.id).some(i=>i.id===core.id));
+  stageTrade(browser,core.id,'buy');
+  assert.match(html(),/稳态晶核[^]*需要支付/);
+  browser.click('confirm-trade');
+  assert.ok(state.items.some(i=>i.type==='refit_core'));
+  assert.ok(!getShop(state,npc.id).some(i=>i.id===core.id));
+  assert.equal(state.scrap,0);
+  app.destroy();
+});
+
 test('the trade ship picker switches only the inspected loadout and keeps cargo, bids and formation intact',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   state.credits=500000;state.scrap=500;
@@ -572,14 +607,16 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   app.destroy();
 });
 
-test('enhancing preserves the workbench scroll only for the selected item',()=>{
+test('promotion saves the original rolls and preserves workbench scroll only for the selected item',()=>{
   const browser=browserFixture(),state=createGame(42),content={scrollTop:0,scrollLeft:0};
-  const first=createOwnedItem(state,'cannon'),second=state.items.find(i=>i.x==null);
+  const first=createOwnedItem(state,'cannon',null,null,0,{affixes:{power:.5,rate:.25}}),second=state.items.find(i=>i.x==null);
   state.items.push(first);
-  const {costs}=getRefitInfo(state,first.id).tracks.find(option=>option.id==='power');
-  for(const cost of costs)for(let i=0;i<cost.count;i++)state.items.push(createOwnedItem(state,cost.type));
+  const {costs}=getRefitInfo(state,first.id).promotion;
+  const materials=costs;
+  for(const cost of materials)state.items.push(createOwnedItem(state,cost.type,null,null,0,{quantity:cost.count}));
   assert.ok(autoArrangeCargo(state).ok);
-  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  const services=serviceFixture();
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
   let html='';
   browser.document.querySelectorAll=selector=>selector==='.refit-layout' && html.includes('page-refit')?[content]:[];
   Object.defineProperty(browser.roots.app,'innerHTML',{get(){return html;},set(value){html=value;content.scrollTop=0;}});
@@ -587,14 +624,69 @@ test('enhancing preserves the workbench scroll only for the selected item',()=>{
   browser.click('refit-select',{moduleId:first.id});
   const totals=()=>[...html.matchAll(/class="refit-material-row[^]*?<b>([\d,]+)<\/b>/g)]
     .map(match=>Number(match[1].replaceAll(',',''))).reduce((sum,count)=>sum+count,0);
-  assert.equal(totals(),costs.reduce((sum,cost)=>sum+cost.count,0));
+  assert.equal(totals(),materials.reduce((sum,cost)=>sum+cost.count,0));
+  const writes=services.calls.saves;
   content.scrollTop=215;
-  browser.click('refit-enhance',{moduleId:first.id,track:'power'});
-  assert.equal(first.enhancements.power,1);
+  browser.click('refit-promote',{moduleId:first.id});
+  assert.equal(first.refit.promoted,true);
+  assert.deepEqual(first.affixes,{power:.5,rate:.25});
+  assert.match(html,/蓝色 · 武装[^]*已升品[^]*威力 \+17\.5%[^]*射速 \+6\.25%/);
+  assert.doesNotMatch(html,/总强度|重铸范围|装备已经逼近该品质的强化上限/);
+  assert.match(html,/每件装备只能升品一次/);
+  assert.equal(services.calls.saves,writes+1);
   assert.equal(totals(),0);
   assert.equal(content.scrollTop,215);
   browser.click('refit-select',{moduleId:second.id});
   assert.equal(content.scrollTop,0);
+  app.destroy();
+});
+
+test('overlimit confirmation binds to the reviewed affix, rechecks funds and permanently locks the item',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click}=browser;
+  const item=createOwnedItem(state,'cannon',null,null,0,{affixes:{power:1,rate:1}});
+  state.items.push(item);
+  const {costs}=getRefitInfo(state,item.id).overlimits[0];
+  for(const {type,count} of costs){
+    if(type==='credits')state.credits=count;
+    else state.items.push(createOwnedItem(state,type,null,null,0,{quantity:count}));
+  }
+  assert.ok(autoArrangeCargo(state).ok);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();click('continue-game');click('nav',{page:'refit'});
+  const target={moduleId:item.id,key:'power'};
+  click('refit-select',target);
+  assert.equal(html().match(/data-action="refit-overlimit"/g).length,2);
+  const writes=services.calls.saves,before=structuredClone(state);
+  click('refit-overlimit-confirm',target);
+  click('refit-overlimit',target);
+  assert.match(modal(),/refit-overlimit-modal[^]*超限后 · <span class="refit-effect-gain">威力 \+42%/);
+  assert.match(modal(),/奇点晶核/);
+  assert.doesNotMatch(modal(),/稳态晶核/);
+  assert.doesNotMatch(modal(),/总强度|词条强度|1\.00 →|2\.00 →/);
+  assert.match(modal(),/装备品质不变[^]*不可撤销[^]*refit-overlimit-confirm/);
+  click('refit-overlimit-confirm',{...target,key:'rate'});
+  click('close-modal');
+  click('refit-overlimit-confirm',target);
+  assert.deepEqual(state,before);
+  click('refit-overlimit',target);
+  state.credits--;
+  click('refit-overlimit-confirm',target);
+  state.credits++;
+  assert.equal(modal(),'');
+  assert.deepEqual(state,before);
+  assert.equal(services.calls.saves,writes);
+  click('refit-overlimit',target);
+  click('refit-overlimit-confirm',target);
+  assert.equal(modal(),'');
+  assert.deepEqual(item.affixes,{power:1.2,rate:1});
+  assert.equal(item.refit.overlimit,'power');
+  assert.equal(state.credits,0);
+  assert.match(html(),/威力 \+42%<\/strong><span>超限<\/span>[^]*无法再次改造/);
+  assert.doesNotMatch(html(),/总强度|重铸范围|装备已经逼近该品质的强化上限/);
+  assert.doesNotMatch(html(),/data-action="refit-(reroll|promote|overlimit)"/);
+  click('refit-overlimit-confirm',target);
+  assert.equal(services.calls.saves,writes+1);
   app.destroy();
 });
 
@@ -1253,7 +1345,7 @@ test('only a deliberate local search opens choices, receipts or an ambush briefi
       browser.click('investigate',{site});
       browser.click('event-choice',{choice:'hold'});
       assert.ok(modal().includes('income-modal'));
-      assert.ok(modal().includes('合金'));
+      assert.ok(modal().includes('运行日志'));
       browser.click('close-modal');
       assert.ok(browser.roots.app.innerHTML.includes('3 日后可调查'));
       assert.equal(modal(),'');
@@ -1376,7 +1468,7 @@ test('batch recovery toggles physical cargo, reviews one combined yield, and dep
   click('refit-batch-start');
   assert.match(html(),/id="refit-cargo-grid"[^>]*cargo-batch-grid/);
   assert.match(html(),/data-action="cargo-arrange"/);
-  assert.doesNotMatch(html(),/data-action="(?:refit-enhance|refit-dismantle|unload-equipped)"/);
+  assert.doesNotMatch(html(),/data-action="(?:refit-reroll|refit-promote|refit-overlimit|refit-dismantle|unload-equipped)"/);
   assert.match(html(),/data-action="refit-batch-review"[^>]*disabled/);
   for(const item of [installed,protectedItem,material])toggle(item);
   assert.equal(selected(),0);

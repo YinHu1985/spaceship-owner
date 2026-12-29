@@ -2,9 +2,11 @@ import { renderInstalledGrid } from './installed-grid.js';
 import { getSectorInfo } from '../../campaign.js';
 /** Shared preflight intelligence; reads the same immutable plan as the simulation. */
 import { getEncounterPlan } from '../../encounter-plan.js';
-import { bossLoadout, PART_NAMES } from '../../boss-parts.js';
+import { bossLoadout, PART_NAMES, recoverPart } from '../../boss-parts.js';
 import { enemyArt } from '../../enemy-art.js';
 import { HULL_TYPES } from '../../hull-types.js';
+import { itemRarity } from '../../item-presentation.js';
+import { gearPreview } from './equipment-stats.js';
 import { CATALOG } from '../../catalog.js';
 import { createEnemyLoadout } from '../../enemy-loadouts.js';
 import { ENEMY_MODELS, getEnemyRank } from '../../enemy-types.js';
@@ -20,13 +22,17 @@ const DEFENSES = Object.freeze({
 function renderFittings(fit, model) {
   if(!fit)return '';
   const modules=new Map();
-  for(const item of fit.items)modules.set(item.type,(modules.get(item.type)||0)+1);
-  const names=[...modules].map(([type,count])=>{
-    const module=CATALOG[type];
-    return `<span style="color:${module.color}">${esc(module.name)}${count>1?' ×'+count:''}</span>`;
+  for(const item of fit.items){
+    if(!modules.has(item.type))modules.set(item.type,{item,count:0});
+    modules.get(item.type).count++;
+  }
+  const names=[...modules.values()].map(({item,count})=>{
+    const module=CATALOG[item.type],quality=itemRarity(item);
+    return `<span ${gearPreview(item)} style="color:${quality.color}">${quality.label} · ${esc(module.name)}${count>1?' ×'+count:''}</span>`;
   }).join('');
   return `<details class="enemy-fitting">
     <summary>查看舰装</summary>
+    <small>军用预设 · 舰装与词条不直接掉落</small>
     <div class="enemy-fitting-list">${names}</div>
     ${renderInstalledGrid({state:fit,stats:fit.stats,preview:model.name+' · 舰装扫描'})}
   </details>`;
@@ -42,10 +48,10 @@ export function renderEncounterIntel(encounter, { compact = false } = {}) {
     const marked=parts.find(p=>p.tagged);
     const fit=compact?null:createEnemyLoadout({modelId:model.id,parts,difficulty:encounter.difficulty??getSectorInfo(encounter.sector||1).difficulty});
     const hull=HULL_TYPES[fit?.ship.hullType];
-    const salvage=fit?.hardpoints.find(slot=>slot.index===parts.indexOf(marked));
+    const salvage=recoverPart(parts);
     const hint=model.survival?'展开后 25 秒自毁 · 无需击中':(hull?hull.name+' · ':'')+model.role+' · '+parts.length+' 个部件';
     const art=compact?'':enemyArt(model.id,rank,{parts,defenseType:boss.defenseType});
-    const detail=compact?'':`<small>${esc(hint)}</small>${marked?`<small class="salvage-tag">◇ 可回收 · ${PART_NAMES[marked.kind]}${salvage?' · '+CATALOG[salvage.itemType].name:''}</small>`:''}`;
+    const detail=compact?'':`<small>${esc(hint)}</small>${marked?`<small class="salvage-tag">◇ 可回收 · ${PART_NAMES[marked.kind]} · ${esc(CATALOG[salvage].name)}（独立抽取词条）</small>`:''}`;
     return `<li><div class="encounter-boss-line"><span class="encounter-boss-order">${String(index + 1).padStart(2, '0')}</span>${art}<span class="encounter-boss-name">${esc(ENEMY_MODELS[boss.modelId]?.name || boss.modelId)}${detail}</span><strong class="encounter-defense defense-${boss.defenseType}">${icon(defense.icon, 14)}${defense.label}${encounter.finalBoss ? '主导 · 复合防御' : plan.battleType === 'fortified' ? '特化' : '防护'}</strong></div>${renderFittings(fit,model)}</li>`;
   }).join('')}</ol></section>`;
 }

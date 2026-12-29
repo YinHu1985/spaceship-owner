@@ -16,7 +16,7 @@ export function renderNpcDialogue(npc,{player={},topic='greeting'}={}) {
   const options=dialogue.actions.map(action=>{
     const isTrade=action.id==='trade',isChat=action.id==='chat';
     const event=isTrade?'npc-trade':isChat?(chatting?'npc-talk':'npc-chat'):'close-modal';
-    const label=isChat&&chatting?'回到正题':action.label;
+    const label=isChat&&chatting?'回到正题':isTrade&&npc.stockLabel?action.label+' · '+npc.stockLabel:action.label;
     const glyph=isTrade?'trade':isChat?'scan':'close';
     return `<button type="button" class="npc-conversation-option${isTrade?' is-trade':''}${action.id==='leave'?' is-leave':''}" data-action="${event}" data-npc="${escape(npc.id)}"><span class="npc-option-icon" aria-hidden="true">${icon(glyph,18)}</span><span class="npc-option-label">${escape(label)}</span><span class="npc-option-arrow" aria-hidden="true">›</span></button>`;
   }).join('');

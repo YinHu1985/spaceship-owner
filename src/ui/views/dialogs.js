@@ -9,7 +9,9 @@ import { getUpgradeInfo } from '../../shipyard.js';
 import { renderShipCost } from './fleet.js';
 import { renderExpansion } from './bay-expansion.js';
 import { icon, moduleArt } from '../../art.js';
-import { itemDisplayName as itemName, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
+import { itemDisplayName as itemName, refitHistory, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
+import { gearPreview, renderAffixSummary, renderEquipmentStats } from './equipment-stats.js';
+import { renderAffixLimits } from './catalog.js';
 import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
 import { renderAudioSettings } from '../../audio-ui.js';
 import { campaignSummary, FINAL_STORY } from '../../main-menu.js';
@@ -31,8 +33,11 @@ export function renderCampaignNotice(notice,state) {
 
 
 export function renderIncome({state,receipt}) {
-
- return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','合金']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${receipt.items.length?`<div class="income-items">${receipt.items.map(i=>`<div style="${rarityStyle(i.type)}">${moduleArt(i.type)}<span>${esc(itemName(i))}</span>${rarityBadge(i.type)}</div>`).join('')}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
+ const items=receipt.items.map(item=>{
+   const preview=CATALOG[item.type].cargoOnly?'':gearPreview(item);
+   return `<div style="${rarityStyle(item)}" ${preview}>${moduleArt(item.type)}<span>${esc(itemName(item))} ${renderAffixSummary(item)}</span>${rarityBadge(item)}</div>`;
+ }).join('');
+ return `<div class="eyebrow">RECEIPT / CARGO</div><h2>${esc(receipt.title||'收入结算')}</h2><p>${esc(receipt.message||'物资已到账。')}</p><div class="income-list">${[['credits','信用点'],['scrap','运行日志']].filter(([key])=>receipt.gains[key]>0).map(([key,label])=>`<div><span>${label}</span><strong>+${fmt(receipt.gains[key])}</strong></div>`).join('')}</div>${items?`<div class="income-items">${items}</div>`:''}<div class="modal-actions">${button('close-modal',state.pendingLoot?.length?'整理收入物品':'确认收取','check','primary')}</div>`;
 }
 
 function lootSelection(item,pending,rotation) {
@@ -70,10 +75,14 @@ export function renderLoot({state,ui,selected}) {
     </div>`;
 }
 
+function qualitySummary(item) {
+  return `<span style="${rarityStyle(item)}">${rarityBadge(item)} ${renderAffixSummary(item)}</span>`;
+}
+
 export function renderLootDiscard(state) {
   return `<div class="eyebrow">CARGO / JETTISON</div><h2>丢弃暂存区的 ${countUnits(state.pendingLoot)} 件物品？</h2>
     <p>包括从货仓移回的物品。丢弃后无法找回。</p>
-    <ul class="loot-discard-list">${state.pendingLoot.map(item=>`<li>${esc(itemName(item))}</li>`).join('')}</ul>
+    <ul class="loot-discard-list">${state.pendingLoot.map(item=>`<li ${CATALOG[item.type].cargoOnly?'':gearPreview(item)}>${esc(itemName(item))} ${qualitySummary(item)}</li>`).join('')}</ul>
     <div class="modal-actions">${button('loot-open','继续整理','','subtle')}${button('loot-discard-rest','丢弃并完成','','danger')}</div>`;
 }
 
@@ -81,7 +90,7 @@ export function renderDismantle({info,id,item}) {
  const cells=info.item.shape.length,limited=cells<info.dismantle.yields.length;
  const limit=limited?`这件装备最多回收 ${cells} 种材料，按下列顺序优先保留。`:'';
  const yields=info.dismantle.yields.map(y=>`<li>${esc(CATALOG[y.type].name)} <b>${y.min===y.max?y.min:`${y.min}–${y.max}`} 件</b> · ${pct(y.chance)}% ${limited?'判定概率':'回收率'}</li>`).join('');
- return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2><p>装备将被消耗，回收材料自动放入货仓，优先合并同类材料。${limit}</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
+ return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2>${qualitySummary(info.item)}<p>装备将被消耗，回收材料自动放入货仓，优先合并同类材料。${limit}</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
 }
 
 export function renderEncounter({state,ui,testAutopilot=false}) {
@@ -92,16 +101,24 @@ export function renderEncounter({state,ui,testAutopilot=false}) {
  return `<div class="eyebrow coral">HOSTILE SIGNAL DETECTED</div><h2>${esc(title)}</h2>${intro?`<div class="encounter-story">${en.finalBoss?officerCall(state.ship.hullType,"final"):""}<p>${esc(intro)}</p></div>`:''}${renderEncounterIntel(en)}<div class="encounter-facts"><div><span>${en.occupation?'占领军等级 / 威胁':'区域难度 / 当地威胁'}</span><strong>${en.difficulty||getLocationInfo(state).difficulty} / ${en.danger||1}</strong></div><div><span>敌舰强度</span><strong>×${precise(en.enemyScale||getLocationInfo(state).enemyScale)}</strong></div><div><span>基础逃离概率</span><strong>${pct(st.escapeChance)}%</strong></div></div>${renderFlightOptions({ui,stats:st,testAutopilot})}${st.weaponCount===0||(!st.energy&&!st.weapons.some(w=>w.mode!=='off'&&w.energyCost===0))?'<p class="loadout-warning">缺少可用武装或储能。</p>':''}<div class="modal-actions encounter-actions">${button('fight',ui.autoPreferred?'自动迎战':'手动迎战',ui.autoPreferred?'cpu':'target','primary')}${en.phase==='preparation'?button('encounter-loadout','调整配装','cargo','subtle'):''}${button('escape',en.escapeAttempted?'航道已锁定':'尝试逃离','engine','subtle',en.escapeAttempted?'disabled':'')}</div>`;
 }
 
-export function renderItemHelp(item) {
+export function renderItemHelp(item,state) {
  const d=resolveItem(item),helpLink=itemHelpLink(d);
- return `<div class="eyebrow">MODULE / INFO</div><h2>${esc(itemName(item))}</h2><div class="help-sections"><section><h3>装备效果</h3><p>${esc(d.description)}</p><p>${esc(equipmentEffect(d))}</p></section><section><h3>邻接协同</h3><p>${esc(d.synergy)}</p></section><section><h3>实例</h3><p>序列号 ${esc(item.id)}${d.cargoOnly?'':' · 改造 '+(d.enhancementLevel||0)}</p></section></div><div class="help-topic-nav">${contextHelp(helpLink.topic,helpLink.label)}</div>`;
+ const details=d.cargoOnly?`<section><h3>存放方式</h3><p>${esc(equipmentEffect(d))}</p></section>`:
+   renderEquipmentStats(d,{state})+renderAffixLimits(d);
+ return `<div class="eyebrow">MODULE / INFO</div><h2>${esc(itemName(item))}</h2><div class="context-help-content">
+   <div class="help-sections" style="${rarityStyle(d)}">
+     ${details}
+     <section><h3>基础特性</h3><p>${esc(d.description)}</p></section>
+     <section><h3>${d.cargoOnly?'用途':'邻接协同'}</h3><p>${esc(d.synergy)}</p></section>
+     <section><h3>实例</h3>${rarityBadge(d)}<p>序列号 ${esc(item.id)}${esc(refitHistory(d))}</p></section>
+   </div></div><div class="help-topic-nav">${contextHelp(helpLink.topic,helpLink.label)}</div>`;
 }
 
 export function renderUpgrade({state,key,index}) {
  if(key==='grid'||key==='cargo')return renderExpansion(state,key,index);
  const info=getUpgradeInfo(state,key),labels={hull:'结构加固',scanner:'导航阵列'};
  if(!info)return '';
- const unavailable=info.maxed||state.credits<info.credits||state.scrap<info.scrap||info.ownedParts<info.parts;
+ const unavailable=info.maxed||state.credits<info.credits||info.ownedParts<info.parts;
  return `<div class="eyebrow">${esc(state.ship.name)}号 · ${HULL_TYPES[state.ship.hullType].name}</div>
    <h2>${labels[key]} · ${info.maxed?'已达上限':'等级 '+(info.level+1)}</h2><p>${esc(info.description)}</p>
    ${info.maxed?'':renderShipCost(state,state.ship.hullType,info)}

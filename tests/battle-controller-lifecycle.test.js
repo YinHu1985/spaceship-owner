@@ -95,6 +95,57 @@ test('the flagship launches with the roster and AI meters keep their slot after 
   controller.destroy();
 });
 
+test('changing fire readiness updates in-game hints without reintroducing browser tooltips',()=>{
+  const {controller,runtime,document}=fixture();
+  const update=runtime.snapshot(),weapon=update.weaponStatus[0];
+  const makeButton=(inline=false)=>({
+    dataset:{moduleId:weapon.id,slot:'q',fireLabel:'发射一次'},
+    classList:{toggle(){},contains(key){return inline&&key==='bay-inline-fire';}},querySelector:()=>({style:{}}),
+  });
+  const fire=makeButton(),inline=makeButton(true),hotkey=makeButton();
+  document.querySelector=()=>({classList:{toggle(){}},style:{},setAttribute(){},querySelector:()=>({style:{}})});
+  document.querySelectorAll=selector=>selector==='[data-action="fire-weapon"]'?[fire,inline]:selector==='[data-action="hotkey-fire"]'?[hotkey]:[];
+  Object.assign(weapon,{mode:'manual',canFire:true,energyCost:3});
+  runtime.callbacks.onUpdate(update);
+  assert.equal(fire.dataset.hint,'发射一次 · 消耗 3 电能');
+  assert.equal(hotkey.dataset.hint,'Q 发射');
+  assert.equal(inline.dataset.hint,undefined);
+  Object.assign(weapon,{canFire:false,blockedReason:'能量不足'});
+  runtime.callbacks.onUpdate(update);
+  for(const button of [fire,hotkey]){
+    assert.equal(button.dataset.hint,'能量不足');
+    assert.equal(button.title,undefined);
+  }
+  assert.equal(inline.dataset.hint,undefined);
+  assert.equal(inline.title,undefined);
+  controller.destroy();
+});
+
+test('weapon tiles keep their content and update their shared hint only when telemetry changes',()=>{
+  const {controller,runtime,document}=fixture();
+  const update=runtime.snapshot(),weapon=update.weaponStatus[0];
+  let value,writes=0;
+  const tile={dataset:{weaponStatus:weapon.id,bayLabel:'红激光炮',
+    get hint(){return value;},set hint(text){value=text;writes++;}},
+    textContent:'发射'};
+  const panel={dataset:{weaponStatus:weapon.id}};
+  document.querySelector=()=>({classList:{toggle(){}},style:{},setAttribute(){},querySelector:()=>({style:{}})});
+  document.querySelectorAll=selector=>selector==='[data-weapon-status]'?[tile,panel]:[];
+  Object.assign(weapon,{mode:'manual',activeRemaining:0,cooldownRemaining:1.2});
+  runtime.callbacks.onUpdate(update);
+  assert.equal(value,'红激光炮 · 冷却 1.2s');
+  assert.equal(panel.textContent,'冷却 1.2s');
+  runtime.callbacks.onUpdate(update);
+  assert.equal(writes,1);
+  Object.assign(weapon,{canFire:true,cooldownRemaining:0,shots:2});
+  runtime.callbacks.onUpdate(update);
+  assert.equal(value,'红激光炮 · 就绪 · 已发 2 次');
+  assert.equal(panel.textContent,'就绪 · 已发 2 次');
+  assert.equal(writes,2);
+  assert.equal(tile.textContent,'发射');
+  controller.destroy();
+});
+
 test('arena excludes the campaign formation from the runtime and HUD',()=>{
   const {state,ui,controller,calls}=fixture({formation:['guardian'],arena:true});
   assert.equal(controller.challenge(ARENA_OPPONENTS[0].id),true);
@@ -234,6 +285,28 @@ test('the same battle side button resumes, including after keyboard pauses, but 
   assert.equal(runtime.step(1), 1);
   assert.equal(pauseControl.dataset.action, 'pause');
   assert.equal(calls.renders, renders);
+  controller.destroy();
+});
+
+test('the pause panel can change flagship power priority without advancing or reloading a battle',()=>{
+  const {state,ui,controller,runtime}=fixture();
+  const page=renderBattlePage({state,ui,stats:computeStats(state)});
+  assert.equal((page.match(/data-action="power-priority"/g)||[]).length,4);
+  assert.match(page,/data-priority="balanced"[^>]*aria-pressed="true"/);
+  const choose=priority=>createBattleActions({battle:controller})['power-priority']({dataset:{priority}});
+  choose('drive');
+  assert.equal(controller.getHud().powerPriority,'balanced');
+  controller.pause();
+  const energy=runtime.snapshot().energy;
+  choose('drive');
+  assert.equal(controller.getHud().powerPriority,'drive');
+  controller.openReport();
+  choose('defense');
+  controller.closeReport();
+  assert.equal(runtime.step(30),0);
+  assert.equal(runtime.snapshot().energy,energy);
+  controller.resume();
+  assert.equal(runtime.snapshot().powerPriority,'drive');
   controller.destroy();
 });
 
@@ -444,7 +517,7 @@ test('weapon bindings stay next to mode controls and retain focus on the chosen 
   const { state, controller, document, bay } = fixture();
   const id = state.items.find(item => item.type === 'beam').id;
   controller.selectModule(id);
-  assert.match(bay.outerHTML, /class="bay-mode-controls"[\s\S]*class="weapon-binding-controls"[\s\S]*class="bay-selected-stats"/);
+  assert.match(bay.outerHTML, /class="bay-mode-controls"[\s\S]*class="weapon-binding-controls"[\s\S]*class="gear-stats\b/);
   const buttons = ['q','e','r','t'].map(slot => ({
     dataset: { action:'bind-weapon', moduleId:id, slot },
     focus() { document.activeElement = this; },
@@ -460,8 +533,9 @@ test('battle module and shortcut changes retain simulation, cooldowns and physic
   const { state, calls, controller, runtime } = fixture();
   const beam = state.items.find(item => item.type === 'beam'), battery = state.items.find(item => item.type === 'battery');
   const positions = state.items.map(({ id, x, y, rotation, cargoX, cargoY }) => ({ id, x, y, rotation, cargoX, cargoY }));
-  runtime.step(1);
+  for(let i=0; i<500 && !runtime.snapshot().weaponStatus.find(w=>w.id===beam.id).cooldownRemaining; i++)runtime.step(1);
   const before = runtime.snapshot(), renders = calls.renders;
+  assert.ok(before.weaponStatus.find(w=>w.id===beam.id).cooldownRemaining>0);
   controller.changeWeaponBinding('e', beam.id);
   assert.equal(state.weaponBindings.e, beam.id);
   assert.equal(runtime.snapshot().weaponStatus.find(weapon => weapon.id === beam.id).mode, 'manual');

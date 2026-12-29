@@ -18,7 +18,8 @@ export function escortPilots(entries) {
     const weapons=stats.weapons.map(w=>({...w,id:ship.id+'/'+w.id,
       mode:w.mode==='off'?'off':'auto',tactical:w.behavior==='emp'&&w.mode==='manual'}));
     const side=pilots.length%2===0?-1:1;
-    pilots.push({ship:identity,stats:{...stats,weapons},hull,side});
+    const pointDefenses=stats.pointDefenses?.map(gun=>({...gun,id:ship.id+'/'+gun.id}));
+    pilots.push({ship:identity,stats:{...stats,weapons,pointDefenses},hull,side});
   }
   return pilots;
 }

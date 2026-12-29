@@ -27,16 +27,25 @@ test('escorts pilot their own loadouts on the same clock even with a manually fl
   assert.deepEqual(sim.snapshot().escorts.map(e=>e.ship.id),input.state.fleet.wingIds);
   sim.step(40);
   assert.equal(sim.snapshot().autopilot,false);
-  const frame=sim.frame();
+  let frame=sim.frame();
   assert.equal(frame.player.x,W/2);
   assert.equal(frame.player.y,H-120);
   assert.ok(frame.escorts[0].player.x<frame.player.x);
   assert.ok(frame.escorts[1].player.x>frame.player.x);
-  for(const e of frame.escorts){
-    assert.ok(frame.bullets.some(b=>b.escortId===e.ship.id&&b.friendly));
-    assert.ok(e.player.energy<e.maxEnergy);
-    assert.ok(e.weapons[0].shots>0);
+  const fired=new Set();
+  for(let i=0;i<600&&fired.size<frame.escorts.length;i++){
+    sim.step();
+    frame=sim.frame();
+    for(const e of frame.escorts){
+      const shot=frame.bullets.find(b=>b.escortId===e.ship.id&&b.weaponId===e.weapons[0].id);
+      if(!shot||fired.has(e.ship.id))continue;
+      assert.ok(shot.friendly&&shot.range>0);
+      assert.ok(e.player.energy<e.maxEnergy);
+      assert.ok(e.weapons[0].shots>0);
+      fired.add(e.ship.id);
+    }
   }
+  assert.equal(fired.size,frame.escorts.length);
   assert.equal(frame.escorts[1].weapons[1].shots,0);
   assert.equal(sim.manualFire(frame.escorts[0].weapons[0].id).ok,false);
   frame.escorts[1].player.hull=0;

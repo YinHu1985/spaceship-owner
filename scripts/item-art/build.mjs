@@ -5,8 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { CATALOG } from '../../src/catalog.js';
 import { columns, rows, plates, tile, footprint } from '../../src/ui/views/industrial-metal.js';
-import { Studio, glow } from './studio.mjs';
-import { equipment } from './parts.mjs';
+import { Studio } from './studio.mjs';
+import { buildModel } from './models.mjs';
 import { cargo } from './cargo.mjs';
 
 // The runtime crops the same square texture to the unrotated footprint.
@@ -27,13 +27,10 @@ function checkEquipment(name, shape, w, h, pixels) {
   if(covered.size!==cells.size)throw new Error(name+' has an empty occupied cell');
 }
 
-const spectrum = {beam: 0xff5264, beam_green: 0x449fff, beam_blue: 0xb969ff,
-  beam_purple: 0x58e8ff, beam_orange: 0x66ffc4, beam_red: 0xffe37e};
 const width = tile * columns, height = tile * rows;
 const atlas = Buffer.alloc(width * height * 4);
 for (const [index, name] of plates.entries()) {
-  const family = spectrum[name] ? 'beam' : name;
-  const def = Object.values(CATALOG).find(d => d.family === family);
+  const def = CATALOG[name];
   if (!def && name !== 'cradle') throw new Error('Unknown inventory model ' + name);
   const {cols: w, rows: h} = footprint(def?.shape ?? [[0, 0]]);
   // Long cargo has a square center model and separate transport jaws. Leave
@@ -41,8 +38,8 @@ for (const [index, name] of plates.entries()) {
   const emblem = def?.category === 'commodity' && w*h === def.shape.length;
   const studio = emblem ? new Studio() : new Studio(w, h);
   const isCargo = !def || ['commodity', 'material'].includes(def.category);
-  if (isCargo) cargo(studio, family);
-  else equipment(studio, family, spectrum[name] && glow(spectrum[name]));
+  if (isCargo) cargo(studio, name);
+  else buildModel(studio, def);
   const pixels = studio.shade(!isCargo);
   if(!isCargo)checkEquipment(name,def.shape,w,h,pixels);
   const x = index % columns * tile, y = Math.floor(index / columns) * tile;

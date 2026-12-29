@@ -22,7 +22,7 @@ export const HULL_BAYS=Object.freeze({
   spinal:bay('中轴炮道',[
     '...##...', '.######.', '########', '########', '..####..',
   ],4,'双光束炮 · 电池 · 蓄能器',[
-    ['beam',3,0],['beam',4,0],['battery',3,3],['beam_charge_green',2,1],['beam_charge_green',5,1],
+    ['beam',3,0],['beam',4,0],['battery',3,3],['beam_charge',2,1],['beam_charge',5,1],
   ]),
   assault:bay('双撞角',[
     '###..###', '########', '########', '.######.',
@@ -44,13 +44,13 @@ export const HULL_BAYS=Object.freeze({
   carrier:bay('宽机库',[
     '.######.', '########', '########', '.######.',
   ],3,'双无人机舱 · 扫描仪',[
-    ['drone',0,1],['drone',5,1],['scanner',3,1],
+    ['drone_pair',0,1],['drone_pair',5,1],['scanner',3,1],
   ]),
   arsenal:bay('四角弹舱',[
     '##....##', '##....##', '########', '########', '##....##',
   ],3,'四组导弹 · 侧射导轨',[
     ['missile',0,1],['missile',6,1],['missile',0,3],['missile',6,3],
-    ['missile_side_green',2,2],['missile_side_green',5,2],
+    ['missile_side',2,2],['missile_side',5,2],
   ],[
     '##....##', '###..###', '########', '########', '###..###', '##....##',
   ]),

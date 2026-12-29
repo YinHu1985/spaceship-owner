@@ -10,7 +10,7 @@ export function officerBadge(hullType, preview = false) {
   const title = preview ? '查看' + HULL_TYPES[o.hullType].name + '副官' : '联系旗舰副官';
   return `<button type="button" class="officer-link ${preview?'preview-officer':'bridge-officer'}"
       data-action="officer" ${preview?`data-officer="${o.hullType}"`:''}
-      style="--voice:${o.color}" title="${title} · ${esc(o.name)}" aria-label="${title} · ${esc(o.name)}">
+      style="--voice:${o.color}" data-hint="${title} · ${esc(o.name)}" aria-label="${title} · ${esc(o.name)}">
     <span class="officer-face"><img src="${o.portrait}" alt="" draggable="false"></span>
     <span class="officer-label"><small>AI 副官</small><b>${esc(o.name)}</b></span>
     ${icon('chevron',13)}

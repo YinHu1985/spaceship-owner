@@ -11,6 +11,32 @@ function stock(state,type) {
   return item;
 }
 
+test('only a higher installed armor capacity refills the hull, including reinstallation',()=>{
+  const state=G.createGame(42);
+  state.items=[];
+  const armor=stock(state,'armor'),same=stock(state,'armor'),stronger=stock(state,'armor');
+  stronger.affixes={capacity:.5};
+  state.hull=70;
+  assert.ok(G.placeItem(state,armor.id,1,1).ok);
+  assert.equal(state.hull,165);
+  state.hull=85;
+  assert.ok(G.placeItem(state,armor.id,2,1,1).ok);
+  assert.equal(state.hull,85);
+  assert.ok(G.dropEquipment(state,same.id,2,1,1).ok);
+  assert.equal(state.hull,85);
+  assert.equal(G.dropEquipment(state,stronger.id,0,0).ok,false);
+  assert.equal(state.hull,85);
+  assert.ok(G.dropEquipment(state,stronger.id,2,1,1).ok);
+  assert.equal(state.hull,174);
+  assert.ok(G.dropEquipment(state,armor.id,2,1,1).ok);
+  assert.equal(state.hull,165);
+  state.hull=50;
+  assert.ok(G.toCargo(state,armor.id).ok);
+  assert.equal(state.hull,50);
+  assert.ok(G.dropEquipment(state,armor.id,2,1,1).ok);
+  assert.equal(state.hull,165);
+});
+
 test('a smaller cargo module replaces one installed item on the selected ship only',()=>{
   const state=G.createGame(42);
   state.credits=20000;state.scrap=500;state.fleet.parts.guardian=10;
@@ -102,7 +128,7 @@ test('the starting beam and cannon exchange positions, keeping both weapon bindi
 
 test('a partly overlapping move swaps into the free origin even if the hold is full',()=>{
   const state=G.createGame(42);
-  const beam=createOwnedItem(state,'beam',3,1),old=createOwnedItem(state,'prism',3,4);
+  const beam=createOwnedItem(state,'beam_uv',3,1),old=createOwnedItem(state,'prism',3,4);
   const filler=Object.assign(createOwnedItem(state,'prism'),{cargoX:0,cargoY:0});
   state.cargo={width:1,height:1};
   state.items=[beam,old,filler];
@@ -114,7 +140,7 @@ test('a partly overlapping move swaps into the free origin even if the hold is f
 
 test('an occupied return footprint falls back to cargo, or rejects the whole move if cargo is full',()=>{
   const state=G.createGame(42);
-  const beam=createOwnedItem(state,'beam',3,0),old=createOwnedItem(state,'thruster',3,3);
+  const beam=createOwnedItem(state,'beam_uv',3,0),old=createOwnedItem(state,'thruster',3,3);
   // The old footprint would fit at (3,0) in an empty bay, but the new beam still uses (3,1).
   state.cargo={width:2,height:2};
   state.items=[beam,old,Object.assign(createOwnedItem(state,'prism'),{cargoX:0,cargoY:0})];
@@ -162,11 +188,11 @@ test('an exchange on a second ship keeps both modules aboard and leaves the flag
 
 test('drag replacement rejects two targets, broken geometry and active combat',()=>{
   const state=G.createGame(42);
-  const incoming=stock(state,'beam'),small=stock(state,'prism');
+  const incoming=stock(state,'beam_uv'),small=stock(state,'prism');
   const before=structuredClone(state);
   assert.equal(G.replacementPlan(state,incoming,4,2,1).ok,false);
   assert.match(G.dropEquipment(state,incoming.id,4,2,1).message,/一件/);
-  assert.match(G.dropEquipment(state,incoming.id,4,4).message,/可用舱格/);
+  assert.match(G.dropEquipment(state,incoming.id,4,3).message,/可用舱格/);
   assert.deepEqual(state,before);
   state.encounter={phase:'combat'};
   assert.match(G.dropEquipment(state,small.id,4,2).message,/战斗期间/);

@@ -12,7 +12,7 @@ const EQUIPMENT_SUPPLIERS = [
   {id:'orin',name:'奥林·凯',portrait:'vendor',accent:'#8bbfd3',bio:'熟悉每条补给航线，总会备好实用的武装与能源模块。',
     greeting:'刚好赶上交班。我还有几分钟，先把两边的货单对一下？',
     rumor:'前一班的人拿电池给咖啡机供电，忘了拔。那台机器现在比我的小艇还耐跑。'},
-  {id:'naia',name:'奈雅·沃斯',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，白、绿、蓝色模块明码标价。',
+  {id:'naia',name:'奈雅·沃斯',portrait:'vendor',accent:'#8bbfd3',bio:'替往来船员采购可靠舰装，常备型号和新到散件明码标价。',
     greeting:'合作社收到你的靠泊申请了。要是仓里有用不上的东西，连同清单一起发来吧。',
     rumor:'最近跑货的船长都来打听回程货。空着半个货仓跑回去，连食堂的老钟都替他们心疼。'},
 ];
@@ -28,10 +28,23 @@ const COMMODITY_SUPPLIERS = [
 
 // Retain the original equipment supplier's identity, wallet and refresh clock.
 const STATION_SHOPS = {
-  standard: { suffix:'', role:'装备商', stockLabel:'常规舰装 · 白 / 绿 / 蓝', profiles:EQUIPMENT_SUPPLIERS },
+  standard: { suffix:'', role:'装备商', stockLabel:'常备舰装与轮换型号', profiles:EQUIPMENT_SUPPLIERS },
   commodity: { suffix:'-goods', role:'货物商', stockLabel:'本地特产 · 批量供货', profiles:COMMODITY_SUPPLIERS },
 };
 const SHOP_RULES = Object.keys(STATION_SHOPS);
+
+// The advertised specialty drives both the model mix and the chance of
+// finding a relevant native affix. Other stock can come from any discipline.
+export const ADVENTURER_STOCK = {
+  ilan: { label:'通用舰装与增效挂件', families:['scanner','prism','capacitor','repairbot'], fittings:true, preferred:['rate','efficiency','sync','chargePower','swingRate','flight','bank','scanDamage','focus','supply','repair'] },
+  rook: { label:'紧凑舰装与拆船件', compact:true, preferred:['efficiency','output'] },
+  seph: { label:'波动炮与战术脉冲', types:['wave_lance','wave_arc','wave_fan'], families:['emp'], preferred:['range','power','charge'] },
+  aga:  { label:'持续供能与护盾', families:['reactor','shield','pointdefense'], preferred:['efficiency','guard','crossGuard','output'] },
+  talo: { label:'导航与机动设备', families:['thruster','booster','ai_basic','ai_tactical','ai_advanced'], preferred:['thrust','velocity','escape'] },
+  vel:  { label:'重炮与穿甲武器', types:['magnetic','torpedo'], families:['railgun'], preferred:['power','pierce','blast'] },
+  mira: { label:'光束炮与储能设备', families:['beam','battery','capacitor'], preferred:['power','capacity','range'] },
+  ulo:  { label:'装甲与大型储能', families:['armor','battery'], preferred:['capacity','guard','crossGuard'] },
+};
 
 const ADVENTURERS = [
   {id:'ilan',name:'伊岚',role:'巡航商人',portrait:'pilot',accent:'#d7b47b',bio:'载着沿途收来的舰装，打算在下次跃迁前腾出货仓。',
@@ -108,7 +121,7 @@ function projectNpc(state,npc,node){
   const profiles=shop?.profiles||ADVENTURERS,profile=profiles.find(p=>p.id===npc.profileId)||profiles[0];
   const greeting=node.type==='station'?profile.greeting:profile.wildGreeting||profile.greeting;
   return {...profile,greeting,id:npc.id,name:npc.name,profileId:npc.profileId,kind:npc.kind,role:shop?.role||profile.role,
-    stockRule:shop?npc.stockRule:'adventurer',stockLabel:shop?.stockLabel||'远航货源 · 偶见紫色 / 极少橙色',
+    stockRule:shop?npc.stockRule:'adventurer',stockLabel:shop?.stockLabel||ADVENTURER_STOCK[profile.id].label,
     scene:node.type==='station'?'station':'wild',locationId:node.id,locationName:node.name,availableDay:state.day,
     credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(state.npcs.steps-npc.lastRefreshStep))};
 }

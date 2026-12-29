@@ -51,8 +51,8 @@ test('eight distinct bay outlines have equal usable area across all 32 hull and 
 
 test('each hull gets its own working armament, power and storage on a new voyage',()=>{
   const armaments={
-    spinal:['beam','cannon'],assault:['railgun','cannon'],interceptor:['cannon','missile'],
-    guardian:['beam','drone'],carrier:['drone','drone'],arsenal:['missile','missile','cannon'],
+    spinal:['beam','cannon'],assault:['magnetic','cannon'],interceptor:['cannon','missile'],
+    guardian:['beam','drone_pair'],carrier:['drone_pair','drone_pair'],arsenal:['missile','missile','cannon'],
     phase:['beam','missile'],energy:['beam','beam'],
   };
   const installed=state=>state.items.filter(i=>i.x!==null);
@@ -63,8 +63,10 @@ test('each hull gets its own working armament, power and storage on a new voyage
     const stats=computeStats(state);
     assert.deepEqual(stats.weapons.map(w=>w.type),armaments[hullType]);
     assert.ok(stats.weapons.every(w=>w.mode==='auto' && w.damage>0));
-    assert.ok(stats.energy>=100 && stats.regen>=4 && stats.fireEnergyPerSecond>stats.regen);
-    assert.ok(stats.energy/(stats.fireEnergyPerSecond-stats.regen)>24,hullType+' has enough opening endurance');
+    assert.ok(stats.energy>=88 && stats.regen>=5);
+    assert.equal(stats.systemEnergyPerSecond,['interceptor','carrier'].includes(hullType)?.62:.5);
+    assert.ok(stats.totalEnergyPerSecond>stats.regen);
+    assert.ok(stats.energy/(stats.totalEnergyPerSecond-stats.regen)>38,hullType+' has enough opening endurance at full thrust');
     assert.ok(stats.shield>=84 && stats.speed>=4.7 && stats.aiLevel>=2);
     for(const beam of stats.weapons.filter(w=>w.type==='beam')){
       assert.ok(stats.synergies.some(s=>s.targetId===beam.id && s.stat==='beam'));
