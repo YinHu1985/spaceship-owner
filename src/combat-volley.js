@@ -25,6 +25,7 @@ export function validAttachments(w) {
     !Number.isInteger(w.clusterCount)||w.clusterCount<2||w.clusterCount>7||
     !angle(w.clusterAngle)||!Number.isFinite(w.splitRange)||w.splitRange<=0))return false;
   if(w.swingAngle!==undefined&&(!angle(w.swingAngle)||w.projectilePattern==='ripple'||w.attackType==='missile'))return false;
+  if(w.servoAngle!==undefined&&(!angle(w.servoAngle)||w.swingAngle||w.projectilePattern==='ripple'||w.attackType==='missile'))return false;
   if(w.chargeTime!==undefined&&(!Number.isFinite(w.chargeTime)||w.chargeTime<0))return false;
   for(const key of ['range','projectileSpeed','armingDistance','sideDistance']){
     if(w[key]!==undefined&&(!Number.isFinite(w[key])||w[key]<0))return false;

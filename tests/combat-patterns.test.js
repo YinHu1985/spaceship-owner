@@ -27,7 +27,7 @@ const friendly = simulation => simulation.frame().bullets.filter(projectile => p
 const shots = events => events.filter(event => event.type === 'sound' && event.sound.type === 'weapon');
 
 test('every catalog modifier produces a live firing profile accepted by the simulation', () => {
-  const models = { missile_side:'missile', beam_charge:'beam', swing_mount:'shotgun', linked_fire:'cannon', drone_autonomy:'drone' };
+  const models = { missile_side:'missile', beam_charge:'beam', swing_mount:'shotgun', servo_mount:'beam_x', linked_fire:'cannon', drone_autonomy:'drone' };
   for(const [type,definition]of Object.entries(CATALOG).filter(([,definition])=>definition.weaponModifier)) {
     const model=models[definition.weaponModifier.kind],maxX=Math.max(...CATALOG[model].shape.map(([x])=>x));
     const state={ship:{upgrades:{}},items:[{id:'weapon',type:model,x:0,y:0,rotation:0,mode:'manual'},

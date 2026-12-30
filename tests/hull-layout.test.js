@@ -65,8 +65,11 @@ test('each hull gets its own working armament, power and storage on a new voyage
     assert.ok(stats.weapons.every(w=>w.mode==='auto' && w.damage>0));
     assert.ok(stats.energy>=88 && stats.regen>=5);
     assert.equal(stats.systemEnergyPerSecond,['interceptor','carrier'].includes(hullType)?.62:.5);
-    assert.ok(stats.totalEnergyPerSecond>stats.regen);
-    assert.ok(stats.energy/(stats.totalEnergyPerSecond-stats.regen)>38,hullType+' has enough opening endurance at full thrust');
+    if(hullType==='energy')assert.ok(stats.totalEnergyPerSecond<=stats.regen);
+    else{
+      assert.ok(stats.totalEnergyPerSecond>stats.regen);
+      assert.ok(stats.energy/(stats.totalEnergyPerSecond-stats.regen)>38,hullType+' has enough opening endurance at full thrust');
+    }
     assert.ok(stats.shield>=84 && stats.speed>=4.7 && stats.aiLevel>=2);
     for(const beam of stats.weapons.filter(w=>w.type==='beam')){
       assert.ok(stats.synergies.some(s=>s.targetId===beam.id && s.stat==='beam'));

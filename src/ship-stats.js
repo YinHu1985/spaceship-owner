@@ -157,6 +157,9 @@ export function computeStats(state) {
   for(const key of Object.keys(weights))weighted[key]=0;
   for(const entry of installed){
     if(entry.def.mode==='off')continue;
+    // Apply the hull bonus after adjacency, only to actual reactors. Auxiliary
+    // generators on batteries, engines and repair modules keep their own rate.
+    if(stats.hullType==='energy'&&entry.def.family==='reactor')stats.regen+=entry.stats.regen*.25;
     if(entry.def.family==='pointdefense'){
       const {antiAir,interceptPower,interceptRange,interceptEnergyCost}=entry.stats;
       stats.pointDefenses.push({id:entry.item.id,type:entry.item.type,antiAir,interceptPower,interceptRange,interceptEnergyCost});

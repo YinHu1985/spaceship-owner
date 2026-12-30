@@ -157,7 +157,6 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     }
   }
   function drawSustainedFire({player,ability,weapons},tick) {
-    if(ability?.type==='phase'&&ability.active)return;
     for(const w of weapons)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>=tick&&w.activeUntil>0){
       const charging=ability?.charging&&(w.id==='hull-spinal'||w.id?.endsWith('/hull-spinal'));
       drawAxialBeam(ctx,player,w.width,charging);
@@ -167,7 +166,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const hit=id==='player'?flash>0:elapsed-player.hitAt<.08;
     for(const drone of drones||[])drawPilotDrone(ctx,drone,paint,elapsed,quality,false,stage);
     drawPilot(ctx,player,paint,{ability,elapsed,quality,maxShield,hit,stage});
-    if(!(ability?.type==='phase'&&ability.active))drawChargedGuns(ctx,player,weapons);
+    drawChargedGuns(ctx,player,weapons);
     if(defenses.has(id))drawDefensePulse(ctx,defenses.get(id),player,quality);
   }
   function drawEnemy(e, elapsed) {
@@ -238,10 +237,16 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     ctx.save();
     if (shake > 0 && quality) ctx.translate(Math.sin(elapsed * 117) * shake * .5, Math.cos(elapsed * 91) * shake * .5);
-    drawBattleEnvironment(ctx, environment, elapsed, { width: W, height: H, quality, stars });
+    const worldTime=frame.worldElapsed??elapsed;
+    drawBattleEnvironment(ctx, environment, worldTime, { width: W, height: H, quality, stars });
+    const slowing=a=>a?.type==='interceptor'&&a.active;
+    if(slowing(frame.ability)||escorts.some(e=>!e.disabled&&slowing(e.ability))||slowing(frame.arena?.ability)){
+      ctx.fillStyle=slowing(frame.arena?.ability)?'#ff6c4610':'#477eff19';
+      ctx.fillRect(0,0,W,H);
+    }
     if(frame.arena)drawArenaCourt(ctx,frame.arena);
     for (const wreck of surfaceWrecks) {
-      const patch = getSurfacePatch(environment, wreck.patchIndex, elapsed), x = patch.x + wreck.x, y = patch.y + wreck.y;
+      const patch = getSurfacePatch(environment, wreck.patchIndex, worldTime), x = patch.x + wreck.x, y = patch.y + wreck.y;
       if (y < -40 || y > H + 40) continue;
       ctx.fillStyle = '#0b1118a0'; ctx.beginPath(); ctx.ellipse(x, y, 30, 20, .3, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#343b3c'; ctx.fillRect(x - 14, y - 9, 18, 14); ctx.fillRect(x + 7, y - 3, 9, 11);
@@ -378,7 +383,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if(escorts.length)drawFlagshipMark(ctx,player,viewport.markSize);
     ctx.strokeStyle='#9effe2';ctx.lineWidth=1.2;
     ctx.beginPath();ctx.arc(player.x,player.y,3.5,0,Math.PI*2);ctx.stroke();
-    if(frame.arena&&!frame.ability?.precision)drawArenaHitArea(ctx,player);
+    if(frame.arena&&frame.ability?.type!=='interceptor')drawArenaHitArea(ctx,player);
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
@@ -392,7 +397,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality,viewport.ink,stage);
     }
     if(enemies.some(e=>e.survival&&!e.dead))drawHitPoint(ctx,player,simTick);
-    else if(frame.ability?.precision)drawHitPoint(ctx,player,simTick,true);
+    else if(frame.ability?.type==='interceptor')drawHitPoint(ctx,player,simTick,true);
     const poweredAuto=weaponStates.filter(w=>w.mode==='auto'&&w.damage>0&&w.energyCost>0);
     const cheapest=Math.min(...poweredAuto.map(w=>w.energyCost));
     if (poweredAuto.length&&(frame.weaponEnergy??player.energy)+1e-9<cheapest) {

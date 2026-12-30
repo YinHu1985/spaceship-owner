@@ -212,10 +212,11 @@ export function createBattleController({
     control.classList.toggle('ready',canUse);
     control.classList.toggle('engaged',active);
     const label=data.paused?'暂停':ability.charging?'蓄力中':
-      type==='interceptor'?(ability.precision?'精密 · 低速':'高速'):
+      type==='phase'&&active?'投影 '+ability.projections.length+' · 余 '+ability.charges:
+      type==='interceptor'&&ability.grazeFlash?'擦弹 ×'+ability.grazes:
       active?'生效 '+ability.remaining.toFixed(1)+'s':
-      ability.exhausted?'供能减半':!canUse?(cooldownRemaining>0?cooldownRemaining.toFixed(1)+'s':ability.blockedReason):
-      type==='assault'?'储备 '+ability.charges+' / 2':type==='arsenal'?'储备 '+ability.reserve+' 发':'就绪';
+      !canUse?(cooldownRemaining>0?cooldownRemaining.toFixed(1)+'s':ability.blockedReason):
+      type==='assault'||type==='phase'?'储备 '+ability.charges+' / 2':type==='arsenal'?'储备 '+ability.reserve+' 发':'就绪';
     control.querySelector('.hotkey-state').textContent=label;
     control.querySelector('.hotkey-charge').style.width=(cooldown?100*(1-cooldownRemaining/cooldown):100)+'%';
    }

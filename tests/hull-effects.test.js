@@ -99,6 +99,22 @@ test('all active hull effects leave the frame and drawing stack intact at both q
   }
 });
 
+test('phase copies keep their own positions and the rival copies are mirrored once',()=>{
+  const sim=flight('phase','phase');
+  sim.activateAbility();sim.setControls({moveX:1});sim.step(30);
+  sim.activateAbility();sim.step(10);
+  const frame=sim.frame();
+  frame.arena.ability=structuredClone(frame.ability);
+  for(const quality of [true,false]){
+    const trace=render(frame,quality);
+    for(const copy of frame.ability.projections){
+      for(const y of [copy.y,H-copy.y]){
+        assert.ok(trace.some(([op,x,cy])=>op==='translate'&&x===copy.x&&cy===y));
+      }
+    }
+  }
+});
+
 test('charged muzzles follow offsets and both friendly and hostile split missiles keep a distinct sprite',()=>{
   const missile={id:'cluster',family:'missile',attackType:'missile',mode:'manual',damage:6,
     interval:1,energyCost:2,clusterCount:3,clusterAngle:1,splitRange:130};

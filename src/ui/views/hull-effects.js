@@ -57,12 +57,12 @@ function drawRush(ctx,ship,fromX,fromY,hostile,quality,scale=1) {
   ctx.restore();
 }
 
-function reactorRing(ctx,elapsed,hostile,exhausted,radius) {
-  ctx.strokeStyle=exhausted?'#b5a48988':hostile?'#ff8578':'#ffce72';ctx.lineWidth=exhausted?1.5:3;
-  const angle=elapsed*(exhausted?-1:3.7);
+function reactorRing(ctx,elapsed,hostile,radius) {
+  ctx.strokeStyle=hostile?'#ff8578':'#ffce72';ctx.lineWidth=3;
+  const angle=elapsed*3.7;
   for(let n=0;n<6;n++){
     const start=angle+n*TAU/6;
-    ctx.beginPath();ctx.arc(0,0,radius,start,start+(exhausted?.22:.68));ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,radius,start,start+.68);ctx.stroke();
   }
 }
 
@@ -72,25 +72,41 @@ export function drawCommanderWake(ctx,ship,quality) {
 
 export function drawCommanderReactor(ctx,elapsed) {
   ctx.save();ctx.translate(0,-4);
-  reactorRing(ctx,elapsed,true,false,19);
+  reactorRing(ctx,elapsed,true,19);
   ctx.restore();
 }
 
 // Local coordinates, nose up for either pilot. Cues sit outside the central
 // hit marker, behind incoming fire. No trails or timers persist across frames.
 function drawAura(ctx,ability,elapsed,hostile) {
-  const {type,exhausted}=ability;
+  const {type}=ability;
   const tint=hostile?'#ff9680':'#9dfff3';
-  if(type==='phase'){
-    const offset=3*Math.sin(elapsed*9);
-    ctx.strokeStyle=hostile?'#ff93cd':'#cab1ff';ctx.lineWidth=2;
-    for(const side of sides){
-      ctx.beginPath();ctx.ellipse(side*offset,0,42,46,0,side<0?2.2:-.94,side<0?4.08:.94);ctx.stroke();
+  if(type==='guardian'){
+    ctx.fillStyle=hostile?'#ff8f4829':'#ffda7029';
+    ctx.strokeStyle=hostile?'#ff9872':'#ffe590';ctx.lineWidth=3;
+    ctx.beginPath();
+    for(let i=0;i<6;i++){
+      const a=i*TAU/6;
+      ctx.lineTo(52*Math.cos(a),52*Math.sin(a));
     }
+    ctx.closePath();ctx.stroke();ctx.fill();
+    ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,45,-TAU/4,TAU*(ability.remaining/4-.25));ctx.stroke();
+    return;
+  }
+  if(type==='interceptor'){
+    ctx.strokeStyle=hostile?'#ffa585':'#7ceaff';ctx.lineWidth=2;
+    for(let n=0;n<12;n++){
+      const a=n*TAU/12;
+      const r=n%3?41:37;
+      ctx.beginPath();ctx.moveTo(r*Math.cos(a),r*Math.sin(a));ctx.lineTo(44*Math.cos(a),44*Math.sin(a));ctx.stroke();
+    }
+    ctx.lineWidth=3;
+    ctx.beginPath();ctx.arc(0,0,48,-TAU/4,TAU*(ability.remaining/3-.25));ctx.stroke();
     return;
   }
   if(type==='energy'){
-    reactorRing(ctx,elapsed,hostile,exhausted,40);
+    reactorRing(ctx,elapsed,hostile,40);
     return;
   }
   if(type==='arsenal'){
@@ -146,22 +162,42 @@ export function drawAxialBeam(ctx,ship,width,charging,hostile=false) {
 
 export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=false,hit=false,maxShield=ship.maxShield,stage}) {
   const active=ability?.active;
-  const shifted=ability?.type==='phase'&&active;
   ctx.save();
+  for(const copy of ability?.projections||[]){
+    const body={...copy,y:hostile?H-copy.y:copy.y};
+    ctx.save();ctx.translate(body.x,body.y);
+    if(hostile)ctx.rotate(Math.PI);
+    const fade=Math.min(1,copy.remaining*4);
+    ctx.globalAlpha=.52*fade;
+    if(stage)stage.pilot(ctx,body,{...appearance,id:(appearance.id??'leader')+'/'+copy.id},hostile,.35);
+    else drawPlayerShip(ctx,appearance,{detail:quality,thrust:.35});
+    ctx.globalAlpha=.9*fade;
+    ctx.strokeStyle=hostile?'#ff91ba':'#c2abff';ctx.lineWidth=2.5;
+    ctx.beginPath();ctx.arc(0,0,42,-TAU/4,TAU*(copy.remaining/4-.25));ctx.stroke();
+    ctx.lineWidth=1.5;
+    const sweep=60*((elapsed*1.4)%1)-30;
+    ctx.beginPath();ctx.moveTo(-28,sweep);ctx.lineTo(28,sweep);ctx.stroke();
+    ctx.restore();
+  }
   if(ability?.dash){
-    const {dash}=ability;
-    const fromY=active?dash.y:dash.toY;
-    drawRush(ctx,ship,active?dash.x:dash.toX,hostile?H-fromY:fromY,hostile,quality);
+    const {dash,returning}=ability;
+    const fromY=returning?dash.toY:dash.y;
+    drawRush(ctx,ship,returning?dash.toX:dash.x,hostile?H-fromY:fromY,hostile,quality);
   }
   if(ability?.panels?.length)drawPanels(ctx,ability,hostile,quality);
   ctx.translate(ship.x,ship.y);
   if(hostile)ctx.rotate(Math.PI);
-  if(active||ability?.exhausted)drawAura(ctx,ability,elapsed,hostile);
-  ctx.globalAlpha=shifted?.36:hit?.7:1;
+  if(active)drawAura(ctx,ability,elapsed,hostile);
+  if(ability?.grazeFlash){
+    ctx.globalAlpha=ability.grazeFlash;
+    ctx.strokeStyle=hostile?'#ffb687':'#83fff1';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,0,55-25*ability.grazeFlash,0,TAU);ctx.stroke();
+  }
+  ctx.globalAlpha=hit?.7:1;
   const thrust=ability?.dashing?1.5:.85+Math.sin(elapsed*38)*.15;
   if(stage)stage.pilot(ctx,ship,appearance,hostile,thrust);
   else drawPlayerShip(ctx,appearance,{detail:quality,thrust});
-  if(ship.shield>0&&!shifted){
+  if(ship.shield>0){
     ctx.globalAlpha=hostile?.56:.1+ship.shield/Math.max(1,maxShield)*.25;
     ctx.strokeStyle=hostile?'#88eaff':'#83f1eb';ctx.lineWidth=hostile?1.6:1.1;
     ctx.beginPath();ctx.ellipse(0,-5,42,54,0,0,TAU);ctx.stroke();

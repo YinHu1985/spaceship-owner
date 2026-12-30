@@ -1089,7 +1089,7 @@ test('registration keeps the chosen flagship and fleet browsing never replaces i
   assert.match(html(),/旗舰<span> · 突击舰/);
   const saves=services.calls.saves;
   browser.click('fleet-offer',{hullType:'guardian'});
-  assert.match(html(),/定向防御/);
+  assert.match(html(),/绝对防御/);
   assert.match(html(),/data-action="fleet-buy"[^>]*disabled/);
   browser.click('fleet');
   assert.match(html(),/data-hull-model="assault"/);

@@ -131,11 +131,12 @@ const testRoster = [
   },
   {
     hullType:'phase', color:'violet', name:'残影', style:'相位重炮',
-    description:'借助相位转移规避齐射，以双联重炮、榴弹炮和磁轨炮反击。',
+    description:'相位投影吸引火力，伺服炮架让榴弹炮和磁轨炮在侧翼保持瞄准。',
     layout:[
       ['magnetic',2,0], ['howitzer',3,0], ['dual_heavy',0,1,1], ['armor_ceramic',5,1],
       ['shield_phase',7,2], ['battery',1,3], ['reactor_fusion',2,4], ['thruster',5,4],
-      ['pointdefense',0,4,2], ['ai_tactical',3,2,1], ['reactor_cell',5,3,1], ['armor_mirror',0,6,1],
+      ['pointdefense',0,4,2], ['ai_tactical',2,7,1], ['reactor_cell',5,3,1], ['armor_mirror',0,6,1],
+      ['servo_mount',3,2,1],
     ],
   },
   {

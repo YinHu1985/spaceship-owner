@@ -85,6 +85,7 @@ function fittingRows(m){
   switch(m.kind){
     case 'beam_charge':return [cost('预热时间',m.chargeTime,seconds(m.chargeTime)),row('单发伤害',m.damageMultiplier,multiplier(m.damageMultiplier)),cost('射击间隔',m.intervalMultiplier,multiplier(m.intervalMultiplier)),cost('每轮耗能',m.energyMultiplier,multiplier(m.energyMultiplier))];
     case 'swing_mount':return [row('往复扫射',m.swingAngle,'±'+degrees(m.swingAngle))];
+    case 'servo_mount':return [row('自动瞄准',m.servoAngle,'±'+degrees(m.servoAngle))];
     case 'linked_fire':return [row('剩余冷却',m.linkBoost,'−'+percent(m.linkBoost))];
     case 'drone_autonomy':return [row('自主寻敌',m.droneSeekRadius),cost('每轮耗能',m.energyMultiplier,'+'+percent(m.energyMultiplier-1))];
     case 'missile_side':return [cost('侧飞距离',m.sideDistance),cost('每轮耗能',m.energyMultiplier,multiplier(m.energyMultiplier))];
@@ -95,7 +96,7 @@ function fittingRows(m){
 function primary(d,baseKeys){
   if(d.weapon)return weaponRows(d);
   if(d.weaponModifier){
-    const note=({linked_fire:'同组每门武器每轮限一次，仍须耗电',missile_side:'侧飞后转向包抄',drone_autonomy:'离舰索敌，无目标时返航'})[d.weaponModifier.kind];
+    const note=({linked_fire:'同组每门武器每轮限一次，仍须耗电',missile_side:'侧飞后转向包抄',drone_autonomy:'离舰索敌，无目标时返航',servo_mount:'瞄准最近目标的当前位置，整轮保持方向，散射随中线转动'})[d.weaponModifier.kind];
     return {rows:fittingRows(d.weaponModifier),note};
   }
   // Rolled-only effects (e.g. cross-guards on plain armor) stay in the affix list.

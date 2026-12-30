@@ -118,15 +118,15 @@ test('adjacency uses rolled output, supply and capacity without multiplying qual
   assert.ok(validateState(state));
 });
 
-test('station shops stock nineteen staples and four rotating models with independently rolled grades up to blue', () => {
+test('station shops stock twenty staples and four rotating models with independently rolled grades up to blue', () => {
   const beams = new Set(), variants = new Set();
   for (let seed = 0; seed < 40; seed++) {
     const state = createGame(seed), npc = getCommercialNpcs(state).find(n => n.stockRule === 'standard');
     const offers = getShop(state,npc.id),stock = offers.filter(i => !CATALOG[i.type].cargoOnly);
-    assert.equal(stock.length,23);
-    assert.equal(new Set(stock.map(i => i.type)).size, 23);
+    assert.equal(stock.length,24);
+    assert.equal(new Set(stock.map(i => i.type)).size, 24);
     assert.ok(stock.every(i => equipmentPool.includes(i.type) && RARITIES[resolveItem(i).rarity].order <= 2));
-    for (const type of ['beam','cannon','thruster','shield','battery','reactor','armor','ai_basic','ai_tactical','emp','missile','drone','scanner','prism','swing_mount','linked_fire','missile_side','beam_charge','drone_autonomy']) {
+    for (const type of ['beam','cannon','thruster','shield','battery','reactor','armor','ai_basic','ai_tactical','emp','missile','drone','scanner','prism','swing_mount','servo_mount','linked_fire','missile_side','beam_charge','drone_autonomy']) {
       assert.ok(stock.some(i => i.type === type), type);
     }
     beams.add(JSON.stringify(stock.find(i => i.type === 'beam').affixes));

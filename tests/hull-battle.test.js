@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { createHullController } from '../src/combat-hulls.js';
 import { COMBAT_HEIGHT, COMBAT_STEP } from '../src/combat-world.js';
 import { ARENA_DAMAGE_SCALE, ARENA_HIT_RADIUS } from '../src/arena-combat.js';
 import { HULL_TYPES } from '../src/hull-types.js';
@@ -54,7 +55,7 @@ test('hull abilities are available without a binding and cannot be replaced or r
     assert.ok(sim.updateLoadout(initial).ok);
     assert.deepEqual(sim.snapshot().ability,frozen.ability,type);
     sim.resume();
-    if(type!=='interceptor')assert.equal(sim.activateAbility().ok,false,type);
+    assert.equal(sim.activateAbility().ok,type==='phase',type);
     sim.destroy();
     assert.equal(sim.activateAbility().ok,false,type);
   }
@@ -81,8 +82,9 @@ test('spinal fire waits for charge, follows the hull and produces twenty distinc
   assert.equal(sim.snapshot().ability.canUse,true);
 });
 
-test('a field assault reaches its advertised endpoint and its two charges recharge consecutively',()=>{
+test('field assault returns to its starting point and recharges both charges consecutively',()=>{
   const sim=flight('assault');
+  const start=sim.snapshot().player;
   sim.setControls({moveX:-1});
   assert.ok(sim.activateAbility().ok);
   const initial=sim.snapshot().ability;
@@ -93,15 +95,59 @@ test('a field assault reaches its advertised endpoint and its two charges rechar
   assert.notEqual(toX,9999);
   sim.step(ticks(.35));
   assert.deepEqual(sim.snapshot().player,{x:toX,y:toY});
+  assert.equal(toX,start.x-340);
+  assert.equal(sim.snapshot().ability.returning,true);
+  assert.equal(sim.activateAbility().ok,false);
   sim.setControls({});
-  assert.ok(sim.activateAbility().ok);
   sim.step(ticks(.35));
+  assert.deepEqual(sim.snapshot().player,start);
+  assert.equal(sim.snapshot().ability.dashing,false);
+  assert.ok(sim.activateAbility().ok);
+  sim.step(ticks(.7));
+  assert.deepEqual(sim.snapshot().player,start);
   assert.equal(sim.snapshot().ability.charges,0);
   assert.equal(sim.activateAbility().ok,false);
-  sim.step(ticks(8-.7));
+  sim.step(ticks(8-1.4));
   assert.equal(sim.snapshot().ability.charges,1);
   sim.step(ticks(8));
   assert.equal(sim.snapshot().ability.charges,2);
+});
+
+test('a dash intercepts projectiles, permits gunfire and prevents damage through the last return step',()=>{
+  // Activate just after the first enemy pulse so the next one lands exactly
+  // as the ship returns to its start point.
+  const sim=duel('assault',{speed:20000,weapons:[cannon]},{weapons:[cannon,{...pulse,interval:.7}]});
+  alignWithRival(sim,1);
+  const before=sim.snapshot();
+  assert.ok(before.hull<3000);
+  assert.ok(sim.activateAbility().ok);
+  sim.step(ticks(.7));
+  const after=sim.snapshot();
+  assert.deepEqual(after.player,before.player);
+  assert.equal(after.hull,before.hull);
+  assert.ok(after.intercepted>0);
+  assert.ok(after.shotsFired[0].shots>before.shotsFired[0].shots);
+  assert.equal(after.arena.shotsFired[1].shots,2);
+  sim.step(ticks(.7));
+  assert.ok(sim.snapshot().hull<after.hull);
+});
+
+test('fast projectiles crossing between dash samples are intercepted on both legs',()=>{
+  const player={x:322,y:960};
+  const ability=createHullController(stats('assault'),player,true,ARENA_DAMAGE_SCALE,'',()=>true);
+  ability.activate({direction:{x:0,y:-1},weapons:[],sound(){},telemetry:{recordVolley(){}}});
+  for(let tick=1;tick<=ticks(.7);tick++){
+    const y=player.y;
+    ability.update(tick,[]);
+    ability.moveDash();
+    // The projectile swaps ends with the hull; both endpoints miss it.
+    assert.ok(Math.abs(player.y-y)>ARENA_HIT_RADIUS+2);
+    assert.ok(ability.absorb({x:player.x,y,r:2},{...player}));
+    const offset=player.x+ARENA_HIT_RADIUS+3;
+    assert.equal(ability.absorb({x:offset,y,r:2},{x:offset,y:player.y}),false);
+  }
+  ability.update(ticks(.7)+1,[]);
+  assert.equal(ability.absorb({...player,r:2}),false);
 });
 
 test('arena assault crosses the midline, scales with fitted armor and thrust, hits once and returns',()=>{
@@ -124,35 +170,75 @@ test('arena assault crosses the midline, scales with fitted armor and thrust, hi
   assert.ok(strike(0,300)>base);
 });
 
-test('interceptor shrinks the real hit circle in both modes and precision flight trades speed for control',()=>{
-  const sim=flight('interceptor'),normal=flight('spinal');
+test('bullet time slows the encounter clock, never the interceptor or its guns',()=>{
+  const sim=flight('interceptor',{weapons:[cannon]}),normal=flight('spinal',{weapons:[cannon]});
   near(sim.frame().player.hitRadius,normal.frame().player.hitRadius*.7);
   near(duel('interceptor').frame().player.hitRadius,ARENA_HIT_RADIUS*.7);
   const start=sim.snapshot().player.x;
-  sim.setControls({moveX:1});sim.step(24);
-  const fast=sim.snapshot().player.x;
-  near(fast-start,120*.4*1.25);
   assert.ok(sim.activateAbility().ok);
-  assert.ok(sim.snapshot().ability.precision);
-  sim.step(24);
-  const slow=sim.snapshot().player.x;
-  assert.ok(slow>fast&&slow-fast<fast-start);
+  assert.equal(sim.activateAbility().ok,false);
+  sim.setControls({moveX:1});sim.step(60);normal.step(60);
+  near(sim.snapshot().player.x-start,120*1.25);
+  near(sim.frame().worldElapsed,.3);
+  assert.equal(sim.snapshot().enemyActivity.spawned,0);
+  assert.ok(normal.snapshot().enemyActivity.spawned>0);
+  assert.equal(sim.snapshot().shotsFired[0].shots,normal.snapshot().shotsFired[0].shots);
+  sim.step(120);
+  assert.equal(sim.snapshot().ability.active,false);
+  near(sim.frame().worldElapsed,.9);
+  near(sim.snapshot().ability.cooldownRemaining,15);
+  sim.step(60);
+  near(sim.frame().worldElapsed,1.9);
+});
+
+test('arena bullet time slows incoming rounds and cooldowns while both pilots can steer',()=>{
+  const sim=duel('interceptor',{weapons:[cannon]},{weapons:[cannon]});
+  sim.step(3);
+  const before=sim.frame();
   assert.ok(sim.activateAbility().ok);
-  sim.step(24);
-  near(sim.snapshot().player.x-slow,fast-start);
+  sim.setControls({moveX:-1});
+  sim.step(30);
+  const after=sim.frame();
+  for(const friendly of [false,true]){
+    const shot=f=>f.bullets.find(b=>b.friendly===friendly);
+    near(shot(after).y-shot(before).y,shot(before).vy*.5*(friendly?1:.3));
+  }
+  assert.notEqual(after.enemies[0].x,before.enemies[0].x);
+  near(before.player.x-after.player.x,120*.5*1.25);
+  assert.equal(sim.snapshot().arena.shotsFired[0].shots,1);
+  assert.equal(sim.snapshot().shotsFired[0].shots,3);
+});
+
+test('a near miss shaves a second once per projectile, excluding direct hits and distant shots',()=>{
+  const player={x:320,y:500};
+  for(const arena of [false,true]){
+    const ability=createHullController(stats('interceptor'),player,arena,1,'',()=>true);
+    ability.activate({weapons:[],sound(){}});
+    ability.update(60,[]);
+    const cy=arena?COMBAT_HEIGHT-player.y:player.y;
+    const shot={x:350,y:cy+3,r:4};
+    function pass(b){ability.graze(b,{x:b.x,y:cy-3},arena);}
+    pass(shot);pass(shot);pass({...shot,x:330});pass({...shot,x:380});
+    assert.equal(ability.status([]).grazes,1);
+    near(ability.status([]).cooldownRemaining,16);
+    assert.ok(ability.status([]).grazeFlash>0);
+    ability.update(ticks(17),[]);
+    assert.ok(ability.status([]).canUse);
+  }
 });
 
 test('guardian panels intercept a shot, remain broken across loadout refreshes and recover individually',()=>{
   const own=stats('guardian',{speed:20000});
   const sim=duel('guardian',own,{weapons:[{...cannon,interval:100,damage:120}]});
-  sim.setControls({target:{x:sim.frame().enemies[0].x,y:COMBAT_HEIGHT-120}});
-  assert.ok(sim.activateAbility().ok);
+  // Place the approaching shot on the orbit of the left panel.
+  sim.setControls({target:{x:sim.frame().enemies[0].x+30,y:COMBAT_HEIGHT-120}});
   for(let i=0;i<90&&!sim.snapshot().intercepted;i++)sim.step();
   const after=sim.snapshot();
   assert.equal(after.intercepted,1);
   assert.equal(after.incomingHits,0);
   assert.equal(after.hull,own.maxHull);
-  assert.ok(after.ability.panels.every(p=>p.y<after.player.y));
+  assert.ok(after.ability.panels.some(p=>p.y<after.player.y));
+  assert.ok(after.ability.panels.some(p=>p.y>after.player.y));
   const broken=after.ability.panels.find(p=>p.hp===0);
   assert.ok(broken);
   const side=broken.side;
@@ -166,6 +252,25 @@ test('guardian panels intercept a shot, remain broken across loadout refreshes a
   assert.equal(sim.snapshot().ability.panels[side].hp,0);
   sim.step();
   assert.ok(sim.snapshot().ability.panels.every(p=>p.hp===p.max));
+});
+
+test('guardian invulnerability allows maneuvering and firing for four seconds without moving its panels forward',()=>{
+  const sim=duel('guardian',{weapons:[cannon]},{weapons:[pulse]});
+  const start=sim.snapshot().player;
+  assert.ok(sim.activateAbility().ok);
+  sim.setControls({moveY:-1});
+  sim.step(ticks(4)-1);
+  const active=sim.snapshot();
+  assert.ok(active.player.y<start.y);
+  assert.ok(active.shotsFired[0].shots>1);
+  assert.ok(active.arena.shotsFired[0].shots>1);
+  assert.equal(active.hull,3000);
+  assert.ok(active.ability.panels.some(p=>p.y>active.player.y));
+  sim.step();
+  assert.equal(sim.snapshot().ability.active,false);
+  near(sim.snapshot().ability.cooldownRemaining,16);
+  sim.step();
+  near(sim.snapshot().hull,3000-pulse.damage*ARENA_DAMAGE_SCALE);
 });
 
 test('carrier sorties use real moving drone muzzles, and destroyed bays stay unavailable through toggles',()=>{
@@ -233,59 +338,151 @@ test('arsenal stores two shots per regular gun, spends energy and leaves its mai
   assert.equal(duel('arsenal',{energy:0,weapons:[gun]}).activateAbility().ok,false);
 });
 
-test('phase flight avoids incoming pulses but blocks both automatic and manual fire until it ends',()=>{
+test('two stationary projections fire independently, take no energy and recharge sequentially',()=>{
   const manual={...cannon,id:'manual',mode:'manual'};
-  const sim=duel('phase',{weapons:[cannon,manual]},{weapons:[pulse]});
+  const sim=duel('phase',{weapons:[cannon,manual,drone,{...pulse,mode:'off'}]},{weapons:[{...pulse,interval:100}]});
+  const start=sim.snapshot().player;
   assert.ok(sim.activateAbility().ok);
-  sim.step(ticks(1.5)-1);
-  assert.match(sim.manualFire(manual.id).message,/相位/);
-  assert.equal(sim.snapshot().hull,3000);
-  assert.equal(sim.snapshot().report.totals.shots,0);
-  assert.ok(sim.snapshot().arena.shotsFired[0].shots>0);
-  sim.step(2);
+  sim.setControls({moveX:1});
+  sim.step(30);
+  assert.ok(sim.activateAbility().ok);
+  assert.equal(sim.activateAbility().ok,false);
   assert.ok(sim.manualFire(manual.id).ok);
-  assert.equal(sim.snapshot().report.totals.shots,2);
-  near(sim.snapshot().hull,3000-pulse.damage*ARENA_DAMAGE_SCALE);
+  sim.step();
+  const snap=sim.snapshot(),[first,second]=snap.ability.projections;
+  near(first.x,start.x);near(second.x,start.x+60);
+  first.x=999;near(sim.frame().ability.projections[0].x,start.x);
+  assert.equal(snap.ability.charges,0);
+  assert.ok(snap.hull<3000,'the pilot is still vulnerable');
+  near(snap.energy,1000-snap.shotsFired[0].shots-1);
+  const echoes=snap.report.weapons.filter(w=>w.id.endsWith('/phase'));
+  assert.equal(echoes.length,2);
+  assert.ok(echoes.every(w=>w.energySpent===0&&w.shots===4));
+  assert.ok(sim.frame().bullets.some(b=>b.weaponId==='gun/phase'&&b.damage===6));
+  sim.step(ticks(4)-31);
+  assert.equal(sim.snapshot().ability.projections.length,1);
+  sim.step(ticks(.5));
+  assert.equal(sim.snapshot().ability.projections.length,0);
+  sim.step(ticks(12-4.5));
+  assert.equal(sim.snapshot().ability.charges,1);
+  sim.step(ticks(12));
+  assert.equal(sim.snapshot().ability.charges,2);
 });
 
-test('reactor overdrive boosts supply and cadence, followed by a real recovery period',()=>{
+test('a new phase copy draws an in-flight missile without becoming a damage target',()=>{
+  const missile={...salvo,projectileCount:1,interval:60};
+  const sim=duel('phase',{weapons:[{...missile,mode:'manual'}]},{weapons:[missile]});
+  sim.step(15);
+  const incoming=()=>sim.frame().bullets.find(b=>!b.friendly&&b.type==='missile');
+  assert.equal(incoming().targetId,1);
+  sim.activateAbility();
+  sim.setControls({moveX:-1});
+  sim.step(10);
+  const {ability,bullets,enemies}=sim.frame();
+  assert.equal(enemies.length,1);
+  assert.equal(incoming().targetId,ability.projections[0].id);
+  assert.ok(bullets.some(b=>b.friendly&&b.type==='missile'&&b.damage===salvo.damage/2));
+  near(sim.snapshot().energy,1000);
+  sim.step(180);
+  assert.equal(sim.snapshot().incomingHits,0);
+});
+
+test('a projectile can pass through a projection and hit the real ship behind it',()=>{
+  const sim=duel('phase',{speed:20000},{weapons:[{...cannon,interval:100,projectileSpeed:400}]});
+  const x=sim.frame().enemies[0].x;
+  sim.setControls({target:{x,y:600}});sim.step(2);
+  assert.ok(sim.activateAbility().ok);
+  sim.setControls({target:{x,y:900}});
+  sim.step(80);
+  assert.ok(sim.frame().bullets.some(b=>!b.friendly&&b.y>600));
+  assert.equal(sim.snapshot().incomingHits,0);
+  sim.step(40);
+  assert.equal(sim.snapshot().incomingHits,1);
+});
+
+test('a field projection draws the charging boss cannon but cannot redirect a locked beam',()=>{
+  const sim=createCombatSimulation({stats:stats('phase',{speed:300}),hull:3000,
+    encounter:{seed:42,difficulty:10,danger:5,finalBoss:true}});
+  sim.step(ticks(11.2));
+  assert.equal(sim.snapshot().boss.attackPhase,'charging');
+  const start=sim.snapshot().player;
+  sim.activateAbility();sim.setControls({moveX:1});sim.step(45);
+  sim.setControls({});
+  near(sim.snapshot().hazards[0].x,start.x);
+  assert.ok(sim.snapshot().player.x>start.x+200);
+  for(let i=0;i<180&&sim.snapshot().boss.attackPhase==='charging';i++)sim.step();
+  assert.equal(sim.snapshot().boss.attackPhase,'locked');
+  assert.ok(sim.activateAbility().ok);
+  sim.step(10);
+  near(sim.snapshot().hazards[0].x,start.x);
+});
+
+test('a targeted pulse locks the projection while its blast checks only real hulls',()=>{
+  const blast={...pulse,model:'emp_blast',range:1200,chargeTime:.8,radius:30,interval:20};
+  const sim=duel('phase',{speed:300},{weapons:[blast]});
+  const start=sim.snapshot().player;
+  sim.activateAbility();
+  sim.setControls({moveX:1});sim.step(3);
+  const lock=sim.frame().arena.fields.find(f=>f.kind==='lock');
+  near(lock.x,start.x);near(lock.y,start.y);
+  sim.step(55);
+  assert.equal(sim.snapshot().incomingHits,0);
+});
+
+test('energy hull boosts reactor output with adjacency and leaves auxiliary power unchanged',()=>{
+  const items=[
+    {id:'core',type:'reactor',x:0,y:0},
+    {id:'cell',type:'capacitor',x:0,y:2},
+    {id:'engine',type:'thruster_ion',x:3,y:1},
+  ];
+  const supply=hullType=>computeStats({ship:{hullType,upgrades:{}},items}).regen;
+  near(supply('energy'),4*1.25*1.25+.45);
+  near(supply('spinal'),4*1.25+.45);
+  items[0].mode='off';
+  near(supply('energy'),.45);
+});
+
+test('reactor overdrive boosts supply and cadence, then immediately returns to normal',()=>{
   const drain={...cannon,mode:'manual',interval:2,energyCost:1000};
   const sim=duel('energy',{weapons:[drain],regen:6});
   assert.ok(sim.activateAbility().ok);
   assert.ok(sim.manualFire(drain.id).ok);
-  near(sim.snapshot().weaponStatus[0].cooldownRemaining,1.4);
+  near(sim.snapshot().weaponStatus[0].cooldownRemaining,1.2);
   sim.step(ticks(5));
   near(sim.snapshot().energy,60);
   sim.step(ticks(1));
-  assert.equal(sim.snapshot().ability.exhausted,true);
+  assert.equal(sim.snapshot().ability.active,false);
+  near(sim.snapshot().ability.cooldownRemaining,14);
   const before=sim.snapshot().energy;
   sim.step(ticks(3));
-  near(sim.snapshot().energy-before,9);
-  sim.step(ticks(1));
-  assert.equal(sim.snapshot().ability.exhausted,false);
-  const restored=sim.snapshot().energy;
-  sim.step(ticks(1));
-  near(sim.snapshot().energy-restored,6);
+  near(sim.snapshot().energy-before,18);
 });
 
-// Precision flight is for threading dense unguided fire. A guided salvo
-// instead calls for full lateral speed, on either side of an arena duel.
+test('overdrive shortens drone and missile cycles alongside guns but leaves pulse cooldowns alone',()=>{
+  const sim=duel('energy',{weapons:[drone,salvo,cannon,pulse].map(w=>({...w,mode:'manual',interval:2}))});
+  assert.ok(sim.activateAbility().ok);
+  for(const w of [drone,salvo,cannon,pulse])assert.ok(sim.manualFire(w.id).ok);
+  const status=sim.snapshot().weaponStatus;
+  near(status[0].cooldownRemaining,1.2);
+  near(status[1].cooldownRemaining,1.2);
+  near(status[2].cooldownRemaining,1.2);
+  near(status[3].cooldownRemaining,2);
+});
+
 const abilityThreat=type=>type==='interceptor'?{...cannon,projectileCount:5,interval:.2}:salvo;
 
-test('the interceptor keeps full speed against a guided barrage on either side of the arena',()=>{
+test('the interceptor AI uses bullet time on guided salvos on either side of the arena',()=>{
   const pilot={hullType:'interceptor',speed:180,aiLevel:3,weapons:[cannon]};
   const attacker={weapons:[salvo]};
   for(const rival of [false,true]){
     const sim=rival?duel(undefined,attacker,pilot):duel('interceptor',pilot,attacker,{autopilot:true});
-    let approached=false;
-    for(let tick=0;tick<240;tick++){
+    let activated=false;
+    for(let tick=0;tick<360&&!activated;tick++){
       sim.step();
-      const frame=sim.frame(),ship=rival?frame.enemies[0]:frame.player;
-      if(!frame.bullets.some(b=>b.type==='missile'&&b.friendly===rival&&Math.hypot(b.x-ship.x,b.y-ship.y)<125))continue;
-      approached=true;
-      assert.equal((rival?frame.arena:frame).ability.precision,false);
+      const frame=sim.frame();
+      activated=(rival?frame.arena:frame).ability.active;
     }
-    assert.ok(approached);
+    assert.ok(activated);
   }
 });
 

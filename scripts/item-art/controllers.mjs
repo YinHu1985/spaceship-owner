@@ -83,6 +83,17 @@ export function controller(s,family,kit){
       rod(31,68,22,53,7,14,plate);
       socket(31,67,23,13,amber);
       break;
+    case 'servo_mount':
+      // Paired servo drives behind a four-point optical sight.
+      for(const d of [-1,1]){
+        const x=31+d*9;
+        rod(x,44,x,72,6,12,steel);
+        rod(x,57,x,69,7,13,winding);
+        socket(x,74,18,8,mint);
+      }
+      socket(31,42,21,17,cyan);
+      for(let i=0;i<4;i++)at(31,42,i*Math.PI/2,()=>box(0,-13,3,11,24,mint,.5,.4));
+      break;
     case 'linked_fire':
       for(const d of [-1,1]){
         rod(22,54+d*21,42,54,4.8,12,steel);

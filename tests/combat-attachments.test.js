@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { clusterFragments } from '../src/combat-attachments.js';
+import { createGunQueue, inFiringArc } from '../src/combat-ballistics.js';
 import { effectiveVolleyDamage } from '../src/combat-damage.js';
 import { ARENA_DAMAGE_SCALE } from '../src/arena-combat.js';
 import { computeStats } from '../src/ship-stats.js';
@@ -74,6 +75,74 @@ test('swing mounts sweep in both directions on simulation time, including the ce
     }
     near(simulation.snapshot().energy,1000-2*gun.energyCost);
   }
+});
+
+test('automatic servo fire uses the same diagonal for the range check and the actual shot',()=>{
+  const stats=profile(layout([['magnetic',2,2],['servo_mount',1,2]]));
+  const sim=simulate(stats);
+  sim.step();
+  const [shot]=shots(sim),{player,enemies:[target]}=sim.frame();
+  assert.ok(shot.vx>0);
+  near(Math.atan2(shot.vx,-shot.vy),Math.atan2(target.x-player.x,player.y-29-target.y));
+  near(sim.snapshot().energy,1000-stats.weapons[0].energyCost);
+});
+
+test('arena servo guns aim from distinct hull and projection positions and the rival targets the copy',()=>{
+  const stats=profile(layout([['magnetic',2,2],['servo_mount',1,2]]));
+  const sim=simulate({...stats,hullType:'phase'},stats);
+  assert.ok(sim.activateAbility().ok);
+  sim.setControls({moveX:1});
+  sim.step();
+  const {player,ability,enemies:[target],bullets}=sim.frame();
+  const [copy]=ability.projections;
+  const gun=bullets.find(b=>b.friendly&&b.damage===stats.weapons[0].damage);
+  const echo=bullets.find(b=>b.friendly&&b.damage===gun.damage/2);
+  const rival=bullets.find(b=>!b.friendly);
+  assert.ok(player.x>copy.x);
+  for(const [origin,shot] of [[player,gun],[copy,echo]]){
+    near(Math.atan2(shot.vx,-shot.vy),Math.atan2(target.x-origin.x,origin.y-29-target.y));
+  }
+  near(Math.atan2(rival.vx,rival.vy),Math.atan2(copy.x-target.x,copy.y-target.y-29));
+  near(sim.snapshot().energy,1000-stats.weapons[0].energyCost);
+});
+
+test('servo fire uses the nearest visible target inside ±30°, favors decoys and keeps a full fan',()=>{
+  const player={x:400,y:629},fired=[];
+  const queue=createGunQueue({player,counts:{reserved:0},canFitShots:()=>true,
+    bullet:shot=>fired.push(shot),telemetry:{recordProjectile(){}}});
+  const gun=type=>({...profile(layout([[type,2,2],['servo_mount',1,2]])).weapons[0],offset:0});
+  const target=(degrees,distance)=>({x:400+distance*Math.sin(degrees*Math.PI/180),
+    y:600-distance*Math.cos(degrees*Math.PI/180),hp:10,r:4});
+  const angle=shot=>Math.atan2(shot.vx,-shot.vy)*180/Math.PI;
+  const lone=gun('cannon');
+  const misses=[{...target(2,50),dead:true},target(-33,120),target(180,60),target(8,850)];
+  assert.equal(inFiringArc(lone,player,null,0,misses),false);
+  const valid=[...misses,target(-15,240),target(30,200)];
+  assert.equal(inFiringArc(lone,player,null,0,valid),true);
+  assert.ok(queue.start(gun('shotgun'),0,0,valid));
+  assert.equal(fired.length,5);
+  fired.forEach((shot,i)=>near(angle(shot),30+8*(i-2)));
+  const decoy={...target(-25,350),projection:true};
+  assert.ok(queue.start(gun('coil'),0,0,[...valid,decoy]));
+  decoy.x+=200;
+  queue.advance(20);
+  assert.equal(fired.length,8);
+  for(const shot of fired.slice(5))near(angle(shot),-25);
+  assert.ok(queue.start(lone,20,20/60,misses));
+  near(angle(fired.at(-1)),0);
+});
+
+test('a servo keeps twin beams parallel and aligns one real barrel with a small target',()=>{
+  const w={...profile(layout([['beam_twin',2,2],['servo_mount',1,2]])).weapons[0],offset:0};
+  const player={x:400,y:629},target={x:400,y:300,hp:10,r:5},fired=[];
+  const queue=createGunQueue({player,counts:{reserved:0},canFitShots:()=>true,
+    bullet:shot=>fired.push(shot),telemetry:{recordProjectile(){}}});
+  assert.ok(inFiringArc(w,player,null,0,[target]));
+  assert.ok(queue.start(w,0,0,[target]));
+  assert.equal(fired.length,2);
+  near(fired[1].x-fired[0].x,w.beamSpacing);
+  near(fired[1].vx,fired[0].vx);
+  near(fired[0].x+(target.y-fired[0].y)*fired[0].vx/fired[0].vy,target.x);
 });
 
 const clusterLayout=()=>layout([['cluster',2,2,'manual'],['missile_side',1,2]]);
@@ -197,7 +266,7 @@ test('the equipment catalog excludes legacy trajectory mounts and explains each 
   assert.ok(!items.some(([key])=>key==='siegebeam'));
   assert.ok(!items.some(([key])=>/^(kinetic_spread|beam_ripple|missile_salvo|missile_cluster)/.test(key)));
   for(const [family,pattern] of [['beam_charge',/2\.4/],['missile_side',/90/],
-    ['swing_mount',/24°/],['linked_fire',/15%/]]){
+    ['swing_mount',/24°/],['servo_mount',/30°/],['linked_fire',/15%/]]){
     const variants=items.filter(([,d])=>d.family===family);
     assert.deepEqual(variants.map(([key])=>key),[family]);
     const html=renderCatalogRows({ui,items:variants});

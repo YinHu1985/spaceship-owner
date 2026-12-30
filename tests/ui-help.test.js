@@ -52,7 +52,7 @@ test('hull help lists each ship ability and links back from the relevant screens
   for (const key of ['help','campaign','hangar','upgrade','battle','arena']) {
     assert.match(renderHelpContent(key), /data-topic="hulls"/);
   }
-  assert.match(renderHelpContent('battle'), /空格键.*舰型能力按钮.*截击舰.*低速/);
+  assert.match(renderHelpContent('battle'), /空格键.*舰型能力按钮.*截击舰.*子弹时间.*擦弹/);
   assert.match(renderHelpContent('battle'), /自动驾驶会根据敌情使用当前舰型的能力/);
   assert.match(renderHelpContent('arena'), /双方.*舰型能力.*双方都能越过中线.*突击舰冲撞后自动返回起点/);
 });
@@ -191,6 +191,7 @@ test('hangar and battle help explain new modifier interactions and the limits of
     assert.match(html, /同舰导弹分批发射.*0\.1 秒.*同一发射器每批最多发射 2 枚/);
     assert.match(html, /集束导弹.*母弹.*六枚实弹.*装甲削弱/);
     assert.match(html, /摆动炮架.*往复扫射/);
+    assert.match(html, /伺服炮架.*30°.*瞄准/);
     assert.match(html, /联动火控器.*两门.*自动炮.*冷却缩短/);
     assert.match(html, /自主作战控制器.*离舰索敌.*60%/);
     assert.doesNotMatch(html, /undefined|NaN/);

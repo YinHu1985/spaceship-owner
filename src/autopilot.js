@@ -10,6 +10,9 @@ import { isDrone, droneLane } from './combat-drones.js';
  */
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const length = (x, y) => Math.hypot(x, y);
+// Evasion ends exactly where the return-to-target movement clamp starts.
+// Even a two-unit gap lets some engine speeds oscillate through a locked beam.
+export const beamClearance = hazard => hazard.width / 2 + 32;
 const directions = [
   [1, 0], [-1, 0], [0, -1], [0, 1],
   [.7071067811865476, -.7071067811865476], [-.7071067811865476, -.7071067811865476],
@@ -213,7 +216,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   const target = selectTarget(level, player, enemies, stats, width, height, station);
   // A locked beam lane is a visible warning, not knowledge of future spawns.
   // Every pilot can leave it; modules retain their richer bullet planning.
-  const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>h.y-25&&Math.abs(player.x-h.x)<h.width/2+30);
+  const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>=h.y-25&&Math.abs(player.x-h.x)<beamClearance(h));
   if(lane){
     const left=lane.x-lane.width/2-48,right=lane.x+lane.width/2+48;
     const x=left<35?right:right>width-35?left:Math.abs(player.x-left)<=Math.abs(player.x-right)?left:right;

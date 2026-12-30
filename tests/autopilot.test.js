@@ -120,3 +120,12 @@ test('dense observations and border positions produce finite bounded goals', () 
     for (const point of plan.path) assert.ok(Number.isFinite(point.x) && Number.isFinite(point.y));
   }
 });
+
+test('a pilot 31 units outside a locked beam continues clearing it before re-aligning',()=>{
+  for(const phase of ['locked','firing'])for(const side of [-1,1]){
+    const player={...pilot,x:boss.x+side*(36+31)};
+    const hazards=[{phase,x:boss.x,y:boss.y,width:72}];
+    const plan=planAutopilot({...scene,player,hazards,level:3,bullets:[]});
+    assert.ok((plan.x-player.x)*side>0);
+  }
+});

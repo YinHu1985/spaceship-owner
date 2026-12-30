@@ -11,7 +11,7 @@ import { createGame, moveTo, completeBattle, autoArrangeCargo, collectLoot, vali
 import { moduleArt } from '../src/art.js';
 import { renderCargoGrid } from '../src/cargo-ui.js';
 
-const modifierFamilies=['missile_side','beam_charge','swing_mount','linked_fire','drone_autonomy'];
+const modifierFamilies=['missile_side','beam_charge','swing_mount','servo_mount','linked_fire','drone_autonomy'];
 const qualities=Object.keys(RARITIES).filter(key=>key!=='red');
 
 test('missile and wing drone profiles keep damage types and trajectories at every rolled quality', () => {

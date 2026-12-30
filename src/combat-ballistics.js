@@ -20,7 +20,32 @@ export function payload(w) {
   };
 }
 
-function barrels(weapon, player, wing, time) {
+const visible = e=>!e.dead&&!(e.hp<=0||e.y+e.r<0||e.x+e.r<0||e.x-e.r>W||e.y-e.r>H);
+
+// Both beams stay parallel. Select the nearest real muzzle so a narrow
+// target isn't permanently centred in the gap between the two beams.
+function servoAim(w, muzzles, targets){
+  let aim=0, nearest=Infinity, decoy=false;
+  const barrels=w.beamSpacing?muzzles.length:1;
+  for(const e of targets){
+    if(!visible(e)||decoy&&!e.projection)continue;
+    for(let i=0;i<barrels;i++){
+      const m=muzzles[i], dx=e.x-m.x, dy=m.y-e.y;
+      if(dy<=0)continue;
+      const angle=Math.atan2(dx,dy);
+      if(Math.abs(angle)>w.servoAngle+1e-9)continue;
+      const distance=Math.hypot(dx,dy);
+      if(distance>w.range+radius(e)+(w.triggerRadius||w.width/2||4))continue;
+      if(distance>=nearest&&(decoy||!e.projection))continue;
+      aim=angle;
+      nearest=distance;
+      decoy=!!e.projection;
+    }
+  }
+  return aim;
+}
+
+function barrels(weapon, player, wing, time, targets=[]) {
   const centre=swingOffset(weapon,time);
   const fromDrone=isDrone(weapon);
   const drones=fromDrone?wing.ready(weapon.id,time):[];
@@ -38,6 +63,10 @@ function barrels(weapon, player, wing, time) {
     const y=drone?drone.y+DRONE_MUZZLE_Y:player.y+(weapon.attackType==='missile'?4:-29);
     muzzles.push({x,y,angle,drone});
   }
+  if(weapon.servoAngle&&muzzles.length){
+    const aim=servoAim(weapon,muzzles,targets);
+    for(const m of muzzles)m.angle+=aim;
+  }
   return muzzles;
 }
 
@@ -45,9 +74,9 @@ function barrels(weapon, player, wing, time) {
  * reserve the battery. Manual fire and pre-positioned ordnance skip this. */
 export function inFiringArc(w, player, wing, time, targets) {
   if(!w.range || w.mineDuration || w.loiterTime || w.behavior==='emp')return true;
-  const muzzles=barrels(w,player,wing,time);
+  const muzzles=barrels(w,player,wing,time,targets);
   for(const target of targets){
-    if(target.dead||target.hp<=0||target.y+target.r<0||target.x+target.r<0||target.x-target.r>W||target.y-target.r>H)continue;
+    if(!visible(target))continue;
     for(const m of muzzles){
       const dx=target.x-m.x, dy=m.y-target.y, r=radius(target);
       if(dy< -r || dy>w.range+r)continue;
@@ -89,8 +118,8 @@ export function createGunQueue({player,wing,counts,canFitShots,bullet,ray,teleme
     }
     telemetry.recordProjectile(id);
   }
-  function start(w,tick,time){
-    const muzzles=barrels(w,player,wing,time);
+  function start(w,tick,time,targets){
+    const muzzles=barrels(w,player,wing,time,targets);
     const trace=w.model==='beam_red';
     if(!muzzles.length||(!trace&&!canFitShots(muzzles.length)))return false;
     for(const [i,m] of muzzles.entries()){

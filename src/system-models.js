@@ -55,6 +55,8 @@ export const FITTINGS = [
     'sync linkCost linkSaving linkDamage swingSpeed','连接至少两门武器。开火使同组其他自动炮的剩余冷却缩短，每门炮每轮只能受益一次。'],
   ['drone_autonomy','自主作战控制器','2直',440, {autonomous:true,energyMultiplier:1.6,droneSeekRadius:500},
     'flight search autonomousSaving swingSpeed mountPierce','僚机可离舰索敌，无目标时返航。每轮耗能增加，仍可手动控制开火。'],
+  ['servo_mount','伺服炮架','2直',280, {servoAngle:Math.PI/6},
+    'swingSpeed swingSaving swingRate mountRange mountPierce','瞄准前方射界内最近的目标。整轮锁定开火时的方向，散射围绕瞄准线展开。弹体离膛后直飞。'],
 ];
 
 export const SUPPORT = [

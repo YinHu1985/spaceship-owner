@@ -20,7 +20,7 @@ test('supplementary supplies are rare, independent of the equipment count and ne
         assert.ok(shop.every(item=>CATALOG[item.type].category==='commodity'));
         continue;
       }
-      assert.equal(shop.filter(item=>!CATALOG[item.type].cargoOnly).length,npc.kind==='standard'?23:8);
+      assert.equal(shop.filter(item=>!CATALOG[item.type].cargoOnly).length,npc.kind==='standard'?24:8);
       const lots=shop.filter(isMaterial),offers=shop.filter(isPart),counts=rates[npc.stockRule];
       assert.ok(lots.length<=1&&offers.length<=1);
       counts[0]+=lots.length;

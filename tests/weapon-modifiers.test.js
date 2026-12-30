@@ -26,6 +26,7 @@ test('new mount rolls reach the emitted projectile without changing wave growth 
   for(const [type,mount,affixes,range,speed,pierce] of [
     ['wave_arc','beam_charge',{mountRange:1,mountPierce:1},1.15,1,.1],
     ['cannon','swing_mount',{mountRange:1,mountPierce:1},1.15,1,.1],
+    ['cannon','servo_mount',{mountRange:1,mountPierce:1},1.15,1,.1],
     ['missile','missile_side',{mountRange:1,swingSpeed:1},1.15,1.18,0],
     ['drone','drone_autonomy',{swingSpeed:1,mountPierce:1},1,1.18,.1],
   ]){
@@ -133,6 +134,39 @@ test('swinging changes the aim, keeps pellet count and can trade mounting space 
   const incompatible=fixture('wave_arc','swing_mount');
   assert.equal(profile(incompatible.state,incompatible.gun.id).swingAngle,undefined);
   assert.deepEqual(computeStats(incompatible.state).synergies,[]);
+});
+
+test('servo and swing share a slot, never stack their rolls and can be switched in the bay',()=>{
+  const {state,gun,addon}=fixture('shotgun','servo_mount');
+  const base=resolveItem(gun),servo=profile(state,gun.id);
+  close(servo.servoAngle,Math.PI/6);
+  close(servo.interval,base.weapon.interval);
+  close(servo.energyCost,base.weapon.energyCost);
+  close(servo.damage,base.stats.kinetic);
+  assert.equal(resolveItem(addon).shape.length,2);
+  for(const view of [renderBattleModuleControls(state,gun.id),renderItemDetail({state,item:gun,ui:{rotation:0}})]){
+    assert.match(view,/自动瞄准.*±30°/);
+  }
+  addon.affixes={swingSaving:1,swingRate:1,swingSpeed:.5};
+  const left=createOwnedItem(state,'swing_mount',1,2);
+  state.items.push(left);
+  for(const items of [state.items,[...state.items].reverse()]){
+    const selected=profile({...state,items},gun.id);
+    assert.deepEqual(selected.modifierFamilies,['swing_mount']);
+    assert.equal(selected.servoAngle,undefined);
+    close(selected.energyCost,base.weapon.energyCost);
+  }
+  left.mode='off';
+  const active=profile(state,gun.id);
+  assert.deepEqual(active.modifierFamilies,['servo_mount']);
+  assert.equal(active.swingAngle,undefined);
+  close(active.energyCost,2.8*.92);
+  close(active.interval,.7/1.1);
+  close(active.projectileSpeed,720*1.09);
+  for(const type of ['wave_arc','missile','drone','dual_heavy']){
+    const other=fixture(type,'servo_mount');
+    assert.equal(profile(other.state,other.gun.id).servoAngle,undefined);
+  }
 });
 
 test('side launch preserves each rack’s round and does not add free missiles',()=>{

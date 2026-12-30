@@ -4,20 +4,22 @@ import { pierceLimit } from './combat-damage.js';
  * Per-kind priority is geometric (top to bottom, then left to right), not color.
  * Disable a mount in the bay to switch to another connected unit. */
 const round=value=>Math.round(value*1e5)/1e5;
+// Both kinds turn the same barrel. Only the selected mount supplies rolls.
+const socket=kind=>kind==='servo_mount'?'swing_mount':kind;
 
 export function applyWeaponModifiers(base,neighbors) {
   const selected=new Map();
   for (const neighbor of neighbors) {
     const {def,item}=neighbor, kind=def.weaponModifier?.kind;
     if (!base.compatible?.includes(kind)||def.mode==='off')continue;
-    const other=selected.get(kind)?.item;
-    if (!other||item.y<other.y||item.y===other.y&&item.x<other.x)selected.set(kind,neighbor);
+    const slot=socket(kind),other=selected.get(slot)?.item;
+    if (!other||item.y<other.y||item.y===other.y&&item.x<other.x)selected.set(slot,neighbor);
   }
   const weapon={...base},sources=[];
   // Stable application order even if the inventory is sorted or a save imported.
   for(const kind of base.compatible??[]){
-    const neighbor=selected.get(kind);
-    if(!neighbor)continue;
+    const neighbor=selected.get(socket(kind));
+    if(neighbor?.def.weaponModifier.kind!==kind)continue;
     sources.push(neighbor);
     const m=neighbor.def.weaponModifier;
     weapon.damage*=m.damageMultiplier??1;
@@ -28,8 +30,9 @@ export function applyWeaponModifiers(base,neighbors) {
     if(m.pierceBonus)weapon.pierce=round(Math.min(pierceLimit(weapon),(weapon.pierce||0)+m.pierceBonus));
     if(m.velocityBonus&&kind!=='linked_fire')weapon.projectileSpeed*=1+m.velocityBonus;
     if(m.kind==='beam_charge')weapon.chargeTime=m.chargeTime;
-    if(m.kind==='swing_mount'){
-      weapon.swingAngle=m.swingAngle;
+    if(m.kind==='swing_mount'||m.kind==='servo_mount'){
+      if(m.servoAngle)weapon.servoAngle=m.servoAngle;
+      else weapon.swingAngle=m.swingAngle;
       weapon.energyCost*=1-(m.saving||0);
     }
     if(m.kind==='missile_side'){

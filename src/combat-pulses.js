@@ -42,7 +42,7 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
   function blast(point,radius,time){show('blast',time,.23,{x:point.x,y:point.y,radius});}
   function trace(point,width,range,time){show('trace',time,.18,{x:point.x,y:point.y,width,range});}
   const hit=(e,w)=>damageEnemy(e,{type:'beam',damage:w.damage,pierce:w.pierce,x:e.x,y:e.y,weaponId:w.id});
-  function fire(w,time){
+  function fire(w,time,enemyTime=time,decoys=[]){
     const {model,radius,duration}=w;
     const {x,y}=player;
     if(model==='emp_local'||model==='emp_slow'){
@@ -51,8 +51,8 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
       return;
     }
     if(model==='emp_blast'){
-      const lock=enemies.filter(e=>visible(e)&&e.y<y&&distance(player,e)<=w.range)
-        .sort((a,b)=>distance(a,player)-distance(b,player))[0];
+      const lock=[...decoys,...enemies].filter(e=>visible(e)&&e.y<y&&distance(player,e)<=w.range)
+        .sort((a,b)=>Number(!!b.projection)-Number(!!a.projection)||distance(a,player)-distance(b,player))[0];
       // Lock the location, not an entity reference. A moving target can escape.
       show('lock',time,w.chargeTime,{x:lock?.x??x,y:lock?.y??Math.max(0,y-w.range),radius,
         attack:{damage:w.damage,pierce:w.pierce,id:w.id}});
@@ -71,7 +71,7 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
         }
         if(e.dead)continue;
         if(rival)rival.suppress(duration,w.afterSlow);
-        else interrupt(e,time,duration,w.afterSlow);
+        else interrupt(e,enemyTime,duration,w.afterSlow);
       }
       return;
     }
@@ -80,7 +80,7 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
       if(!visible(e))continue;
       if(rival||e.boss){
         hit(e,w);
-        if(!w.model&&e.boss&&!e.dead)interrupt(e,time,2);
+        if(!w.model&&e.boss&&!e.dead)interrupt(e,enemyTime,2);
       }else{
         telemetry.recordHit(w.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:!ENEMY_MODELS[e.modelId].object});
         destroyEnemy(e,'emp');

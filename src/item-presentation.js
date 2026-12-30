@@ -125,6 +125,7 @@ function attachmentEffect(def) {
   switch(m.kind){
     case 'beam_charge': return '蓄能 '+precise(m.chargeTime)+' 秒 · 单发 ×'+precise(m.damageMultiplier)+' · '+rate;
     case 'swing_mount': return '往复扫射 ±'+Math.round(m.swingAngle*180/Math.PI)+'°';
+    case 'servo_mount': return '自动瞄准 ±'+Math.round(m.servoAngle*180/Math.PI)+'°';
     case 'linked_fire': return '剩余冷却 −'+precise(m.linkBoost*100)+'% · 每门每轮限一次 · 仍须耗电';
     case 'drone_autonomy': return '自主寻敌 '+precise(m.droneSeekRadius)+' · 无目标返航 · 每轮耗能 +'+precise((m.energyMultiplier-1)*100)+'%';
     case 'missile_side': return '侧飞 '+precise(m.sideDistance)+' 后转向 · '+rate;
@@ -156,6 +157,7 @@ export function weaponPatternParts(weapon, family=weapon.family) {
   measure(weapon.clusterCount?'母弹耐久':'弹体耐久','missileHp');
   measure('预热','chargeTime',' 秒',true);
   if(weapon.swingAngle)parts.push('摆动扫射 ±'+Math.round(weapon.swingAngle*180/Math.PI)+'°');
+  if(weapon.servoAngle)parts.push({label:'自动瞄准',value:weapon.servoAngle,text:'±'+Math.round(weapon.servoAngle*180/Math.PI)+'°'});
   if(weapon.clusterCount)parts.push('分裂为 '+weapon.clusterCount+' 枚实弹');
   if(weapon.rippleMaxWidth)parts.push('波动 · 射程内不限目标数');
   measure('波动末宽','rippleMaxWidth');

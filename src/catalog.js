@@ -49,8 +49,10 @@ for (const [type,name,outline,price,stats,pool,description] of [...SYSTEM_MODELS
   add(type,{name,family,category:ai?'ai':categoryFor[family]||'utility',outline,price,stats,description,synergy,affixPool:pool.split(' ')});
 }
 for (const [kind,name,outline,price,params,pool,description] of FITTINGS) {
+  const synergy=params.servoAngle||params.swingAngle?
+    '仅支援共边的兼容武器。摆动和伺服炮架合计生效一件，优先上方，同排取左侧。':'仅支援共边的兼容武器，同类不叠加。';
   add(kind,{name,family:kind,category:'utility',outline,price,stats:{},weaponModifier:{kind,...params},
-    description,synergy:'仅支援共边的兼容武器，同类不叠加。',affixPool:pool.split(' ')});
+    description,synergy,affixPool:pool.split(' ')});
 }
 for (const data of WEAPON_MODELS) {
   const names=data.weapon.compatible.map(id=>CATALOG[id].name);

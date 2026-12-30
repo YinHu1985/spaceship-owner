@@ -14,7 +14,7 @@ export const plates = [
   'emp_line', 'emp_slow', 'emp_lock', 'emp_blast', 'siegebeam', 'ore_iron_nickel', 'ore_titanium', 'rare_earth', 'platinum_ingot', 'precision_bearing',
   'superconducting_coil', 'superconducting_magnet', 'nano_assembler', 'heavy_water', 'deuterium', 'helium3', 'antimatter_catalyst', 'photonic_memory', 'nav_chip', 'neural_processor',
   'quantum_processor', 'refit_conductor', 'refit_optics', 'refit_actuator', 'refit_weave', 'refit_core',
-  'cradle', 'refit_singularity',
+  'cradle', 'refit_singularity', 'servo_mount',
 ];
 export const rows = Math.ceil(plates.length / columns);
 

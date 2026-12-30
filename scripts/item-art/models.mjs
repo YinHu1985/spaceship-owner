@@ -9,7 +9,7 @@ const optics = {
 };
 const original = new Set(['battery','capacitor','reactor','armor','shield','pointdefense','thruster','booster',
   'ai_basic','ai_tactical','ai_advanced','scanner','prism','drone_autonomy','swing_mount','beam_charge',
-  'missile_side','missile','emp','siegebeam']);
+  'servo_mount','missile_side','missile','emp','siegebeam']);
 const porcelain=paint(0xced0bf,.35), navy=paint(0x294255,.55), violet=glow(0xd191ff);
 
 // Fit an existing part between the rails of a new chassis.
