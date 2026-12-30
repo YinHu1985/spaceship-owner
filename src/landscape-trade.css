@@ -10,7 +10,7 @@
   .game-shell.page-trade .trade-controls .btn,
   .game-shell.page-trade .trade-layout .panel-heading .btn {
     min-height:32px;
-    font-size:12px;
+    font-size:var(--type-ui);
     padding:0 7px;
     gap:4px;
     white-space:nowrap;
@@ -36,10 +36,10 @@
     overflow:hidden;
     text-overflow:ellipsis;
     margin:0;
-    font-size:11px;
+    font-size:var(--type-meta);
   }
-  .game-shell.page-trade .trade-partner strong { flex:none;font-size:13px;max-width:100%; }
-  .game-shell.page-trade .trade-partner strong small { display:inline;font-size:11px;margin:0 0 0 5px; }
+  .game-shell.page-trade .trade-partner strong { flex:none;font-size:var(--type-name);max-width:100%; }
+  .game-shell.page-trade .trade-partner strong small { display:inline;font-size:var(--type-meta);margin:0 0 0 5px; }
   .game-shell.page-trade .merchant-panel .merchant-avatar,
   .game-shell.page-trade .merchant-panel h2,
   .game-shell.page-trade .offer-panel h2 { display:none; }
@@ -92,15 +92,15 @@
     overflow:visible;
   }
   .game-shell.page-trade .trade-panel-footer { gap:2px;min-height:0;padding:4px 7px; }
-  .game-shell.page-trade .trade-cargo-status { flex-wrap:nowrap;gap:4px;font-size:10px; }
+  .game-shell.page-trade .trade-cargo-status { flex-wrap:nowrap;gap:4px;font-size:var(--type-meta); }
   .game-shell.page-trade .trade-cargo-status > span { white-space:nowrap; }
   .game-shell.page-trade .trade-funds { min-height:21px;padding:0;border:0; }
-  .game-shell.page-trade .trade-funds > span:first-child { font-size:11px; }
+  .game-shell.page-trade .trade-funds > span:first-child { font-size:var(--type-meta); }
   .game-shell.page-trade .trade-funds-amount b { font-size:14px; }
 
   .game-shell.page-trade .trade-comparison { min-height:clamp(54px,21dvh,100px); }
   .game-shell.page-trade .trade-spec { padding:3px 5px; }
-  .game-shell.page-trade .trade-spec strong { font-size:12px;gap:3px;margin:1px 0; }
+  .game-shell.page-trade .trade-spec strong { font-size:var(--type-name);gap:3px;margin:1px 0; }
   .game-shell.page-trade .trade-spec strong svg { width:16px;height:16px; }
   .game-shell.page-trade .trade-spec.empty span { margin-top:3px; }
 

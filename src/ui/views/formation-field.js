@@ -21,7 +21,7 @@ export function drawFlagshipMark(ctx, player, size) {
 }
 
 /** Match the HUD's slot order, including gaps left by disabled escorts. */
-export function drawEscortMark(ctx, escort, number, flagship, size) {
+export function drawEscortMark(ctx, escort, number, flagship, size, numberFont) {
   const {player,hull,maxHull,maxShield}=escort;
   const x=Math.max(30*size,Math.min(W-30*size,player.x));
   const below=player.y+47+10*size;
@@ -34,7 +34,7 @@ export function drawEscortMark(ctx, escort, number, flagship, size) {
   ctx.translate(x,y);ctx.scale(size,size);
   ctx.fillStyle='#081925e8';ctx.fillRect(-26,-11,22,22);ctx.fillRect(-4,-6,30,12);
   ctx.strokeStyle='#76cbcc';ctx.lineWidth=1.4;ctx.strokeRect(-26,-11,22,22);
-  ctx.font='bold 18px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font=numberFont;ctx.textAlign='center';ctx.textBaseline='middle';
   ctx.fillStyle='#b2fff4';ctx.fillText(String(number),-15,1);
   ctx.fillStyle='#2d4653';ctx.fillRect(-2,-4,26,8);
   if(maxShield>0){

@@ -51,11 +51,11 @@
     padding:0 5px;
     background:#1c2c35;
   }
-  .game-shell.page-hangar .deck-heading h2 { gap:4px;font-size:12px;letter-spacing:0;white-space:nowrap; }
+  .game-shell.page-hangar .deck-heading h2 { gap:4px;font-size:var(--type-name);letter-spacing:0;white-space:nowrap; }
   .game-shell.page-hangar .deck-heading svg { width:15px; }
   .game-shell.page-hangar .deck-expand svg { display:none; }
-  .game-shell.page-hangar .deck-capacity { font-size:10px; }
-  .game-shell.page-hangar .deck-capacity b { font-size:12px; }
+  .game-shell.page-hangar .deck-capacity { font-size:var(--type-meta); }
+  .game-shell.page-hangar .deck-capacity b { font-size:var(--type-value); }
   .game-shell.page-hangar .bay-deck :is(.deck-toolbar,.cargo-deck-controls) {
     grid-area:1/2;
     min-height:0;
@@ -86,7 +86,7 @@
     min-height:32px;
     margin:0;
     padding:0 6px;
-    font-size:11px;
+    font-size:var(--type-ui);
     letter-spacing:0;
     gap:3px;
   }
@@ -149,7 +149,7 @@
   .game-shell.page-hangar .item-inspector>.panel { min-width:0; }
   .game-shell.page-hangar .detail-heading { padding-block:6px; }
   .game-shell.page-hangar .detail-heading>.module-art { width:36px;height:36px; }
-  .game-shell.page-hangar .detail-heading strong { font-size:14px; }
+  .game-shell.page-hangar .detail-heading strong { font-size:var(--type-name); }
   .game-shell.page-hangar .ship-inspector:has(.detail-panel)>.ship-panel { display:none; }
   .game-shell.page-hangar .ship-inspector>.ship-panel { padding:8px; }
   .game-shell.page-hangar .ship-panel>.ship-visual { width:100%;height:80px;margin:0;position:relative;inset:auto; }
@@ -172,9 +172,9 @@
   }
   .game-shell.page-refit .refit-layout>.panel { overflow:auto; }
   .game-shell.page-refit .refit-cargo-heading { padding:2px 6px;min-height:34px;gap:5px; }
-  .game-shell.page-refit .refit-cargo-heading>.btn { padding-inline:6px;min-height:31px;font-size:11px; }
+  .game-shell.page-refit .refit-cargo-heading>.btn { padding-inline:6px;min-height:31px;font-size:var(--type-meta); }
   .game-shell.page-refit .refit-batch-summary>header { padding:8px 10px; }
-  .game-shell.page-refit .refit-batch-summary>p { padding:7px 9px;font-size:11px; }
+  .game-shell.page-refit .refit-batch-summary>p { padding:7px 9px;font-size:var(--type-meta); }
   .game-shell.page-refit .refit-batch-list li { padding:5px 7px;gap:6px; }
   .game-shell.page-refit .refit-batch-list .btn { padding:0 5px;gap:0;font-size:0; }
   .game-shell.page-refit .refit-cargo-heading h2 { gap:4px;font-size:12px; }
@@ -183,11 +183,11 @@
   .game-shell.page-refit .refit-material-ledger { padding-block:3px;margin-bottom:5px; }
   .game-shell.page-refit .refit-material-ledger h3 { display:none; }
   .game-shell.page-refit .refit-material-list { row-gap:2px; }
-  .game-shell.page-refit .refit-material-row { padding-inline:6px;gap:4px;font-size:10px; }
+  .game-shell.page-refit .refit-material-row { padding-inline:6px;gap:4px;font-size:var(--type-meta); }
   .game-shell.page-refit .refit-material-row>b { font-size:12px; }
   .game-shell.page-refit .refit-material-symbol { width:20px;height:20px; }
   .game-shell.page-refit .refit-material-symbol>svg { width:18px;height:18px; }
-  .game-shell.page-refit .refit-selected-header .refit-dismantle { min-height:32px;padding:0 6px;font-size:11px; }
+  .game-shell.page-refit .refit-selected-header .refit-dismantle { min-height:32px;padding:0 6px;font-size:var(--type-meta); }
   .game-shell.page-refit .refit-empty { gap:6px;padding:8px;justify-content:safe center; }
   .game-shell.page-refit .refit-empty h2 { font-size:17px; }
   .game-shell.page-refit .refit-empty-icon { margin:0; }

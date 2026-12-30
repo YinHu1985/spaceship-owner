@@ -15,8 +15,9 @@ function flight(type,rival, weapons=[gun],escorts=[]){
   });
 }
 
-function render(frame,quality=true,events=[]){
-  const trace=[],stack=[],state={globalAlpha:1};
+function render(frame,quality=true,events=[],viewport){
+  const trace=[],stack=[],state={globalAlpha:1,scaleY:1};
+  const canvas={width:W,height:H,getContext:()=>ctx};
   const ctx=new Proxy(state,{
     get(target,key){
       if(key in target)return target[key];
@@ -26,6 +27,12 @@ function render(frame,quality=true,events=[]){
       return (...args)=>{
         assert.ok(args.every(v=>typeof v!=='number'||Number.isFinite(v)),String(key));
         trace.push([key,...args]);
+        if(key==='setTransform')target.scaleY=args[3];
+        if(key==='scale')target.scaleY*=args[1];
+        if(key==='fillText'&&viewport){
+          const pixels=Number(target.font.match(/([\d.]+)px/)[1])*target.scaleY*viewport[1]/canvas.height;
+          trace.push(['textSize',args[0],pixels]);
+        }
       };
     },
     set(target,key,value){
@@ -35,14 +42,36 @@ function render(frame,quality=true,events=[]){
     },
   });
   const before=structuredClone(frame);
-  const renderer=createCombatRenderer({width:W,height:H,getContext:()=>ctx},{shipAppearance:{hullType:frame.ability.type}});
+  const renderer=createCombatRenderer(canvas,{shipAppearance:{hullType:frame.ability.type}});
   renderer.setQuality(quality);
+  if(viewport)renderer.resize(...viewport);
   for(const event of events)renderer.acceptEvent(event);
   renderer.draw(frame);
   assert.equal(stack.length,0);
   assert.deepEqual(frame,before);
   return trace;
 }
+
+test('combat labels keep readable CSS sizes across narrow fields, render quality and pixel ratios',()=>{
+  const frame=flight('energy',null,[{...gun,mode:'auto'}]).frame();
+  frame.pickups.push({type:'equipment',itemType:'beam',x:W/2,y:240});
+  frame.hazards.push({x:80,y:120,width:72,phase:'locked'});
+  frame.player.energy=frame.weaponEnergy=0;
+  const start={type:'notice',name:'start',sceneName:'进入战场',tick:0};
+  const sizes=calls=>Object.fromEntries(calls.filter(([key])=>key==='textSize').map(([,text,size])=>[text,size]));
+  for(const [w,h,warning,power,pickup] of [[795,715,16,14,13],[312,390,14,13,12],[280,420,14,13,12],[372,356.44,14,13,12]]){
+    for(const [quality,dpr] of [[true,1],[true,2],[false,3]]){
+      const labels=sizes(render(frame,quality,[start],[w,h,dpr]));
+      assert.equal(Math.round(labels['航道锁定']),warning);
+      assert.equal(Math.round(labels['能源不足 · 等待充能']),power);
+      assert.equal(Math.round(labels['红激光炮']),pickup);
+      assert.ok(labels['进入战场']>labels['手动驾驶']&&labels['手动驾驶']>=12);
+    }
+  }
+  const arena=flight('spinal','spinal').frame();
+  const clock=sizes(render(arena,true,[],[312,390,2]))['01:30'];
+  assert.ok(clock>=11&&clock<=12);
+});
 
 test('both pilots show only a warning during axial charge, then one beam in the correct half-plane',()=>{
   const sim=flight('spinal','spinal');

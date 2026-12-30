@@ -17,6 +17,25 @@ import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissile, dr
 import { enemyHeading } from './ui/views/flight-attitude.js';
 import { createFlightStage } from './ui/views/flight-stage.js';
 
+// Canvas text uses world units. Keep small fields readable in CSS pixels,
+// accounting for the extra scale on the banner and the numbered escort tags.
+function combatFonts(cssScale=1, ink=1, markSize=1) {
+  const compact=W*cssScale<400;
+  const size=(base,minPx,limit=Infinity,zoom=1)=>Math.min(limit,Math.max(base,minPx/(cssScale*zoom)));
+  const bannerZoom=W/720*ink;
+  return {
+    warning:`bold ${size(15,compact?14:16)}px system-ui`,
+    power:`${size(13,compact?13:14)}px system-ui`,
+    pickup:`${size(12,compact?12:13)}px system-ui`,
+    // These five labels have fixed backplates in their local coordinates.
+    crate:`bold ${size(15,13,22)}px system-ui`,
+    title:`600 ${size(21,18,26,bannerZoom)}px system-ui, sans-serif`,
+    subtitle:`${size(16,14,21,bannerZoom)}px system-ui, sans-serif`,
+    clock:`bold ${size(24,16,32)}px monospace`,
+    escort:`bold ${size(18,12,22,markSize)}px monospace`,
+  };
+}
+
 /** Canvas adapter. Never calls or mutates the simulation; cosmetics have their own RNG. */
 export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -26,7 +45,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#d5edff' };
   const hostilePalette = { ...palette, beam: '#eda1ff', missile: '#ff857b' };
   let quality = true;
-  let viewport = { scale: 1, x: 0, y: 0, markSize: 1, ink: 1 };
+  let viewport = { scale: 1, x: 0, y: 0, markSize: 1, ink: 1, fonts: combatFonts() };
   let visualSeed = (((Number(seed) || 1597334677) >>> 0) ^ 0x9e3779b9) >>> 0;
   const visualRandom = () => { visualSeed = (Math.imul(visualSeed, 1664525) + 1013904223) >>> 0; return visualSeed / 4294967296; };
   const stars = Array.from({ length: 94 }, () => ({ x: visualRandom() * W, y: visualRandom() * (H+20), z: .3 + visualRandom() * .7 }));
@@ -46,7 +65,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     // Small screens lose enemy rounds to subpixel antialiasing. Scale just
     // their ink and the banner, independently of DPR and collision radii.
     const ink=Math.min(1.5,Math.max(1,.5*dpr/scale));
-    viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2, markSize, ink };
+    const fonts = combatFonts(Math.min(width / W, height / H), ink, markSize);
+    viewport = { scale, x: (canvas.width - W * scale) / 2, y: (canvas.height - H * scale) / 2, markSize, ink, fonts };
   }
   function burst(x, y, color, count = 12, force = 1, maxLife = .65) {
     const limit = quality ? 150 : 45;
@@ -232,6 +252,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const { alive, paused, elapsed, simTick, player, escorts=[], maxEnergy, environment,
       enemies, bullets, pickups, hazards, aiPlan, autopilot: autoEnabled, weapons: weaponStates } = frame;
     if (!alive) return;
+    const { fonts } = viewport;
     stage?.begin(frame,quality,viewport.scale);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#040b13'; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -246,7 +267,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.fillStyle=slowing(frame.arena?.ability)?'#ff6c4610':'#477eff19';
       ctx.fillRect(0,0,W,H);
     }
-    if(frame.arena)drawArenaCourt(ctx,frame.arena);
+    if(frame.arena)drawArenaCourt(ctx,frame.arena,fonts.clock);
     for (const wreck of surfaceWrecks) {
       const patch = getSurfacePatch(environment, wreck.patchIndex, worldTime), x = patch.x + wreck.x, y = patch.y + wreck.y;
       if (y < -40 || y > H + 40) continue;
@@ -279,7 +300,14 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     drawFields(frame.arena?.fields,elapsed);
     for(const escort of escorts)drawFields(escort.fields,elapsed);
     for (const p of pickups) {
-      if(p.type==='equipment'){const def=CATALOG[p.itemType],cargo=def?.cargoOnly;ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillText(def?.category==='material'?'材':cargo?'货':'装',0,5);ctx.font='12px system-ui';ctx.fillText(def?.name||'补给',0,-25);ctx.restore();continue;}
+      if(p.type==='equipment'){
+        const def=CATALOG[p.itemType],cargo=def?.cargoOnly;
+        ctx.save();ctx.translate(p.x,p.y);ctx.strokeStyle=cargo?'#d6a9ff':'#81d7ef';ctx.fillStyle='#0c243a';ctx.lineWidth=2;
+        ctx.fillRect(-17,-17,34,34);ctx.strokeRect(-17,-17,34,34);ctx.fillStyle=ctx.strokeStyle;
+        ctx.font=fonts.crate;ctx.textAlign='center';ctx.fillText(def?.category==='material'?'材':cargo?'货':'装',0,5);
+        ctx.font=fonts.pickup;ctx.fillText(def?.name||'补给',0,-25,2*Math.min(p.x,W-p.x));
+        ctx.restore();continue;
+      }
       ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(elapsed * .8);
       ctx.fillStyle = p.type === 'hull' ? '#a5e5ab' : '#b6a4ec'; ctx.strokeStyle = ctx.fillStyle;
       ctx.lineWidth = 1; ctx.strokeRect(-8, -8, 16, 16); ctx.fillRect(-3, -3, 6, 6); ctx.restore();
@@ -291,7 +319,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.strokeStyle=firing?'#ffe5ca':locked?'#ffad89':'#d4c18a';ctx.lineWidth=firing?3:1.5;ctx.setLineDash(firing?[]:[9,8]);
       ctx.strokeRect(hazard.x-hazard.width/2,hazard.y,hazard.width,H-hazard.y);ctx.setLineDash([]);
       if(firing){ctx.fillStyle='#ffe8c9a0';ctx.fillRect(hazard.x-12,hazard.y,24,H-hazard.y);}
-      ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillStyle=locked?'#ffb591':'#e9d2a3';ctx.fillText(firing?'轴炮照射':locked?'航道锁定':'轴炮蓄力',hazard.x,H-105);
+      ctx.font=fonts.warning;ctx.textAlign='center';ctx.fillStyle=locked?'#ffb591':'#e9d2a3';
+      ctx.fillText(firing?'轴炮照射':locked?'航道锁定':'轴炮蓄力',hazard.x,H-105,2*Math.min(hazard.x,W-hazard.x));
     }
     for (const e of enemies) if (!e.surface && !e.dead) {
       if(frame.arena){
@@ -369,8 +398,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       polygon([[-210,0],[210,0],[210,51],[197,64],[-197,64],[-210,51]], '#07121dcc', '#5685818c');
       ctx.fillStyle = '#99ccc4';
       ctx.fillRect(-44, 63, 88, 2);
-      ctx.textAlign = 'center'; ctx.font = '600 21px system-ui, sans-serif'; ctx.fillStyle = '#dfefe9'; ctx.fillText(banner.title, 0, 26);
-      ctx.font = '16px system-ui, sans-serif'; ctx.fillStyle = '#b2cace'; ctx.fillText(banner.subtitle, 0, 50);
+      ctx.textAlign = 'center'; ctx.font = fonts.title; ctx.fillStyle = '#dfefe9'; ctx.fillText(banner.title, 0, 26, 396);
+      ctx.font = fonts.subtitle; ctx.fillStyle = '#b2cace'; ctx.fillText(banner.subtitle, 0, 50, 396);
       ctx.restore();
     }
     // A free-moving escort can overlap the controlled ship. Keep the flagship,
@@ -379,7 +408,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       const escort=escorts[i];
       if(escort.disabled)continue;
       drawFriendlyShip(escort,escort.ship,elapsed,escort.ship.id);
-      drawEscortMark(ctx,escort,i+1,player,viewport.markSize);
+      drawEscortMark(ctx,escort,i+1,player,viewport.markSize,fonts.escort);
     }
     drawFriendlyShip(frame,appearance,elapsed,'player');
     if(escorts.length)drawFlagshipMark(ctx,player,viewport.markSize);
@@ -405,7 +434,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if (poweredAuto.length&&(frame.weaponEnergy??player.energy)+1e-9<cheapest) {
       const reason=maxEnergy<1?'未安装电池 · 武器缺少能源':cheapest>maxEnergy?'电池容量不足 · 武器缺少能源':
         player.energy+1e-9>=cheapest?'电量已预留 · 暂停可调整供电':'能源不足 · 等待充能';
-      ctx.font = '13px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(reason, W / 2, H - 45);
+      ctx.font = fonts.power; ctx.textAlign = 'center'; ctx.fillStyle = '#e4b976'; ctx.fillText(reason, W / 2, H - 45, W - 40);
     }
     ctx.restore();
     if (flash > 0) { ctx.fillStyle = `rgba(230,94,91,${flash * .65})`; ctx.fillRect(0, 0, W, H); }

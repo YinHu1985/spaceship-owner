@@ -28,7 +28,7 @@
   .page-commercial .port-price { gap:6px; }
   .port-price>div { min-width:0;gap:1px; }
   .page-commercial .port-price>svg { height:32px;width:32px; }
-  .port-price :is(strong,b) { font-size:12px; }
+  .port-price :is(strong,b) { font-size:var(--type-ui); }
   .yard-services { gap:6px;padding:8px 10px; }
   .yard-services .progress-track { display:none; }
   .yard-services .ship-picker-current small { display:none; }
@@ -56,23 +56,22 @@
 
   .page-fleet .fleet-shop { flex:1 1 0;min-height:0;grid-template:minmax(0,1fr) / clamp(180px,28%,286px) minmax(0,1fr);gap:6px; }
   .page-fleet .fleet-shop .fleet-select { min-height:0;gap:5px;padding:4px; }
-  .fleet-select .fleet-tabs button { min-height:33px;gap:2px;font-size:12px; }
+  .fleet-select .fleet-tabs button { min-height:33px;gap:2px; }
   .page-fleet .fleet-shop .fleet-roster { flex:1;min-height:0;flex-direction:column;overflow:auto;scroll-snap-type:none; }
   .page-fleet .fleet-shop .fleet-roster button {
     position:relative;flex:none;grid-template-columns:34px minmax(0,1fr) auto;
-    gap:4px;padding:4px;font-size:12px;
+    gap:4px;padding:4px;
   }
   .fleet-roster .fleet-mini { margin:0;height:37px; }
   .fleet-roster .fleet-brief { gap:2px; }
-  .fleet-brief b { font-size:13px; }
-  .fleet-roster button em { position:static;width:auto;font-size:10px; }
+  .fleet-roster button em { position:static;width:auto; }
   .page-fleet .fleet-shop .fleet-detail.panel {
     grid-template:"title title" auto "preview stats" 1fr "actions actions" auto / minmax(0,1fr) 42%;
     align-items:stretch;min-height:0;overflow:auto;scrollbar-width:thin;
   }
   .fleet-detail .fleet-detail-title { min-height:31px;padding:2px 9px;gap:7px; }
-  .fleet-detail .fleet-detail-title strong { font-size:14px; }
-  .fleet-detail .fleet-detail-title .btn { min-height:30px;padding:2px 7px;font-size:12px; }
+  .fleet-detail .fleet-detail-title strong { font-size:var(--type-heading); }
+  .fleet-detail .fleet-detail-title .btn { min-height:30px;padding:2px 7px; }
   .page-fleet .fleet-detail .hull-preview {
     margin:0;min-height:min-content;padding:6px;
     grid-template-columns:minmax(0,30%) minmax(0,1fr);gap:4px;
@@ -80,20 +79,17 @@
   }
   .page-fleet .fleet-detail .hull-preview-art { height:78px;min-height:0; }
   .page-fleet .fleet-detail .hull-profile { gap:3px; }
-  .page-fleet .fleet-detail .hull-profile>span { font-size:11px; }
   .fleet-detail .hull-bay-diagram { padding:4px 0 0;gap:5px; }
   .fleet-detail .hull-bay-diagram .hull-bay-outline { height:42px; }
-  .fleet-detail .hull-bay-diagram span { font-size:11px; }
   .fleet-detail .fleet-support { padding:5px 7px; }
   .fleet-detail .fleet-conditions { grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 5px;padding-bottom:4px;margin-bottom:4px; }
-  .fleet-detail .fleet-conditions span { display:flex;align-items:center;justify-content:space-between;font-size:11px;flex-wrap:wrap; }
-  .fleet-detail .fleet-conditions strong { font-size:12px; }
-  .fleet-detail :is(.fleet-caption,.fleet-warning) { font-size:11px;line-height:1.4;text-align:left; }
+  .fleet-detail .fleet-conditions span { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap; }
+  .fleet-detail :is(.fleet-caption,.fleet-warning) { line-height:1.4;text-align:left; }
   .fleet-purchase .fleet-cost { margin:5px 0;padding:4px 0;gap:2px; }
   .fleet-detail .fleet-command { position:sticky;bottom:0;z-index:1;padding:5px;background:#121f29; }
   .fleet-command :is(.fleet-warning,.fleet-caption) { margin-bottom:4px; }
   .fleet-command .fleet-actions { display:flex;flex-wrap:nowrap;gap:5px; }
-  .fleet-command .fleet-actions .btn { flex:1;min-height:34px;padding:4px 2px;gap:3px;font-size:12px;white-space:nowrap; }
+  .fleet-command .fleet-actions .btn { flex:1;min-height:34px;padding:4px 2px;gap:3px;white-space:nowrap; }
   @media (max-width:720px) {
     .fleet-actions>.btn svg,.fleet-tabs button svg,.fleet-shop .fleet-roster .fleet-mini { display:none; }
     .page-fleet .fleet-shop .fleet-roster button { grid-template-columns:minmax(0,1fr) auto;padding:6px; }
@@ -110,12 +106,11 @@
       minmax(160px,25fr) minmax(256px,40fr) minmax(0,35fr);
   }
   .fleet-manage .formation-policy { grid-template-columns:minmax(0,1fr);padding:5px;gap:4px; }
-  .fleet-manage .formation-policy strong { font-size:12px; }
   .fleet-manage .formation-policy p { display:none; }
   .fleet-manage .formation-policy>div { gap:2px; }
-  .page-fleet .fleet-manage .formation-policy .btn { font-size:11px;min-height:30px; }
+  .page-fleet .fleet-manage .formation-policy .btn { min-height:30px; }
   .page-fleet .fleet-manage .fleet-select { padding:3px;gap:3px; }
-  .page-fleet .fleet-manage .fleet-tabs button { min-height:30px;white-space:nowrap;font-size:11px; }
+  .page-fleet .fleet-manage .fleet-tabs button { min-height:30px;white-space:nowrap; }
   .page-fleet .fleet-manage .fleet-roster { flex:1;contain:size;flex-direction:column;overflow:auto; }
   .page-fleet .fleet-manage .fleet-roster button {
     flex:none;grid-template-columns:32px minmax(0,1fr);position:relative;
@@ -128,24 +123,33 @@
   }
   .fleet-manage .fleet-orders { padding:3px 6px;min-height:133px; }
   .fleet-manage .fleet-orders .formation-options { margin:2px 0 4px;gap:3px; }
-  .fleet-manage .fleet-orders .btn { padding:1px 4px;min-height:29px;font-size:12px; }
-  .fleet-manage .fleet-orders p { font-size:11px; }
+  .fleet-manage .fleet-orders .btn { padding:1px 4px;min-height:29px; }
+  .fleet-manage .fleet-orders p { line-height:1.4; }
   .fleet-manage .fleet-deploy { padding-inline:4px;grid-template-rows:auto auto minmax(152px,1fr) auto; }
   .fleet-deploy .formation-map { min-height:0; }
   .fleet-manage .fleet-deploy>header { min-height:36px; }
-  .fleet-manage .fleet-deploy>header strong { font-size:14px; }
-  .fleet-manage .fleet-deploy>header small { white-space:nowrap;font-size:10px; }
-  .fleet-manage .fleet-deploy .btn { padding:2px 5px;font-size:12px;min-height:30px; }
-  .fleet-manage .fleet-deploy .formation-direction { margin-bottom:2px;font-size:11px; }
+  .fleet-manage .fleet-deploy>header small { white-space:nowrap; }
+  .fleet-manage .fleet-deploy .btn { padding:2px 5px;min-height:30px; }
+  .fleet-manage .fleet-deploy .formation-direction { margin-bottom:2px; }
   .fleet-manage .fleet-deploy .formation-piece {
     grid-template-columns:minmax(0,1fr) 54%;grid-template-rows:auto auto;align-content:center;
-    gap:1px;padding:2px;
+    gap:1px;padding:2px;line-height:1.1;
   }
-  .fleet-deploy .formation-piece>span:first-child { display:block;font-size:10px; }
-  .fleet-deploy .formation-piece b { font-size:11px; }
+  .fleet-deploy .formation-piece>span:first-child { display:block; }
   .fleet-deploy .formation-piece .fleet-mini { grid-area:1 / 1 / 3 / 2; }
-  .fleet-deploy .formation-piece small { font-size:10px; }
-  .fleet-deploy .formation-cover { font-size:11px;line-height:1.3; }
+  .fleet-deploy .formation-piece small { font-size:var(--type-meta); }
+  .fleet-deploy .formation-cover { font-size:var(--type-meta);line-height:1.3; }
+  @media (max-width:800px) {
+    .page-fleet .fleet-manage :is(.fleet-tabs button,.formation-policy .btn) { font-size:var(--type-meta); }
+  }
+  /* The narrowest three-column view leaves 41px for a four-character order. */
+  @media (min-width:721px) and (max-width:830px) {
+    .fleet-deploy .formation-piece b { letter-spacing:-.03em; }
+    .fleet-deploy .formation-piece small { font-size:.6875rem;letter-spacing:-.08em; }
+  }
+  @media (max-height:370px) {
+    .fleet-manage .fleet-deploy .formation-piece { line-height:1; }
+  }
   .fleet-manage .fleet-detail .hull-preview { border:0;min-height:max-content; }
   .fleet-manage .fleet-detail .hull-preview-art { height:106px; }
   .fleet-manage .fleet-detail .fleet-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -198,10 +202,10 @@
   .arena-lobby .panel-heading h2 { font-size:13px; }
   .arena-lobby .arena-loadout { grid-column:auto;overflow:auto;scrollbar-width:thin; }
   .arena-loadout>* { flex:none; }
-  .arena-loadout p { padding:6px;font-size:11px;line-height:1.5; }
+  .arena-loadout p { padding:6px;font-size:var(--type-ui);line-height:1.5; }
   .arena-loadout ul { overflow:visible;grid-template-columns:1fr;grid-auto-rows:minmax(29px,auto);padding:2px 7px; }
   .arena-loadout li { gap:5px;font-size:12px; }
-  .arena-terms { padding:4px 7px;font-size:11px;min-height:27px;gap:4px; }
+  .arena-terms { padding:4px 7px;font-size:var(--type-meta);min-height:27px;gap:4px; }
   .arena-terms strong { flex:none; }
   .arena-faceoff { flex:1 0 84px;gap:4px; }
   .arena-contender { gap:3px;padding:3px 0; }
@@ -213,9 +217,9 @@
   .arena-entry {
     position:sticky;bottom:0;z-index:1;
     grid-template-columns:auto auto minmax(84px,36%);gap:5px;padding:5px 7px;
-    background:#16232c;border-top:1px solid #384a56;font-size:11px;
+    background:#16232c;border-top:1px solid #384a56;font-size:var(--type-meta);
   }
-  .arena-entry strong { margin-top:2px;font-size:13px;gap:3px; }
+  .arena-entry strong { margin-top:2px;font-size:var(--type-value);gap:3px; }
   .arena-entry .arena-flight { padding-bottom:5px;margin-bottom:0; }
   .game-shell .arena-entry .btn { min-height:36px;font-size:12px;padding:4px;gap:4px; }
   @media(max-width:610px) {

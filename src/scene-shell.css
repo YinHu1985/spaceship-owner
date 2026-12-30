@@ -39,8 +39,8 @@
 }
 .bridge-position>div { display:grid;gap:3px;min-width:0; }
 .bridge-position strong,.bridge-position small { overflow:hidden;text-overflow:ellipsis; }
-.bridge-position strong { color:#f7efdb;font-size:15px;font-family:var(--display-font,serif);letter-spacing:.07em; }
-.bridge-position small { font-size:11px;color:#c1d3d9; }
+.bridge-position strong { color:#f7efdb;font-size:var(--type-name);font-family:var(--display-font,serif);letter-spacing:.07em; }
+.bridge-position small { font-size:var(--type-label);color:#c1d3d9; }
 .game-shell:not(.page-battle) .resources { gap:13px;margin-left:auto; }
 .game-shell:not(.page-battle) .resource { border:0;padding:0;gap:5px; }
 .game-shell:not(.page-battle) .resource>svg { display:block;flex:none; }
@@ -140,7 +140,7 @@
   margin-left:auto;display:flex;align-items:center;gap:8px;flex:none;
 }
 .scene-tools .btn,.scene-tools .context-help {
-  min-height:34px;padding:0 10px;gap:6px;font-size:12px;background:#0b1727e8;border:1px solid #708696;
+  min-height:34px;padding:0 10px;gap:6px;font-size:var(--type-ui);background:#0b1727e8;border:1px solid #708696;
 }
 .scene-tools .context-help { min-width:34px;padding:0;justify-content:center; }
 .scene-tools .context-help span { display:none; }

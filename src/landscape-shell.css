@@ -19,7 +19,7 @@
   }
   .game-shell:not(.page-battle) .resource span { display:none; }
   .game-shell:not(.page-battle) .resources { display:flex;align-items:center; }
-  .game-shell:not(.page-battle) .resource strong { font-size:13px;letter-spacing:0;white-space:nowrap; }
+  .game-shell:not(.page-battle) .resource strong { font-size:var(--type-value);letter-spacing:0;white-space:nowrap; }
   .game-shell:not(.page-battle) .resource>svg { width:16px;height:16px; }
   .game-shell:not(.page-battle) .captain { display:flex;font-size:11px;white-space:nowrap;padding:0; }
   .game-shell:not(.page-battle) .content {
@@ -45,7 +45,7 @@
     border-bottom:0;
     margin:0 0 5px;
   }
-  .game-shell:not(.page-battle) .page-heading h1 { font-size:16px;letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis; }
+  .game-shell:not(.page-battle) .page-heading h1 { font-size:var(--type-page);letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis; }
   .game-shell:not(.page-battle) .page-heading .eyebrow { display:none; }
   .game-shell:not(.page-battle) .page-actions { flex:none;align-items:center;gap:5px;width:auto;flex-wrap:nowrap; }
   .game-shell:not(.page-battle) .page-actions :is(.btn,.context-help) { padding:0 9px;height:33px;min-height:0;white-space:nowrap;gap:5px; }
@@ -53,7 +53,7 @@
   .game-shell:not(.page-battle) .page-actions .context-help span { display:none; }
   .game-shell .page-heading .ship-picker { order:0;flex:0 1 clamp(205px,34vw,320px);height:34px;min-height:0; }
   .ship-picker-current { padding:0 5px;gap:5px; }
-  .ship-picker-current b { font-size:13px; }
+  .ship-picker-current b { font-size:var(--type-name); }
   .ship-picker button { width:36px; }
   @media (max-width:760px) {
     .game-shell:not(.page-battle) .captain { display:none; }
@@ -99,7 +99,7 @@
   .voyage-setup .voyage-fields { display:grid;grid-template-columns:1fr 1.2fr;gap:8px; }
   .voyage-setup .voyage-fields label,.voyage-single-stat { min-width:0;font-size:12px;gap:4px; }
   .voyage-setup .voyage-fields :is(input,select) { padding:4px 6px;font-size:16px;height:36px; }
-  .voyage-setup .voyage-fields small { font-size:11px; }
+  .voyage-setup .voyage-fields small { font-size:var(--type-label); }
   .voyage-setup .voyage-single-stat strong { height:36px;font-size:26px; }
   .voyage-setup :is(.voyage-preview,.voyage-pressure) { margin-top:8px;padding-top:7px; }
   .voyage-setup .voyage-preview>div:first-child { margin-bottom:5px; }
@@ -138,11 +138,11 @@
   .npc-conversation-lines { overflow:auto;scrollbar-width:thin; }
   .npc-conversation-turn.is-player { padding-bottom:7px;gap:8px; }
   .npc-conversation-turn.is-contact { padding:7px 11px; }
-  .npc-conversation-turn p,.npc-conversation-turn.is-player p { margin-top:2px;line-height:1.5;font-size:13px; }
+  .npc-conversation-turn p,.npc-conversation-turn.is-player p { margin-top:2px;line-height:1.5;font-size:var(--type-body); }
   .npc-conversation-choices { grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-top:6px;max-height:40dvh;overflow:auto; }
   .npc-conversation-option { min-height:37px;padding:4px 8px;gap:7px; }
   .npc-conversation-option:last-child:nth-child(odd) { grid-column:1/-1; }
-  .npc-option-label { font-size:12px; }
+  .npc-option-label { font-size:var(--type-ui); }
 
   /* Before launch, pilot controls and enemy intelligence are peers.
      Keep the bottom row reachable when expanding an enemy loadout. */
@@ -165,7 +165,7 @@
   .encounter-modal .encounter-boss-order { display:none; }
   .encounter-modal .encounter-defense { padding:3px; }
   .encounter-modal>.encounter-facts { grid-area:facts;padding:5px 0;align-items:center; }
-  .encounter-modal .encounter-facts span { font-size:10px;margin-bottom:2px; }
+  .encounter-modal .encounter-facts span { font-size:var(--type-label);margin-bottom:2px; }
   .encounter-modal .encounter-facts strong { font-size:13px; }
   .encounter-modal>.flight-options { grid-area:pilot;margin:0;padding:7px; }
   .encounter-modal .flight-options-heading { gap:4px; }
@@ -183,12 +183,12 @@
 @media (orientation:landscape) and (max-width:1024px) and (max-height:540px),
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
   .tool-launchers { grid-area:1/1;flex-direction:row;padding:3px 6px;gap:7px; }
-  .tool-launcher { width:clamp(58px,9vw,88px);height:34px;font-size:12px;gap:4px;flex-direction:row; }
+  .tool-launcher { width:clamp(58px,9vw,88px);height:34px;font-size:var(--type-ui);gap:4px;flex-direction:row; }
   .tool-launcher svg { width:17px;height:17px; }
   .game-shell.tool-open .main-shell { height:100%;grid-template:40px minmax(0,1fr) / minmax(0,1fr); }
   .game-shell.tool-open .topbar { grid-area:1/1;justify-content:space-between; }
   .game-shell.tool-open .page-actions .window-close { width:33px;height:33px; }
-  .game-shell.tool-open .ship-tools button { min-height:28px;padding-inline:10px;font-size:12px; }
+  .game-shell.tool-open .ship-tools button { min-height:28px;padding-inline:10px;font-size:var(--type-ui); }
   .tool-launcher .refit-prefix { display:none; }
   .tool-launcher[data-page="refit"] { width:clamp(58px,9vw,88px); }
   @media(max-width:630px) {

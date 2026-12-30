@@ -3,7 +3,7 @@ import { ARENA_HIT_RADIUS } from '../../arena-combat.js';
 import { drawAxialBeam, drawPilot, drawPilotDrone } from './hull-effects.js';
 
 /** The divider and clock remain inside the visible battlefield on narrow views. */
-export function drawArenaCourt(ctx, arena) {
+export function drawArenaCourt(ctx, arena, clockFont) {
   ctx.save();
   ctx.translate(0,H/2);
   ctx.strokeStyle='#9dc6d35e';ctx.lineWidth=1.5;
@@ -21,7 +21,7 @@ export function drawArenaCourt(ctx, arena) {
   }
   ctx.fillStyle='#081823dc';ctx.fillRect(W/2-51,-18,102,36);
   ctx.fillStyle=arena.seconds<=10?'#ff9a7a':'#c3d7de';
-  ctx.font='bold 24px monospace';ctx.textAlign='center';
+  ctx.font=clockFont;ctx.textAlign='center';
   const clock=[Math.floor(arena.seconds/60),arena.seconds%60].map(n=>String(n).padStart(2,'0')).join(':');
   ctx.fillText(clock,W/2,8);
   ctx.restore();

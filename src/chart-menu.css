@@ -5,19 +5,19 @@
 }
 .chart-title { display:flex;align-items:center;gap:9px;min-width:0;color:var(--gold); }
 .chart-title h1 {
-  color:var(--paper);font:700 19px/1.2 var(--display-font);letter-spacing:.08em;margin:0;white-space:nowrap;
+  color:var(--paper);font:700 var(--type-page)/1.2 var(--display-font);letter-spacing:.08em;margin:0;white-space:nowrap;
 }
 .chart-title .eyebrow { margin:0;font:9px var(--mono);letter-spacing:1.5px;color:#8195a7; }
-.game-shell :is(.chart-readonly,.chart-flight) { white-space:nowrap;font-size:12px;letter-spacing:.04em; }
+.game-shell :is(.chart-readonly,.chart-flight) { white-space:nowrap;font-size:var(--type-label);letter-spacing:.04em; }
 .game-shell .chart-readonly { color:#9edbdc;border-color:#57949f;background:#123345; }
 .game-shell .chart-flight { color:#f7d79e;border-color:#b49257;background:#382d1c; }
 .chart-header .campaign-front-status {
-  gap:7px;padding:2px 7px 2px 10px;font-size:12px;
+  gap:7px;padding:2px 7px 2px 10px;font-size:var(--type-label);
   border:var(--hud-edge);border-radius:4px;background:#091627b8;
 }
 .chart-header .campaign-front-status .context-help { padding:0;min-width:24px;border:0;background:none; }
 .chart-header .campaign-front-status .context-help span { display:none; }
-.chart-progress { color:#a7bbc2;font-size:12px;white-space:nowrap; }
+.chart-progress { color:#a7bbc2;font-size:var(--type-label);white-space:nowrap; }
 .chart-progress>span { border-inline:1px solid #43515b;padding:0 14px;margin-right:14px;color:#96a9b4; }
 @container chart (max-width:1110px) {
   .chart-title .eyebrow { display:none; }
@@ -28,12 +28,12 @@
 }
 @container chart (max-width:782px) {
   .chart-header .campaign-front-status>span,.chart-progress { display:none; }
-  .chart-title h1 { font-size:16px; }
+  .chart-title h1 { font-size:var(--type-page); }
 }
 @container chart (max-width:590px) {
   .chart-header { gap:5px; }
   .chart-title { gap:5px; }
-  .chart-header .campaign-front-status { order:3;font-size:11px; }
+  .chart-header .campaign-front-status { order:3;font-size:var(--type-label); }
   .chart-header .window-close { order:1; }
 }
 @container chart (max-width:510px) {
@@ -42,8 +42,8 @@
 }
 @container chart (max-width:365px) {
   .chart-title>svg { display:none; }
-  .chart-title h1 { font-size:14px;letter-spacing:0; }
-  .game-shell .chart-header .tag { padding:3px;font-size:11px; }
+  .chart-title h1 { font-size:var(--type-heading);letter-spacing:0; }
+  .game-shell .chart-header .tag { padding:3px;font-size:var(--type-label); }
 }
 
 /* The camera and its anchored menu use only the clear area above the controls. */
@@ -73,7 +73,7 @@
   grid-area:3/2;justify-self:end;align-self:center;
   display:flex;align-items:center;justify-content:flex-end;gap:8px;
 }
-.chart-tools>.btn { min-height:36px;font-size:12px;padding:0 10px; }
+.chart-tools>.btn { min-height:36px;font-size:var(--type-ui);padding:0 10px; }
 .chart-tools .map-toolbar,.chart-tools .map-view-tabs {
   background:#081525cf;border:var(--hud-edge);box-shadow:var(--hud-shadow);border-radius:5px;padding:3px;
 }
@@ -133,8 +133,8 @@
 .chart-emblem .celestial-body { width:44px;height:44px;max-width:none; }
 .chart-emblem .sector-region-art { width:44px;height:36px; }
 .chart-heading { flex:1;min-width:0; }
-.chart-heading h2 { margin:0;font-size:15px;font-weight:600;letter-spacing:.045em;line-height:1.45;overflow-wrap:anywhere; }
-.chart-heading span { color:#acc4c8;font-size:11px;line-height:1.5; }
+.chart-heading h2 { margin:0;font-size:var(--type-heading);font-weight:600;letter-spacing:.045em;line-height:1.45;overflow-wrap:anywhere; }
+.chart-heading span { color:#acc4c8;font-size:var(--type-label);line-height:1.5; }
 .chart-menu-close {
   display:grid;place-items:center;align-self:flex-start;width:30px;height:30px;padding:0;flex:none;
   background:transparent;color:#9db2bd;border:1px solid transparent;
@@ -146,28 +146,28 @@
 }
 .chart-fact,.chart-intel .destination-stat {
   display:flex;justify-content:space-between;align-items:baseline;gap:8px;
-  padding:2px 0;color:#9db2ba;font-size:12px;line-height:1.55;border:0;
+  padding:2px 0;color:#9db2ba;font-size:var(--type-ui);line-height:1.55;border:0;
 }
 .chart-fact span { white-space:nowrap; }
 .chart-fact b,.chart-intel .destination-stat b { color:#cfdfd9;text-align:right;font-weight:500; }
 .chart-intel .chart-fact:first-child b { color:#e0c592; }
 .chart-intel .destination-occupation,.chart-intel .route-risk-summary {
-  margin:3px 0 0;padding:3px 6px;border-width:0 0 0 2px;font-size:11px;line-height:1.5;
+  margin:3px 0 0;padding:3px 6px;border-width:0 0 0 2px;font-size:var(--type-label);line-height:1.5;
 }
-.chart-intel .destination-occupation small { margin-top:2px;font-size:11px; }
+.chart-intel .destination-occupation small { margin-top:2px;font-size:var(--type-label); }
 .game-shell .chart-menu .destination-actions {
   display:flex;position:static;flex-direction:row;gap:6px;padding:8px;background:#09151d7d;align-items:stretch;
   flex:none;border-top:1px solid #344953;
 }
 .game-shell .chart-menu .destination-actions>.btn,.chart-neighbor {
-  width:auto;min-height:35px;flex:0 1 auto;font-size:12px;line-height:1.4;gap:5px;padding:5px 10px;
+  width:auto;min-height:35px;flex:0 1 auto;font-size:var(--type-ui);line-height:1.4;gap:5px;padding:5px 10px;
 }
 .game-shell .chart-menu .destination-actions>.btn:last-child { flex:1; }
 .game-shell .chart-menu .destination-actions:has(> :nth-child(3))>.btn {
   padding-inline:6px;letter-spacing:0;
 }
 .game-shell .chart-menu .destination-actions:has(> :nth-child(3))>.subtle svg { display:none; }
-.game-shell .chart-menu .primary { font-size:13px;letter-spacing:.035em; }
+.game-shell .chart-menu .primary { font-size:var(--type-ui);letter-spacing:.035em; }
 .chart-neighbor {
   background:#182833;color:#b5cccd;border:1px solid #465f6c;min-width:40px;
   font-variant-numeric:tabular-nums;white-space:nowrap;
@@ -184,17 +184,17 @@
 .chart-intel-modal .chart-profile { display:flex;align-items:center;gap:18px;margin:12px 0; }
 .chart-profile .celestial-body { width:85px;height:85px;flex:none;background:radial-gradient(ellipse,#172d39,#0a121b);border:1px solid #40525d; }
 .chart-profile h2 { font-size:21px;margin:0 0 6px; }
-.chart-profile span,.chart-profile small { display:block;color:#bccfcc;font-size:13px;line-height:1.8; }
+.chart-profile span,.chart-profile small { display:block;color:#bccfcc;font-size:var(--type-ui);line-height:1.8; }
 .chart-profile small { color:#8ea4ae; }
 .chart-intel-modal .chart-readings { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 24px; }
-.chart-intel-modal .chart-fact { font-size:13px; }
+.chart-intel-modal .chart-fact { font-size:var(--type-ui); }
 .chart-intel-modal .destination-market {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(214px,100%),1fr));gap:0 18px;margin-bottom:0;
 }
 .chart-intel-modal .market-type { grid-column:1/-1; }
-.chart-intel-modal .market-quote { align-items:center;gap:6px;font-size:13px;margin:4px 0; }
+.chart-intel-modal .market-quote { align-items:center;gap:6px;font-size:var(--type-ui);margin:4px 0; }
 .chart-intel-modal .market-quote>svg { flex:none;width:25px;height:25px; }
-.chart-intel-modal .market-quote b { margin-left:auto;font-size:12px;font-variant-numeric:tabular-nums; }
+.chart-intel-modal .market-quote b { margin-left:auto;font-size:var(--type-label);font-variant-numeric:tabular-nums; }
 .chart-dialog-actions .btn { min-width:0; }
 .chart-dialog-actions .btn+.primary { flex:1.45;white-space:nowrap; }
 @media(max-width:540px) {
@@ -204,7 +204,7 @@
   .chart-menu>header { padding:6px 7px;gap:7px; }
   .chart-emblem { width:36px;height:36px; }
   .chart-emblem .celestial-body { width:37px;height:37px; }
-  .chart-heading h2 { font-size:14px; }
+  .chart-heading h2 { font-size:var(--type-heading); }
   .game-shell .chart-menu .destination-actions>.btn,.chart-neighbor { padding-inline:7px; }
   .game-shell .chart-menu .destination-actions:has(> :nth-child(3)) svg { display:none; }
 }

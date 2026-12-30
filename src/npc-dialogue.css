@@ -14,9 +14,9 @@
 .npc-contact-portrait::after { content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 5px,#04101916 5px 6px);box-shadow:inset 0 -25px 24px #101e2866; }
 .npc-contact-corner { position:absolute;top:13px;left:13px;width:16px;height:16px;border-left:2px solid var(--npc-accent);border-top:2px solid var(--npc-accent);opacity:.7; }
 .npc-contact-identity { display:grid;grid-template-columns:1fr auto;align-items:center;padding:19px 21px 22px;border-top:2px solid var(--npc-accent);background:linear-gradient(105deg,#233844,#15212c); }
-.npc-contact-role { color:var(--npc-accent);font-size:12px;line-height:1.5; }
+.npc-contact-role { color:var(--npc-accent);font-size:var(--type-label);line-height:1.5; }
 .npc-contact-identity h2 { grid-column:1/-1;margin:7px 0 0;color:#ecede1;font-size:24px;font-weight:500;letter-spacing:1px;overflow-wrap:anywhere; }
-.npc-contact-relation { grid-area:1/2;display:inline-flex;align-items:center;gap:7px;font-size:11px;color:#adcfbb; }
+.npc-contact-relation { grid-area:1/2;display:inline-flex;align-items:center;gap:7px;font-size:var(--type-label);color:#adcfbb; }
 .npc-conversation-body { display:flex;flex-direction:column;min-width:0;padding:25px 27px 22px;background:radial-gradient(ellipse at 0 0,#2e434927,transparent 75%); }
 .npc-conversation-lines { margin:0;padding:0;list-style:none; }
 .npc-conversation-turn { min-width:0; }
@@ -24,11 +24,11 @@
 .npc-captain-portrait { display:block;flex:0 0 44px;width:44px;height:48px;border:1px solid #617c7d;background:#172b35;overflow:hidden; }
 .npc-captain-portrait>.portrait-art { display:block;width:100%;height:100%;border-radius:0; }
 .npc-conversation-turn.is-player>div { min-width:0; }
-.npc-speaker { display:block;font-size:12px;font-weight:500;line-height:1.5;color:var(--npc-accent); }
-.npc-speaker small { font-size:10px;font-weight:400;color:#80969f; }
+.npc-speaker { display:block;font-size:var(--type-ui);font-weight:500;line-height:1.5;color:var(--npc-accent); }
+.npc-speaker small { font-size:var(--type-meta);font-weight:400;color:#80969f; }
 .is-player .npc-speaker { color:var(--captain-accent); }
 .npc-conversation-turn p { margin:7px 0 0;font-size:16px;line-height:1.8;color:#e2e8e4;overflow-wrap:anywhere; }
-.npc-conversation-turn.is-player p { font-size:13px;line-height:1.65;color:#b7c9ca;margin-top:5px; }
+.npc-conversation-turn.is-player p { font-size:var(--type-body);line-height:1.65;color:#b7c9ca;margin-top:5px; }
 .npc-conversation-turn.is-contact { padding:15px 19px 17px;border-left:2px solid var(--npc-accent);background:linear-gradient(100deg,#263943b0,#15232b33); }
 .npc-conversation-choices { margin-top:auto;padding-top:25px;display:grid;gap:8px; }
 .npc-conversation-option { display:flex;align-items:center;gap:11px;text-align:left;min-height:46px;padding:10px 13px;background:#1b2b35;border:1px solid #415964;color:#b4c4c9;transition:background .12s,border-color .12s;color-scheme:dark; }
@@ -38,18 +38,18 @@
 .npc-conversation-option.is-trade:hover { border-color:#d3b978;background:linear-gradient(100deg,#4c4936,#343c33); }
 .npc-conversation-option.is-leave { background:transparent;border-color:#33434c;color:#8fa2ab; }
 .npc-option-icon { display:flex;flex:none; }
-.npc-option-label { min-width:0;flex:1;font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
+.npc-option-label { min-width:0;flex:1;font-size:var(--type-ui);line-height:1.5;overflow-wrap:anywhere; }
 .npc-option-arrow { flex:none;font-size:21px;line-height:1;color:#80979f; }
 .is-trade .npc-option-arrow { color:#d8bc7a; }
 @media(max-width:650px) {
   .npc-conversation-layout { grid-template-columns:minmax(0,1fr);min-height:0; }
-  .npc-conversation-channel { min-height:47px;padding:10px 54px 10px 16px;gap:10px;font-size:10px;letter-spacing:.3px; }
+  .npc-conversation-channel { min-height:47px;padding:10px 54px 10px 16px;gap:10px;font-size:var(--type-meta);letter-spacing:.3px; }
   .npc-contact { display:grid;grid-template-columns:91px minmax(0,1fr);border-right:0;border-bottom:1px solid #52616b; }
   .npc-contact-portrait { min-height:119px;border-bottom:0;border-right:1px solid #52616b; }
   .npc-contact-corner { top:7px;left:7px;width:10px;height:10px;border-width:1px; }
   .npc-contact-identity { padding:14px;align-content:center;border-top:0; }
   .npc-contact-identity h2 { font-size:20px;margin-top:6px; }
-  .npc-contact-role { font-size:11px; }
+  .npc-contact-role { font-size:var(--type-meta); }
   .npc-conversation-body { padding:18px 17px; }
   .npc-conversation-turn.is-player { padding-bottom:16px;gap:10px; }
   .npc-captain-portrait { width:38px;height:42px;flex-basis:38px; }

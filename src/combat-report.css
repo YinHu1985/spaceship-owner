@@ -2,24 +2,24 @@
 .combat-report-context{display:flex;justify-content:space-between;gap:15px;margin:16px 0 20px;color:#a2b9bf;font-size:13px}
 .combat-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;border:1px solid #3c535e;background:#3c535e;margin:0 0 20px}
 .combat-report-summary>div{padding:14px 12px;background:#101e27;min-width:0}
-.combat-report-summary dt{font-size:11px;color:#94a9b2;margin-bottom:9px}
+.combat-report-summary dt{font-size:var(--type-label);color:#94a9b2;margin-bottom:9px}
 .combat-report-summary dd{font-size:19px;font-variant-numeric:tabular-nums;color:#d9d7c2;margin:0;overflow-wrap:anywhere}
 .combat-report-summary.combat-report-energy { grid-template-columns:repeat(auto-fit,minmax(min(115px,100%),1fr)); }
 .combat-report-section{margin:0;border-top:1px solid #3c535e}
-.combat-report-section>summary{cursor:pointer;padding:15px 0;font-size:14px;color:#d6c69f}
-.combat-report-section>summary>span{float:right;color:#91a7b0;font-size:12px;font-variant-numeric:tabular-nums}
+.combat-report-section>summary{cursor:pointer;padding:15px 0;font-size:var(--type-ui);color:#d6c69f}
+.combat-report-section>summary>span{float:right;color:#91a7b0;font-size:var(--type-label);font-variant-numeric:tabular-nums}
 .combat-report-table-scroll{overflow-x:auto;max-width:100%;margin-bottom:18px;border:1px solid #2c4350}
-.combat-report-table{width:100%;border-collapse:collapse;min-width:740px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.combat-report-table{width:100%;border-collapse:collapse;min-width:740px;text-align:right;font-size:var(--type-ui);font-variant-numeric:tabular-nums}
 .combat-report-table th,.combat-report-table td{padding:12px 11px;border-bottom:1px solid #2b3e49;white-space:nowrap}
-.combat-report-table thead th{color:#94abb4;font-size:11px;font-weight:normal;background:#0b1720}
+.combat-report-table thead th{color:#94abb4;font-size:var(--type-label);font-weight:normal;background:#0b1720}
 .combat-report-table tbody th{font-weight:normal;color:#d7dcd7}
 .combat-report-table th:first-child{text-align:left}
 .combat-report-table tbody tr:nth-child(even){background:#14232d}
 .combat-report-table tbody tr:last-child>*{border-bottom:0}
-.combat-report-table small{display:block;color:#91a7b0;font-size:10px;margin-top:5px}
+.combat-report-table small{display:block;color:#91a7b0;font-size:var(--type-meta);margin-top:5px}
 .combat-report-incoming{min-width:460px}
 .combat-report-table td.combat-report-empty{text-align:center;color:#91a7b0;padding:24px}
-.combat-report-definitions p{font-size:12px;line-height:1.9;color:#a6bac2;margin:0 0 14px}
+.combat-report-definitions p{font-size:var(--type-body);line-height:1.9;color:#a6bac2;margin:0 0 14px}
 .combat-report-actions{display:flex;justify-content:flex-end;padding-top:20px;border-top:1px solid #3c535e}
 .result-report-button{margin-top:13px}
 .game-shell .ship-panel>.btn[data-action="battle-report"]{display:flex;margin-top:8px}
@@ -40,7 +40,7 @@
 .game-shell .pause-console .btn { margin:0; min-height:36px; }
 .power-priority {
   display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); align-items:center;
-  margin:12px 0; gap:4px; color:#a5b6bd; font-size:12px;
+  margin:12px 0; gap:4px; color:#a5b6bd; font-size:var(--type-ui);
 }
 .power-priority span { margin-right:4px; }
 .power-priority button {
@@ -51,7 +51,7 @@
 .power-priority button[aria-pressed=true] { background:#d0ba84; border-color:#d0ba84; color:#111f29; font-weight:bold; }
 .manual-escort-policy { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .manual-escort-policy :is(span,small) { grid-column:1/-1; }
-.manual-escort-policy small { font-size:11px;color:#9cbdc4; }
+.manual-escort-policy small { font-size:var(--type-label);color:#9cbdc4; }
 @media(max-height:640px) {
   .game-shell .pause-console { padding-block:12px; }
   .power-priority { margin-block:7px; }
@@ -64,12 +64,12 @@
 }
 .pause-secondary { margin-top:8px; }
 .pause-secondary>.btn { flex:1; }
-.pause-secondary>.btn,.pause-escape>.btn { padding:5px 8px; font-size:12px; }
+.pause-secondary>.btn,.pause-escape>.btn { padding:5px 8px; font-size:var(--type-ui); }
 .pause-escape { padding:12px 0; margin-top:14px; border-block:1px solid #3c4d56; }
-.pause-escape>span { font-size:12px; color:#a5b6bd; }
+.pause-escape>span { font-size:var(--type-ui); color:#a5b6bd; }
 .pause-escape b { color:#d6e3d9; font-variant-numeric:tabular-nums; }
 .pause-utility { margin-top:8px; }
-.game-shell .pause-utility>.text-button { min-height:32px; color:#d4ab99; font-size:12px; }
+.game-shell .pause-utility>.text-button { min-height:32px; color:#d4ab99; font-size:var(--type-ui); }
 /* Keep the new policy and its explanation above the scroll fold, even in
    the narrow canvas between a tablet's controls and its loadout panel. */
 .game-shell .pause-console:has(.manual-escort-policy) {
