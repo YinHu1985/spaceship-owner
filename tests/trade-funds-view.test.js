@@ -78,7 +78,7 @@ test('each cargo footer shows its own current funds before and after a shop or a
       assert.ok(funds.player.includes(`<b>${state.credits.toLocaleString('zh-CN')}</b>`));
       assert.ok(funds.npc.includes('对方资金'));
       assert.ok(funds.npc.includes(`<b>${getNpcRecord(state, npc.id).credits.toLocaleString('zh-CN')}</b>`));
-      assert.ok(funds.npc.includes(`距补货 ${npc.refreshInSteps} 步`));
+      assert.ok(funds.npc.includes(`距补货 ${npc.refreshInSteps} 周`));
       assert.ok(!html.slice(0, html.indexOf('<div class="trade-layout">')).includes('对方资金'), 'the partner header no longer owns the wallet');
     }
     const docking = renderCommercialPage({ state, ui: { ...ui, page: 'commercial' } });

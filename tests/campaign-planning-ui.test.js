@@ -21,16 +21,16 @@ test('recommended starts grant the advertised balance once and retain legacy def
   const original=createGame(42);
   assert.deepEqual(createGame(42,{start:'standard'}),original);
   assert.equal(createGame(42,{pressure:{preset:'urgent'}}).credits,1240);
-  for(const [start,credits,preset,graceSteps,intervalSteps] of [
-    ['standard',1240,'standard',16,3],['mobilize',6200,'urgent',8,1],['salvage',620,'relaxed',32,6],
+  for(const [start,credits,preset,graceSteps,restSteps] of [
+    ['standard',1240,'standard',16,6],['mobilize',6200,'urgent',8,3],['salvage',620,'relaxed',32,15],
   ]){
     const state=createGame(42,{start});
     assert.equal(state.credits,credits);
-    assert.deepEqual(state.campaign.config.pressure,{preset,graceSteps,intervalSteps});
+    assert.deepEqual(state.campaign.config.pressure,{preset,graceSteps,intervalSteps:1,restSteps});
     const html=renderNewGame(state.campaign.config);
     assert.equal((html.match(/data-action="campaign-start"/g)||[]).length,3);
     assert.match(html,new RegExp(`data-start="${start}"[^>]*aria-pressed="true"`));
-    assert.ok(html.includes(`${credits.toLocaleString('zh-CN')} 信用点 · ${graceSteps} 步后入侵 · 每 ${intervalSteps} 步一轮`));
+    assert.ok(html.includes(`${credits.toLocaleString('zh-CN')} 信用点 · ${graceSteps} 周后入侵 · 连推 3 周 · 休整 ${restSteps} 周`));
     const save=JSON.parse(JSON.stringify(state));
     save.credits=25;
     assert.ok(validateState(save));
@@ -90,7 +90,7 @@ test('new voyage shows all pressure choices and the selected literal custom sche
   assert.match(html,/id="voyage-pressure-interval"[^>]*value="4"/);
   assert.doesNotMatch(html,/readonly/);
   const intro=campaignIntro(state);
-  assert.match(intro.lines.at(-1).text,/17 步.*每 4 步/);
+  assert.match(intro.lines.at(-1).text,/17 周.*每 4 周/);
   assert.match(intro.lines.at(-2).text,/远端高威胁区域.*归零者/);
   const peaceful=createGame(42,{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'off'}});
   assert.match(campaignIntro(peaceful).lines.at(-1).text,/未启用侵攻推进/);
@@ -116,10 +116,10 @@ test('map and route preview flag a port that falls before arrival and keep depar
   state.npcs.steps=getOccupationInfo(state,node).fallAtStep-1;state.day=state.npcs.steps+1;
   const before=JSON.stringify(state),preferences=createMapPreferences(null);
   const html=renderMapPage({state,ui,mapPreferences:{local:preferences.get('local'),sectors:preferences.get('sectors')},travelState:{active:false}});
-  assert.match(html,/失守预警 · 1 步后/);assert.match(html,/预计抵达时已沦陷/);
+  assert.match(html,/destination-occupation imminent[^]*下周失守/);assert.match(html,/预计抵达时已沦陷 · 5 级守军/);
   assert.match(html,/高价收购/);assert.match(html,/data-occupation="warning"/);
   assert.match(html,/destination-actions[\s\S]*data-action="travel"/);
-  assert.match(renderRouteDetails({state,ui}),/抵达时已沦陷 · 难度 10/);
+  assert.match(renderRouteDetails({state,ui}),/抵达时已沦陷 · 难度 5/);
   assert.equal(JSON.stringify(state),before);
 });
 
@@ -145,18 +145,18 @@ test('unvisited sector forecasts are deterministic and need no new map or NPC re
 
 test('new-game controller commits the shown pressure settings and opens the story once',()=>{
   let state=createGame(32);const ui=createUIState(state),stories=[],listeners=new Map();
-  const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
+  const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-pressure-rest':'7','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
   const controller=createMenuController({session:{hasSave:()=>false,replace:next=>{state=next;}},getUI:()=>ui,
     document:{querySelector:key=>fields[key]||null,querySelectorAll:()=>[],addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},window:{scrollTo(){}},
     audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){}},playIntro:script=>stories.push(script),persist(){},render(){},notify:message=>assert.fail(message),
   });
   controller.actions['start-new-game']();
   assert.equal(state.campaign.config.sectorCount,5);assert.equal(state.campaign.config.sectorSize,30);
-  assert.deepEqual(state.campaign.config.pressure,{preset:'custom',graceSteps:23,intervalSteps:4});
+  assert.deepEqual(state.campaign.config.pressure,{preset:'custom',graceSteps:23,intervalSteps:4,restSteps:7});
   assert.equal(stories.length,1);
   assert.equal(stories[0].title,'航路接管警报');
   assert.match(stories[0].lines.at(-2).text,/最后一个星区/);
-  assert.match(stories[0].lines.at(-1).text,/23 步.*每 4 步/);
+  assert.match(stories[0].lines.at(-1).text,/23 周.*每 4 周.*休整 7 周/);
   controller.actions['campaign-mode']({dataset:{mode:'single'}});
   assert.deepEqual(ui.newConfig.pressure,state.campaign.config.pressure,'changing world mode must not erase a chosen custom schedule');
   controller.destroy();

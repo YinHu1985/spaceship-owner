@@ -31,6 +31,71 @@ function finishWin(state) {
 }
 function canEscape(state) {return rng(`${state.encounter.seed}:escape`)()<computeStats(state).escapeChance;}
 
+test('a real early victory postpones future loss dates without changing past ones or rolling back the travel clock',()=>{
+  const state=createGame(42,{start:'mobilize'});
+  const port=state.map.nodes[0],exit=state.map.nodes.find(n=>n.type==='gate');
+  state.npcs.steps=7;state.day=8;
+  approach(state,port);
+  assert.equal(state.encounter.difficulty,5);
+  const restored=JSON.parse(JSON.stringify(state));
+  restored.encounter.difficulty=10;
+  assert.ok(validateState(restored));
+  assert.equal(restored.encounter.difficulty,5);
+  assert.equal(restored.encounter.rewardScale,3.4);
+  const result=finishWin(restored);
+  assert.equal(result.credits,Math.round((110+3*55+12*3)*3.4));
+  assert.equal(restored.npcs.steps,8);
+  assert.equal(getOccupationInfo(restored,port).fallAtStep,8);
+  assert.equal(getOccupationInfo(restored,exit).fallAtStep,12);
+  assert.equal(getCampaignPressureInfo(restored).lastFallStep,66);
+  assert.equal(getCampaignPressureInfo(restored,{steps:10}).wave,1);
+  assert.equal(getCampaignPressureInfo(restored,{steps:11}).wave,2);
+  assert.ok(validateState(restored));
+  for(const patch of [{delays:{1:-2}},{delays:{1:1}},{delays:{2:2}},{passageUntil:12}]){
+    const forged=structuredClone(restored);Object.assign(forged.campaign.invasion,patch);
+    assert.equal(validateState(forged),false);
+  }
+  assert.equal(completeBattle(restored,won).ok,false);
+  assert.equal(getCampaignPressureInfo(restored).passageRemaining,2);
+});
+
+test('repulses during a rest preserve the full rest and protect a jump plus one local move',()=>{
+  const state=createGame(42,{start:'mobilize'});
+  state.npcs.steps=9;state.day=10;
+  approach(state,state.map.nodes.find(n=>n.type==='gate'));
+  finishWin(state);
+  const p=getCampaignPressureInfo(state);
+  assert.deepEqual([p.restRemaining,p.pauseRemaining,p.nextWaveIn],[3,2,6]);
+  assert.equal(getCampaignPressureInfo(state,{steps:15}).wave,3);
+  assert.equal(getCampaignPressureInfo(state,{steps:16}).wave,4);
+  const late=occupiedGame();
+  approach(late,late.map.nodes.find(n=>n.type==='gate'));
+  finishWin(late);
+  assert.ok(newSector(late).ok);assert.equal(late.encounter,null);
+  assert.equal(getCampaignPressureInfo(late).passageRemaining,1);
+  assert.equal(isLocationServiceAvailable(late),true);
+  assert.ok(moveTo(late,neighbor(late.map,late.map.currentId)).ok);
+  assert.equal(late.encounter,null);assert.ok(validateState(late));
+  assert.ok(moveTo(late,neighbor(late.map,late.map.currentId)).ok);
+  assert.equal(late.encounter.occupation,true);
+});
+
+test('old saves can resume a moved front without a phantom blockade or unearned victory',()=>{
+  const state=createGame(1,{pressure});
+  state.npcs.steps=2;state.day=3;
+  approach(state,state.map.nodes.find(n=>n.type==='gate'));
+  assert.ok(state.encounter.occupation);
+  delete state.campaign.invasion;
+  state.npcs.steps=2;state.day=3;
+  const credits=state.credits;
+  assert.ok(validateState(state));
+  assert.equal(state.encounter,null);
+  assert.equal(state.credits,credits);
+  assert.equal(state.victories,0);
+  assert.equal(getCampaignPressureInfo(state).pauseRemaining,0);
+  assert.ok(validateState(JSON.parse(JSON.stringify(state))));
+});
+
 test('occupation intercepts station, salvage, anomaly, combat and gate visits before money, loot or fuel is awarded',()=>{
   for(const type of ['station','salvage','anomaly','combat','gate']) {
     const state=occupiedGame(),node=state.map.nodes.find(n=>n.type===type&&!n.finalBoss);
@@ -47,7 +112,7 @@ test('occupation intercepts station, salvage, anomaly, combat and gate visits be
   }
 });
 
-test('winning at an occupied port restores services without changing fuel for this visit, but leaving and returning requires another fight',()=>{
+test('defeating occupiers restores services and protects exactly the next two arrivals, even after reloading',()=>{
   const state=occupiedGame(),port=state.map.nodes.find(n=>n.type==='station'&&n.id!=='n0');
   state.fuel=3;approach(state,port);const steps=state.npcs.steps;
   const result=finishWin(state);
@@ -58,9 +123,13 @@ test('winning at an occupied port restores services without changing fuel for th
   assert.ok(getCommercialNpcs(state).length>0);assert.ok(getShop(state).length>0);assert.equal(validateState(state),true);
   const neighborId=neighbor(state.map,port.id);
   assert.equal(moveTo(state,neighborId).ok,true);assert.equal(state.campaign.occupationClearance,undefined);
-  finishWin(state);
-  assert.equal(moveTo(state,port.id).ok,true);assert.equal(state.encounter.occupation,true);
-  assert.equal(isLocationServiceAvailable(state),false);assert.equal(state.npcs.steps,steps+2);
+  assert.equal(state.encounter,null);assert.equal(getCampaignPressureInfo(state).passageRemaining,1);
+  const saved=JSON.parse(JSON.stringify(state));assert.ok(validateState(saved));
+  assert.equal(moveTo(saved,port.id).ok,true);assert.equal(saved.encounter,null);
+  assert.equal(isLocationServiceAvailable(saved),true);assert.equal(saved.npcs.steps,steps+2);
+  assert.ok(validateState(saved));assert.equal(getCampaignPressureInfo(saved).passageRemaining,0);
+  assert.equal(moveTo(saved,neighborId).ok,true);assert.equal(saved.encounter.occupation,true);
+  assert.equal(isLocationServiceAvailable(saved),false);
 });
 
 test('pre-battle escape retreats from an occupied location without granting access or advancing another step',()=>{
@@ -73,7 +142,7 @@ test('pre-battle escape retreats from an occupied location without granting acce
   assert.ok(state,'seeded escape fixture');
   const before={steps:state.npcs.steps,day:state.day,credits:state.credits};
   const result=escapeEncounter(state);
-  assert.equal(result.ok,true);assert.equal(result.retreated,true);assert.equal(state.encounter,null);
+  assert.equal(result.ok,true);assert.equal(result.retreated,true);assert.equal(state.encounter,null);assert.equal(getCampaignPressureInfo(state).pauseRemaining,0);
   assert.equal(state.sector,origin.sector);assert.equal(state.map.currentId,origin.nodeId);
   assert.equal(state.npcs.steps,before.steps);assert.equal(state.day,before.day);assert.equal(state.credits,before.credits);
   assert.equal(state.campaign.occupationClearance,undefined);assert.equal(isLocationServiceAvailable(state),false);
@@ -86,6 +155,10 @@ test('an occupied arrival gate starts combat without refuelling and both escape 
     for(let seed=1;seed<=50;seed++) {
       const candidate=occupiedGame(seed),gate=candidate.map.nodes.find(n=>n.type==='gate'&&n.targetSector===2);
       approach(candidate,gate);finishWin(candidate);candidate.fuel=2;
+      // Return to the departure gate on the last protected hop.
+      assert.ok(moveTo(candidate,neighbor(candidate.map,gate.id)).ok);
+      assert.ok(moveTo(candidate,gate.id).ok);
+      assert.equal(candidate.encounter,null);
       const steps=candidate.npcs.steps,result=newSector(candidate);
       assert.equal(result.ok,true);assert.equal(candidate.npcs.steps,steps+1);assert.equal(candidate.sector,2);
       assert.equal(candidate.encounter.occupation,true);assert.equal(candidate.fuel,2);assert.equal(result.income?.fuel,undefined);

@@ -1,3 +1,4 @@
+import { invasionWarning } from './ui/views/chart-signals.js';
 import { getSectorOccupationForecast } from './campaign-pressure.js';
 import { icon } from './art.js';
 import { getSectorCount, getSectorInfo } from './campaign.js';
@@ -51,15 +52,17 @@ export function renderSectorMap(state,selectedSector=state.sector,options={}) {
   const selected=sectors.some(sector=>sector.id===Number(selectedSector))?Number(selectedSector):state.sector;
   const visited=sector=>sector===state.sector||Boolean(state.sectorMaps?.[sector]);
   const current=getSectorInfo(state.sector,state);
-  const occupations = sectors.map(sector => getSectorOccupationForecast(state, sector.id).status);
+  const forecasts = sectors.map(sector => getSectorOccupationForecast(state, sector.id));
   const nodes=sectors.map((sector,index)=>{
     const position=galaxyArmPoint(index/steps),isCurrent=sector.id===state.sector,isSelected=sector.id===selected;
-    const occupation = occupations[index];
+    const {status:occupation,remainingSteps}=forecasts[index];
+    const imminent=remainingSteps===1;
     const invasion = occupation === 'occupied' ? ' · 全区沦陷' : occupation === 'partial' ? ' · 部分沦陷' : '';
-    const status = (isCurrent?'当前位置':visited(sector.id)?'已探索':'未探索') + invasion;
+    const status = (isCurrent?'当前位置':visited(sector.id)?'已探索':'未探索') + invasion + (imminent?' · 下周有地点失守':'');
     return `<button type="button" class="sector-map-node${isCurrent?' current':''}${isSelected?' selected':''}${visited(sector.id)?' visited':''}" style="left:${position.x.toFixed(3)}%;top:${position.y.toFixed(3)}%;--sector-color:${COLORS[sector.difficulty-1]}" data-sector-select="${sector.id}" data-label="${labelSide(position)}" aria-pressed="${isSelected}"${isCurrent?' aria-current="location"':''} aria-label="第 ${sector.id} 星区，${escape(sector.name)}，${status}，敌方强度 ${Number(sector.enemyScale).toFixed(2)} 倍">
       ${renderSectorRegion(state,sector.id,{instance:`map-${sector.id}`,occupation})}
       <span class="map-node-hud"><span class="sector-map-node-code">${String(sector.id).padStart(2,'0')}</span>
+      ${imminent?`<span class="starmap-occupation imminent" aria-hidden="true">${invasionWarning(true)}</span>`:''}
       <span class="sector-map-node-label"><strong>${escape(sector.name)}</strong><small class="sector-map-node-status">${status}</small></span>
       <span class="sector-map-difficulty">${sector.difficulty}</span>
       ${isCurrent?'<i class="sector-map-position" aria-hidden="true"></i>':''}</span>
@@ -81,5 +84,5 @@ export function renderSectorMap(state,selectedSector=state.sector,options={}) {
       <div class="sector-map-gradient" aria-label="敌方强度由边境向核心递增"><span>边境</span><i></i><span>核心</span></div>
       <span class="sector-map-coordinate">当前星区 ${String(current.id).padStart(2,'0')} / ${String(sectors.length).padStart(2,'0')}</span>
     </div>
-  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span>${occupations.some(status=>status!=='safe')?'<span><i class="occupied"></i>沦陷区域</span>':''}<span class="sector-route-key"><b>↔</b>双向星门</span></div>`;
+  </div></div></div><div class="sector-map-legend"><span><i class="current"></i>当前位置</span><span><i class="visited"></i>已探索</span><span><i></i>未探索</span>${forecasts.some(f=>f.status!=='safe')?'<span><i class="occupied"></i>沦陷区域</span>':''}${forecasts.some(f=>f.remainingSteps===1)?`<span class="legend-imminent">${invasionWarning(true)}下周有地点失守</span>`:''}<span class="sector-route-key"><b>↔</b>双向星门</span></div>`;
 }

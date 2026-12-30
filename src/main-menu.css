@@ -93,7 +93,7 @@ body:has(>#title-root:not([hidden])) { overflow-y:auto; }
 .voyage-starts span { display:flex;align-items:center;justify-content:center;gap:3px;color:#efd29a;font:13px var(--mono,monospace); }
 .voyage-starts small { font-size:11px;color:#abc4ce;white-space:nowrap; }
 .voyage-starts button[aria-pressed=true] small { color:#e2d6be; }
-.voyage-start-summary { margin:8px 0 0;color:#d2e4df;font-size:12px;line-height:1.5;text-wrap:balance; }
+.voyage-start-summary { margin:8px 0 0;color:#d2e4df;font-size:12px;line-height:1.5;text-wrap:balance;word-break:keep-all; }
 @media(max-width:540px),(max-height:620px) and (orientation:landscape) {
   .voyage-starts { margin-bottom:8px;padding-bottom:8px; }
   .voyage-starts h2 { margin-bottom:6px;font-size:13px; }
@@ -149,7 +149,7 @@ body:has(>#title-root:not([hidden])) { overflow-y:auto; }
 .voyage-pressure { margin-top:24px;padding-top:20px;border-top:1px solid #465e62; }
 .voyage-pressure-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px; }.voyage-pressure-heading h2 { font-size:14px;margin:0; }
 .voyage-pressure-preset { display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px;color:#b8cbca; }.voyage-pressure select,.voyage-pressure input { min-width:0;border:1px solid #52686d;background:#0a1720;color:#e0e8e2;padding:9px 10px;font:14px monospace; }.voyage-pressure select { width:55%;height:40px; }
-.voyage-pressure-fields { display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:15px; }.voyage-pressure-fields[hidden] { display:none; }.voyage-pressure-fields label { min-width:0;color:#8fa8ab;font-size:12px; }.voyage-pressure-fields label>div { display:flex;align-items:center;gap:7px;margin-top:8px; }.voyage-pressure-fields input { width:80px;max-width:65%; }.voyage-pressure-fields input[readonly] { border-color:transparent;padding-left:0;color:#d0be93; }.voyage-pressure-fields small { white-space:nowrap; }
+.voyage-pressure-fields { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:15px; }.voyage-pressure-fields[hidden] { display:none; }.voyage-pressure-fields label { min-width:0;color:#8fa8ab;font-size:12px; }.voyage-pressure-fields label>div { display:flex;align-items:center;gap:7px;margin-top:8px; }.voyage-pressure-fields input { width:85px;max-width:calc(100% - 20px);padding-inline:5px; }.voyage-pressure-fields input[readonly] { border-color:transparent;padding-left:0;color:#d0be93; }.voyage-pressure-fields small { white-space:nowrap; }
 .voyage-pressure-note { display:block;margin-top:12px;line-height:1.6;color:#8ba6a7;font-size:11px; }
 
 @media(min-width:981px) and (min-height:500px) {

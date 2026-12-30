@@ -13,7 +13,7 @@ import { clusterFragments } from './combat-attachments.js';
 import { outsideIn, volleyAngles, shotVector, validAttachments, commitVolley, energyDue } from './combat-volley.js';
 import { createArenaCombat, ARENA_DAMAGE_SCALE, ARENA_HIT_RADIUS } from './arena-combat.js';
 import { fitBossParts, disablePart, recoverPart } from './boss-parts.js';
-import { moveBoss, fireCommander, fireStationRow } from './combat-bosses.js';
+import { moveBoss, fireCommander, fireOccupationRow, fireStationRow } from './combat-bosses.js';
 import { createMissileSalvo, MISSILE_GAP_TICKS } from './missile-salvo.js';
 import { createMissileTrails } from './missile-trails.js';
 import { auxiliaryStats, escortPlan, moveAuxiliary } from './combat-auxiliaries.js';
@@ -381,9 +381,10 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   function setTestAutopilot(enabled) {
     if (!alive || done) return testAutopilot;
     testAutopilot = enabled === true;
+    for(const pilot of pilots)pilot.setTestAutopilot(testAutopilot);
     aiPlan = null;
     aiDecision = autoEnabled ? '自动驾驶已接管 · 正在扫描' : '手动驾驶';
-    notify();
+    if(!support)notify();
     return testAutopilot;
   }
   function setSpeed(multiplier) {
@@ -1207,6 +1208,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     }
     if (bossesSpawned === 0 && elapsed >= (finalEncounter?8:16)) spawnBoss();
     if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
+    if(encounter.occupation&&!finalEncounter&&bossesSpawned>bosses)fireOccupationRow(world.ticks,difficulty,bullet);
     for (const e of enemies) {
       if (e.dead) continue;
       e.age += dt;
@@ -1404,6 +1406,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   // encounter director, projectile integrator, loot/salvage logic or timer.
   if(support)return {
     id:support.ship.id,player,fire,projector,slowing:chassis.slowing,receive:damagePlayer,immune:chassis.immune,radius:chassis.radius,effectAt:pulses.effectAt,
+    setTestAutopilot,
     activate(){
       const mark = aiPlan?.target;
       return activateAbility(mark ? {x:mark.x-player.x, y:mark.y-player.y} : {x:0,y:-1});

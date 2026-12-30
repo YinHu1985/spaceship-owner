@@ -57,11 +57,11 @@ export function createMenuController({session,getUI,document,window,files,audio,
   }
   function readPressureConfig() {
     const current=getUI().newConfig.pressure,preset=$('#voyage-pressure-preset')?.value??current?.preset??'standard';
-    return preset==='custom'?{preset,graceSteps:Number($('#voyage-pressure-grace')?.value??current?.graceSteps),intervalSteps:Number($('#voyage-pressure-interval')?.value??current?.intervalSteps)}:{preset};
+    return preset==='custom'?{preset,graceSteps:Number($('#voyage-pressure-grace')?.value??current?.graceSteps),intervalSteps:Number($('#voyage-pressure-interval')?.value??current?.intervalSteps),restSteps:Number($('#voyage-pressure-rest')?.value??current?.restSteps??3)}:{preset};
   }
   function beginNewGame() {
     const ui=getUI(),count=$('#voyage-count');if(count&&!count.reportValidity())return;
-    if(['#voyage-pressure-grace','#voyage-pressure-interval'].some(selector=>{const input=$(selector);return input&&!input.reportValidity();}))return;
+    if(['#voyage-pressure-grace','#voyage-pressure-interval','#voyage-pressure-rest'].some(selector=>{const input=$(selector);return input&&!input.reportValidity();}))return;
     const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value??ui.newConfig.sectorCount),sectorSize:Number($('#voyage-size')?.value??ui.newConfig.sectorSize)});
     if(!config)return notify('请选择有效的地图规模、星区数量与主线推进频率。',true);
     ui.newConfig=config;ui.newShip=normalizeShipIdentity({...ui.newShip,name:$('#voyage-ship-name-input')?.value??ui.newShip.name});
@@ -83,12 +83,12 @@ export function createMenuController({session,getUI,document,window,files,audio,
       const limited=Array.from(target.value).slice(0,16).join('');if(limited!==target.value)target.value=limited;
       ui.newShip.name=limited;refreshShipPreview();return;
     }
-    if(['voyage-count','voyage-size','voyage-pressure-preset','voyage-pressure-grace','voyage-pressure-interval'].includes(target.id)){
+    if(['voyage-count','voyage-size','voyage-pressure-preset','voyage-pressure-grace','voyage-pressure-interval','voyage-pressure-rest'].includes(target.id)){
       const count=$('#voyage-count'),size=$('#voyage-size');
       const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
       if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
         $('.voyage-starts').outerHTML=renderCampaignStarts(config);
-        if(!['voyage-pressure-grace','voyage-pressure-interval'].includes(target.id)) {
+        if(!['voyage-pressure-grace','voyage-pressure-interval','voyage-pressure-rest'].includes(target.id)) {
           const restoreFocus = target.id === 'voyage-pressure-preset' && document.activeElement === target;
           $('#voyage-pressure-config').outerHTML = renderPressureSettings(config);
           if (restoreFocus) $('#voyage-pressure-preset').focus({preventScroll:true});

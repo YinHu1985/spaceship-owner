@@ -232,15 +232,29 @@ test('destroying navigation cancels the pending hop without late model writes or
 test('automatic navigation stops before a later hop enters AI loss warnings and selects that destination',async()=>{
   const {controller,state,ui,calls}=mapFixture();
   state.campaign.config.pressure={preset:'custom',graceSteps:10,intervalSteps:1};
-  state.npcs.steps=6;state.day=7;
-  const start=state.map.nodes[0],middle=state.map.nodes[1];
-  const destination=state.map.nodes.find(node=>node.id!==start.id&&node.id!==middle.id&&getOccupationInfo(state,node).fallAtStep===10);
-  for(const node of [middle,destination])Object.assign(node,{type:'combat',visited:true,cleared:true,lastActivityDay:state.day});
-  state.map.edges=[[start.id,middle.id],[middle.id,destination.id]];ui.node=destination.id;
+  const middle=state.map.nodes[1],destination=state.map.nodes[4];
+  const initial=getOccupationInfo(state,destination).fallAtStep-4;
+  state.npcs.steps=initial;state.day=initial+1;
+  ui.node=destination.id;
   const run=controller.begin(),result=await run.finished;
   assert.equal(result.reason,'occupation-warning');assert.equal(state.map.currentId,middle.id);
-  assert.equal(state.npcs.steps,7);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
+  assert.equal(state.npcs.steps,initial+1);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
   assert.equal(ui.node,destination.id);assert.match(calls.notices.at(-1),/失守预警/);
+  controller.destroy();
+});
+
+test('automatic travel can use both protected hops and stops before the third occupied system',async()=>{
+  const {controller,state,ui,calls}=mapFixture();
+  state.npcs.steps=18;state.day=19;
+  state.campaign.storyFlags.aiAwakened=true;
+  state.campaign.invasion={delays:{3:2},passageUntil:20};
+  ui.node='n7'; // n0 → n2 → n14 → n7
+  const result=await controller.begin().finished;
+  assert.equal(result.reason,'occupation-warning');
+  assert.equal(state.npcs.steps,20);
+  assert.equal(state.map.currentId,'n14');
+  assert.equal(state.encounter,null);
+  assert.match(calls.notices.at(-1),/5 级守军/);
   controller.destroy();
 });
 

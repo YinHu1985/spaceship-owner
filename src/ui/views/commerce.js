@@ -32,7 +32,7 @@ export function renderRefitPage({state,ui}){
 }
 
 function renderTradeFooter({side,credits,note,refreshInSteps}){
- return `<footer class="trade-panel-footer"><div class="trade-cargo-status"><span>${icon('cargo',15)} ${note}</span>${refreshInSteps===undefined?'':`<small>距补货 ${refreshInSteps} 步</small>`}</div><div class="trade-funds" data-party="${side}"><span>${side==='player'?'我方':'对方'}资金</span><span class="trade-funds-amount">${icon('credits',15)}<b>${fmt(credits)}</b></span></div></footer>`;
+ return `<footer class="trade-panel-footer"><div class="trade-cargo-status"><span>${icon('cargo',15)} ${note}</span>${refreshInSteps===undefined?'':`<small>距补货 ${refreshInSteps} 周</small>`}</div><div class="trade-funds" data-party="${side}"><span>${side==='player'?'我方':'对方'}资金</span><span class="trade-funds-amount">${icon('credits',15)}<b>${fmt(credits)}</b></span></div></footer>`;
 }
 
 function renderOfferItem(state, item, side, price) {

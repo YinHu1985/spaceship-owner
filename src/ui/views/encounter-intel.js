@@ -1,5 +1,6 @@
 import { renderInstalledGrid } from './installed-grid.js';
 import { getSectorInfo } from '../../campaign.js';
+import { REPULSE_STEPS } from '../../campaign-pressure.js';
 /** Shared preflight intelligence; reads the same immutable plan as the simulation. */
 import { getEncounterPlan } from '../../encounter-plan.js';
 import { bossLoadout, PART_NAMES, recoverPart } from '../../boss-parts.js';
@@ -42,7 +43,7 @@ export function renderEncounterIntel(encounter, { compact = false } = {}) {
   if (!encounter) return '';
   const plan = getEncounterPlan(encounter);
   const rank = getEnemyRank(encounter.sector,encounter.danger,encounter.difficulty).index;
-  return `<section class="encounter-intel${compact ? ' encounter-intel-compact' : ''}" aria-label="战前情报"><div class="encounter-intel-heading"><span>${encounter.occupation?'AI 占领军 · 10 级':compact ? '战斗准备' : '交战类型'}</span><strong>${esc(plan.label)}</strong></div>${compact ? '' : `<p>${esc(plan.summary)}${encounter.occupation?' 胜利后可安全停靠本次；逃离将撤回上一处航行地点。':''}</p>`}<ol class="encounter-boss-list" aria-label="首领防护情报">${plan.bosses.map((boss, index) => {
+  return `<section class="encounter-intel${compact ? ' encounter-intel-compact' : ''}" aria-label="战前情报"><div class="encounter-intel-heading"><span>${encounter.occupation?`AI 占领军 · ${encounter.difficulty} 级`:compact ? '战斗准备' : '交战类型'}</span><strong>${esc(plan.label)}</strong></div>${compact ? '' : `<p>${esc(plan.summary)}${encounter.occupation?` 跟随炮阵缺口移动，击毁两艘指挥舰。击退后入侵暂停，可安全通行 ${REPULSE_STEPS} 周。逃离只会撤回上一处地点。`:''}</p>`}<ol class="encounter-boss-list" aria-label="首领防护情报">${plan.bosses.map((boss, index) => {
     const defense = DEFENSES[boss.defenseType];
     const model=ENEMY_MODELS[boss.modelId],parts=bossLoadout(encounter,index,boss.modelId);
     const marked=parts.find(p=>p.tagged);

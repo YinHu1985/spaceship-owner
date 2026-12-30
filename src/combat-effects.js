@@ -264,6 +264,8 @@ export function drawMissile(ctx, b, quality, ink=1, stage) {
 /** A dark rim keeps incoming fire legible over decks and friendly effects. */
 export function drawHostileProjectile(ctx, b, color, quality, ink=1, stage) {
   if (b.type === 'missile') return drawMissile(ctx,b,quality,ink,stage);
+  // The blockade batteries launch larger, more powerful rounds in a long fight.
+  if(b.source==='occupation')ink*=b.r/4;
   // A gold diamond marks a charged round, including in low-detail mode.
   // The inner projectile still shows the actual type and collision radius.
   if(b.heavy){

@@ -39,6 +39,29 @@ export function moveBoss(e,elapsed) {
   updatePartPositions(e);
 }
 
+// Occupied sites have fixed perimeter batteries. The sweeps follow a
+// visible, continuous opening, independent of the pilot or their loadout.
+// They keep firing while commanders are alive, even after patrols have left.
+export function fireOccupationRow(tick,difficulty,bullet) {
+  const level=Math.min(5,Math.max(0,difficulty-5));
+  const interval=55-level*4;
+  if(tick%interval)return;
+  const row=tick/interval;
+  const seconds=tick*STEP;
+  // A prolonged siege accelerates the sweep without teleporting its gap.
+  // Level five stays at the initial pace for the entire engagement.
+  const prolonged=Math.max(0,seconds-106);
+  const overdrive=Math.min(1,prolonged/26)*level/5;
+  const gap=W/2+Math.sin(seconds*1.1+prolonged*level*.1)*235;
+  const width=220-level*20-overdrive*40;
+  const type=row%2?'kinetic':'beam';
+  const damage=7+level*.36+overdrive*14;
+  for(let x=4+row%2*9;x<W;x+=18){
+    if(Math.abs(x-gap)<width/2)continue;
+    bullet({source:'occupation',x,y:0,vx:0,vy:510,r:4+overdrive*3,life:2.4,type,friendly:false,damage});
+  }
+}
+
 // The station projects alternating rows across the approach. The opening
 // sweeps continuously, never teleports to the pilot. Each row consumes a
 // real barrel's shot. Reserve the core for the warned axial beam.

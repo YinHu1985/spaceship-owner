@@ -3,6 +3,15 @@ import { icon } from '../../art.js';
 const svg=(kind,body,box='0 0 32 32')=>`<svg class="chart-signal signal-${kind}" viewBox="${box}" fill="none" aria-hidden="true">${body}</svg>`;
 const stationIcons={mining:'scrap',industrial:'upgrade',energy:'bolt',research:'cpu'};
 
+// The same cut-corner warning beacon appears on both charts and in their keys.
+export function invasionWarning(imminent) {
+  const edge=imminent?'#ff5146':'#e6b657',light=imminent?'#ffede0':'#ffe2a1';
+  return svg(imminent?'imminent':'warning',`
+    <path d="M14 3h4l13 23-2 3H3l-2-3Z" fill="${imminent?'#40141c':'#2b2011'}" stroke="${edge}" stroke-width="2.3" stroke-linejoin="round"/>
+    <path d="M11 8.5 14 3h4l3 5.5M3.3 22 1 26l2 3h5m20.7-7 2.3 4-2 3h-5" stroke="${imminent?'#ffb39b':'#ffdc90'}" stroke-width="2"/>
+    <path d="M13.6 10h4.8l-1 10h-2.8zM14 22h4v4h-4z" fill="${light}"/>`);
+}
+
 function port(kind) {
   return svg('port',`<path d="M16 1 29 8v16l-13 7-13-7V8Z" fill="#302413" stroke="#ffca65" stroke-width="2"/>
     <path d="M1 12v8m30-8v8M11 5l5-3 5 3M11 27l5 3 5-3" stroke="#fff1b5" stroke-width="2"/>
@@ -48,5 +57,5 @@ export function chartSignals(node,{hostile,site,current}) {
 export function renderMapLegend() {
   return `<div class="starmap-legend" data-map-legend>
     <span>${ownFleet}我方舰队</span><span>${hostileFlight}敌方舰队</span><span>${port()}星港</span><span>${gate}星门</span><span>${survey('ready')}调查点</span>
-    <span class="legend-occupation">10 沦陷</span><span class="legend-warning">! 预警</span><span class="starmap-legend-route"><b></b>双向航道</span></div>`;
+    <span class="legend-occupation">沦陷</span><span class="legend-warning">${invasionWarning(false)}预警</span><span class="legend-imminent">${invasionWarning(true)}下周失守</span><span class="starmap-legend-route"><b></b>双向航道</span></div>`;
 }

@@ -153,7 +153,7 @@ function renderMarkets(state,item) {
  const markets=getCommodityMarkets(state,item).filter(m=>m.hops>0).slice(0,3);
  const rows=markets.map(({node,hops,price})=>`
    <button class="cargo-quote" data-action="locate-market" data-node-id="${esc(node.id)}">
-     <span>${esc(node.name)}<small>${hops} 跳</small></span>
+     <span>${esc(node.name)}<small>${hops} 周</small></span>
      <b>${fmt(price)}</b>${icon('chevron',13)}
    </button>`).join('');
  return `<h3>本区其他港口 · 回收单价</h3>

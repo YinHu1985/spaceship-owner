@@ -90,7 +90,7 @@ function renderOffer(job) {
   const terms = job.kind === 'freight' ? '港口提供封存货物，占货仓 ' + CATALOG[job.type].shape.length + ' 格。' :
     job.kind === 'purchase' ? requests[job.type] : '在' + typeNames[job.site.type] + '采集数据，再将人员送抵目的港。';
   const route = job.kind === 'purchase' && job.stocked ? '货仓已有 · 可直接交付' :
-    (job.kind === 'purchase' ? '往返 ' : '') + job.hops + ' 跳 · 基础难度 ' + job.difficulty;
+    (job.kind === 'purchase' ? '往返 ' : '') + job.hops + ' 周 · 基础难度 ' + job.difficulty;
   return `<article class="dispatch-order ${job.kind}">
     <div class="dispatch-art">${artwork(job)}</div>
     <div class="dispatch-info">
@@ -113,7 +113,7 @@ function renderActive(state, job, readOnly) {
   const current = job.surveying || job.sourcing ? 1 : steps.length - 1;
   const ref = `data-contract="${job.id}"`;
   const route = local && !job.present ? findRoute(state.map, job.target.id) : null;
-  const distance = job.present ? '已抵达' : route ? '还有 ' + (route.length - 1) + ' 跳' : '第 ' + job.sector + ' 星区';
+  const distance = job.present ? '已抵达' : route ? '还有 ' + (route.length - 1) + ' 周' : '第 ' + job.sector + ' 星区';
   const duty = job.canDeliver ? (job.kind==='escort' ? '勘测完成，人员与数据均已送达。' : '货物已备齐，可以交付。') :
     job.sourcing ? '带回一件' + subject(job) + '。产地售价 ' + fmt(job.sourcePrice) + ' 信用点，也可以自行收集。' :
     job.canSurvey ? '已抵达勘测点。点击「开始勘测」采集数据。' :
@@ -161,7 +161,7 @@ export function renderTaskJournal(state, sectionId, {pendingTrade=false}={}) {
 export function renderContractBoard(state) {
   if (state.contracts?.active) return renderTaskJournal(state);
   const { offers, refreshIn } = getContractBoard(state);
-  return `<h2>港口委托</h2><div class="dispatch-subhead"><strong>${esc(currentNode(state).name)}</strong><span>${refreshIn} 步后换单 · 可接 1 单</span></div>
+  return `<h2>港口委托</h2><div class="dispatch-subhead"><strong>${esc(currentNode(state).name)}</strong><span>${refreshIn} 周后换单 · 可接 1 单</span></div>
     <div class="dispatch-list">${offers.map(renderOffer).join('')||'<p>本批委托已领完，可到其他空港查看。</p>'}</div>`;
 }
 

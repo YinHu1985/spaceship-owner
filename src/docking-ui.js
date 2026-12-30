@@ -17,7 +17,7 @@ function personCard(npc) {
       <span class="npc-wallet">${icon('credits',13)}${fmt(npc.credits)}</span>
     </span>
     <span class="contact-open">交谈 ${icon('chevron',12)}</span>
-    ${shop?`<span class="docking-shop-ledger"><span>补货 · ${fmt(npc.refreshInSteps)} 步</span><b>营业中</b></span>`:''}
+    ${shop?`<span class="docking-shop-ledger"><span>补货 · ${fmt(npc.refreshInSteps)} 周</span><b>营业中</b></span>`:''}
   </button>`;
 }
 

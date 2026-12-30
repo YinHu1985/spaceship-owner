@@ -213,7 +213,12 @@ test('a new blockade requires victory and loot handling but does not change an a
   assert.doesNotMatch(renderContractBoard(state), /沦陷|占领|封锁/);
   ok(acceptContract(state, job.id));
   const route = findRoute(state.map, job.destination.id);
-  travel(state, state.map.nodes.find(n => n.id === route[1]));
+  const midway=state.map.nodes.find(n=>n.id===route[1]);
+  travel(state,midway);
+  // Use both protected hops before entering the now blockaded destination.
+  ok(moveTo(state,route[0]));
+  ok(moveTo(state,midway.id));
+  assert.equal(state.campaign.invasion.passageUntil,state.npcs.steps);
   ok(moveTo(state, job.destination.id));
   assert.equal(state.encounter.occupation, true);
   assert.equal(deliverContract(state, job.id).ok, false);

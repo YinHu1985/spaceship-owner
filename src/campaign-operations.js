@@ -1,6 +1,6 @@
 /** Campaign command helpers: occupation contacts, temporary access and safe recovery. */
 import { getDifficultyInfo } from './campaign.js';
-import { getOccupationInfo, getCampaignPressureInfo } from './campaign-pressure.js';
+import { getOccupationInfo, getCampaignPressureInfo, REPULSE_STEPS } from './campaign-pressure.js';
 import { createEncounterPlan } from './encounter-plan.js';
 import { hash } from './random.js';
 
@@ -10,9 +10,10 @@ export function clearVisitAccess(state) {
 }
 
 export function occupationEncounter(state, node, sceneContext, retreat) {
-  if (!getOccupationInfo(state, node).occupied || node.finalBoss) return null;
+  const info=getOccupationInfo(state,node);
+  if (!info.occupied || info.protectedPassage || node.finalBoss) return null;
   const encounter = {
-    occupation: true, baseDifficulty: node.difficulty, ...getDifficultyInfo(10), danger: 3, bossCount: 2,
+    occupation: true, baseDifficulty: node.difficulty, ...getDifficultyInfo(info.difficulty), danger: 3, bossCount: 2,
     sector: state.sector, nodeId: node.id, seed: hash(`${state.seed}:${state.sector}:${state.npcs.steps}:${node.id}:occupation`),
     escapeAttempted: false, sceneContext, retreat: { ...retreat }, phase: 'preparation',
   };
@@ -23,6 +24,17 @@ export function occupationEncounter(state, node, sceneContext, retreat) {
 export function grantVisitAccess(state) {
   state.campaign.occupationClearance = { sector: state.sector, nodeId: state.map.currentId, step: state.npcs.steps };
   delete state.campaign.emergencyShelter;
+}
+
+/** Only a settled victory against the occupying force can buy time. A pass
+ * covers both subsequent arrivals, including the exit from a jump gate. */
+export function repelOccupation(state) {
+  const {wave,steps}=getCampaignPressureInfo(state);
+  grantVisitAccess(state);
+  const invasion=state.campaign.invasion;
+  invasion.delays[wave]=(invasion.delays[wave]||0)+REPULSE_STEPS;
+  invasion.passageUntil=steps+REPULSE_STEPS;
+  return REPULSE_STEPS;
 }
 
 export function retreatFromOccupation(state, encounter) {

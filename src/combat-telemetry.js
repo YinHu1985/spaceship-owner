@@ -58,6 +58,12 @@ export function createCombatTelemetry(weapons = []) {
       const row = register(weapon); if (row) row.energyStarvedSeconds += nonnegative(seconds);
     },
     recordIncoming(type, result, { source } = {}) {
+      if(source==='occupation'&&(type==='kinetic'||type==='beam')){
+        const key='occupation-'+type;
+        if(!incoming.has(key))incoming.set(key,{...emptyIncoming(type),source});
+        addHit(incoming.get(key),result);
+        return;
+      }
       const key = source === 'collision' ? 'collision' : incoming.has(type) ? type : 'other';
       addHit(incoming.get(key), result);
     },

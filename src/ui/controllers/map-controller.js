@@ -29,7 +29,9 @@ export function createMapController({
       // before animation so a long route cannot silently cross the AI front.
       if(step===1)return null;
       const node=state.map.nodes.find(n=>n.id===toId),intel=getOccupationInfo(state,node,state.sector,{steps:(state.npcs?.steps||0)+1});
-      return intel.occupied||intel.warning?{reason:'occupation-warning',nodeId:toId,message:`${node.name}${intel.occupied?'预计抵达时已沦陷，将遭遇 10 级守军':'已进入失守预警'}。自动航行已暂停。`}:null;
+      if(intel.protectedPassage||(!intel.occupied&&!intel.warning))return null;
+      const alert=intel.occupied?`预计抵达时已沦陷，将遭遇 ${intel.difficulty} 级守军`:`已进入失守预警，抵达 ${intel.remainingSteps} 周后失守`;
+      return {reason:'occupation-warning',nodeId:toId,message:`${node.name}${alert}。自动航行已暂停。`};
     },
     animateStep: ({fromId,toId,map,signal}) => {
       audio.play('travel');

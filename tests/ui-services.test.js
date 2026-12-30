@@ -274,7 +274,7 @@ test('browser exports release completed and outstanding object URLs exactly once
   const f = fileFixture(), state = game();
   f.files.exportSave(state);
   const first = f.downloads[0];
-  assert.equal(first.name, '边境漫游者-第1日.json');
+  assert.equal(first.name, '边境漫游者-第1周.json');
   assert.deepEqual(JSON.parse(await f.blobs.get(first.href).text()), state);
   f.timers.flush();
   assert.deepEqual(f.revoked, [first.href]);

@@ -18,7 +18,7 @@ import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { autoArrangeCargo } from './inventory.js';
 import { log, good, bad, queueLoot, hasPendingLoot, operationLogGain } from './state-events.js';
 import { getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
-import { clearVisitAccess, occupationEncounter, grantVisitAccess, retreatFromOccupation, rescueToSafePort, campaignTravelNotice } from './campaign-operations.js';
+import { clearVisitAccess, occupationEncounter, repelOccupation, retreatFromOccupation, rescueToSafePort, campaignTravelNotice } from './campaign-operations.js';
 import { isLootType, rollLoot, rollLootAffixes } from './loot-rules.js';
 import { getPatrolInfo } from './investigation.js';
 
@@ -53,18 +53,20 @@ export function moveTo(state,nodeId) {
   if(!target) return bad('未知的星区坐标。');
   if(nodeId===state.map.currentId) return bad('已经抵达这个星系。');
   if(!state.map.edges.some(([a,b])=>(a===nodeId&&b===state.map.currentId)||(b===nodeId&&a===state.map.currentId))) return bad('只能沿航线前往相邻星系。');
-  const occupied=getOccupationInfo(state,target,state.sector,{steps:state.npcs.steps+1}).occupied;
   const retreat={sector:state.sector,nodeId:state.map.currentId};
   const patrol=getPatrolInfo(state,target,state.day+1);
   clearVisitAccess(state);
   state.docked=false;
   state.map.currentId=nodeId; state.day++; target.visited=true;advanceNpcTravel(state);
+  const {occupied,protectedPassage}=getOccupationInfo(state,target);
   let message=`抵达${target.name}。`;
   if (!occupied && target.type==='station') message+='港口开放，可以交易和整备。';
   const finalEncounter=target.finalBoss===true&&!state.campaign.finalBossDefeated;
-  if(occupied&&!finalEncounter){
+  if(protectedPassage){
+    message+='占领军正在重整，本次停靠可安全通行。';
+  }else if(occupied&&!finalEncounter){
     state.encounter=occupationEncounter(state,target,encounterSceneContext(state,target),retreat);
-    message+='该地已被失控 AI 接管，10 级无人守军封锁了停泊与回收设施。';
+    message+=`该地已被失控 AI 接管，${state.encounter.difficulty} 级无人守军封锁了停泊与回收设施。`;
   }else if(finalEncounter||patrol.ready) {
     state.encounter=createLocalEncounter(state,target,{finalBoss:finalEncounter});
     target.cleared=false;
@@ -73,7 +75,7 @@ export function moveTo(state,nodeId) {
   }
   if(target.type==='gate') {const access=getGateAccess(state,target);message+=access.open?`星门通往第 ${target.targetSector} 星区 · ${getSectorInfo(target.targetSector,state).name}。`:access.reason;}
   if(target.finalBoss&&state.campaign.finalBossDefeated)message+='封锁中枢已经沉寂，开放的航道仍可自由通行。';
-  if(patrol.remainingDays&&!state.encounter)message+=`区域仍在恢复，约 ${patrol.remainingDays} 天后可能出现新巡逻。`;
+  if(patrol.remainingDays&&!state.encounter)message+=`区域仍在恢复，约 ${patrol.remainingDays} 周后可能出现新巡逻。`;
   initializeNpcCommerce(state);
   log(state,message);
   return good(message,{encounter:state.encounter,loot:[],income:{credits:0,scrap:0},campaignNotice:campaignTravelNotice(state)});
@@ -111,12 +113,12 @@ export function completeBattle(state,result) {
   if(result.escaped) {retreatFromOccupation(state,encounter);state.hull=clamp(finite(result.hull,state.hull),1,stats.maxHull);initializeNpcCommerce(state);return good('已撤离战斗，没有获得战利品。',{credits:0,scrap:0,loot:[],escorts});}
   if(result.victory) {
     state.hull=clamp(finite(result.hull,state.hull)+stats.repair,1,stats.maxHull);
-    const rewardScale=encounter.occupation?6.4:getLocationInfo(state,node).rewardScale;
+    const rewardScale=encounter.occupation?encounter.rewardScale:getLocationInfo(state,node).rewardScale;
     const {campaignCompleted,type,recoveredTypes}=reward;
     let credits=Math.round((110+encounter.danger*55+clamp(Math.floor(finite(result.kills)),0,200)*3)*rewardScale);
     let scrap=Math.round((6+encounter.danger*3+clamp(Math.floor(finite(result.bosses)),0,2)*4)*Math.sqrt(rewardScale));
     if(campaignCompleted){credits+=Math.round(1200*rewardScale);scrap+=Math.round(30*Math.sqrt(rewardScale));state.campaign.finalBossDefeated=true;state.campaign.completedDay=state.day;clearVisitAccess(state);}
-    if(encounter.occupation)grantVisitAccess(state);
+    const pause=encounter.occupation?repelOccupation(state):0;
     scrap=operationLogGain(state,scrap);
     const hullParts={};
     for(const key of Object.keys(HULL_TYPES)){
@@ -136,7 +138,7 @@ export function completeBattle(state,result) {
     const recovered = recoveredTypes.map((model, index) => recover(model, 'courier', index));
     const finalReward=campaignCompleted?queueLoot(state,createOwnedItem(state,'beam_red')):null;
     initializeNpcCommerce(state);
-    const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 运行日志与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件战场掉落物。`:''}${encounter.occupation?'本次停靠已突破封锁，可安全停泊；离开后占领军会重新接管。':''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}`;
+    const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 运行日志与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件战场掉落物。`:''}${pause?`已击退占领军。入侵额外暂停 ${pause} 周，期间可安全穿过已沦陷地点。`:''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}`;
     log(state,message);return good(message,{credits,scrap,hullParts,escorts,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
@@ -166,5 +168,5 @@ export function newSector(state) {
   state.map.currentId=arrival.id;arrival.visited=true;state.day++;advanceNpcTravel(state);
   state.encounter=occupationEncounter(state,arrival,encounterSceneContext(state,arrival),retreat);
   initializeNpcCommerce(state);
-  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector,state).name}。${state.encounter?'出口星门已沦陷，10 级无人守军正在拦截本舰。':''}`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id,encounter:state.encounter,campaignNotice:campaignTravelNotice(state)});
+  const message=`跃迁完成，进入第 ${state.sector} 星区 · ${getSectorInfo(state.sector,state).name}。${state.encounter?`出口星门已沦陷，${state.encounter.difficulty} 级无人守军正在拦截本舰。`:getOccupationInfo(state,arrival).protectedPassage?'占领军正在重整，本次可安全通行。':''}`;log(state,message);return good(message,{sector:state.sector,arrivalId:arrival.id,encounter:state.encounter,campaignNotice:campaignTravelNotice(state)});
 }

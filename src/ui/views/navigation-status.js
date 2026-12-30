@@ -6,7 +6,7 @@ import { getStationProfile, getLootProfile } from '../../location-profiles.js';
 
 export function travelButton(route) {
   const hops = route?.length ? route.length - 1 : 0;
-  const label = hops > 1 ? '自动航行 · ' + hops + ' 跳' : hops ? '启程前往' : '无可用航路';
+  const label = hops > 1 ? '自动航行 · ' + hops + ' 周' : hops ? '启程前往' : '无可用航路';
   return button('travel',label,'engine','primary',hops?'':'disabled');
 }
 
@@ -25,27 +25,30 @@ function routeItinerary(state,route,compact=false) {
     const profile=getStationProfile(node)||getLootProfile(node);
     const name=esc(node?.name||id),kind=esc(profile?.name||typeNames[node?.type]||'');
     const hop=index===0?'当前位置':`第 ${index} 跳`;
-    const risk=intel.occupied?'抵达时已沦陷 · 难度 10':intel.warning?`抵达后 ${intel.remainingSteps} 步失守`:'';
+    const safe=intel.clearedVisit||intel.protectedPassage;
+    const risk=safe?'可安全通行':intel.occupied?`抵达时已沦陷 · 难度 ${intel.difficulty}`:
+      intel.imminent?'抵达一周后失守':intel.warning?`抵达 ${intel.remainingSteps} 周后失守`:'';
     const warning=risk?`<em>${risk}</em>`:'';
     const contents=compact
       ? `<small>${hop}</small><b>${name}</b><span>${kind}</span>${warning}`
       : `<span>${name}${warning}</span><small>${kind}<br>${hop}</small>`;
-    return `<li class="route-step ${intel.occupied?'occupied':intel.warning?'warning':''}">${contents}</li>`;
+    const status=safe?'passage':intel.occupied?'occupied':intel.imminent?'imminent':intel.warning?'warning':'';
+    return `<li class="route-step ${status}">${contents}</li>`;
   });
   return `<ol class="route-itinerary">${steps.join('')}</ol>`;
 }
 
 export function renderChartRoute(state,route) {
   const hops=route?.length>1?route.length-1:0;
-  return `<section class="chart-route"><h3>航线详情<span>${hops?`${hops} 跳 · ${hops} 日`:'无可用航路'}</span></h3>
+  return `<section class="chart-route"><h3>航线详情<span>${hops?`${hops} 跳 · ${hops} 周`:'无可用航路'}</span></h3>
     ${hops?routeItinerary(state,route,true):''}</section>`;
 }
 
 export function renderRouteDetails({state,ui}){
  const selected=state.map.nodes.find(n=>n.id===ui.node)||currentNode(state),route=findRoute(state.map,selected.id)||[];
- return `<div class="eyebrow">NAVIGATION / ROUTE</div><h2>航线详情</h2><p>${esc(selected.name)} · ${Math.max(0,route.length-1)} 跳</p>${routeItinerary(state,route)}${routeActions(state,route,ui)}`;
+ return `<div class="eyebrow">NAVIGATION / ROUTE</div><h2>航线详情</h2><p>${esc(selected.name)} · ${Math.max(0,route.length-1)} 周</p>${routeItinerary(state,route)}${routeActions(state,route,ui)}`;
 }
 export function renderTravelStatus({state,travel}){
  const name=state.map.nodes.find(n=>n.id===travel.destinationId)?.name||'';
- return `${travel.cancelRequested?'正在结束当前航段':`自动航行 · ${esc(name)}`}<small>${travel.completed} / ${travel.total} 跳 · ${travel.cancelRequested?'到站后停止':'任意键取消'}</small>`;
+ return `${travel.cancelRequested?'正在结束当前航段':`自动航行 · ${esc(name)}`}<small>${travel.completed} / ${travel.total} 周 · ${travel.cancelRequested?'到站后停止':'任意键取消'}</small>`;
 }

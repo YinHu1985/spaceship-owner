@@ -119,7 +119,7 @@ const change=(pairs,metric)=>{
   return sum('free')?round(100*(sum('orders')/sum('free')-1)):'—';
 };
 const summary=[],details=[];
-console.log('末星区第 100 天，航程种子 '+first+'–'+(first+count-1)+'，测试舰配装 '+values.rolls+'，内置自动驾驶与自动技能。');
+console.log('末星区第 100 周，航程种子 '+first+'–'+(first+count-1)+'，测试舰配装 '+values.rolls+'，内置自动驾驶与自动技能。');
 console.log(values['guard-only']?'对照组保留相同站位及其他舰的战术，仅把前卫改为自由作战。':'对照组沿用原版出生位置，全员自由作战。');
 console.log('boss 为归零者，patrol 为最高威胁的可重复巡逻。承伤为全场累计实际损失的盾和船体，未扣回补。损僚为总艘数。');
 console.log('掩护按每 0.25 秒抽样统计至少一次选中该目标的场数。每对承伤变化只对比至较早结束的一场，耗时只计双方均胜的配对。负值代表降低。');

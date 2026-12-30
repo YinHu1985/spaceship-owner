@@ -42,7 +42,7 @@ test('a surveyed location shows its remaining wait until the investigation is av
   const {remainingDays} = getInvestigationInfo(state,site);
   const button = chartButtons(state).get(site.id);
   assert.match(button, /data-investigation="cooldown"/);
-  assert.ok(button.includes(`${remainingDays} 日后可再次调查`));
+  assert.ok(button.includes(`${remainingDays} 周后可再次调查`));
   state.day += remainingDays;
   assert.match(chartButtons(state).get(site.id), /data-investigation="ready"/);
 });

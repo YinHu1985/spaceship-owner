@@ -60,7 +60,7 @@ test('invasion timing matches the voyage and disabled campaigns have no first-wa
   const state=createGame(42,{...config,pressure:{preset:'custom',graceSteps:11,intervalSteps:7}});
   const lines=tutorialScript(state,'invasion').lines;
   assert.match(lines[1].text,/10 级/);
-  assert.match(lines[2].text,/7 步/);
+  assert.match(lines[2].text,/7 周/);
   assert.doesNotMatch(tutorialScript(state,'sectors').lines[0].text,/跃迁/);
   state.campaign.finalBossDefeated=true;
   assert.equal(tutorialScript(state,'invasion'),null);

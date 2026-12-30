@@ -26,9 +26,9 @@ function quoteRow(state, market, cost, cells, buying) {
   const difference = delta > 0 ? '+' + fmt(delta) : fmt(delta);
   const rate = Number((delta / cost * 100).toFixed(1));
   const arrival = getOccupationInfo(state,node,state.sector,{steps:state.npcs.steps + hops});
-  const status = arrival.occupied ? '抵达时沦陷' : arrival.warning ? '失守预警' : '';
+  const status = arrival.protectedPassage ? '可安全通行' : arrival.occupied ? `抵达时有 ${arrival.difficulty} 级守军` : arrival.warning ? '失守预警' : '';
   return `<div class="route-quote">
-    <span class="quote-port">${esc(node.name)}<small>${esc(getStationProfile(node).name)} · ${hops} 跳${status?`<em> · ${status}</em>`:''}</small></span>
+    <span class="quote-port">${esc(node.name)}<small>${esc(getStationProfile(node).name)} · ${hops} 周${status?`<em> · ${status}</em>`:''}</small></span>
     <span>回收 <b>${fmt(price)}</b></span>
     <span>${buying?'单件毛利':'回收差价'} <b class="${delta<0?'loss':'gain'}">${difference}</b></span>
     ${buying?`<span>回报率 <b>${rate}%</b></span>`:''}

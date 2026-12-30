@@ -22,7 +22,7 @@ import { log, queueLoot } from './state-events.js';
 import { UPGRADES } from './shipyard.js';
 import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
-import { getOccupationInfo } from './campaign-pressure.js';
+import { getOccupationInfo, getCampaignPressureInfo, REPULSE_STEPS } from './campaign-pressure.js';
 import { canVisit } from './location-access.js';
 import { getPatrolInfo } from './investigation.js';
 
@@ -101,6 +101,42 @@ function validCampaign(s) {
   s.sectorMaps[s.sector]=s.map;
   return true;
 }
+function validInvasion(s) {
+  const campaign=s.campaign;
+  if(campaign.invasion===undefined){
+    // Pre-front saves used id-based deadlines. Release obsolete blockades
+    // without awarding a win, or grandfather an already docked safe visit.
+    campaign.invasion={delays:{},passageUntil:0};
+    const node=s.map.nodes.find(n=>n.id===s.map.currentId);
+    if(!getOccupationInfo(s,node).occupied){
+      if(s.encounter?.occupation===true&&s.encounter.nodeId===node.id)s.encounter=null;
+      delete campaign.occupationClearance;
+      delete campaign.emergencyShelter;
+    }else if(s.docked&&!s.encounter&&node.type==='station'&&!campaign.emergencyShelter){
+      campaign.occupationClearance={sector:s.sector,nodeId:node.id,step:s.npcs.steps};
+    }
+  }
+  const front=campaign.invasion;
+  if(!front||typeof front!=='object'||Array.isArray(front))return false;
+  const {passageUntil,delays}=front;
+  if(!Number.isSafeInteger(passageUntil)||passageUntil<0||passageUntil>s.npcs.steps+REPULSE_STEPS||
+    !delays||typeof delays!=='object'||Array.isArray(delays))return false;
+  const entries=Object.entries(delays);
+  if(entries.length>90)return false;
+  let total=0;
+  for(const [wave,delay] of entries){
+    if(!/^[1-9][0-9]?$/.test(wave)||!Number.isSafeInteger(delay)||delay<=0||delay%REPULSE_STEPS!==0)return false;
+    total+=delay;
+  }
+  if(!entries.length)return passageUntil===0;
+  if(total>=passageUntil||campaign.config.pressure.preset==='off')return false;
+  // Every recorded delay must have followed a wave already reached. Keep
+  // past victories valid after defeating the core shuts the clock down.
+  const live=campaign.finalBossDefeated?{...s,campaign:{...campaign,finalBossDefeated:false}}:s;
+  const last=getCampaignPressureInfo(live,{steps:passageUntil-REPULSE_STEPS});
+  return Number(entries.at(-1)[0])===last.wave;
+}
+
 function validSave(s) {
   if(!s||s.version!==1||!Number.isInteger(s.seed)||s.seed<0||s.seed>4294967295||!Number.isSafeInteger(s.nextId)||s.nextId<1||!s.ship||!s.map||!Array.isArray(s.items)||s.items.length>5000)return false;
   if(!['credits','scrap','hull','fuel','day','sector'].every(k=>Number.isFinite(s[k])&&s[k]>=0))return false;
@@ -116,7 +152,7 @@ function validSave(s) {
   if(!main||!Number.isInteger(s.ship.upgrades.grid))return false;
   if(s.fleet===undefined&&(s.ship.expandedCells!==undefined||!importSingleShip(s,{main})))return false;
   if(s.ship.gridHeight!==main.height)return false;
-  if(!validCampaign(s))return false;
+  if(!validCampaign(s)||!validNpcState(s)||!validInvasion(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
   const legacyCargo=s.cargo===undefined;
   if(legacyCargo)s.cargo={width:FLEET_CARGO.width,height:FLEET_CARGO.height,version:1};
@@ -171,14 +207,15 @@ function validSave(s) {
     ))return false;
     if(s.encounter.occupation!==undefined&&typeof s.encounter.occupation!=='boolean')return false;
     if(s.encounter.occupation){
-      if(target.finalBoss||!getOccupationInfo(s,target).occupied)return false;
+      const occupation=getOccupationInfo(s,target);
+      if(target.finalBoss||!occupation.occupied||occupation.protectedPassage)return false;
       const retreat=s.encounter.retreat,chart=s.sectorMaps[retreat?.sector],previous=chart?.nodes.find(node=>node.id===retreat?.nodeId);
       if(!previous||!Number.isInteger(retreat.sector))return false;
       if(retreat.sector===s.sector){if(!s.map.edges.some(([a,b])=>a===target.id&&b===previous.id||b===target.id&&a===previous.id))return false;}
       else if(previous.type!=='gate'||target.type!=='gate'||previous.targetSector!==s.sector||target.targetSector!==retreat.sector)return false;
       s.encounter.baseDifficulty=base.difficulty;s.encounter.danger=3;s.encounter.bossCount=2;
     }
-    const info=s.encounter.occupation?getDifficultyInfo(10):base;
+    const info=s.encounter.occupation?getDifficultyInfo(getCampaignPressureInfo(s).difficulty):base;
     s.encounter.sector=s.sector;s.encounter.difficulty=info.difficulty;s.encounter.enemyScale=info.enemyScale;s.encounter.rewardScale=info.rewardScale;
     // Upgrade older saves and ignore stale/imported environment hints.
     s.encounter.sceneContext=encounterSceneContext(s,target);
@@ -192,7 +229,6 @@ function validSave(s) {
     s.encounter.phase='preparation';
   }
   if(!Array.isArray(s.log)||!s.log.every(e=>e&&typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
-  if(!validNpcState(s))return false;
   const visit=s.campaign.visitEvents;
   if(visit!==undefined&&(!visit||!Number.isSafeInteger(visit.step)||visit.step<0||visit.step>s.npcs.steps||
     !Array.isArray(visit.completed)||visit.completed.length>32||!visit.completed.every(safeId)||

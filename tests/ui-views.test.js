@@ -257,7 +257,7 @@ test('single-sector preview exposes one-hop plans and suppresses even stale trav
   assert.match(html,/只读/);
   assert.match(html,/单星区远征/);
   assert.match(html,/data-action="service-return"/);
-  assert.match(html,/data-chart-menu[^]*class="chart-route"[^]*航线详情[^]*1 跳[^]*route-itinerary[^]*当前位置[^]*第 1 跳/);
+  assert.match(html,/data-chart-menu[^]*class="chart-route"[^]*航线详情[^]*1 跳 · 1 周[^]*route-itinerary[^]*当前位置[^]*第 1 跳/);
   assert.doesNotMatch(html,/data-action="(?:route-detail|travel|cancel-travel|sector|map-view)"|is-traveling/);
 });
 

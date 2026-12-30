@@ -30,7 +30,7 @@ test('market report prioritizes the staged product and compares real port bids w
   assert.ok(selected.includes(CATALOG[item.type].name+' × '+stock.filter(i=>i.type===item.type).length));
   assert.ok(selected.includes('购入 '+fmt(item.price)));
   assert.ok(selected.includes(target.node.name));
-  assert.ok(selected.includes(target.hops+' 跳'));
+  assert.ok(selected.includes(target.hops+' 周'));
   assert.ok(selected.includes('回收 <b>'+fmt(target.price)));
   assert.ok(selected.includes('回报率 <b>'+Number((100*delta/item.price).toFixed(1))+'%'));
   assert.ok(selected.includes('每格毛利 <b>'+fmt(delta/CATALOG[item.type].shape.length)));

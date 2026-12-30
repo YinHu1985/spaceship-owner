@@ -13,7 +13,7 @@ export function createBrowserFiles({ document, window }) {
     urls.set(url, undefined);
     try {
       link.href = url;
-      link.download = `边境漫游者-第${state.day}日.json`;
+      link.download = `边境漫游者-第${state.day}周.json`;
       link.click();
       const timer = window.setTimeout(() => { window.URL.revokeObjectURL(url); urls.delete(url); }, 1000);
       urls.set(url, timer);

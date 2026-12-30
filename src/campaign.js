@@ -1,11 +1,11 @@
 /** Campaign length and map size are chosen once when starting a voyage. */
 export const SECTOR_COUNT = 10;
 export const PRESSURE_PRESETS = Object.freeze({
-  off:Object.freeze({label:'关闭',pace:0,grace:1}),
-  relaxed:Object.freeze({label:'宽松',pace:4,grace:2}),
-  standard:Object.freeze({label:'标准',pace:2,grace:1}),
-  urgent:Object.freeze({label:'紧迫',pace:.75,grace:.5}),
-  custom:Object.freeze({label:'自定义',pace:2,grace:1}),
+  off:Object.freeze({label:'关闭',rest:0,grace:1}),
+  relaxed:Object.freeze({label:'宽松',rest:15,grace:2}),
+  standard:Object.freeze({label:'标准',rest:6,grace:1}),
+  urgent:Object.freeze({label:'紧迫',rest:3,grace:.5}),
+  custom:Object.freeze({label:'自定义',rest:3,grace:1}),
 });
 // A recommended start sets the initial grant and a clock preset. Changing
 // the clock afterwards does not change the grant or any existing balance.
@@ -14,7 +14,7 @@ export const CAMPAIGN_STARTS = Object.freeze({
   mobilize:Object.freeze({name:'紧急动员',credits:6200,pressure:'urgent'}),
   salvage:Object.freeze({name:'边境拾荒',credits:620,pressure:'relaxed'}),
 });
-export const DEFAULT_CAMPAIGN_CONFIG = Object.freeze({mode:'sectors',sectorCount:10,sectorSize:15,pressure:Object.freeze({preset:'standard',graceSteps:16,intervalSteps:3})});
+export const DEFAULT_CAMPAIGN_CONFIG = Object.freeze({mode:'sectors',sectorCount:10,sectorSize:15,pressure:Object.freeze({preset:'standard',graceSteps:16,intervalSteps:1,restSteps:6})});
 export const MAP_SIZE_OPTIONS = Object.freeze({sectors:Object.freeze([15,30,50,80]),single:Object.freeze([50,80,120])});
 const NAMES = ['边境哨区','外缘星带','远航星域','猎户支臂','旋臂中段','内臂交汇区','致密星带','银心外围','核心防线','银河核心'];
 const REGIONS = ['银河边境','银河边境','外侧悬臂','外侧悬臂','悬臂中段','悬臂中段','内侧悬臂','内侧悬臂','银心区域','银心区域'];
@@ -30,23 +30,20 @@ export function normalizeCampaignConfig(input = {}) {
   const sectorCount=input.sectorCount??(mode==='single'?1:10),sectorSize=input.sectorSize??(mode==='single'?80:15);
   if(!Number.isInteger(sectorCount)||(mode==='single'?sectorCount!==1:sectorCount<2||sectorCount>30)||!MAP_SIZE_OPTIONS[mode].includes(sectorSize))return null;
   const pressureInput=input.pressure===undefined?{}:input.pressure;
-  if(!pressureInput||typeof pressureInput!=='object'||Array.isArray(pressureInput)||Object.keys(pressureInput).some(key=>!['preset','graceSteps','intervalSteps'].includes(key)))return null;
+  if(!pressureInput||typeof pressureInput!=='object'||Array.isArray(pressureInput)||Object.keys(pressureInput).some(key=>!['preset','graceSteps','intervalSteps','restSteps'].includes(key)))return null;
   const preset=pressureInput.preset===undefined?CAMPAIGN_STARTS[start].pressure:pressureInput.preset;
   if(!Object.hasOwn(PRESSURE_PRESETS,preset))return null;
   if(pressureInput.graceSteps!==undefined&&(!Number.isInteger(pressureInput.graceSteps)||pressureInput.graceSteps<1||pressureInput.graceSteps>10000))return null;
   if(pressureInput.intervalSteps!==undefined&&(!Number.isInteger(pressureInput.intervalSteps)||pressureInput.intervalSteps<1||pressureInput.intervalSteps>1000))return null;
-  const bands=mode==='single'?10:new Set(Array.from({length:sectorCount},(_,i)=>Math.ceil((i+1)*10/sectorCount))).size;
-  // Travel distance grows with route density and sector count, not total node
-  // count. A large chart consequently loses several systems in each wave.
-  const routeEstimate=mode==='single'?Math.max(1,2*Math.sqrt(sectorSize)-2):sectorCount*(sectorSize===15?4.5:1.1*Math.sqrt(sectorSize)+sectorSize/12)-1;
-  // Long campaigns repeat each difficulty across several sectors. Give the
-  // initial band enough travel time before its first ports fall; custom clocks
-  // remain literal rather than silently inheriting this world-size adjustment.
+  if(pressureInput.restSteps!==undefined&&(!Number.isInteger(pressureInput.restSteps)||pressureInput.restSteps<0||pressureInput.restSteps>1000))return null;
+  // Each sector gets its own three waves, including sectors of equal difficulty.
+  // Larger gate-to-gate routes need more time between advances, not slower waves.
   const graceScale=mode==='sectors'&&preset!=='custom'?Math.ceil(sectorCount/10):1;
   const factors=PRESSURE_PRESETS[preset],defaultGrace=Math.max(1,Math.round((10+Math.sqrt(sectorSize)*1.5)*factors.grace))*graceScale;
-  const intervalFloor={off:1,relaxed:3,standard:2,urgent:1,custom:2}[preset];
-  const defaultInterval=Math.max(intervalFloor,Math.round(routeEstimate*factors.pace/(bands*3)));
-  const pressure={preset,graceSteps:preset==='custom'?(pressureInput.graceSteps??defaultGrace):defaultGrace,intervalSteps:preset==='custom'?(pressureInput.intervalSteps??defaultInterval):defaultInterval};
+  const extra=mode==='sectors'&&preset!=='off'?({15:0,30:0,50:1,80:2})[sectorSize]:0;
+  const pressure=preset==='custom'
+    ?{preset,graceSteps:pressureInput.graceSteps??defaultGrace,intervalSteps:pressureInput.intervalSteps??1,restSteps:pressureInput.restSteps??factors.rest}
+    :{preset,graceSteps:defaultGrace,intervalSteps:1,restSteps:factors.rest+extra};
   // Preserve the original shape for default starts and older saves.
   const config={mode,sectorCount,sectorSize,pressure};
   if(start!=='standard')config.start=start;
@@ -77,7 +74,7 @@ export function getLocationInfo(state,node=state?.map?.nodes?.find(n=>n.id===sta
 export function createCampaign(config) {
   const normalized=normalizeCampaignConfig(config);
   if(!normalized)throw new TypeError('无效的航程配置。');
-  return {version:1,config:normalized,finalBossDefeated:false,storyFlags:{},gateRequirements:{}};
+  return {version:1,config:normalized,invasion:{delays:{},passageUntil:0},finalBossDefeated:false,storyFlags:{},gateRequirements:{}};
 }
 
 /** Requirements are keyed by the departing sector; return routes are always open. */

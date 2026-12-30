@@ -8,7 +8,7 @@ test('the voyage log keeps the original order and groups entries under one headi
   assert.match(html, /<h2>航行日志<\/h2>/);
   assert.match(html, /30 条记录/);
   assert.deepEqual([...html.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1]), log.slice(0, 30).map(e => e.message));
-  assert.deepEqual([...html.matchAll(/<h3>航行日 (\d+)<\/h3>/g)].map(m => Number(m[1])), [12,11,10,9,8,7,6,5,4,3]);
+  assert.deepEqual([...html.matchAll(/<h3>航行第 (\d+) 周<\/h3>/g)].map(m => Number(m[1])), [12,11,10,9,8,7,6,5,4,3]);
   assert.match(html, /tabindex="0"/);
   assert.doesNotMatch(html, /close-modal/);
 });
@@ -22,12 +22,24 @@ test('old travel notices are omitted without changing saved entries or leaving e
   ];
   const before = structuredClone(log);
   const html = renderVoyageLog({log});
-  assert.doesNotMatch(html, /燃料|帆航|航行日 3/);
+  assert.doesNotMatch(html, /燃料|帆航|航行第 3 周/);
   assert.match(html, /抵达旧港。港口开放，可以交易和整备。/);
   assert.match(html, /获得 9 运行日志。/);
   assert.match(html, /舰体修复至 55%。/);
   assert.match(html, /3 条记录/);
   assert.deepEqual(log, before);
+});
+
+test('saved patrol and invasion notices use weeks without rewriting the history',()=>{
+  const log=[
+    {day:8,message:'已击退占领军。入侵额外暂停 2 步，接下来 2 次航行可安全穿过已沦陷地点。'},
+    {day:5,message:'抵达旧日泊位。区域仍在恢复，约 2 天后可能出现新巡逻。'},
+  ];
+  const html=renderVoyageLog({log});
+  assert.match(html,/航行第 8 周/);
+  assert.match(html,/入侵额外暂停 2 周/);
+  assert.match(html,/旧日泊位。区域仍在恢复，约 2 周后/);
+  assert.match(log[0].message,/2 步/);
 });
 
 test('legacy workshop entries omit scores while keeping names and current effects intact',()=>{

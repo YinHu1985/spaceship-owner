@@ -69,7 +69,7 @@ export function investigate(state, nodeId = state.map.currentId, selection = nul
   if (!info.eligible) return bad('此处没有调查目标。');
   if (info.exhausted) return bad('此处的一次性调查已完成。');
   if (info.blocked) return bad('请先突破占领军封锁。');
-  if (info.remainingDays) return bad(`${info.remainingDays} 日后可再次调查。`);
+  if (info.remainingDays) return bad(`${info.remainingDays} 周后可再次调查。`);
 
   const source = investigationSource(state,node);
   const result = runEvent(state, source, selection, catalog);

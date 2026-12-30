@@ -4,6 +4,8 @@ import { esc } from '../view-helpers.js';
 function visibleLogEntry(entry) {
   return String(typeof entry === 'string' ? entry : entry?.message ?? entry?.text ?? '')
     .replace('应急帆航耗费了额外一天。', '')
+    .replace(/(入侵额外暂停 \d+) 步/g, '$1 周')
+    .replace(/(区域仍在恢复，约 \d+) 天后/g, '$1 周后')
     .replace('港口已补满燃料，可以交易和整备。', '港口开放，可以交易和整备。')
     .replace(/与 \d+ 格燃料。/, '。')
     .replace(/消耗 \d+ 合金[，。]/g, '')
@@ -28,7 +30,7 @@ export function renderVoyageLog(state) {
 
   const body = groups.map(({day, messages}) => `
     <section class="voyage-log-day">
-      <h3>${day === null ? '日期不详' : `航行日 ${day}`}</h3>
+      <h3>${day === null ? '日期不详' : `航行第 ${day} 周`}</h3>
       <ol>${messages.map(message => `<li>${esc(message)}</li>`).join('')}</ol>
     </section>`).join('');
   return `

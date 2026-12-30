@@ -98,6 +98,32 @@
   transform:translateY(-50%);height:clamp(13px,calc(.82 * var(--unit)),19px);min-width:0;padding:0 2px;
 }
 .starmap-node.current .starmap-occupation { right:calc(50% + 1.46 * var(--unit)); }
+.map-node-hud .starmap-occupation:is(.warning,.imminent),
+.sector-map-node .starmap-occupation.imminent {
+  --beacon:clamp(14px,calc(.88 * var(--unit,20px)),19px);
+  width:var(--beacon);height:var(--beacon);min-width:0;padding:0;border:0;background:none;
+}
+.map-node-hud .starmap-occupation.imminent,.sector-map-node .starmap-occupation.imminent {
+  --beacon:clamp(18px,calc(1.12 * var(--unit,20px)),25px);z-index:2;
+}
+.starmap-occupation .chart-signal { display:block;width:100%;height:100%; }
+.signal-imminent { --signal-glow:drop-shadow(0 0 3px #ff3b3377); }
+.signal-warning { --signal-glow:drop-shadow(0 0 2px #e9ad4044); }
+.starmap-node .starmap-occupation.imminent { top:calc(50% - 1.05 * var(--unit)); }
+.sector-map-node .starmap-occupation.imminent { top:0;left:0;transform:translate(-12%,-12%); }
+.sector-map-stage[data-map-markers=false] .starmap-occupation,
+.galaxy-panel:has([data-map-markers=false]) .sector-map-legend .legend-imminent { display:none; }
+:is(.starmap-legend,.sector-map-legend) .legend-imminent { color:#ff9d99; }
+.sector-map-legend .signal-imminent { width:16px;height:16px; }
+.starmap-occupation.passage { border-color:#77cfaa;color:#b7ffda;background:#0b332c; }
+.destination-occupation.imminent { background:#5d15207a;border-color:#ee4855;color:#ffc2ba; }
+.destination-occupation.imminent small,.route-step.imminent em { color:#ff9992; }
+.chart-route .route-step.imminent { --stop:#ff5858; }
+.campaign-front-status.rest { color:#b7d0ee;border-color:#47769e; }
+.campaign-front-status.passage,.destination-occupation.passage {
+  border-color:#4f967f;color:#a1e1bf;background:#0d362f88;
+}
+.route-step.passage em { color:#a1e1bf; }
 .starmap-node .contract-pin { top:calc(50% + .82 * var(--unit));width:8px;height:8px; }
 .starmap-node .starmap-level { left:calc(50% + 1.36 * var(--unit));right:auto;bottom:auto;top:50%;transform:translateY(-50%); }
 .game-shell .starmap-node[data-label=top] .starmap-label { bottom:max(calc(100% + 4px),calc(50% + 1.52 * var(--unit) + 3px)); }

@@ -1,12 +1,12 @@
 import { getOfficer } from '../../officers.js';
 import { HULL_TYPES } from '../../hull-types.js';
-import { getCampaignPressureInfo } from '../../campaign-pressure.js';
+import { getCampaignPressureInfo, REPULSE_STEPS } from '../../campaign-pressure.js';
 import { speaker } from './officer.js';
 
 function portAdvice(state) {
   const start=state.campaign.config.start;
   if(state.day===1&&start==='mobilize')
-    return '舰长，动员款已到账。先去「商店街」添置武器，再到「船坞」装好。留在港里整备不消耗航行日。';
+    return '舰长，动员款已到账。先去「商店街」添置武器，再到「船坞」装好。在港里整备不耽误航程。';
   if(state.day===1&&start==='salvage')
     return '舰长，咱们手头有点紧。先接一单顺路的「港口委托」，再去有放大镜标记的残骸区打捞。';
   return '舰长，我们已经入港。去「商店街」补几件装备，或到「港口委托」接一单赚路费。';
@@ -37,18 +37,18 @@ export function tutorialScript(state,topic,context={}) {
       '模拟战里的损伤已经清除了。点「查看战斗统计」，我们能看出哪门炮打得准，哪门一直在等电。');
     case 'map':return lesson('规划航线',
       '点一个目的地，我会标出最短航线。先看沿途风险，再点「启程前往」或「自动航行」。',
-      '每到一站过一天。途中想停下，就点「取消航行」，我们会飞完当前这一段。');
+      '每航行一格需要一周。途中想停下，就点「取消航行」，我们会飞完当前这一段。');
     case 'station':return lesson('进入星港',
-      '我们到了港外。点当前位置旁的「进入星港」，才能维修、升级和调整出战名单。进出港都不花航行日。');
+      '我们到了港外。点当前位置旁的「进入星港」，才能维修、升级和调整出战名单。进出港不消耗航行时间。');
     case 'salvage':return lesson('打捞残骸',
       '留意放大镜标记。停在有物资的地点，点「调查」才能回收，路过不会自动打捞。',
-      '调查不花航行日。先给货仓留几个空格，省得好东西带不走。');
+      '调查不消耗航行时间。先给货仓留几个空格，省得好东西带不走。');
     case 'anomaly':return lesson('异常信号',
       '信标可能是圈套。看到放大镜标记，先检查武器和护盾，再点「调查」。遇到选项时，记得先看代价。');
     case 'combat':return lesson('敌对巡逻区',
       '巡逻舰队会主动拦截。打完留意一下放大镜标记，有物资的话，我们还能单独「调查」。');
     case 'gate':return lesson('星门跃迁',
-      '不用清完本区就能跃迁。看清星门通往哪个星区，再手动跃迁，往返各花一个航行日。');
+      '不用清完本区就能跃迁。看清星门通往哪个星区，再手动跃迁，单程需要一周。');
     case 'battleBefore':return lesson('首次迎战',
       '先看敌方防护，点「调整配装」换武器。关掉舱室就回到这里，选好自动或手动驾驶再迎战。',
       `手动时拖动战场或用方向键躲开金色菱形重炮弹。点能力按钮或按空格，就能发动「${HULL_TYPES[officer.hullType].abilityName}」。`);
@@ -65,11 +65,12 @@ export function tutorialScript(state,topic,context={}) {
       const pressure=getCampaignPressureInfo(state);
       if(!pressure.enabled)return null;
       return lesson('边境通信中断',officer.lines.warning,
-        `失控 AI 开始接管航路了。星图上黄叹号是预警，淡红色区域已沦陷，有 ${pressure.difficulty} 级守军。先绕开它们。`,
-        `每航行 ${pressure.intervalSteps} 步，封锁就推进一轮。交易和整备不计步，启程前可以先查航线上的失守倒计时。`);
+        `红色叹号表示下周就会失守，黄色叹号是预警。淡红区域已有 ${pressure.difficulty} 级守军，后续会升到 10 级。`,
+        `${state.campaign.config.mode==='single'?'敌军正从起点向外扩散':'敌军会从入口向出口推进'}，${pressure.intervalSteps===1?'每周':`每 ${pressure.intervalSteps} 周`}推进一批。${pressure.restSteps?`每三批休整 ${pressure.restSteps} 周，趁那时绕路补给。`:'先看清航线上的失守倒计时。'}`);
     }
     case 'occupation':return lesson('突破封锁',
-      '这里被占领军封锁了。打赢才能在本次停留期间使用当地服务，离开后再来还得重新突破。');
+      '占领军封锁了航路。留意炮阵横向移动的缺口，穿过去，集中火力击沉指挥舰。',
+      `打赢后可以使用当地服务，还能让入侵暂停 ${REPULSE_STEPS} 周。这期间穿过沦陷区也不会被拦截。撤离没有这个机会。`);
     case 'trade':return lesson('确认交易',
       '点击或拖动物品放进交换区，再点一次就能撤回。想卖已装的装备，先把它卸入货仓。',
       '买卖可以一起结算，只付差价。确认前看一眼双方的余额和货仓空间。');

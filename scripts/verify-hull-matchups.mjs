@@ -169,7 +169,7 @@ function finalSample(){
   const encounters=Array.from({length:seedCount},(_,i)=>finalEncounter(i+first));
   const {sector,difficulty,danger,enemyScale}=encounters[0];
   console.log(values.rolls?'每个航程重新生成全套'+(values.rolls==='orange'?'橙':'紫')+'装词条。':'沿用竞技场原配橙装。');
-  console.log('航程种子 '+first+'–'+(first+seedCount-1)+'，第 '+sector+' 星区，第 100 天，难度 '+difficulty+'，威胁 '+danger+'，敌舰 ×'+enemyScale+'。');
+  console.log('航程种子 '+first+'–'+(first+seedCount-1)+'，第 '+sector+' 星区，第 100 周，难度 '+difficulty+'，威胁 '+danger+'，敌舰 ×'+enemyScale+'。');
   console.log('胜场按归零者登场至击毁计时，船体记录战中最低值。300 秒截断单独计数。');
   console.log(values.gaps?'旗舰按可见弹幕缺口模拟手操，每 0.2 秒决策一次。':'各舰使用内置自动驾驶。');
   const summary=[],details=[];

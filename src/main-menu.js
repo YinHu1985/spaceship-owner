@@ -51,7 +51,7 @@ export function renderMainMenu(state = null, { battlePaused = false } = {}) {
     return `<button class="${primary ? 'title-primary' : ''}" data-action="${action}"${attrs}${disabled}>${icon(glyph,20)}<span>${label}</span></button>`;
   });
   const status = battlePaused ? '战斗已暂停' : state?.encounter ? '遭遇待处理' : state?.pendingLoot?.length ? '有待收取物品' : '';
-  const save = state ? `<div class="title-save"><div><b>${esc(state.ship.name)}号 · ${HULL_TYPES[normalizeHullType(state.ship.hullType)].name}</b><span>航行日 ${state.day}</span></div><p>${esc(campaignSummary(state))}</p><small>${esc(location?.name)}${status ? ' · '+status : ''}</small>${state.campaign?.finalBossDefeated ? '<strong class="title-completed">归零者已击败 · 自由探索</strong>' : ''}</div>` : '<p class="title-no-save">暂无可继续的航程</p>';
+  const save = state ? `<div class="title-save"><div><b>${esc(state.ship.name)}号 · ${HULL_TYPES[normalizeHullType(state.ship.hullType)].name}</b><span>航行第 ${state.day} 周</span></div><p>${esc(campaignSummary(state))}</p><small>${esc(location?.name)}${status ? ' · '+status : ''}</small>${state.campaign?.finalBossDefeated ? '<strong class="title-completed">归零者已击败 · 自由探索</strong>' : ''}</div>` : '<p class="title-no-save">暂无可继续的航程</p>';
   return frame(`<section class="title-command"><h1>边境<br><span>漫游者</span></h1><nav class="title-actions" aria-label="主菜单">${menuButtons.join('')}</nav><input id="menu-save-import" type="file" accept="application/json,.json" hidden>${save}</section>`, 'menu-screen');
 }
 
@@ -63,9 +63,9 @@ export function renderDifficultyPreview(config){
 
 export function campaignStartSummary(config,compact=false){
   const start=CAMPAIGN_STARTS[config.start??'standard'];
-  const {preset,graceSteps,intervalSteps}=config.pressure;
+  const {preset,graceSteps,intervalSteps,restSteps}=config.pressure;
   const name=start.pressure!==preset?'自定义':compact?'':start.name;
-  const timing=preset==='off'?'入侵关闭':`${graceSteps} 步后入侵 · 每 ${intervalSteps} 步一轮`;
+  const timing=preset==='off'?'入侵关闭':`${graceSteps} 周后入侵 · ${intervalSteps===1?'连推 3 周':`每 ${intervalSteps} 周推进，连推 3 批`} · 休整 ${restSteps} 周`;
   return [name,`${start.credits.toLocaleString('zh-CN')} 信用点`,timing].filter(Boolean).join(' · ');
 }
 
@@ -89,7 +89,17 @@ export function renderCampaignStarts(config){
 export function renderPressureSettings(config){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG,p=c.pressure;
   const custom=p.preset==='custom',off=p.preset==='off';
-  return `<section class="voyage-pressure" id="voyage-pressure-config"><div class="voyage-pressure-heading"><h2>主线推进</h2><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',15)}规则</button></div><label class="voyage-pressure-preset" for="voyage-pressure-preset"><span>AI 入侵频率</span><select id="voyage-pressure-preset">${Object.entries(PRESSURE_PRESETS).map(([key,preset])=>`<option value="${key}" ${p.preset===key?'selected':''}>${esc(preset.label)}</option>`).join('')}</select></label><div class="voyage-pressure-fields" ${off?'hidden':''}><label for="voyage-pressure-grace"><span>首次入侵前</span><div><input id="voyage-pressure-grace" type="number" min="1" max="10000" step="1" value="${p.graceSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label><label for="voyage-pressure-interval"><span>每轮推进间隔</span><div><input id="voyage-pressure-interval" type="number" min="1" max="1000" step="1" value="${p.intervalSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label></div><small class="voyage-pressure-note">${off?'不发生星系沦陷，仍可挑战最终中枢。':custom?'按设定航行步数推进。':'参数已按地图规模调整。'}${off?'':' 交易、配装和战斗不推进计时。'} 调整频率不改变开局资金。</small></section>`;
+  const field=(id,label,value,min,max)=>`<label for="voyage-pressure-${id}"><span>${label}</span>
+    <div><input id="voyage-pressure-${id}" type="number" min="${min}" max="${max}" step="1" value="${value}" ${custom?'':'readonly'} inputmode="numeric"><small>周</small></div></label>`;
+  return `<section class="voyage-pressure" id="voyage-pressure-config">
+    <div class="voyage-pressure-heading"><h2>主线推进</h2><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',15)}规则</button></div>
+    <label class="voyage-pressure-preset" for="voyage-pressure-preset"><span>AI 入侵节奏</span><select id="voyage-pressure-preset">${Object.entries(PRESSURE_PRESETS).map(([key,preset])=>`<option value="${key}" ${p.preset===key?'selected':''}>${esc(preset.label)}</option>`).join('')}</select></label>
+    <div class="voyage-pressure-fields" ${off?'hidden':''}>
+      ${field('grace','首次入侵',p.graceSteps,1,10000)}
+      ${field('interval','批次间隔',p.intervalSteps,1,1000)}
+      ${field('rest','每三批休整',p.restSteps,0,1000)}
+    </div>
+    <small class="voyage-pressure-note">${off?'不发生星系沦陷，仍可挑战最终中枢。':c.mode==='single'?'从起点沿航路向外扩散，每三批额外休整一次。':'每个星区从入口向出口推进三批，休整后再入侵下一区。'}调整节奏不改变开局资金。</small></section>`;
 }
 
 export function renderShipSetup(shipOptions={}){

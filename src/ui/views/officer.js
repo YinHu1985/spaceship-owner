@@ -72,7 +72,7 @@ export function campaignIntro(state) {
       {text:'旧航路管理 AI 失控了。它正在接管沿途的自动防卫设施，最先受到威胁的是边境网络。'},
       {text:`我追踪到了控制信号，源头在${destination}的静默中枢。摧毁守卫舰「归零者」，就能解除全域封锁。`},
       {text:pressure.preset==='off'?'本次航程未启用侵攻推进。我们可以按自己的节奏准备出发。':
-        `首次侵攻前，我们还能航行 ${pressure.graceSteps} 步。之后每 ${pressure.intervalSteps} 步，封锁线就会向前推进一轮。`},
+        `航行 ${pressure.graceSteps} 周后，入侵就会开始。${pressure.intervalSteps===1?'每周':`每 ${pressure.intervalSteps} 周`}推进一批。${pressure.restSteps?`每推进三批，敌军就会休整 ${pressure.restSteps} 周。`:'敌军不会休整。'}`},
     ],
   };
 }

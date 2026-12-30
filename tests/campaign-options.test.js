@@ -23,7 +23,7 @@ function chartHullArea(nodes) {
 
 test('campaign configuration has strict bounds, mode-specific sizes and isolated defaults',()=>{
   assert.deepEqual(normalizeCampaignConfig(),DEFAULT_CAMPAIGN_CONFIG);
-  assert.deepEqual(normalizeCampaignConfig({mode:'single'}),{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'standard',graceSteps:23,intervalSteps:2}});
+  assert.deepEqual(normalizeCampaignConfig({mode:'single'}),{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'standard',graceSteps:23,intervalSteps:1,restSteps:6}});
   for(const value of [null,[],{mode:'unknown'},{mode:'single',sectorCount:2},{sectorCount:1},{sectorCount:31},{sectorCount:'5'},{sectorSize:17},{mode:'sectors',sectorSize:120},{mode:'single',sectorSize:15},{unexpected:true}])assert.equal(normalizeCampaignConfig(value),null);
   const campaign=createCampaign({sectorCount:20,sectorSize:50}),state={campaign};
   assert.equal(getSectorCount(state),20);assert.equal(getCampaignConfig(campaign).sectorSize,50);

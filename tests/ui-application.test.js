@@ -656,7 +656,7 @@ test('escort journal follows the survey and delivery stops with or without a nor
     assert.ok(modal().includes(job.site.name)&&modal().includes(job.destination.name));
     click('task-journal',{section:'story'});assert.match(modal(),/暂无主线任务/);
     click('task-journal',{section:'rumors'});assert.match(modal(),/暂无传闻/);
-    click('task-journal',{section:'contracts'});assert.match(modal(),/还有 1 跳/);
+    click('task-journal',{section:'contracts'});assert.match(modal(),/还有 1 周/);
     assert.match(modal(),/标记出港目标/);
     click('track-contract');
     assert.match(html(),/星港全图/);
@@ -737,7 +737,7 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   const gate=state.map.nodes.find(n=>n.type==='gate');
   browser.click('locate-gate',{nodeId:gate.id});
   assert.match(html(),/data-chart-menu[^]*深入内圈[^]*data-action="travel"/);
-  const departure=html().match(/自动航行 · \d+ 跳|启程前往/)[0];
+  const departure=html().match(/自动航行 · \d+ 周|启程前往/)[0];
   for(const action of ['map-info','route-detail']){
     browser.click(action);
     const preview=browser.roots['modal-root'].innerHTML;
@@ -1536,7 +1536,7 @@ test('only a deliberate local search opens choices, receipts or an ambush briefi
       assert.ok(modal().includes('income-modal'));
       assert.ok(modal().includes('运行日志'));
       browser.click('close-modal');
-      assert.ok(browser.roots.app.innerHTML.includes('3 日后可调查'));
+      assert.ok(browser.roots.app.innerHTML.includes('3 周后可调查'));
       assert.equal(modal(),'');
     }else{
       assert.ok(modal().includes('遭遇伏击'));

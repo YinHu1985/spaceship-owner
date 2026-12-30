@@ -63,7 +63,7 @@ export function renderShell({state,ui,content}) {
         ${resource('credits',fmt(state.credits),'信用点',grant)}
         ${resource('operations',fmt(state.scrap),'运行日志')}
       </div>
-      <div class="captain"><span>航行日 <b>${state.day}</b></span></div>
+      <div class="captain"><span>第 <b>${state.day}</b> 周</span></div>
       ${scene==='map'?officerBadge(state.ship.hullType):''}
       ${renderTools(ui.page,!!state.contracts?.active)}
     </header>
