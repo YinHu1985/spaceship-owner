@@ -6,13 +6,14 @@ import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-i
 import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { renderHullPreview } from '../views/hull-selector.js';
-import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderCampaignIntro, renderLandscapeHint } from '../../main-menu.js';
+import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
+import { campaignIntro } from '../views/officer.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
 
 /** Title/new-game/settings/file workflows. Host services are injected and replaceable. */
-export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify}) {
+export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,story,persist,render,notify}) {
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
   function suggestLandscape() {
@@ -52,7 +53,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
     map.stop('new-game');battle.destroy();
     const state=createGame(undefined,config,ui.newShip);session.replace(state);host.close();resetGameSelection(ui,state);
     ui.autoPreferred=true;ui.battleSpeed=1;persist();render();window.scrollTo(0,0);
-    host.show(renderCampaignIntro(state),'campaign-intro-modal');
+    story.play(campaignIntro(state));
   }
   function readPressureConfig() {
     const current=getUI().newConfig.pressure,preset=$('#voyage-pressure-preset')?.value??current?.preset??'standard';

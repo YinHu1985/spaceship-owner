@@ -65,6 +65,14 @@ flowchart TD
 
 页面壳、页面内容和弹窗正文是独立视图。`ui/views/pages.js` 管理页面渲染登记；新增页面应登记渲染函数及需要的控制器/动作，不再向入口文件追加分支。`ui/services/modal-host.js` 只管理弹窗 DOM、焦点回退和背景 `inert`，不决定“领取、放弃、迎战”等游戏流程。
 
+### 剧情对话
+
+`app.playStory(script, onEnd)` 可以在任意场景播放对话。控制器使用独立的 `#story-root` 原生对话框进入浏览器顶层，保留底层页面和已有弹窗。播放时停止自动航行，暂时暂停正在进行的战斗。若已有剧情正在播放，调用返回 `false`。结束时回调收到 `{skipped, choices}`，其中每条选择记录为 `{line, choice}`，索引均从 0 开始。
+
+- 剧本包含 `lines` 数组，可指定 `title`、`source` 与默认 `speaker`。说话人使用 `{id, name, role, color, portrait}`。每句提供纯文本 `text`，可覆盖 `speaker` 或设为 `null` 表示旁白。
+- 单句的 `portrait` 可以换立绘，`expression` 和 `pose` 会写到画面数据属性，`illustration` 可附加独立插图。当前副官沿用已有立绘。
+- 默认按顺序播放，`next` 可指定行号，`null` 表示结束。`choices` 中每项为 `{label, next}`。选项默认必须回答，设置行级 `optional: true` 后才允许跳过，跳过时沿该行的 `next` 继续。副官通讯脚本见 `ui/views/officer.js`。
+
 ### 入港、航行与页面返回
 
 `state.docked` 随航程存档。新航程和安全港救援默认入港，航行、跃迁和港外应急避难保持出港状态。旧存档缺少该字段时，`validateState` 仅在当前空间站可进入时补为 `true`。`location-access.js` 的 `isDocked` 同时检查入港标记和服务可用性，`setDocked` 处理进出港。星图抵达空间站后仍需入港才能变更编队、购舰、维修和升级。

@@ -6,7 +6,7 @@ import { campaignTravelNotice } from '../src/campaign-operations.js';
 import { getCampaignPressureInfo } from '../src/campaign-pressure.js';
 import { EVENT_CATALOG } from '../src/event-catalog.js';
 import { contactsAt } from '../src/location-access.js';
-import { renderCampaignIntro, renderMainMenu, renderShipSetup } from '../src/main-menu.js';
+import { renderMainMenu, renderShipSetup } from '../src/main-menu.js';
 import { renderNpcDialogue } from '../src/npc-dialogue.js';
 import { getOfficer } from '../src/officers.js';
 import { createEventController } from '../src/ui/controllers/event-controller.js';
@@ -14,7 +14,8 @@ import { renderBattleOutcome } from '../src/ui/views/battle-outcome.js';
 import { renderCampaignNotice, renderEncounter } from '../src/ui/views/dialogs.js';
 import { renderEvent } from '../src/ui/views/events.js';
 import { renderFleetPage } from '../src/ui/views/fleet.js';
-import { renderOfficerProfile } from '../src/ui/views/officer.js';
+import { officerDialogue, campaignIntro } from '../src/ui/views/officer.js';
+import { renderStoryFrame } from '../src/ui/views/story.js';
 import { renderCommercialPage } from '../src/ui/views/port.js';
 import { renderShell } from '../src/ui/views/shell.js';
 
@@ -42,9 +43,17 @@ test('each registration opens its own officer file with a local portrait and shi
     assert.ok(setup.includes(`data-officer="${hullType}"`));
     assert.ok(setup.includes(getOfficer(hullType).thumbnail));
     checkIllustrations(setup);
-    const profile = renderOfficerProfile(hullType);
+    const script = officerDialogue(hullType);
+    const profile = renderStoryFrame(script,0);
+    assert.doesNotMatch(profile,/class="transmission|modal-backdrop/);
+    assert.match(profile,/class="story-box"/);
+    assert.equal(script.lines[0].choices.at(-1).next,null);
+    assert.equal(script.lines[0].optional,true);
+    const detail = renderStoryFrame(script,script.lines[0].choices[0].next);
+    checkIllustrations(detail);
+    assert.ok(detail.includes(HULL_TYPES[hullType].description));
     checkVoice(profile, hullType, 'intro');
-    assert.ok(profile.includes(`src="./src/assets/ships/${hullType}.webp"`));
+    assert.ok(detail.includes(`src="./src/assets/ships/${hullType}.webp"`));
     assert.ok(profile.includes(HULL_TYPES[hullType].abilityName));
     assert.doesNotMatch(profile, /旗舰通讯/);
   }
@@ -53,8 +62,12 @@ test('each registration opens its own officer file with a local portrait and shi
 test('the bridge uses the current location, while hull previews keep the personal introduction', () => {
   const state = createGame(42, undefined, { hullType:'energy' });
   for (const [type,cue] of Object.entries({station:'station',salvage:'wreck',anomaly:'signal',combat:'hazard',gate:'intro'})) {
-    checkVoice(renderOfficerProfile('energy',state.ship,{type}), 'energy', cue);
-    checkVoice(renderOfficerProfile('phase',null,{type}), 'phase', 'intro');
+    const script=officerDialogue('energy',state.ship,{type});
+    checkVoice(renderStoryFrame(script,0), 'energy', cue);
+    const choices=script.lines[0].choices;
+    assert.equal(choices.length,cue==='intro'?2:3);
+    if(cue!=='intro')checkVoice(renderStoryFrame(script,choices[1].next),'energy','intro');
+    checkVoice(renderStoryFrame(officerDialogue('phase',null,{type}),0), 'phase', 'intro');
   }
 });
 
@@ -69,7 +82,7 @@ test('previewing a reserve leaves the bridge and campaign voice alone until a re
   const before = structuredClone(state);
   const preview = renderFleetPage({state,ui:{page:'fleet',shipId:reserve.shipId}});
   assert.match(preview, /data-officer="phase"/);
-  checkVoice(renderOfficerProfile('phase'), 'phase', 'intro');
+  checkVoice(renderStoryFrame(officerDialogue('phase'),0), 'phase', 'intro');
   assert.deepEqual(state, before);
 
   function checkFlagship(hullType) {
@@ -77,8 +90,8 @@ test('previewing a reserve leaves the bridge and campaign voice alone until a re
     assert.ok(shell.includes(getOfficer(hullType).portrait));
     assert.match(shell, /联系旗舰副官/);
     assert.doesNotMatch(shell, /data-officer=/);
-    checkVoice(renderCampaignIntro(state), hullType, 'start');
-    const call = renderOfficerProfile(state.ship.hullType, state.ship);
+    checkVoice(renderStoryFrame(campaignIntro(state),0), hullType, 'start');
+    const call = renderStoryFrame(officerDialogue(state.ship.hullType,state.ship),0);
     checkVoice(call, hullType, 'intro');
     assert.ok(call.includes(state.ship.name + '号'));
   }
@@ -166,4 +179,28 @@ test('location events, contact events and both merchants retain their original i
     assert.match(html, /data-action="npc-trade"/);
     assert.match(html, /data-action="npc-chat"/);
   }
+});
+
+test('story lines can switch portrait, expression and speaker without injecting markup',()=>{
+  const script={
+    title:'<alert>',source:'A & B',
+    speaker:{id:'crew',name:'<name>',role:'Pilot',color:'red;display:none',portrait:'first.webp'},
+    lines:[
+      {text:'<old>',portrait:'second.webp',expression:'smile',pose:'wave',choices:[{label:'<reply>',next:1}]},
+      {text:'<next>',speaker:{id:'visitor',name:'Visitor',portrait:'other.webp'}},
+      {text:'Narration',speaker:null},
+    ],
+  };
+  const frame=renderStoryFrame(script,0);
+  assert.match(frame,/data-expression="smile" data-pose="wave"/);
+  assert.match(frame,/src="second.webp"/);
+  assert.doesNotMatch(frame,/<alert>|<name>|<old>|<reply>|display:none|first.webp|other.webp/);
+  assert.match(frame,/&lt;reply&gt;/);
+  assert.match(frame,/data-action="story-skip"/);
+  assert.match(frame,/data-action="story-auto"/);
+  const next=renderStoryFrame(script,1);
+  assert.match(next,/data-speaker="visitor"/);
+  assert.match(next,/src="other.webp"/);
+  assert.doesNotMatch(next,/story-choices|first.webp|second.webp/);
+  assert.doesNotMatch(renderStoryFrame(script,2),/story-speaker|story-portrait/);
 });

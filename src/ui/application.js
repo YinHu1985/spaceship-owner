@@ -19,6 +19,7 @@ import { createMenuController } from './controllers/menu-controller.js';
 import { createCatalogController } from './controllers/catalog-controller.js';
 import { createPageController } from './controllers/page-controller.js';
 import { createInputController } from './controllers/input-controller.js';
+import { createStoryController } from './controllers/story-controller.js';
 import { createInventoryActions } from './actions/inventory-actions.js';
 import { createShipActions } from './actions/ship-actions.js';
 import { createFormationController } from './actions/formation-actions.js';
@@ -31,7 +32,7 @@ import { createTestActions } from './actions/test-actions.js';
 import { renderShell } from './views/shell.js';
 import { renderPage } from './views/pages.js';
 import { renderCampaignNotice } from './views/dialogs.js';
-import { renderOfficerProfile } from './views/officer.js';
+import { officerDialogue } from './views/officer.js';
 import { currentNode } from './view-helpers.js';
 
 /** Composition root. Feature internals are private; only host services cross this boundary. */
@@ -48,7 +49,8 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear});
   const events=createEventController({getState,getUI,map,host,act,render,catalog:eventCatalog});
   const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
-  const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,persist,render,notify});
+  const story=createStoryController({document,window,getUI,map,battle,inventory,audio});
+  const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,story,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const inspector=createHullInspector({document,window});
   const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
@@ -64,13 +66,11 @@ export function createGameApplication({document,window,state,hasSave,repository,
     {
       'inspect-hull':inspector.open,
       officer(button) {
-        if(ui.modal || (ui.screen==='game' && ui.page==='battle'))return;
         const preview=button.dataset.officer;
         const state=getState();
-        const profile=preview ? renderOfficerProfile(preview)
-          : renderOfficerProfile(state.ship.hullType,state.ship,currentNode(state));
         notifications.clear();
-        host.show(profile,'officer-modal');
+        story.play(preview ? officerDialogue(preview)
+          : officerDialogue(state.ship.hullType,state.ship,currentNode(state)));
       },
       help:()=>dialogs.help(),'context-help':button=>dialogs.help(button.dataset.topic),
       'item-info':button=>dialogs.itemHelp(button.dataset.moduleId),
@@ -199,6 +199,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     }
   }
   return {
+    playStory:story.play,
     mount(){
       if(destroyed)throw new Error('Create a new application after destroy.');
       if(mounted)return;mounted=true;
@@ -208,7 +209,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     destroy(){
       if(destroyed)return;destroyed=true;
       window.removeEventListener('resize',revealRosterSelection);
-      inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
+      story.destroy();inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
       notifications.destroy();host.destroy();audio.destroy();files.destroy();
     },
   };

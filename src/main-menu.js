@@ -1,5 +1,4 @@
 import { icon } from './art.js';
-import { officerScene } from './ui/views/officer.js';
 import { HULL_TYPES, normalizeHullType } from './hull-types.js';
 import { renderHullChoices, renderHullPreview } from './ui/views/hull-selector.js';
 import { SHIP_COLORS, normalizeShipIdentity } from './player-art.js';
@@ -66,15 +65,6 @@ export function renderPressureSettings(config){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG,p=c.pressure;
   const custom=p.preset==='custom',off=p.preset==='off';
   return `<section class="voyage-pressure" id="voyage-pressure-config"><div class="voyage-pressure-heading"><h2>主线推进</h2><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',15)}规则</button></div><label class="voyage-pressure-preset" for="voyage-pressure-preset"><span>AI 侵攻频率</span><select id="voyage-pressure-preset">${Object.entries(PRESSURE_PRESETS).map(([key,preset])=>`<option value="${key}" ${p.preset===key?'selected':''}>${esc(preset.label)}</option>`).join('')}</select></label><div class="voyage-pressure-fields" ${off?'hidden':''}><label for="voyage-pressure-grace"><span>开始侵攻前</span><div><input id="voyage-pressure-grace" type="number" min="1" max="10000" step="1" value="${p.graceSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label><label for="voyage-pressure-interval"><span>每轮推进间隔</span><div><input id="voyage-pressure-interval" type="number" min="1" max="1000" step="1" value="${p.intervalSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label></div><small class="voyage-pressure-note">${off?'不发生星系沦陷，仍可挑战最终中枢。':custom?'按设定航行步数推进。':'参数已按地图规模调整。'}${off?'':' 交易、配装和战斗不推进计时。'}</small></section>`;
-}
-
-export function renderCampaignIntro(state){
-  const p=state.campaign.config.pressure;
-  return officerScene({
-    hullType:state.ship.hullType,scene:'network',source:'主线通讯',title:'航路接管警报',cue:'start',
-    copy:`<div class="campaign-intro-copy"><p>旧航路管理 AI 已失控。它正在重新接管沿途的自动防卫设施，边境网络将最先失守。</p><p>控制源位于${state.campaign.config.mode==='single'?'远端高威胁区域':'最后一个星区'}的静默中枢。摧毁守卫舰「归零者」，即可解除全域封锁。</p></div><div class="campaign-intro-status">${p.preset==='off'?'本次航程未启用侵攻推进。':`首次侵攻前可航行 ${p.graceSteps} 步 · 每 ${p.intervalSteps} 步推进一轮`}</div>`,
-    actions:'<button class="btn primary" data-action="close-modal">确认航路情报</button>',
-  });
 }
 
 export function renderShipSetup(shipOptions={}){

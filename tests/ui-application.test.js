@@ -44,6 +44,12 @@ function browserFixture({phonePortrait=false}={}){
     querySelector:selector=>id==='modal-root'&&selector==='button'?closeButton:null,
     querySelectorAll:()=>[],
   }]));
+  roots['story-root']={
+    ...eventSurface(),open:false,innerHTML:'',classList:{toggle(){},remove(){}},
+    showModal(){this.open=true;},close(){this.open=false;},
+    contains:node=>node.dataset.action.startsWith('story-'),
+    querySelector:selector=>selector==='.story-text'?{}:{setAttribute(){},focus(){}},
+  };
   const heading={};
   document.querySelector=selector=>selector==='#modal-root h2'?heading:roots[selector.replace(/^#/,'')]||null;
   document.querySelectorAll=()=>[];
@@ -1067,6 +1073,43 @@ test('return to the same trade keeps bids and inspection, dropping only unavaila
   app.destroy();
 });
 
+test('officer calls leave previews and the current voyage in place, including an underlying dialog',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42,undefined,{hullType:'spinal'});
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const {roots,click}=browser,story=roots['story-root'];
+  app.mount();click('new-game');
+  const setup=roots['title-root'].innerHTML;
+  click('officer',{officer:'energy'});
+  assert.ok(story.open);
+  assert.match(story.innerHTML,/data-speaker="energy"/);
+  assert.equal(roots['modal-root'].innerHTML,'');
+  click('story-next');click('story-choice',{choice:'0'});
+  assert.match(story.innerHTML,/assets\/ships\/energy.webp/);
+  click('story-skip');
+  assert.equal(roots['title-root'].innerHTML,setup);
+  click('continue-game');click('nav',{page:'map'});
+  const before=roots.app.innerHTML,saves=services.calls.saves;
+  click('officer');
+  assert.match(story.innerHTML,/data-speaker="spinal"/);
+  assert.match(story.innerHTML,/旗舰通讯/);
+  click('nav',{page:'fleet'});
+  assert.equal(roots.app.innerHTML,before,'no background click through');
+  click('story-skip');
+  assert.equal(services.calls.saves,saves);
+  click('settings');
+  const settings=roots['modal-root'].innerHTML;
+  assert.ok(settings);
+  app.playStory({lines:[{text:'中断测试。'}]});
+  assert.ok(story.open);
+  browser.document.emit('keydown',{key:'Escape'});
+  assert.equal(story.open,false);
+  assert.equal(roots['modal-root'].innerHTML,settings);
+  assert.ok(roots.app.inert);
+  click('close-modal');
+  assert.equal(roots.app.inert,false);
+  app.destroy();
+});
+
 test('registration keeps the chosen flagship and fleet browsing never replaces it',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const app=createGameApplication({...browser,...services,state,hasSave:true});
@@ -1077,7 +1120,12 @@ test('registration keeps the chosen flagship and fleet browsing never replaces i
   browser.click('start-new-game');
   assert.match(modal(),/突击舰 · .*涂装/);
   assert.doesNotMatch(modal(),/构型/);
-  browser.click('confirm-new-game');browser.click('close-modal');
+  browser.click('confirm-new-game');
+  assert.equal(modal(),'');
+  assert.match(browser.roots['story-root'].innerHTML,/data-speaker="assault"/);
+  assert.match(browser.roots['story-root'].innerHTML,/航路接管警报/);
+  browser.click('story-skip');
+  assert.equal(browser.roots['story-root'].innerHTML,'');
   assert.match(html(),/星港全图/);
   browser.click('nav',{page:'upgrade'});
   assert.match(html(),/data-hull-model="assault"/);

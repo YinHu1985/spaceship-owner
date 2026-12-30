@@ -1,7 +1,7 @@
 import { getOfficer, officerLine } from '../../officers.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { icon } from '../../art.js';
-import { esc, button } from '../view-helpers.js';
+import { esc } from '../view-helpers.js';
 
 // The player may inspect another ship in the shipyard. Story calls always
 // pass the campaign flagship instead of that temporary inspection target.
@@ -29,15 +29,13 @@ export function investigationScene(id) {
   return investigationScenes.get(id) || 'chart';
 }
 
-// Reusable stage for story beats and events. Only trusted view fragments go
-// into copy/actions. The source, title, speaker and dialogue are plain text.
-export function officerScene({ hullType, scene, source, title, cue, copy = '', actions, profile = false }) {
+// Investigation decisions and campaign alerts retain their own modal actions.
+export function officerScene({ hullType, scene, source, title, cue, copy = '', actions }) {
   const o = getOfficer(hullType);
-  const background = profile ? `ships/${o.hullType}` : `scenes/${scene}`;
-  const line = profile && !cue ? o.intro : officerLine(o.hullType, cue);
-  return `<article class="transmission${profile?' officer-profile':''}" style="--voice:${o.color}" data-speaker="${o.hullType}">
+  const line = officerLine(o.hullType, cue);
+  return `<article class="transmission" style="--voice:${o.color}" data-speaker="${o.hullType}">
     <div class="transmission-art" aria-hidden="true">
-      <img class="transmission-plate" src="./src/assets/${background}.webp" alt="">
+      <img class="transmission-plate" src="./src/assets/scenes/${scene}.webp" alt="">
       <img class="transmission-person" src="${o.portrait}" alt="">
     </div>
     <header class="transmission-header">
@@ -59,15 +57,42 @@ const localComms = new Map([
   ['station', 'station'], ['salvage', 'wreck'], ['anomaly', 'signal'], ['combat', 'hazard'],
 ]);
 
-export function renderOfficerProfile(hullType, flagship = null, node = null) {
-  const o = getOfficer(hullType), hull = HULL_TYPES[o.hullType];
-  return officerScene({
-    hullType:o.hullType, profile:true, cue:flagship && localComms.get(node?.type),
-    source:flagship ? '旗舰通讯 · ' + flagship.name + '号' : '舰型档案',
-    title:hull.name,
-    copy:`<p class="officer-trait"><b>${esc(hull.abilityName)}</b> ${esc(hull.description)}</p>`,
-    actions:button('close-modal',flagship?'结束通讯':'返回','chevron','primary'),
-  });
+function speaker({hullType,name,role,color,portrait}) {
+  return {id:hullType,name,role:'AI 副官 · '+role,color,portrait};
+}
+
+export function campaignIntro(state) {
+  const {mode,pressure}=state.campaign.config;
+  const o=getOfficer(state.ship.hullType);
+  const destination=mode==='single'?'远端高威胁区域':'最后一个星区';
+  return {
+    title:'航路接管警报',source:'主线通讯',speaker:speaker(o),
+    lines:[
+      {text:o.lines.start},
+      {text:'旧航路管理 AI 失控了。它正在接管沿途的自动防卫设施，最先受到威胁的是边境网络。'},
+      {text:`我追踪到了控制信号，源头在${destination}的静默中枢。摧毁守卫舰「归零者」，就能解除全域封锁。`},
+      {text:pressure.preset==='off'?'本次航程未启用侵攻推进。我们可以按自己的节奏准备出发。':
+        `首次侵攻前，我们还能航行 ${pressure.graceSteps} 步。之后每 ${pressure.intervalSteps} 步，封锁线就会向前推进一轮。`},
+    ],
+  };
+}
+
+export function officerDialogue(hullType, flagship = null, node = null) {
+  const o=getOfficer(hullType),hull=HULL_TYPES[o.hullType];
+  const cue=flagship&&localComms.get(node?.type);
+  const choices=[{label:`介绍一下「${hull.abilityName}」`,next:1}];
+  if(cue)choices.push({label:'说说你自己吧',next:2});
+  choices.push({label:flagship?'结束通讯':'返回',next:null});
+  const lines=[
+    {text:cue?o.lines[cue]:o.intro,choices,optional:true},
+    {text:`这艘${hull.name}的专属能力是「${hull.abilityName}」。${hull.description}`,next:null,
+      illustration:`./src/assets/ships/${o.hullType}.webp`},
+  ];
+  if(cue)lines.push({text:o.intro});
+  return {
+    title:hull.name,source:flagship?`旗舰通讯 · ${flagship.name}号`:'舰型档案',
+    speaker:speaker(o),lines,
+  };
 }
 
 // Brief inline communications keep the existing preflight and reward actions.

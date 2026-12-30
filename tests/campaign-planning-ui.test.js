@@ -4,7 +4,8 @@ import { createGame, newSector, escapeEncounter } from '../src/voyage.js';
 import { grantVisitAccess } from '../src/campaign-operations.js';
 import { getOccupationInfo } from '../src/campaign-pressure.js';
 import { getStationProfile, stationDemandGoods } from '../src/location-profiles.js';
-import { renderNewGame, renderCampaignIntro } from '../src/main-menu.js';
+import { renderNewGame } from '../src/main-menu.js';
+import { campaignIntro } from '../src/ui/views/officer.js';
 import { renderLocationEconomy, renderSectorOccupationIntel } from '../src/ui/views/campaign-intel.js';
 import { renderMapPage } from '../src/ui/views/map.js';
 import { renderRouteDetails } from '../src/ui/views/navigation-status.js';
@@ -22,7 +23,11 @@ test('new voyage shows all pressure choices and the selected literal custom sche
   assert.match(html,/id="voyage-pressure-grace"[^>]*value="17"/);
   assert.match(html,/id="voyage-pressure-interval"[^>]*value="4"/);
   assert.doesNotMatch(html,/readonly/);
-  assert.match(renderCampaignIntro(state),/17 步 · 每 4 步/);
+  const intro=campaignIntro(state);
+  assert.match(intro.lines.at(-1).text,/17 步.*每 4 步/);
+  assert.match(intro.lines.at(-2).text,/远端高威胁区域.*归零者/);
+  const peaceful=createGame(42,{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'off'}});
+  assert.match(campaignIntro(peaceful).lines.at(-1).text,/未启用侵攻推进/);
   assert.match(renderNewGame({pressure:{preset:'off'}}),/voyage-pressure-fields" hidden/);
 });
 
@@ -73,16 +78,19 @@ test('unvisited sector forecasts are deterministic and need no new map or NPC re
 });
 
 test('new-game controller commits the shown pressure settings and opens the story once',()=>{
-  let state=createGame(32);const ui=createUIState(state),dialogs=[],listeners=new Map();
+  let state=createGame(32);const ui=createUIState(state),stories=[],listeners=new Map();
   const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
   const controller=createMenuController({session:{hasSave:()=>false,replace:next=>{state=next;}},getUI:()=>ui,
     document:{querySelector:key=>fields[key]||null,querySelectorAll:()=>[],addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},window:{scrollTo(){}},
-    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){},show:(body,kind)=>dialogs.push({body,kind})},persist(){},render(){},notify:message=>assert.fail(message),
+    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){}},story:{play:script=>stories.push(script)},persist(){},render(){},notify:message=>assert.fail(message),
   });
   controller.actions['start-new-game']();
   assert.equal(state.campaign.config.sectorCount,5);assert.equal(state.campaign.config.sectorSize,30);
   assert.deepEqual(state.campaign.config.pressure,{preset:'custom',graceSteps:23,intervalSteps:4});
-  assert.equal(dialogs.length,1);assert.equal(dialogs[0].kind,'campaign-intro-modal');assert.match(dialogs[0].body,/23 步 · 每 4 步/);
+  assert.equal(stories.length,1);
+  assert.equal(stories[0].title,'航路接管警报');
+  assert.match(stories[0].lines.at(-2).text,/最后一个星区/);
+  assert.match(stories[0].lines.at(-1).text,/23 步.*每 4 步/);
   controller.actions['campaign-mode']({dataset:{mode:'single'}});
   assert.deepEqual(ui.newConfig.pressure,state.campaign.config.pressure,'changing world mode must not erase a chosen custom schedule');
   controller.destroy();

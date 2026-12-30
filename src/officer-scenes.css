@@ -61,7 +61,7 @@
   .game-shell.page-map .brand>div { display:none; }
 }
 
-/* Full-bleed story stage, scoped away from NPC/trade and result modals. */
+/* Illustrated investigation events and campaign alerts. */
 .modal-backdrop:has(.transmission) {
   --gutter:clamp(8px,2.4vmin,30px);
   padding:var(--gutter);background:#010511d9;
@@ -143,8 +143,6 @@
 .modal .transmission-script .transmission-line {
   color:#fff6e8;font-size:clamp(17px,1.55vw,22px);margin:8px 0 10px;letter-spacing:.025em;
 }
-.transmission-script :is(.officer-trait b,.campaign-intro-status) { color:#f4d29d; }
-.transmission-script .campaign-intro-status { margin:10px 0 0;padding:1px 9px;background:transparent; }
 .transmission-actions>.btn.primary {
   width:100%;min-height:48px;font-size:16px;font-weight:600;letter-spacing:.1em;
   color:#171c2c;border:1px solid #ffedc8;background:linear-gradient(120deg,#ffefcc,#e1b778);
@@ -177,7 +175,6 @@
   .transmission-speaker span { font-size:12px; }
   .modal .transmission-script p { font-size:13px;margin:3px 0;line-height:1.5; }
   .modal .transmission-script .transmission-line { font-size:15px;margin:5px 0;line-height:1.55; }
-  .transmission-script .campaign-intro-status { margin-top:4px;font-size:12px;line-height:1.4; }
   .transmission-actions .event-choices { gap:5px; }
   .transmission-actions .event-choice { min-height:41px;padding:6px 8px;gap:7px; }
   .transmission-actions .event-choice-body { font-size:14px;line-height:1.35;gap:2px; }
@@ -219,4 +216,3 @@
   .transmission-desk { min-height:34%;max-height:58%;padding:13px; }
   .transmission-desk:has(.event-choices) { grid-template-rows:minmax(0,2fr) minmax(0,3fr); }
 }
-
