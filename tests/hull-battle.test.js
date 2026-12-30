@@ -209,6 +209,45 @@ test('arena bullet time slows incoming rounds and cooldowns while both pilots ca
   assert.equal(sim.snapshot().shotsFired[0].shots,3);
 });
 
+test('fleet bullet time uses the strongest slowdown but each interceptor buffs only its own weapons',()=>{
+  const ship=abilityLevel=>stats('interceptor',{abilityLevel,weapons:[{...cannon,interval:2}]});
+  const sim=createCombatSimulation({stats:ship(2),hull:3000,encounter:{seed:42},
+    escorts:[{ship:{id:'escort',hullType:'interceptor'},hull:3000,stats:ship(5)}]});
+  sim.setEscortAbilityMode(0,'manual');
+  assert.ok(sim.activateAbility().ok);
+  sim.step(100);
+  near(sim.frame().worldElapsed,28*COMBAT_STEP);
+  assert.ok(sim.activateEscortAbility(0).ok);
+  sim.step(60);
+  near(sim.frame().worldElapsed,(28+15)*COMBAT_STEP);
+  const shots=sim.frame().bullets;
+  near(shots.find(b=>b.weaponId==='gun').damage,cannon.damage*1.08);
+  near(shots.find(b=>b.weaponId==='escort/gun').damage,cannon.damage*1.2);
+  assert.equal(sim.updateLoadout(ship(5)).ok,false);
+  assert.equal(sim.snapshot().ability.level,2);
+  sim.step(20);
+  assert.equal(sim.snapshot().ability.active,false);
+  assert.ok(sim.snapshot().escorts[0].ability.active);
+  near(sim.frame().worldElapsed,(28+20)*COMBAT_STEP);
+});
+
+test('trained arena bullet time scales incoming flight and snapshots damage at launch',()=>{
+  const sim=duel('interceptor',{abilityLevel:5,weapons:[cannon]},{weapons:[cannon]});
+  sim.step(3);
+  const incoming=()=>sim.frame().bullets.find(b=>!b.friendly);
+  const before=incoming();
+  assert.ok(sim.activateAbility().ok);
+  sim.step(30);
+  near(incoming().y-before.y,before.vy*.5*.25);
+  const shots=sim.frame().bullets.filter(b=>b.friendly);
+  assert.deepEqual(shots.map(b=>b.damage),[cannon.damage,cannon.damage*1.2,cannon.damage*1.2]);
+  assert.equal(sim.snapshot().arena.shotsFired[0].shots,1);
+  sim.step(ticks(3.5)-30);
+  assert.equal(sim.snapshot().ability.active,false);
+  sim.step(15);
+  assert.equal(sim.frame().bullets.filter(b=>b.friendly).at(-1).damage,cannon.damage);
+});
+
 test('a near miss shaves a second once per projectile, excluding direct hits and distant shots',()=>{
   const player={x:320,y:500};
   for(const arena of [false,true]){
@@ -336,6 +375,51 @@ test('arsenal stores two shots per regular gun, spends energy and leaves its mai
   near(snap.energy,own.energy-3*gun.energyCost);
   assert.equal(duel('arsenal',{weapons:[drone,pulse]}).activateAbility().ok,false);
   assert.equal(duel('arsenal',{energy:0,weapons:[gun]}).activateAbility().ok,false);
+});
+
+test('only stored rounds use trained firepower and discounted energy, including delayed missiles',()=>{
+  for(const weapon of [cannon,salvo]){
+    const gun={...weapon,mode:'manual',interval:20,energyCost:4};
+    for(const level of [2,3,5]){
+      const cost=level<3?4:3;
+      const sim=duel('arsenal',{abilityLevel:level,weapons:[gun],energy:4+cost});
+      assert.ok(sim.manualFire(gun.id).ok);
+      const initial=sim.snapshot();
+      assert.equal(initial.energy,cost);
+      assert.ok(initial.ability.canUse);
+      assert.ok(sim.activateAbility().ok);
+      sim.step(60);
+      const after=sim.snapshot(), pellets=weapon.projectileCount||1;
+      assert.equal(after.energy,0);
+      assert.equal(after.report.weapons[0].energySpent,4+cost);
+      assert.equal(after.ability.reserve,level===5?1:0);
+      near(after.weaponStatus[0].cooldownRemaining,19);
+      const shots=sim.frame().bullets.filter(b=>b.weaponId===gun.id);
+      assert.equal(shots.length,2*pellets);
+      shots.forEach((b,i)=>near(b.damage,gun.damage*(i<pellets?1:1+.05*level)));
+    }
+    assert.equal(duel('arsenal',{abilityLevel:5,weapons:[gun],energy:2.99}).activateAbility().ok,false);
+  }
+});
+
+test('a full arsenal fires the rounds present at activation and saves fresh reloads for the next salvo',()=>{
+  const gun={...cannon,mode:'manual',energyCost:4};
+  for(const startFull of [false,true]){
+    const sim=duel('arsenal',{abilityLevel:5,weapons:[gun]});
+    if(startFull)sim.step(ticks(1.25));
+    const rounds=startFull?3:2;
+    assert.equal(sim.snapshot().ability.reserve,rounds);
+    assert.ok(sim.activateAbility().ok);
+    sim.step(ticks(1.5));
+    const snap=sim.snapshot();
+    assert.equal(snap.ability.active,false);
+    assert.equal(snap.ability.reserve,1);
+    assert.equal(snap.report.weapons[0].shots,rounds);
+    assert.equal(snap.report.weapons[0].energySpent,rounds*3);
+    assert.ok(sim.manualFire(gun.id).ok);
+    assert.equal(sim.snapshot().energy,1000-rounds*3-4);
+    assert.equal(sim.frame().bullets.at(-1).damage,gun.damage);
+  }
 });
 
 test('two stationary projections fire independently, take no energy and recharge sequentially',()=>{

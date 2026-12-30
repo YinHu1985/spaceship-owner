@@ -18,7 +18,7 @@ function fleet(types=['carrier','phase']){
   return state;
 }
 
-test('purchases and each upgrade charge only the matching parts and reject shortages atomically',()=>{
+test('purchases, hull and navigation upgrades charge only the matching parts and reject shortages atomically',()=>{
   const s=fleet([]);
   assert.equal(s.fleet.parts.spinal,2);
   s.fleet.parts.carrier=80;
@@ -35,7 +35,7 @@ test('purchases and each upgrade charge only the matching parts and reject short
   assert.equal(s.scrap,before.scrap);
   assert.equal(s.fleet.ships[0].items.length,offer.moduleCount);
   assert.equal(s.fleet.parts.carrier,80);
-  for(const key of Object.keys(G.UPGRADES)){
+  for(const key of ['hull','scanner']){
     s.fleet.parts.spinal=0;
     const snapshot=structuredClone(s);
     assert.equal(G.upgrade(s,key).ok,false);

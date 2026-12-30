@@ -63,7 +63,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     createTestActions({getState,getUI,act,render}),
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
-    createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}),
+    createShipActions({getState,getUI,dialogs,host,act,render,navigate,document,story}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop:()=>window.scrollTo(0,0)}),
     createMapActions({getState,getUI,map,host,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
@@ -72,7 +72,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
         const preview=button.dataset.officer;
         const state=getState();
         notifications.clear();
-        story.play(preview ? officerDialogue(preview)
+        story.play(preview ? officerDialogue(preview,null,null,Number(button.dataset.level))
           : officerDialogue(state.ship.hullType,state.ship,currentNode(state)));
       },
       help:()=>dialogs.help(),'context-help':button=>dialogs.help(button.dataset.topic),

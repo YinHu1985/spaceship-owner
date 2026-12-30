@@ -1,6 +1,7 @@
 /** Dockside hull maintenance and permanent per-vessel upgrades. */
 import { canExpandCell, hullDimensions, shipBaySize, MAX_GRID_LEVEL, FLEET_CARGO, MAX_CARGO_ROWS } from './ship-config.js';
 import { HULL_TYPES } from './hull-types.js';
+import { ABILITY_COSTS } from './hull-abilities.js';
 import { log, good, bad } from './state-events.js';
 import { dockRestriction, repairShip } from './fleet.js';
 
@@ -11,6 +12,7 @@ export function repair(state) {
 export const UPGRADES={
   hull:{name:'舰体结构',description:'每级最大舰体 +35',baseCredits:260,max:5},
   scanner:{name:'导航计算机',description:'每级逃离概率 +4%',baseCredits:200,max:5},
+  ability:{name:'舰载 AI 训练',description:'用运行日志训练本舰 AI，提升舰型能力。',max:ABILITY_COSTS.length},
 };
 
 const GRID_PRICE_STEP=10;
@@ -26,8 +28,9 @@ export function upgradeCost(state,key) {
     const level=state.cargo.height-FLEET_CARGO.height;
     return {credits:400+level*200,level,max:MAX_CARGO_ROWS-FLEET_CARGO.height,description:'每排增加 8 格，全舰队共享。每多开一排，下一排增加 200 信用点。'};
   }
-  if(!Object.hasOwn(UPGRADES,key))return null;
+  if(typeof key!=='string'||!Object.hasOwn(UPGRADES,key))return null;
   const def=UPGRADES[key], level=state.ship.upgrades[key]||0;
+  if(key==='ability')return {level,max:def.max,scrap:ABILITY_COSTS[level]??0,ownedScrap:state.scrap,credits:0,parts:0};
   return {
     credits:def.baseCredits*(level+1),
     parts:1+Math.floor(level/2),ownedParts:state.fleet.parts[state.ship.hullType],
@@ -74,12 +77,20 @@ function expand(state,key,selection) {
 }
 
 export function upgrade(state,key,selection) {
-  const reason=dockRestriction(state,'升级舰船');
+  const reason=dockRestriction(state,key==='ability'?'训练舰载 AI':'升级舰船');
   if(reason)return bad(reason);
   if(key==='grid'||key==='cargo')return expand(state,key,selection);
   const cost=upgradeCost(state,key);
   if(!cost)return bad('未知升级项目。');
   if(cost.level>=cost.max)return bad('这项升级已达到最高等级。');
+  if(key==='ability'){
+    if(!Number.isFinite(state.scrap)||state.scrap<cost.scrap)return bad(`运行日志不足，需要 ${cost.scrap} 份。`);
+    state.scrap-=cost.scrap;
+    state.ship.upgrades.ability=cost.level+1;
+    const message=`${state.ship.name}号消耗 ${cost.scrap} 份运行日志完成 AI 训练，${HULL_TYPES[state.ship.hullType].abilityName}升至 Lv.${state.ship.upgrades.ability}。`;
+    log(state,message);
+    return good(message);
+  }
   if(state.credits<cost.credits)return bad(`需要 ${cost.credits} 信用点。`);
   const type=state.ship.hullType;
   if(cost.ownedParts<cost.parts)return bad(`${HULL_TYPES[type].name}回收零件不足，需要 ${cost.parts} 个。`);

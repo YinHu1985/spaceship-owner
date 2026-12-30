@@ -13,14 +13,14 @@ const normalDelay=()=>1;
 export function createPhaseProjector({counts,canFitShots,bullet,ray,telemetry,launchMissile}){
   let serial=0;
   const copies=[];
-  function cast(player,weapons,tick,until){
+  function cast(player,weapons,tick,until,projectionScale=.5){
     const origin={x:player.x,y:player.y,energy:0};
     const guns=createGunQueue({player:origin,counts,canFitShots,bullet,ray,telemetry});
     const salvo=createMissileSalvo(counts,(...args)=>launchMissile(...args,origin));
     const mounted=weapons.filter(w=>w.mode!=='off'&&!isDrone(w)&&w.damage>0&&
       (!w.behavior||w.behavior==='projectile')).map(w=>({
         ...w,id:w.id+'/phase',type:'相位投影 · '+(CATALOG[w.type]?.name||w.type||'舰炮'),
-        mode:'auto',damage:w.damage*.5,energyCost:0,nextTick:tick,shots:0,
+        mode:'auto',damage:w.damage*projectionScale,energyCost:0,nextTick:tick,shots:0,
         nextSaving:0,linkedShot:undefined,linkTick:undefined,cadenceContinuous:false,
       }));
     mounted.forEach(telemetry.register);

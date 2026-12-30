@@ -14,7 +14,7 @@ import { renderBattleOutcome } from '../src/ui/views/battle-outcome.js';
 import { renderCampaignNotice, renderEncounter } from '../src/ui/views/dialogs.js';
 import { renderEvent } from '../src/ui/views/events.js';
 import { renderFleetPage } from '../src/ui/views/fleet.js';
-import { officerDialogue, campaignIntro } from '../src/ui/views/officer.js';
+import { officerDialogue, campaignIntro, trainingDialogue } from '../src/ui/views/officer.js';
 import { renderStoryFrame } from '../src/ui/views/story.js';
 import { renderCommercialPage } from '../src/ui/views/port.js';
 import { renderShell } from '../src/ui/views/shell.js';
@@ -59,6 +59,21 @@ test('each registration opens its own officer file with a local portrait and shi
   }
 });
 
+test('all eight officers thank the captain in their own voice at every training level', () => {
+  const seen=new Set();
+  for(const hullType of Object.keys(HULL_TYPES))for(let ability=1;ability<=5;ability++){
+    const script=trainingDialogue({name:'凌波',hullType,upgrades:{ability}});
+    const frame=renderStoryFrame(script,0);
+    checkVoice(frame,hullType,'training'+ability);
+    assert.ok(frame.includes('凌波号')&&frame.includes(HULL_TYPES[hullType].abilityName+' Lv.'+ability));
+    assert.equal(script.lines.length,1);
+    assert.match(script.lines[0].text,/谢/);
+    seen.add(script.lines[0].text);
+  }
+  assert.equal(seen.size,40);
+  assert.match(getOfficer('phase').lines.training5,/四个我/);
+});
+
 test('the bridge uses the current location, while hull previews keep the personal introduction', () => {
   const state = createGame(42, undefined, { hullType:'energy' });
   for (const [type,cue] of Object.entries({station:'station',salvage:'wreck',anomaly:'signal',combat:'hazard',gate:'intro'})) {
@@ -79,9 +94,10 @@ test('previewing a reserve leaves the bridge and campaign voice alone until a re
   state.fleet.parts.phase = 8;
   const reserve = buyShip(state, 'phase');
   assert.ok(reserve.ok);
+  state.fleet.ships[0].ship.upgrades.ability=5;
   const before = structuredClone(state);
   const preview = renderFleetPage({state,ui:{page:'fleet',shipId:reserve.shipId}});
-  assert.match(preview, /data-officer="phase"/);
+  assert.match(preview, /相位投影 Lv\.5[^]*冷却 11 秒[^]*70%[^]*可储备 3 次[^]*data-officer="phase" data-level="5"/);
   checkVoice(renderStoryFrame(officerDialogue('phase'),0), 'phase', 'intro');
   assert.deepEqual(state, before);
 
@@ -98,6 +114,7 @@ test('previewing a reserve leaves the bridge and campaign voice alone until a re
   checkFlagship('guardian');
   assert.ok(pilotShip(state, reserve.shipId).ok);
   checkFlagship('phase');
+  assert.match(officerDialogue('phase',state.ship).lines[1].text,/70%.*可储备 3 次/);
   assert.ok(pilotShip(state, original).ok);
   checkFlagship('guardian');
 });

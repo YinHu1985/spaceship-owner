@@ -2,6 +2,7 @@ import { effectiveReduction } from '../../combat-damage.js';
 import { shieldRecovery } from '../../combat-power.js';
 import { inspectShip } from './hull-inspection.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
+import { abilityProfile } from '../../hull-abilities.js';
 import { icon, shipArt } from '../../art.js';
 import { AI_NAMES, ITEM_STAT_LABELS, itemDisplayName, energyValue, statValue, weaponVolleyText } from '../../item-presentation.js';
 import { esc, fmt, pct, precise, contextHelp, button, pageHead, MODE_NAMES } from '../view-helpers.js';
@@ -145,10 +146,11 @@ export function renderStatsPanel({state,stats}) {
 export function renderShipOverview({ state, ui, stats }) {
   const { ship, hull } = state;
   const type=HULL_TYPES[normalizeHullType(ship.hullType)];
+  const ability=abilityProfile(type.key,ship.upgrades?.ability);
   const seaworthy = hull/stats.maxHull > .6;
   return `<section class="panel ship-panel">
     <div class="ship-identity">
-      <span class="tag" data-hint="${esc(type.abilityName)} · ${esc(type.description)}">${type.name} · ${type.abilityName}</span>
+      <span class="tag" data-hint="${esc(type.abilityName)} · ${esc(ability.description)}">${type.name} · ${type.abilityName} Lv.${ability.level}</span>
       <span class="ship-condition ${seaworthy?'':'damaged'}">${seaworthy?'适航':'船体受损'}</span>
     </div>
     <h2 data-hint="${esc(ship.name)}号">${esc(ship.name)}<span>号</span></h2>

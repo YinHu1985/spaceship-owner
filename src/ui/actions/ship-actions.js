@@ -1,9 +1,10 @@
 import * as G from '../../domain.js';
 import { inShipyard, serviceShips, serviceShipId } from '../ship-context.js';
+import { trainingDialogue } from '../views/officer.js';
 
 /** An inspection target is local UI state. Only explicit formation commands
  * change who flies, and an upgrade always goes to the ship in its quote. */
-export function createShipActions({getState,getUI,dialogs,host,act,render,navigate,document}) {
+export function createShipActions({getState,getUI,dialogs,host,act,render,navigate,document,story}) {
   const onRoster=()=>getUI().page==='fleet'&&!getUI().modal;
   let expansion=null;
   function showExpansion(key,cells=[],focusIndex) {
@@ -116,8 +117,12 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
         return showExpansion(key);
       }
       if(ui.page!=='upgrade'||ui.modal!=='upgrade-modal'||!Object.hasOwn(G.UPGRADES,key))return;
-      act(G.runShipCommand(state,shipId,G.upgrade,key));
+      const training=key==='ability';
+      const ship=training?G.getShipLoadout(state,shipId)?.ship:null;
+      if(training&&(!ship||String(ship.upgrades.ability??0)!==button.dataset.level))return;
+      const bought=act(G.runShipCommand(state,shipId,G.upgrade,key),{quiet:training});
       host.close();render();
+      if(bought&&training)story.play(trainingDialogue(ship));
     },
   };
 }

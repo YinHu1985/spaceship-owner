@@ -64,7 +64,7 @@ export function buyShip(state,key) {
   const color=colors[Math.floor(random()*colors.length)];
   const {main}=hullDimensions(key);
   const ship={id:'ship-'+serial,hullType:key,name,color,
-    gridWidth:main.width,gridHeight:main.height,upgrades:{hull:0,grid:0,scanner:0}};
+    gridWidth:main.width,gridHeight:main.height,upgrades:{hull:0,grid:0,scanner:0,ability:0}};
   const items=starterLayout(key).map(args=>createOwnedItem(state,...args));
   fleet.ships.push({ship,hull:120,items,weaponBindings:{q:null,e:null,r:null,t:null}});
   fleet.nextId++;

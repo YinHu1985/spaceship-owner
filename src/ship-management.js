@@ -66,6 +66,7 @@ export function runShipCommand(state,shipId,command,...args) {
     record.hull=view.hull;
     record.weaponBindings=view.weaponBindings;
     state.credits=view.credits;
+    state.scrap=view.scrap;
     state.log=view.log;
   }
   // Unloading keeps the shortcut dormant. Installing elsewhere transfers

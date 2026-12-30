@@ -1,4 +1,5 @@
 import { HULL_TYPES, normalizeHullType } from './hull-types.js';
+import { abilityProfile } from './hull-abilities.js';
 import { CATALOG } from './catalog.js';
 import { resolveItem } from './equipment.js';
 import { itemRarityStyle } from './item-presentation.js';
@@ -29,8 +30,9 @@ export function renderWeaponBindings(state,item) {
 /** One stable set of DOM buttons; live telemetry updates only labels and fills. */
 export function renderWeaponHotbar(state) {
   const hull=HULL_TYPES[normalizeHullType(state.ship?.hullType)];
+  const ability=abilityProfile(hull.key,state.ship?.upgrades?.ability);
   return `<div class="weapon-hotbar" id="weapon-hotbar" role="group" aria-label="舰型能力与快捷武器 Q E R T">
-    <button type="button" id="hull-ability" class="weapon-hotkey hull-ability" data-action="activate-ability" aria-keyshortcuts="Space" data-hint="${esc(hull.name+' · '+hull.description)}" disabled>
+    <button type="button" id="hull-ability" class="weapon-hotkey hull-ability" data-action="activate-ability" aria-keyshortcuts="Space" data-hint="${hull.name} · Lv.${ability.level} · 冷却 ${ability.cooldown} 秒 · ${esc(ability.description)}" disabled>
       <kbd>空格</kbd><strong>${esc(hull.abilityName)}</strong><span class="hotkey-state">就绪</span><i class="hotkey-charge" aria-hidden="true"></i>
     </button>${WEAPON_KEYS.map(key=>{
     const item=state.items.find(i=>i.id===state.weaponBindings?.[key]),def=item&&resolveItem(item),available=installed(item)&&isWeaponDefinition(def);

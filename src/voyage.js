@@ -30,9 +30,9 @@ export function generateMap(seed=Date.now(),sector=1,source) {return generateWor
 export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOptions={}) {
   const campaign=createCampaign(config);
   const {credits}=CAMPAIGN_STARTS[campaign.config.start??'standard'];
-  // Keep the legacy scrap key so existing balances carry over as cumulative operation logs.
+  // Keep the legacy scrap key so existing balances carry over as spendable operation logs.
   const identity=normalizeShipIdentity(shipOptions),dimensions=hullDimensions(identity.hullType);
-  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits,scrap:0,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
+  const state={version:1,cargo:{width:dimensions.cargo.width,height:dimensions.cargo.height,version:1},pendingLoot:[],seed:hash(seed),nextId:1,credits,scrap:0,fuel:0,maxFuel:12,hull:120,items:[],ship:{...identity,gridWidth:dimensions.main.width,gridHeight:dimensions.main.height,upgrades:{hull:0,grid:0,scanner:0,ability:0}},map:generateMap(hash(seed),1,campaign),day:1,sector:1,encounter:null,log:[],shops:{},victories:0,aiModuleGrant:true,weaponBindings:{q:null,e:null,r:null,t:null},shopCatalogVersion:SHOP_CATALOG_VERSION};
   state.ship.id='ship-1';
   state.equipmentVersion=EQUIPMENT_VERSION;
   state.docked=true;

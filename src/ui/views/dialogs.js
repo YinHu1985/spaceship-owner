@@ -8,6 +8,7 @@ import { computeStats } from '../../ship-stats.js';
 import { getUpgradeInfo } from '../../shipyard.js';
 import { renderShipCost } from './fleet.js';
 import { renderExpansion } from './bay-expansion.js';
+import { renderTrainingQuote } from './ability-training.js';
 import { icon, moduleArt } from '../../art.js';
 import { itemDisplayName as itemName, refitHistory, itemHelpLink, equipmentEffect } from '../../item-presentation.js';
 import { gearPreview, renderAffixSummary, renderEquipmentStats } from './equipment-stats.js';
@@ -116,6 +117,7 @@ export function renderItemHelp(item,state) {
 
 export function renderUpgrade({state,key,index}) {
  if(key==='grid'||key==='cargo')return renderExpansion(state,key,index);
+ if(key==='ability')return renderTrainingQuote(state);
  const info=getUpgradeInfo(state,key),labels={hull:'结构加固',scanner:'导航阵列'};
  if(!info)return '';
  const unavailable=info.maxed||state.credits<info.credits||info.ownedParts<info.parts;

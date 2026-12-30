@@ -1,6 +1,7 @@
 import { inspectShip } from './hull-inspection.js';
 import { shipArt } from '../../art.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
+import { abilityProfile } from '../../hull-abilities.js';
 import { HULL_BAYS, shipBayRows } from '../../ship-config.js';
 import { starterLayout } from '../../starter-layout.js';
 import { starterWeapons } from '../../item-presentation.js';
@@ -35,15 +36,16 @@ export function renderBayOutline(ship,items=[]) {
 /** One capability readout for registration, fleet management and the shipyard. */
 export function renderHullPreview(ship,installed=null) {
   const hull=HULL_TYPES[normalizeHullType(ship.hullType)];
+  const ability=abilityProfile(hull.key,ship.upgrades?.ability);
   const bay=HULL_BAYS[hull.key];
   const layout=installed || starterLayout(hull.key).map(([type,x,y,rotation])=>({type,x,y,rotation}));
   const caption=installed?'已装配 '+installed.length+' 件':'初始武装 · '+starterWeapons(hull.key);
   return `<div class="hull-preview-art">${shipArt(ship)}${inspectShip(ship)}</div>
     <div class="hull-profile">
       <strong>${hull.name}</strong>
-      <div class="hull-trait"><b>${hull.abilityName}</b><small>${hull.cooldown?'冷却 '+hull.cooldown+' 秒':'自由切换'}</small></div>
-      <span>${hull.description}</span>
-      ${officerBadge(hull.key,true)}
+      <div class="hull-trait"><b>${hull.abilityName}${installed?' Lv.'+ability.level:''}</b><small>${ability.cooldown?'冷却 '+ability.cooldown+' 秒':'自由切换'}</small></div>
+      <span>${ability.description}</span>
+      ${officerBadge(hull.key,true,ability.level)}
     </div>
     <div class="hull-bay-diagram">${renderBayOutline(ship,layout)}
       <div><b>${esc(bay.name)}</b><span>${esc(caption)}</span></div>

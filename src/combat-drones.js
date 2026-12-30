@@ -44,12 +44,12 @@ function follow(drone, x, y, player, homeX, ahead, rowOffset) {
 
 // Positions are part of the fixed-step world. A gun and its drawing always
 // share the same origin, including manual shots between simulation steps.
-export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
+export function createDroneWing(escortSide = 0, guide = createDroneGuidance(), {droneHp=24,repairSeconds=4}={}) {
   let bays = [], aircraft = new Map();
   let left, right, span, lastX;
   let turn = 0;
   const repairs=new Map(), health=new Map();
-  function available(id,time) {return (repairs.get(id)??0)<=time;}
+  function available(id,time) {return (repairs.get(id)??0)<=time+1e-9;}
   function absorb(shot,time) {
     for(const drone of aircraft.values()) {
       if(!drone.deployed||!available(drone.id,time)||Math.hypot(shot.x-drone.x,shot.y-drone.y)>shot.r+10)continue;
@@ -57,7 +57,7 @@ export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
       health.set(drone.id,drone.hp);
       if(drone.hp<=0){
         drone.repairing=true;
-        repairs.set(drone.id,time+4);
+        repairs.set(drone.id,time+repairSeconds);
       }
       return true;
     }
@@ -113,7 +113,7 @@ export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
       if(drone.repairing||repairs.has(drone.id)){
         repairs.delete(drone.id);
         health.delete(drone.id);
-        drone.repairing=false;drone.hp=24;drone.x=player.x;drone.y=player.y;
+        drone.repairing=false;drone.hp=droneHp;drone.x=player.x;drone.y=player.y;
       }
       drone.flash = Math.max(0,drone.flash-1/6);
       // A sortie overrides guidance for its full duration, even between waves.
@@ -123,7 +123,7 @@ export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
         const target=targets[i%targets.length];
         const x=clamp(target.x+Math.sin(elapsed*2.4+i*1.7)*14,18,W-18);
         const y=Math.min(H-35,target.y+(target.r||20)+95+18*(i%3));
-        drone.hp??=health.get(drone.id)??24;
+        drone.hp??=health.get(drone.id)??droneHp;
         drone.deployed=true;
         drone.vx=drone.vy=0;
         const scale=Math.min(1,(10*(bays[i].droneSpeed||320)/320)/Math.max(1,Math.hypot(x-drone.x,y-drone.y)));
@@ -149,7 +149,7 @@ export function createDroneWing(escortSide = 0, guide = createDroneGuidance()) {
       }else if(bay.model==='drone_fighter')homeX=player.x+Math.sin(elapsed*1.8+i)*130;
       else if(bay.model==='drone_bomber'||bay.model==='drone_sniper')homeX=player.x;
       else if(bay.model==='drone')homeX=center+lane+Math.sign(lane)*6;
-      else if(typeof bay.id==='string'&&bay.id.endsWith('hull-carrier')&&bays.some(b=>b.droneCount===2))
+      else if(bay.hullScout&&bays.some(b=>b.droneCount===2))
         homeX=player.x+Math.sign(lane)*58;
       homeX=clamp(homeX,14,W-14);
       const side = homeX-player.x;

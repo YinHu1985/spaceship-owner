@@ -214,7 +214,13 @@ test('shipyard buttons show which work is unaffordable and become available when
   assert.match(button(broke,hull), /资源不足/);
   input.state.credits = 420;
   const funded = renderUpgradePage(input);
-  assert.doesNotMatch(funded,/合金|运行日志/);
+  assert.doesNotMatch(funded,/合金/);
+  assert.match(funded,/运行日志 <b>0 \/ 20<\/b>/);
+  assert.match(button(funded,'data-key="ability"'),/disabled[^]*日志不足/);
+  input.state.scrap=20;
+  input.state.credits=0;
+  assert.doesNotMatch(button(renderUpgradePage(input),'data-key="ability"'),/disabled/);
+  input.state.credits=420;
   assert.doesNotMatch(button(funded,repair), /disabled/);
   assert.doesNotMatch(button(funded,hull), /disabled/);
   input.state.fleet.parts.spinal=0;

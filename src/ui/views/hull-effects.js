@@ -91,7 +91,7 @@ function drawAura(ctx,ability,elapsed,hostile) {
     }
     ctx.closePath();ctx.stroke();ctx.fill();
     ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(0,0,45,-TAU/4,TAU*(ability.remaining/4-.25));ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,45,-TAU/4,TAU*(ability.remaining/ability.duration-.25));ctx.stroke();
     return;
   }
   if(type==='interceptor'){
@@ -102,7 +102,7 @@ function drawAura(ctx,ability,elapsed,hostile) {
       ctx.beginPath();ctx.moveTo(r*Math.cos(a),r*Math.sin(a));ctx.lineTo(44*Math.cos(a),44*Math.sin(a));ctx.stroke();
     }
     ctx.lineWidth=3;
-    ctx.beginPath();ctx.arc(0,0,48,-TAU/4,TAU*(ability.remaining/3-.25));ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,48,-TAU/4,TAU*(ability.remaining/ability.duration-.25));ctx.stroke();
     return;
   }
   if(type==='energy'){
@@ -112,7 +112,7 @@ function drawAura(ctx,ability,elapsed,hostile) {
   if(type==='arsenal'){
     // Segmented magazine indicators empty as the burst window closes.
     ctx.fillStyle=hostile?'#ff9872':'#ffc274';
-    const bars=Math.min(3,Math.ceil(3*ability.remaining));
+    const bars=Math.min(3,Math.ceil(3*ability.remaining/ability.duration));
     for(const side of sides)for(let i=0;i<bars;i++){
       ctx.fillRect(side*25-4,-32-i*6,8,3);
     }
@@ -173,7 +173,7 @@ export function drawPilot(ctx,ship,appearance,{ability,elapsed,quality,hostile=f
     else drawPlayerShip(ctx,appearance,{detail:quality,thrust:.35});
     ctx.globalAlpha=.9*fade;
     ctx.strokeStyle=hostile?'#ff91ba':'#c2abff';ctx.lineWidth=2.5;
-    ctx.beginPath();ctx.arc(0,0,42,-TAU/4,TAU*(copy.remaining/4-.25));ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,42,-TAU/4,TAU*(copy.remaining/ability.duration-.25));ctx.stroke();
     ctx.lineWidth=1.5;
     const sweep=60*((elapsed*1.4)%1)-30;
     ctx.beginPath();ctx.moveTo(-28,sweep);ctx.lineTo(28,sweep);ctx.stroke();

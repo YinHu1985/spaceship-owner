@@ -5,6 +5,7 @@ import { applyWeaponModifiers } from './weapon-modifiers.js';
 import { applyNeighborAffixes } from './neighbor-affixes.js';
 import { isWeaponDefinition } from './weapon-profiles.js';
 import { COMBAT_STEP } from './combat-world.js';
+import { abilityProfile } from './hull-abilities.js';
 
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 export const BASE_DRIVE=2.4;
@@ -146,7 +147,8 @@ export function installedItemStats(state,itemId) {
 
 export function computeStats(state) {
   const {installed,weapons,synergies}=resolveLayout(state.items);
-  const stats={hullType:state.ship.hullType,maxHull:120+(state.ship.upgrades.hull||0)*35,energy:0,regen:0,
+  const ability=abilityProfile(state.ship.hullType,state.ship.upgrades.ability);
+  const stats={hullType:state.ship.hullType,abilityLevel:ability.level,maxHull:120+(state.ship.upgrades.hull||0)*35,energy:0,regen:0,
     driveEnergyPerSecond:0,shieldEnergyPerSecond:0,shieldEnergyPerPoint:0,interceptEnergyCost:0,
     pointDefenses:[],interceptDps:0,maxInterceptCost:0,
     shield:0,armor:0,antiAir:0,armorReduction:0,shieldReduction:0,antiAirReduction:0,armorBeamReduction:0,shieldKineticReduction:0,shieldRegen:0,shieldDelayCut:0,collisionReduction:0,interceptRange:0,escapeBonus:0,speed:BASE_DRIVE,scanner:state.ship.upgrades.scanner||0,repair:0,aiLevel:1,aiDamageBonus:0,weapons,synergies};
@@ -159,7 +161,7 @@ export function computeStats(state) {
     if(entry.def.mode==='off')continue;
     // Apply the hull bonus after adjacency, only to actual reactors. Auxiliary
     // generators on batteries, engines and repair modules keep their own rate.
-    if(stats.hullType==='energy'&&entry.def.family==='reactor')stats.regen+=entry.stats.regen*.25;
+    if(stats.hullType==='energy'&&entry.def.family==='reactor')stats.regen+=entry.stats.regen*(ability.passiveScale-1);
     if(entry.def.family==='pointdefense'){
       const {antiAir,interceptPower,interceptRange,interceptEnergyCost}=entry.stats;
       stats.pointDefenses.push({id:entry.item.id,type:entry.item.type,antiAir,interceptPower,interceptRange,interceptEnergyCost});

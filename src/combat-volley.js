@@ -46,8 +46,7 @@ export function energyDue(weapon) {
 // Commit only once the emitter has accepted the volley. Delayed triggers
 // cannot accumulate catch-up shots. A reserve spends charge but never resets
 // the regular cooldown or grants a second link benefit on the same cycle.
-export function commitVolley(ship, weapon, weapons, tick, delayScale=1, reserve=false) {
-  const cost=energyDue(weapon);
+export function commitVolley(ship, weapon, weapons, tick, delayScale=1, reserve=false, cost=energyDue(weapon)) {
   ship.energy=Math.max(0,ship.energy-cost);
   weapon.nextSaving=0;
   if(!reserve){

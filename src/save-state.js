@@ -1,4 +1,4 @@
-import { importSingleShip, validateFleet } from './fleet-save.js';
+import { importSingleShip, normalizeUpgrades, validateFleet } from './fleet-save.js';
 import { migrateEquipment } from './equipment-migration.js';
 import { HULL_TYPES } from './hull-types.js';
 /** Platform-independent save validation and normalization, performed in place. */
@@ -19,7 +19,6 @@ import { computeStats } from './ship-stats.js';
 import { createOwnedItem } from './item-instances.js';
 import { WEAPON_SHORTCUTS } from './weapon-bindings.js';
 import { log, queueLoot } from './state-events.js';
-import { UPGRADES } from './shipyard.js';
 import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { getOccupationInfo, getCampaignPressureInfo, REPULSE_STEPS } from './campaign-pressure.js';
@@ -146,8 +145,7 @@ function validSave(s) {
   if(typeof s.ship.hullType!=='string'||!Object.hasOwn(HULL_TYPES,s.ship.hullType))return false;
   if(s.ship.color===undefined)s.ship.color='teal';
   if(typeof s.ship.color!=='string'||!Object.hasOwn(SHIP_COLORS,s.ship.color))return false;
-  if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!s.ship.upgrades)return false;
-  if(!Object.keys(UPGRADES).every(k=>Number.isInteger(s.ship.upgrades[k])&&s.ship.upgrades[k]>=0&&s.ship.upgrades[k]<=UPGRADES[k].max))return false;
+  if(s.ship.gridWidth!==8||!Number.isInteger(s.ship.gridHeight)||!normalizeUpgrades(s.ship.upgrades))return false;
   const main=shipBaySize(s.ship);
   if(!main||!Number.isInteger(s.ship.upgrades.grid))return false;
   if(s.fleet===undefined&&(s.ship.expandedCells!==undefined||!importSingleShip(s,{main})))return false;

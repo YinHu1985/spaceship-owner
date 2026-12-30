@@ -258,7 +258,7 @@ export function createBattleController({
       type==='interceptor'&&ability.grazeFlash?'擦弹 ×'+ability.grazes:
       active?'生效 '+ability.remaining.toFixed(1)+'s':
       !canUse?(cooldownRemaining>0?cooldownRemaining.toFixed(1)+'s':ability.blockedReason):
-      type==='assault'||type==='phase'?'储备 '+ability.charges+' / 2':type==='arsenal'?'储备 '+ability.reserve+' 发':'就绪';
+      type==='assault'||type==='phase'?'储备 '+ability.charges+' / '+ability.maxCharges:type==='arsenal'?'储备 '+ability.reserve+' 发':'就绪';
     control.querySelector('.hotkey-state').textContent=label;
     control.querySelector('.hotkey-charge').style.width=(cooldown?100*(1-cooldownRemaining/cooldown):100)+'%';
    }

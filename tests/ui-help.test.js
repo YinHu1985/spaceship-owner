@@ -49,6 +49,8 @@ test('hull help lists each ship ability and links back from the relevant screens
     assert.ok(html.includes(`${hull.name} · ${hull.abilityName} · ${timing}`));
     assert.ok(html.includes(hull.description));
   }
+  assert.match(html,/每段伤害 30 → 60，冷却 45 秒 → 30 秒/);
+  assert.match(html,/投影伤害 50% → 70%.*储备上限从 2 次增至 3 次/);
   for (const key of ['help','campaign','hangar','upgrade','battle','arena']) {
     assert.match(renderHelpContent(key), /data-topic="hulls"/);
   }
@@ -121,7 +123,8 @@ test('help distinguishes accumulated logs, occasional vendor offers and core rec
   for(const topic of ['campaign','cargo','battle','hulls','upgrade','refit','trade']){
     assert.doesNotMatch(renderHelpContent(topic),/合金|undefined/);
   }
-  assert.match(renderHelpContent('cargo'),/运行日志从 0 开始累计.*不会消耗或触发升级/);
+  assert.match(renderHelpContent('cargo'),/运行日志从 0 开始累计.*训练所选舰船的 AI/);
+  assert.match(renderHelpContent('upgrade'),/同型号舰船各自训练.*20、40、80、140、220.*运行日志/);
   assert.match(renderHelpContent('trade'),/装备商和冒险者每批有 20%.*1～3 份.*10%.*舰型零件.*不占货仓/);
   assert.match(renderHelpContent('trade'),/不会随机生成稳态晶核或奇点晶核.*装备商、货物商或冒险者.*下次补货前买回.*资金和货仓空间/);
   const refit=renderHelpContent('refit');

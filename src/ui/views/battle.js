@@ -5,6 +5,7 @@ import { icon } from '../../art.js';
 import { getEncounterPlan } from '../../encounter-plan.js';
 import { TACTICS, MANUAL_ESCORT_POLICIES, getManualEscortPolicy } from '../../fleet-formation.js';
 import { HULL_TYPES } from '../../hull-types.js';
+import { abilityProfile } from '../../hull-abilities.js';
 import { AI_NAMES } from '../../item-presentation.js';
 import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
@@ -60,11 +61,12 @@ export function renderEscortMeters({ship,player,hull,maxHull,maxShield,disabled,
 /** The call sign stays assigned to a disabled ship. Keep the two live command
  * buttons outside the meters so a changing shield cannot swallow a click. */
 export function renderEscortStatus(escorts=[],meters=escorts.map(renderEscortMeters)) {
-  return escorts.map(({ship},i)=>{
-    const {abilityName,description}=HULL_TYPES[ship.hullType];
+  return escorts.map(({ship,ability},i)=>{
+    const {abilityName}=HULL_TYPES[ship.hullType];
+    const {level,description}=abilityProfile(ship.hullType,ability?.level);
     return `<div class="escort-slot" data-escort-id="${esc(ship.id)}">
       <div class="escort-meters">${meters[i]}</div>
-      <button type="button" class="escort-ability" data-action="escort-ability" data-escort-index="${i}" aria-keyshortcuts="${i+1}" aria-label="僚舰 ${i+1} · ${esc(abilityName)}" data-hint="按 ${i+1} 释放${esc(abilityName)} · ${esc(description)}自动模式也可主动释放。" disabled>
+      <button type="button" class="escort-ability" data-action="escort-ability" data-escort-index="${i}" aria-keyshortcuts="${i+1}" aria-label="僚舰 ${i+1} · ${esc(abilityName)}" data-hint="按 ${i+1} 释放${esc(abilityName)} Lv.${level} · ${esc(description)}自动模式也可主动释放。" disabled>
         <span>${esc(abilityName)}</span><span class="escort-ability-state"></span>
       </button>
       <button type="button" class="escort-mode" data-action="escort-ability-mode" data-escort-index="${i}" aria-label="僚舰 ${i+1} 自动释放舰型能力" disabled></button>
@@ -78,7 +80,7 @@ export function escortAbilityLabel({disabled,ability},paused) {
   if(ability.charging)return '蓄力';
   if(ability.active&&!ability.canUse)return '余 '+ability.remaining.toFixed(1)+'s';
   if(!ability.canUse)return ability.cooldownRemaining>0?ability.cooldownRemaining.toFixed(1)+'s':ability.blockedReason;
-  if(ability.type==='phase'||ability.type==='assault')return ability.charges+'/2';
+  if(ability.type==='phase'||ability.type==='assault')return ability.charges+'/'+ability.maxCharges;
   if(ability.type==='arsenal')return ability.reserve+' 发';
   return '就绪';
 }

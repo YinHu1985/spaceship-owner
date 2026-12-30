@@ -2,6 +2,7 @@
 export { CATALOG, RARITIES, NUMERIC_FAMILIES, COMMODITY_TYPES } from './catalog.js';
 export { FLEET_CARGO, MAX_CARGO_ROWS, hullDimensions, hullRows, shipBayRows, shipBaySize, canExpandCell } from './ship-config.js';
 export { HULL_TYPES, normalizeHullType } from './hull-types.js';
+export { ABILITY_COSTS, abilityProfile, abilityUpgradeRows, abilityMilestones } from './hull-abilities.js';
 export { SECTOR_COUNT, SECTORS, getSectorInfo, getGateAccess, getCampaignConfig, getSectorCount, getLocationInfo, normalizeCampaignConfig } from './campaign.js';
 export { resolveItem, defaultItemMode } from './equipment.js';
 export { getCargoItems, getCargoSize } from './cargo.js';

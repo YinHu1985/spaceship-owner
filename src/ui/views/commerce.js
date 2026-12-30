@@ -2,6 +2,7 @@
 import { HULL_BAYS, shipBaySize } from '../../ship-config.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { renderCapacityCard } from './bay-expansion.js';
+import { renderTrainingCard } from './ability-training.js';
 import { resolveItem } from '../../equipment.js';
 import { countUnits } from '../../material-stacks.js';
 import { CATALOG } from '../../catalog.js';
@@ -174,6 +175,7 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
      ${button('repair',repairLabel,'upgrade','primary',canRepair?'':'disabled')}
    </div>
  </div>
+ ${renderTrainingCard(state)}
  <div class="upgrade-cards">
    ${renderUpgradeCard(state,station,'hull','shield','结构加固','船体上限 +35')}
    ${renderCapacityCard(state)}

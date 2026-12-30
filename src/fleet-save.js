@@ -11,6 +11,15 @@ import { UPGRADES } from './shipyard.js';
 import { MAX_ESCORTS, newFleet } from './fleet-rules.js';
 import { validFleetOrders } from './fleet-formation.js';
 
+// Saves predating AI training have no ability key. Explicit invalid values
+// must still fail validation, whether the vessel is active or parked.
+export function normalizeUpgrades(upgrades) {
+  if(!upgrades||typeof upgrades!=='object'||Array.isArray(upgrades))return false;
+  if(!Object.hasOwn(upgrades,'ability'))upgrades.ability=0;
+  return Object.entries(UPGRADES).every(([k,def])=>
+    Number.isInteger(upgrades[k])&&upgrades[k]>=0&&upgrades[k]<=def.max);
+}
+
 // Old single-ship saves had rectangular bays with four closed corners.
 // Only relocate modules that would hit the new outline. Never discard one.
 export function importSingleShip(s,dimensions) {
@@ -69,8 +78,7 @@ export function validateFleet(s,ids,safeId) {
     if(typeof ship.name!=='string'||!ship.name.trim()||ship.name.length>80||
       typeof ship.color!=='string'||!Object.hasOwn(SHIP_COLORS,ship.color)||
       typeof ship.hullType!=='string'||!Object.hasOwn(HULL_TYPES,ship.hullType)||
-      !ship.upgrades||
-      !Object.entries(UPGRADES).every(([k,def])=>Number.isInteger(ship.upgrades[k])&&ship.upgrades[k]>=0&&ship.upgrades[k]<=def.max))return false;
+      !normalizeUpgrades(ship.upgrades))return false;
     const main=shipBaySize(ship);
     if(!main||!Number.isInteger(ship.upgrades.grid)||ship.gridWidth!==8||ship.gridHeight!==main.height||
       !Array.isArray(items)||items.length>main.usable||!Number.isFinite(hull)||hull<1)return false;

@@ -1,15 +1,15 @@
 import { getOfficer, officerLine } from '../../officers.js';
 import { HULL_TYPES } from '../../hull-types.js';
+import { abilityProfile } from '../../hull-abilities.js';
 import { icon } from '../../art.js';
 import { esc } from '../view-helpers.js';
 
-// The player may inspect another ship in the shipyard. Story calls always
-// pass the campaign flagship instead of that temporary inspection target.
-export function officerBadge(hullType, preview = false) {
+// Bridge calls follow the flagship. Training calls belong to the selected ship.
+export function officerBadge(hullType, preview = false, level = 0) {
   const o = getOfficer(hullType);
   const title = preview ? '查看' + HULL_TYPES[o.hullType].name + '副官' : '联系旗舰副官';
   return `<button type="button" class="officer-link ${preview?'preview-officer':'bridge-officer'}"
-      data-action="officer" ${preview?`data-officer="${o.hullType}"`:''}
+      data-action="officer" ${preview?`data-officer="${o.hullType}" data-level="${level}"`:''}
       style="--voice:${o.color}" data-hint="${title} · ${esc(o.name)}" aria-label="${title} · ${esc(o.name)}">
     <span class="officer-face"><img src="${o.portrait}" alt="" draggable="false"></span>
     <span class="officer-label"><small>AI 副官</small><b>${esc(o.name)}</b></span>
@@ -77,15 +77,24 @@ export function campaignIntro(state) {
   };
 }
 
-export function officerDialogue(hullType, flagship = null, node = null) {
+export function trainingDialogue(ship) {
+  const officer=getOfficer(ship.hullType),level=ship.upgrades.ability;
+  return {
+    title:`${HULL_TYPES[ship.hullType].abilityName} Lv.${level}`,source:`${ship.name}号 · AI 训练完成`,
+    speaker:speaker(officer),lines:[{text:officerLine(ship.hullType,'training'+level)}],
+  };
+}
+
+export function officerDialogue(hullType, flagship = null, node = null, level = flagship?.upgrades?.ability) {
   const o=getOfficer(hullType),hull=HULL_TYPES[o.hullType];
+  const ability=abilityProfile(o.hullType,level);
   const cue=flagship&&localComms.get(node?.type);
   const choices=[{label:`介绍一下「${hull.abilityName}」`,next:1}];
   if(cue)choices.push({label:'说说你自己吧',next:2});
   choices.push({label:flagship?'结束通讯':'返回',next:null});
   const lines=[
     {text:cue?o.lines[cue]:o.intro,choices,optional:true},
-    {text:`这艘${hull.name}的专属能力是「${hull.abilityName}」。${hull.description}`,next:null,
+    {text:`这艘${hull.name}的专属能力是「${hull.abilityName}」。${ability.description}`,next:null,
       illustration:`./src/assets/ships/${o.hullType}.webp`},
   ];
   if(cue)lines.push({text:o.intro});

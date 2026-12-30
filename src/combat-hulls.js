@@ -1,4 +1,5 @@
 import { HULL_TYPES } from './hull-types.js';
+import { abilityProfile } from './hull-abilities.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP } from './combat-world.js';
 import { isDrone } from './combat-drones.js';
 import { ARENA_HIT_RADIUS } from './arena-combat.js';
@@ -7,8 +8,6 @@ const ticks = seconds => Math.round(seconds / STEP);
 const seconds = duration => Math.max(0, duration) * STEP;
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 const distance = (a, b) => Math.hypot(a.x-b.x, a.y-b.y);
-const duration = { spinal:3.45, assault:.7, interceptor:3, guardian:4, carrier:6, arsenal:1, phase:4, energy:6 };
-const dashLeg = ticks(duration.assault / 2);
 const regular = w => w.mode !== 'off' && !isDrone(w) && (!w.behavior || w.behavior === 'projectile');
 const panelStrength = stats => 32 + Math.sqrt(Math.max(0, stats.shield || 0)) * 3;
 const impactDamage = stats => Math.round(85 + Math.sqrt(stats.armor || 0) * 6 + Math.sqrt(stats.speed || 0) * 16);
@@ -20,24 +19,30 @@ export function orbitOffset(age, side, radius) {
 
 // One controller per ship, outside the inventory. Equipment toggles cannot
 // replace it, refill its cooldown or repair a broken panel.
-export function createHullController(stats, player, arena, damageScale, prefix, canPower, projector) {
+export function createHullController(stats, player, arena, damageScale, prefix, canPower, projector,
+  ability=abilityProfile(stats.hullType, stats.abilityLevel)) {
   const type=stats.hullType, def=HULL_TYPES[type];
   let tick=0, next=0, until=0, trigger=-Infinity;
   const grazed=type==='interceptor'?new WeakSet():null;
+  const grazeCredits=[];
   let grazes=0,lastGraze=-Infinity;
   let previousX=player.x,previousY=player.y;
   let reserveCursor=0;
-  const maxCharges=type==='assault'||type==='phase'?2:1;
+  const barrage=type==='arsenal'?new Map():null;
+  const { maxCharges }=ability;
   let charges=maxCharges;
-  const cooldown=def?ticks(def.cooldown):0;
-  const panels=type==='guardian'?[0,1].map(side=>({side,hp:panelStrength(stats),readyAt:0})):[];
+  const cooldown=ticks(ability.cooldown);
+  const panelMax=()=>panelStrength(stats)*ability.panelScale;
+  const panels=type==='guardian'?[0,1].map(side=>({side,hp:panelMax(),readyAt:0})):[];
   const contacts=new Set();
+  const dashLeg=ticks(ability.duration / 2);
   let dash=null;
   let dashFromX,dashFromY;
   const crossing=()=>type==='assault'&&trigger>=0&&tick<=until;
   const attack={id:prefix+'hull-'+type,type:def?.abilityName,energyCost:0,attackType:type==='assault'?'kinetic':'beam'};
-  const beam={...attack,behavior:'sustained',mode:'manual',width:64,damage:30,activeUntil:-1,beamTickInterval:ticks(.15),beamTick:Infinity};
-  const scout={id:prefix+'hull-carrier',family:'drone',attackType:'beam',type:'舰载截击机',damage:10,interval:.55,mode:'auto',energyCost:0};
+  const beam={...attack,behavior:'sustained',mode:'manual',width:ability.beamWidth,damage:ability.beamDamage,activeUntil:-1,beamTickInterval:ticks(.15),beamTick:Infinity};
+  const scout={id:prefix+'hull-carrier',hullScout:true,family:'drone',attackType:'beam',type:'舰载截击机',damage:10,interval:.55,mode:'auto',energyCost:0};
+  const scouts=ability.extraScout?[scout,{...scout,id:scout.id+'-2'}]:[scout];
   const active = () => tick < until;
   const slowing = () => type==='interceptor' && active();
   const sortie = () => type==='carrier' && active();
@@ -45,7 +50,7 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
 
   function updatePanels() {
     for(const panel of panels) {
-      const max=panelStrength(stats);
+      const max=panelMax();
       if(panel.hp<=0 && tick>=panel.readyAt)panel.hp=max;
       panel.hp=Math.min(max,panel.hp);
       const offset=orbitOffset(tick*STEP,panel.side,67);
@@ -70,7 +75,7 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     const panel=panels.find(p=>p.hp>0 && distance(p,b)<=p.r+b.r);
     if(!panel)return false;
     panel.hp=Math.max(0,panel.hp-b.damage*damageScale);
-    if(!panel.hp)panel.readyAt=tick+ticks(5);
+    if(!panel.hp)panel.readyAt=tick+ticks(ability.panelRepair);
     return true;
   }
 
@@ -84,9 +89,11 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     }
     if(type==='arsenal')for(const w of weapons) {
       if(!regular(w))continue;
-      // A ready gun builds its second reserve fastest when held for a volley.
-      const amount=(w.reserve??1)+(w.nextTick<=tick?4:1)*STEP/8;
-      w.reserve=amount>=2-1e-9?2:Math.abs(1-amount)<1e-9?1:amount;
+      // Keep the held-gun bonus. Snap every full round to the exact tick
+      // so a floating-point remainder cannot postpone a salvo.
+      const amount=(w.reserve??ability.initialReserve)+(w.nextTick<=tick?4:1)*STEP/ability.loadSeconds;
+      const nearest=Math.round(amount);
+      w.reserve=Math.min(ability.reserveMax,Math.abs(nearest-amount)<1e-9?nearest:amount);
     }
   }
   function block(weapons) {
@@ -106,24 +113,33 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     if(charges===maxCharges)next=tick+cooldown;
     charges--;
     trigger=tick;
-    until=tick+ticks(duration[type]);
+    until=tick+ticks(ability.duration);
     if(type==='phase'){
-      projector.cast(player,weapons,tick,until);
+      projector.cast(player,weapons,tick,until,ability.projectionScale);
+    }else if(type==='arsenal'){
+      // A held weapon can reload faster than a trained salvo lasts. Newly
+      // loaded rounds stay in the magazine for the next activation.
+      barrage.clear();
+      for(const w of weapons)if(regular(w))barrage.set(w.id,Math.floor(w.reserve));
     }else if(type==='assault'){
       contacts.clear();
       dashFromX=player.x;dashFromY=player.y;
       const d=Math.hypot(direction.x,direction.y)||1;
       const len=arena?Math.max(270, (player.y-45)/Math.max(.45,-direction.y/d)):340;
       dash={x:player.x,y:player.y,toX:clamp(player.x+direction.x/d*len,32,W-32),
-        toY:clamp(player.y+direction.y/d*len,55,H-45),damage:impactDamage(stats)};
+        toY:clamp(player.y+direction.y/d*len,55,H-45),damage:impactDamage(stats)*ability.impactScale};
       telemetry.recordVolley(attack);
     }else if(type==='spinal'){
       beam.beamTick=tick+ticks(.45);
       beam.activeUntil=until-1;
-      beam.damage=30*(1+(stats.aiDamageBonus||0));
+      beam.damage=ability.beamDamage*(1+(stats.aiDamageBonus||0));
       telemetry.recordVolley(beam);
+    }else if(ability.restorePanels){
+      for(const panel of panels){panel.hp=panel.max;panel.readyAt=0;}
+    }else if(ability.restoreEnergy && stats.energy>0){
+      player.energy=Math.min(stats.energy,player.energy+stats.energy*ability.restoreEnergy);
     }
-    sound({type:'weapon',attackType:attack.attackType,weaponId:attack.id,behavior:type==='spinal'?'sustained':type,damage:30});
+    sound({type:'weapon',attackType:attack.attackType,weaponId:attack.id,behavior:type==='spinal'?'sustained':type,damage:beam.damage??30});
     return {ok:true};
   }
 
@@ -158,7 +174,7 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     if(type==='spinal')return boss&&Math.abs(player.x-boss.x)<boss.r+24?{}:null;
     if(type==='assault'){
       if(tick-trigger<ticks(2))return null;
-      const target=arena?boss:ahead.find(e=>!e.surface&&distance(e,player)<315&&(e.boss||charges===2));
+      const target=arena?boss:ahead.find(e=>!e.surface&&distance(e,player)<315&&(e.boss||charges===maxCharges));
       if(!target||Math.abs(target.x-player.x)>180)return null;
       return {x:target.x-player.x,y:target.y-player.y};
     }
@@ -191,23 +207,25 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
   function volley(weapons,emitWeapon) {
     if(type!=='arsenal'||!active()||tick===trigger)return;
     // Resume after the last successful rack so every launcher gets a turn
-    // before one spends both reserves, even if the barrage runs out of time.
+    // before one spends multiple reserves, even if the barrage runs out of time.
     const start=reserveCursor;
     for(let i=0;i<weapons.length;i++){
       const index=(start+i)%weapons.length, w=weapons[index];
-      if(!regular(w)||w.reserve<1||!canPower(w))continue;
+      const rounds=barrage.get(w.id);
+      if(!rounds||!regular(w)||w.reserve<1||!canPower(w))continue;
       // Missile rails have their own cadence; polling them only on gun ticks
-      // would miss free slots in the one-second barrage.
+      // would miss free slots during the barrage.
       if(w.attackType!=='missile'&&(tick-trigger)%6!==1)continue;
       if(!emitWeapon(w,until-tick))continue;
+      barrage.set(w.id,rounds-1);
       w.reserve--;
       if(w.attackType==='missile')reserveCursor=index+1;
     }
   }
   function speedScale() {
     if(type==='interceptor')return 1.25;
-    if(type==='spinal'&&active())return .65;
-    if(type==='assault'&&trigger>=0&&tick>=until&&tick<until+ticks(arena ? .35 : .4))return .5;
+    if(type==='spinal'&&active())return ability.moveScale;
+    if(type==='assault'&&trigger>=0&&tick>=until&&tick<until+ticks(arena ? .35 : .4))return ability.recoveryScale;
     return 1;
   }
   // Count a near miss only after the projectile passes its closest point.
@@ -223,6 +241,15 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     grazed.add(b);
     grazes++;
     lastGraze=tick;
+    if(ability.grazeEnergy && player.energy<stats.energy){
+      // Limit only the energy reward in a rolling second. Every distinct
+      // graze still counts for cooldown reduction, even in a dense barrage.
+      while(grazeCredits.length && grazeCredits[0]<=tick-ticks(1))grazeCredits.shift();
+      if(grazeCredits.length<3){
+        grazeCredits.push(tick);
+        player.energy=Math.min(stats.energy,player.energy+ability.grazeEnergy);
+      }
+    }
     if(!charges){
       next=Math.max(until,next-ticks(1));
       if(next<=tick){next=tick;charges=1;}
@@ -233,23 +260,25 @@ export function createHullController(stats, player, arena, damageScale, prefix, 
     const remaining=seconds(until-tick);
     const blockedReason=reason||block(weapons);
     const charging=type==='spinal'&&active()&&tick<trigger+ticks(.45);
-    return {type,name:def.abilityName,cooldown:def.cooldown,cooldownRemaining:seconds(next-tick),charges,
+    return {type,name:def.abilityName,level:ability.level,duration:ability.duration,
+      cooldown:ability.cooldown,cooldownRemaining:seconds(next-tick),charges,maxCharges,
       canUse:!blockedReason,blockedReason,active:active(),remaining,charging,
       ...(grazed?{grazes,grazeFlash:Math.max(0,1-(tick-lastGraze)/ticks(.3))}:{}),
       ...(projector?{projections:projector.view(tick)}:{}),
-      reserve:type==='arsenal'?weapons.filter(regular).reduce((n,w)=>n+Math.floor(w.reserve??1),0):0,
+      reserveMax:ability.reserveMax,
+      reserve:type==='arsenal'?weapons.filter(regular).reduce((n,w)=>n+Math.floor(w.reserve??ability.initialReserve),0):0,
       panels:panels.map(p=>({...p})),dashing:!!dash,returning:!!dash&&tick>=trigger+dashLeg,
       dash:dash?{...dash}:null,beamWidth:beam.width};
   }
   return {
     type,update,activate,plan,status,moveDash,impact,absorb,updatePanels,volley,slowing,graze,sortie,speedScale,
     equip(nextStats){stats=nextStats;updatePanels();},
-    mount:weapons=>type==='carrier'?[...weapons,scout]:weapons,
+    mount:weapons=>type==='carrier'?[...weapons,...scouts]:weapons,
     beam:type==='spinal'?beam:null,
     radius:base=>type==='interceptor'?base*.7:base,
     // moveDash has already restored the start position on the final collision step.
     immune:()=>type==='guardian'&&active()||crossing(),
-    regenScale:()=>boosted()?2:1,
-    delayScale:w=>boosted()&&(regular(w)||isDrone(w))||sortie()&&isDrone(w) ? .6 : 1,
+    regenScale:()=>boosted()?ability.regenScale:1,
+    delayScale:w=>boosted()&&(regular(w)||isDrone(w))||sortie()&&isDrone(w) ? ability.delayScale : 1,
   };
 }

@@ -1,6 +1,7 @@
 import { enemyModule } from './enemy-loadouts.js';
 import { enemyHullDimensions, hullDimensions } from './ship-config.js';
 import { computeStats } from './ship-stats.js';
+import { ABILITY_COSTS } from './hull-abilities.js';
 
 // Bay coordinates use the player's [type, x, y, quarter turns] convention.
 // Each ship's strengths come from its actual equipment and neighbours.
@@ -161,15 +162,17 @@ export function getArenaOpponents(testMode=false) {
   return testMode===true?withTestOpponents:ARENA_OPPONENTS;
 }
 
-/** Build a fresh challenger without consuming campaign resources or IDs. */
-export function createArenaRival(id) {
+/** Training is per preset, independent of the arena rank or the player's AI. */
+export function createArenaRival(id,{abilityLevel}={}) {
   const entry = roster.find(opponent => opponent.id === id) ?? testRoster.find(opponent => opponent.id === id);
   if (!entry) return null;
   const { color, hull, hullType, grid=3 } = entry.ship;
+  const ability=abilityLevel??entry.ship.ability??0;
+  if(!Number.isInteger(ability)||ability<0||ability>ABILITY_COSTS.length)return null;
   const { main } = entry.testOnly ? hullDimensions(hullType,grid) : enemyHullDimensions(hullType,grid);
   const ship = {
     name:entry.name, hullType, color, enemyBay:!entry.testOnly, gridWidth:main.width, gridHeight:main.height,
-    upgrades:{ hull, grid, scanner:0 },
+    upgrades:{ hull, grid, scanner:0, ability },
   };
   const items = entry.layout.map(([type, x, y, rotation = 0], index) =>
     enemyModule(type, { id:`arena-${id}-${index}`, x, y, rotation },entry.ship.quality));

@@ -5,6 +5,7 @@ import {MATERIAL_TYPES,CORE_TYPES,REFIT_COSTS,REFIT_FAMILY_MATERIALS,overlimitCo
 import {STATION_TYPES,LOOT_PROFILES,COMMODITY_CATEGORIES,getCommodityPrice} from '../src/location-profiles.js';
 import {COMMODITIES} from '../src/commodity-data.js';
 import {HULL_TYPES} from '../src/hull-types.js';
+import {ABILITY_COSTS} from '../src/hull-abilities.js';
 import {starterLayout,starterCargo} from '../src/starter-layout.js';
 import {computeStats} from '../src/ship-stats.js';
 import {createGame} from '../src/voyage.js';
@@ -102,7 +103,7 @@ function hullDocumentation(){
 
 购买新舰需要 3 个同型回收零件和 3,800 信用点。入港后可用信用点和同型零件升级结构和导航，两项各升至 1～5 级时依次消耗 1、1、2、2、3 个零件。击毁对应敌机后有机会在胜利时回收零件，装备商和冒险者也有机会出售。两种途径都直接计入舰队库存，不占共享货仓。
 
-每个舰型自带一种能力，不占主仓格子和武器快捷槽。舱室与战斗中的装备开关不会重置舰型能力的冷却。
+每个舰型自带一种能力，不占主仓格子和武器快捷槽。舱室与战斗中的装备开关不会重置舰型能力的冷却。入港后在「舰船 → 舰体」用运行日志[训练本舰 AI](README.md#舰载-ai-训练)，每级依次消耗 ${ABILITY_COSTS.join('、')} 份。每艘船独立保存等级。
 
 | 舰型 | 初始武装 | 初装占格 | 新航程备用物品 |
 | --- | --- | ---: | --- |
@@ -111,11 +112,11 @@ ${Object.values(HULL_TYPES).map(({name,key})=>{
   return `| ${name} | ${starterWeapons(key)} | ${cells} | ${starterCargo(key).map(type=>CATALOG[type].name).join(' · ')} |`;
 }).join('\n')}
 
-| 舰型 | 能力 | 冷却 | 作用 |
+| 舰型 | 能力 | 初始冷却 | Lv.0 作用 |
 | --- | --- | ---: | --- |
 ${Object.values(HULL_TYPES).map(h=>`| ${h.name} | ${h.abilityName} | ${h.cooldown?h.cooldown+' 秒':'自由切换'} | ${h.description} |`).join('\n')}
 
-主炮舰的轴向粒子炮取代原先开局赠送的特殊光矛。光束随舰船横向移动，每 0.15 秒对照射带内的目标独立结算 30 点基础光束伤害。普通光束炮仍可安装在所有舰型上。
+主炮舰的轴向粒子炮取代原先开局赠送的特殊光矛。光束随舰船横向移动，每 0.15 秒对照射带内的目标独立结算一次伤害，每段基础光束伤害从 30 点提升至满级 60 点。普通光束炮仍可安装在所有舰型上。
 
 ### 出厂供电与续航
 

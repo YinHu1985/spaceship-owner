@@ -6,6 +6,7 @@ import { CORE_TYPES, MATERIAL_DEFINITIONS, MATERIAL_TYPES, REFIT_COSTS, overlimi
 import { EXTRA_STOCK_RATES } from './commerce.js';
 import { getBaseWeaponProfile } from './weapon-profiles.js';
 import { HULL_TYPES } from './hull-types.js';
+import { ABILITY_COSTS, abilityMilestones, abilityUpgradeRows } from './hull-abilities.js';
 import { COMBAT_STEP } from './combat-world.js';
 import { MAX_PIERCE } from './combat-damage.js';
 import { MISSILE_GAP_TICKS } from './missile-salvo.js';
@@ -53,8 +54,17 @@ const hullNotes={
   energy:'只有反应堆享受常驻加成。过载不改变单轮耗电，结束时立即恢复正常供能。',
   guardian:'两面护盾各有独立耐久，舰上护盾容量越高，耐久越高。破碎 5 秒后恢复。',
   carrier:'集中出击会接管随舰和自主寻敌的僚机，加快射击。出击期间僚机会挡弹，被击落后需要 4 秒重建。出击结束后恢复各自的飞行方式。',
-  arsenal:'每门已启用的常规舰炮或导弹发射器最多储备 2 轮，待命时储备更快。齐射也会动用手动武器并消耗电能。',
+  arsenal:'每门已启用的常规舰炮或导弹发射器初始最多储备 2 轮，武器冷却完成后以 4 倍速度装填。齐射也会动用手动武器并消耗电能，只发射启动时已有的储备。',
 };
+
+function trainingNotes(type) {
+  const maxed=abilityUpgradeRows(type,ABILITY_COSTS.length);
+  const growth=abilityUpgradeRows(type).map(({label,current},i)=>`${label} ${current} → ${maxed[i].current}`);
+  return [
+    `Lv.0 → Lv.${ABILITY_COSTS.length} · ${growth.join('，')}。`,
+    ...abilityMilestones(type).map(m=>`Lv.${m.level} · ${m.description}`),
+  ];
+}
 
 export const HELP_TOPICS = Object.freeze({
   help: '操作说明',
@@ -124,7 +134,7 @@ const TOPIC_SECTIONS = {
   ],
   hulls: [
     ['编队与购舰', [
-      '点击「编队」悬浮按钮，或从星港船坞进入「编队与购舰」。购舰和升级需要信用点与该型号的回收零件。击毁对应敌舰有概率在战斗胜利后回收零件。也可以向装备商、冒险者购买，成交后直接计入对应舰型的库存，不占货仓。',
+      '点击「编队」悬浮按钮，或从星港船坞进入「编队与购舰」。购舰、结构和导航升级需要信用点与该型号的回收零件。击毁对应敌舰有概率在战斗胜利后回收零件。也可以向装备商、冒险者购买，成交后直接计入对应舰型的库存，不占货仓。',
       '「购入新舰」可查看各舰型的舱位、初始武装、能力、零件来源和价格。同一型号可以买多艘。新舰按选舰预览配装，购入后待命。',
       '在「编队 → 我的舰船」中选中任一艘船，点「舱室配装」或「舰体升级」直达「舰船」窗口的相应标签。也可以在窗口中点击「选择舰船」切换整备对象。选船不会更换旗舰或改变编队。要亲自驾驶该船，在「编队」中点「设为旗舰」。',
       `每艘船独立保留装备、快捷键、升级与受损状态。全舰队共用一个初始为 ${cargoSize} 的货仓，可在港内按排扩容。更换旗舰时，货物、位置与朝向保持不变。`,
@@ -134,8 +144,8 @@ const TOPIC_SECTIONS = {
       '点「编为僚舰」或「撤下僚舰」调整编队。出战僚舰始终由 AI 驾驶，即使你手动操纵旗舰。将出战僚舰设为旗舰后，原旗舰接替它的僚舰席位。',
       '僚舰使用自己的装配与能源。护航期间，AI 接管已启用的手动武器，关闭的武器保持关闭。回到旗舰后恢复原有操作模式。竞技场仅由旗舰出战。',
       '僚舰被击毁后保留 1 点船体与原有装备，自动撤出编队。停靠空间站后，可在「编队」或「舰体」中维修该舰，再编入出战。',
-      '战斗时按空格键或点快捷栏左侧的舰型能力按钮。突击舰与相位舰均可储备两次能力，逐次恢复。自动驾驶会根据目标与威胁自行使用能力。',
-      '每艘船同时拥有一种舰型能力，不占主仓格子或 Q / E / R / T 武器槽。能力不能拆换、交易或强化。',
+      '战斗时按空格键或点快捷栏左侧的舰型能力按钮。突击舰与相位舰初始可储备两次能力，满级可储备三次，逐次恢复。自动驾驶会根据目标与威胁自行使用能力。',
+      '每艘船拥有一种固定的舰型能力，不占主仓格子或 Q / E / R / T 武器槽。入港后在「舰船 → 舰体」消耗运行日志训练本舰 AI，提升能力。下方列出各舰的初始效果和关键等级奖励。',
     ]],
     ['阵型战术', [
       '「编队」页的九宫格上方朝敌。拖动舰船可换位，也可先选船再点空格。入港且有空余护航位时，可将待命舰从名册拖入空格，直接编为僚舰。',
@@ -148,7 +158,7 @@ const TOPIC_SECTIONS = {
     ]],
     ...Object.values(HULL_TYPES).map(hull=>[
       `${hull.name} · ${hull.abilityName} · ${hull.cooldown?'冷却 '+hull.cooldown+' 秒':'自由切换'}`,
-      [hull.description,hullNotes[hull.key],`初始武装 · ${starterWeapons(hull.key)}`,`${HULL_BAYS[hull.key].name} · 配装示例 · ${HULL_BAYS[hull.key].example}`,`回收来源 · ${partSources(hull.key)}`].filter(Boolean),
+      [hull.description,hullNotes[hull.key],...trainingNotes(hull.key),`初始武装 · ${starterWeapons(hull.key)}`,`${HULL_BAYS[hull.key].name} · 配装示例 · ${HULL_BAYS[hull.key].example}`,`回收来源 · ${partSources(hull.key)}`].filter(Boolean),
     ]),
   ],
   'enemy-rules': [
@@ -207,7 +217,7 @@ const TOPIC_SECTIONS = {
     ]],
     ['收入结算', [
       '战斗、主动调查等获得信用点、运行日志或物品时，会打开结算窗口列出所得。交易已在交换区明确显示差价，完成后只提示结果并更新双方资金，不再弹出收入窗口。',
-      '信用点和运行日志直接到账。运行日志从 0 开始累计，预留作经验值，当前不会消耗或触发升级。战斗使用战后结算窗口，接着处理待入仓物品。',
+      '信用点和运行日志直接到账。运行日志从 0 开始累计，入港后可在「舰船 → 舰体」用来训练所选舰船的 AI。战斗使用战后结算窗口，接着处理待入仓物品。',
     ]],
     ['接收战利品', [
       '战斗和打捞所得先进入暂存区。选中物品后点击「装入货仓」，也可以旋转后手动放置。「全部自动放入」优先合并同类材料，放不下的留在暂存区。',
@@ -318,7 +328,7 @@ const TOPIC_SECTIONS = {
       '每舱出动一至两架僚机。随航、狙击和双翼机舱提供光束，截击和轰炸机舱提供实弹，导弹机舱发射制导弹。',
       droneMountNote,
       '自主寻敌时，僚机会分散选取目标，保持距离并移动到射击位置。手动模式下仍需你开火。没有合适目标或关闭挂件时，僚机返回主舰。',
-      '随舰和自主寻敌时，僚机都不受击、不挡弹。母舰发动「集中出击」后会接管僚机 6 秒，期间可以挡弹，被击落后需 4 秒重建。出击结束后各机恢复原先的飞行方式。',
+      '随舰和自主寻敌时，僚机都不受击、不挡弹。母舰发动「集中出击」后会接管僚机，期间可以挡弹。初始出击 6 秒，被击落后需 4 秒重建。满级出击 8 秒，重建只需 3 秒。出击结束后各机恢复原先的飞行方式。',
       `白色随航机舱每发光束造成 ${CATALOG.drone.stats.beam} 点伤害，间隔 ${droneProfile.interval} 秒，耗能 ${droneProfile.energyCost}。各舱独立冷却，共用舰船电池，可切换自动或手动开火，也可绑定快捷键。`,
       '多谱段扫描仪使相邻机舱的基础伤害提高 8%、弹速提高 10%。聚焦棱镜只增强兼容的直射光束炮。',
     ]],
@@ -526,6 +536,10 @@ const TOPIC_SECTIONS = {
     ['主仓与舰队货仓', [
       `每艘船的主仓初始有 ${mainCapacities[0]} 个可用格。舰型决定主仓轮廓与专属能力。在港内点「扩容」可一次选多格，再点已选格可取消，上限 ${mainCapacities.at(-1)} 格。首格 60 信用点，此后每格涨 10，首次选 3 格共需 210 信用点。`,
       `舰队货仓从 ${cargoSize} 起步，每排增加 ${FLEET_CARGO.width} 格，最多 ${MAX_CARGO_ROWS} 排。首排 400 信用点，此后每排涨 200。两种扩容都只消耗信用点。`,
+    ]],
+    ['舰载 AI 训练', [
+      '入港后选择一艘船，把运行日志交给她的 AI 副官。确认训练后，该船的舰型能力立即提升一级。同型号舰船各自训练，切换编队不影响等级。',
+      `从 Lv.0 到 Lv.5，每级依次消耗 ${ABILITY_COSTS.join('、')} 份运行日志。Lv.3 和 Lv.5 各有额外奖励。训练不消耗信用点或零件，也不改变装备提供的驾驶智能。`,
     ]],
     ['永久升级', [
       '维修与升级需要先在可用的空间站点击「进入星港」，且没有遭遇或待收取物品。结构与导航升级消耗信用点和本型回收零件，只对所选舰船生效。',

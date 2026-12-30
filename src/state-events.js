@@ -2,7 +2,7 @@
 export const good = (message, extra = {}) => ({ ok: true, message, ...extra });
 export const bad = message => ({ ok: false, message });
 
-// The non-spendable total may reach the save limit without blocking other rewards.
+// Cap the shared log balance at the save limit without blocking other rewards.
 export function operationLogGain(state,amount) {
   return Math.max(0, Math.min(amount, 1e12-state.scrap));
 }

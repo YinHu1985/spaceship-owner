@@ -1461,6 +1461,60 @@ test('the ship selector targets the correct bay, bindings, repairs and upgrade w
   app.destroy();
 });
 
+test('AI training spends shared logs on the quoted ship and plays that officer once per confirmed level',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(44);
+  state.credits=45000;state.scrap=500;state.fleet.parts.phase=12;
+  const shipId=buyShip(state,'phase').shipId,ship=state.fleet.ships[0].ship;
+  const flagship=state.ship,story=browser.roots['story-root'];
+  state.credits=0;state.fleet.parts.phase=0;
+  services.files.readTutorials=()=>false;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const html=()=>browser.roots.app.innerHTML,modal=()=>browser.roots['modal-root'].innerHTML;
+  const quote=()=>browser.click('upgrade',{key:'ability'});
+  const confirm=(level,id=shipId)=>browser.click('buy-upgrade',{key:'ability',shipId:id,level:String(level)});
+  app.mount();browser.click('continue-game');browser.click('nav',{page:'upgrade'});
+  browser.click('select-ship',{shipId});
+  const saves=services.calls.saves;
+  assert.match(html(),/舰载 AI 训练 · 弥生[^]*相位投影[^]*Lv\.0 → Lv\.1[^]*50% → <b>54%/);
+  quote();
+  assert.ok(modal().includes(ship.name+'号')&&modal().includes('20 份运行日志'));
+  assert.doesNotMatch(modal(),/信用点|零件|成功率/);
+  confirm(0,flagship.id);confirm(1);
+  assert.match(modal(),/确认训练/);
+  browser.click('close-modal');
+  assert.equal(story.open,false);
+  assert.equal(state.scrap,500);
+  assert.equal(services.calls.saves,saves);
+
+  for(const [level,balance] of [480,440,360,220,0].entries()){
+    quote();
+    assert.ok(modal().includes(`data-ship-id="${shipId}" data-level="${level}"`));
+    if(level===2)assert.match(modal(),/单次充能从 12 秒缩短至 11 秒/);
+    if(level===4)assert.match(modal(),/储备上限从 2 次增至 3 次/);
+    if(level)confirm(level-1);
+    confirm(level);
+    assert.equal(modal(),'');
+    assert.equal(story.open,true);
+    assert.match(story.innerHTML,/data-speaker="phase"[^]*弥生[^]*谢/);
+    if(level===4)assert.match(story.innerHTML,/四个我/);
+    browser.click('story-skip');
+    assert.equal(ship.upgrades.ability,level+1);
+    assert.equal(state.scrap,balance);
+    assert.equal(services.calls.saves,saves+level+1);
+    assert.equal(state.ship,flagship);
+    assert.equal(flagship.upgrades.ability,0);
+    assert.deepEqual(state.fleet.wingIds,[]);
+  }
+  assert.match(html(),/已完成全部训练[^]*data-key="ability" disabled/);
+  assert.doesNotMatch(html(),/Lv\.6|undefined|NaN/);
+  browser.click('select-ship',{shipId:flagship.id});
+  assert.match(html(),/data-key="ability" disabled[^]*日志不足/);
+  quote();confirm(0,flagship.id);
+  assert.equal(story.open,false);
+  assert.equal(services.calls.saves,saves+5);
+  app.destroy();
+});
+
 test('preflight lists only deployed ships, and the briefing still describes the flagship',()=>{
   const browser=browserFixture(),state=createGame(42);
   state.credits=45000;state.scrap=500;state.fleet.parts.guardian=12;state.fleet.parts.phase=12;
