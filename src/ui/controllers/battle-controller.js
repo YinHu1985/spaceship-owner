@@ -16,7 +16,7 @@ import { renderArenaResult, renderRivalIntel } from '../views/arena-result.js';
 export function createBattleController({
   getState, getUI, document, audio, flightSettings,
   render, notify, persist, showModal, closeModal, act, clearToast,
-  startCombat = startBrowserCombat,
+  startCombat = startBrowserCombat, afterBattle = () => {},
 }) {
   const $ = selector => document.querySelector(selector);
   let combat = null, battleHud = null, combatStats = null, generation = 0;
@@ -342,6 +342,7 @@ export function createBattleController({
     audio.play(result.victory?'victory':result.draw?'confirm':'defeat');
     lastResultMarkup=renderArenaResult(opponent,{...result,report},receipt);
     showModal(lastResultMarkup,'result-modal');
+    afterBattle('arenaAfter',{outcome});
     return receipt;
   }
   function finishBattle(result){
@@ -364,6 +365,7 @@ export function createBattleController({
     returnFromEncounter(ui,state,result.victory?encounter:null);render();
     lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
     showModal(lastResultMarkup,'result-modal');
+    afterBattle('battleAfter',{victory:result.victory});
     return settlement;
   }
   function escape(){
@@ -391,6 +393,7 @@ export function createBattleController({
       lastResultMarkup=null;
       stopRuntime();
       persist();returnFromEncounter(ui,state,encounter);render();
+      afterBattle('retreat');
     }else{
       const control=$('[data-action="retreat"]');if(control){control.disabled=true;control.textContent='航道已锁定';}
       combat?.resume();

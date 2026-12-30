@@ -14,7 +14,7 @@ import { gearPreview, renderAffixSummary, renderEquipmentStats } from './equipme
 import { renderAffixLimits } from './catalog.js';
 import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
 import { renderAudioSettings } from '../../audio-ui.js';
-import { campaignSummary, FINAL_STORY } from '../../main-menu.js';
+import { campaignStartSummary, campaignSummary, FINAL_STORY } from '../../main-menu.js';
 import { SHIP_COLORS } from '../../ship-identity.js';
 import { getLocationInfo } from '../../campaign.js';
 import { esc, fmt, pct, precise, button, contextHelp, rarityStyle, rarityBadge } from '../view-helpers.js';
@@ -133,6 +133,9 @@ function settingToggle(action,label,enabled=false) {
 
 export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasSave}) {
  return `<div class="eyebrow">SHIP COMPUTER</div><h2>系统设置</h2>${renderAudioSettings(audioSettings)}
+   <div class="settings-section">${settingToggle('toggle-tutorials','副官教程',ui.tutorials!==false)}
+     <small class="test-mode-note">每段教程在同一航程中只讲一次。关闭后仍会收到剧情和入侵警报。</small>
+   </div>
    <div class="settings-section"><div class="flight-settings-heading"><h3>自动驾驶</h3>${contextHelp('battle','自动驾驶说明')}</div>
      ${settingToggle('test-autopilot','强力自动驾驶（测试）',testAutopilot)}</div>
    <div class="settings-section"><h3>战斗画质</h3><div class="quality-options">${[['high','标准'],['low','性能优先']].map(([q,l])=>button('quality',l,'',ui.quality===q?'primary':'subtle',`data-quality="${q}" aria-pressed="${ui.quality===q}"`)).join('')}</div></div>
@@ -144,6 +147,7 @@ export function renderSettings({ui,audioSettings,testAutopilot,battleActive,hasS
 }
 
 export function renderNewGameConfirm({ui,config}) {
-
- return `<div class="eyebrow">NEW VOYAGE</div><h2>开始新的航程？</h2><p>${esc(campaignSummary(config))}</p><p>${esc(ui.newShip.name)}号 · ${HULL_TYPES[normalizeHullType(ui.newShip.hullType)].name} · ${SHIP_COLORS[ui.newShip.color].name}涂装</p><p>这会替换当前本地存档。如需保留旧航程，可先导出。</p><div class="modal-actions">${button('confirm-new-game','替换存档并开始','','primary')}${button('export','导出旧存档','download','subtle')}${button('close-modal','取消','','subtle')}</div>`;
+ return `<div class="eyebrow">NEW VOYAGE</div><h2>开始新的航程？</h2><p>${esc(campaignSummary(config))}</p>
+   <p>${esc(campaignStartSummary(config))}</p>
+   <p>${esc(ui.newShip.name)}号 · ${HULL_TYPES[normalizeHullType(ui.newShip.hullType)].name} · ${SHIP_COLORS[ui.newShip.color].name}涂装</p><p>这会替换当前本地存档。如需保留旧航程，可先导出。</p><div class="modal-actions">${button('confirm-new-game','替换存档并开始','','primary')}${button('export','导出旧存档','download','subtle')}${button('close-modal','取消','','subtle')}</div>`;
 }

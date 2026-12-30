@@ -57,7 +57,7 @@ const localComms = new Map([
   ['station', 'station'], ['salvage', 'wreck'], ['anomaly', 'signal'], ['combat', 'hazard'],
 ]);
 
-function speaker({hullType,name,role,color,portrait}) {
+export function speaker({hullType,name,role,color,portrait}) {
   return {id:hullType,name,role:'AI 副官 · '+role,color,portrait};
 }
 

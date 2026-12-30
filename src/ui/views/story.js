@@ -5,6 +5,7 @@ import { esc } from '../view-helpers.js';
 // including an explicit null for narration, or change just the portrait.
 export function renderStoryFrame(script,index) {
   const line=script.lines[index];
+  const source=line.source??script.source,title=line.title??script.title;
   const speaker=line.speaker===undefined?script.speaker:line.speaker;
   const portrait=line.portrait??speaker?.portrait;
   const color=/^#[\da-f]{6}$/i.test(speaker?.color)?speaker.color:'#edcf94';
@@ -14,11 +15,11 @@ export function renderStoryFrame(script,index) {
   return `<div class="story-frame" style="--voice:${color}" data-speaker="${esc(speaker?.id)}"
       data-expression="${esc(line.expression||'default')}" data-pose="${esc(line.pose||'default')}">
     ${portrait?`<img class="story-portrait" src="${esc(portrait)}" alt="" draggable="false">`:''}
-    ${line.illustration?`<img class="story-illustration" src="${esc(line.illustration)}" alt="${esc(script.title)}" draggable="false">`:''}
+    ${line.illustration?`<img class="story-illustration" src="${esc(line.illustration)}" alt="${esc(title)}" draggable="false">`:''}
     <header class="story-heading">
       <div class="story-channel">
-        ${script.source?`<span>${icon('scan',17)}<b>${esc(script.source)}</b></span>`:''}
-        ${script.title?`<strong>${esc(script.title)}</strong>`:''}
+        ${source?`<span>${icon('scan',17)}<b>${esc(source)}</b></span>`:''}
+        ${title?`<strong>${esc(title)}</strong>`:''}
       </div>
       <div class="story-controls">
         <button type="button" data-action="story-auto" aria-pressed="false">${icon('play',17)}自动</button>

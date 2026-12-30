@@ -64,7 +64,7 @@ export function campaignTravelNotice(state) {
   ];
   let notice = null;
   for (const [wave, key, title, message] of beats) if (pressure.wave >= wave && !state.campaign.storyFlags[key]) {
-    state.campaign.storyFlags[key] = true; notice = { title, message };
+    state.campaign.storyFlags[key] = true; notice = { key, title, message };
   }
   return notice;
 }

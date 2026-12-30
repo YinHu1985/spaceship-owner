@@ -20,6 +20,7 @@ import { createCatalogController } from './controllers/catalog-controller.js';
 import { createPageController } from './controllers/page-controller.js';
 import { createInputController } from './controllers/input-controller.js';
 import { createStoryController } from './controllers/story-controller.js';
+import { createTutorialController } from './controllers/tutorial-controller.js';
 import { createInventoryActions } from './actions/inventory-actions.js';
 import { createShipActions } from './actions/ship-actions.js';
 import { createFormationController } from './actions/formation-actions.js';
@@ -38,19 +39,21 @@ import { currentNode } from './view-helpers.js';
 /** Composition root. Feature internals are private; only host services cross this boundary. */
 export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
   const session=createSession({state,hasSave,repository}),getState=session.getState;
-  const ui=createUIState(state,files.readQuality(),files.readTestMode?.()),getUI=()=>ui,$=selector=>document.querySelector(selector);
+  const ui=createUIState(state,files.readQuality(),files.readTestMode?.(),files.readTutorials?.()),getUI=()=>ui,$=selector=>document.querySelector(selector);
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
   let mounted=false,destroyed=false,saveNotice=true;
   let lastDetail=null;
-  const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog'),beforeReplace:()=>inventory.beforeRender()});
+  const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog'),beforeReplace:()=>inventory.beforeRender(),afterOpen:()=>tutorials.schedule()});
   const inventory=createInventoryController({getState,getUI,document,window,isCombatActive:()=>battle.isActive(),act,render,notify,openLootDialog:()=>dialogs.openLootDialog()});
   const map=createMapController({getState,getUI,document,window,preferences:mapPreferences,audio,act,render,notify,showModal:host.show,isBattleActive:()=>battle.isActive()});
-  const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear});
+  const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear,
+    afterBattle:(topic,context)=>tutorials.afterBattle(topic,context)});
   const events=createEventController({getState,getUI,map,host,act,render,catalog:eventCatalog});
   const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
   const story=createStoryController({document,window,getUI,map,battle,inventory,audio});
-  const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,story,persist,render,notify});
+  const tutorials=createTutorialController({getState,getUI,story,map,battle,persist});
+  const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro:tutorials.playIntro,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const inspector=createHullInspector({document,window});
   const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
@@ -193,10 +196,17 @@ export function createGameApplication({document,window,state,hasSave,repository,
     if(ui.page==='hangar')inventory.bindGrid();if(ui.page==='catalog')catalog.bind();
     if(!battle.isActive()&&!ui.modal){
       if(ui.income)dialogs.openIncome();
-      else if(ui.campaignNotice){const notice=ui.campaignNotice;ui.campaignNotice=null;host.show(renderCampaignNotice(notice,state),'campaign-notice-modal');}
+      else if(ui.campaignNotice){
+        const notice=ui.campaignNotice;ui.campaignNotice=null;
+        // The first lesson is the warning. Resume the normal encounter/loot
+        // priority after it, including when the player skips the dialogue.
+        if(notice.key==='aiAwakened'&&tutorials.invasion(()=>render()))return;
+        host.show(renderCampaignNotice(notice,state),'campaign-notice-modal');
+      }
       else if(state.encounter&&ui.page!=='battle'&&!ui.preparingEncounter)dialogs.openEncounter();
       else if(state.pendingLoot?.length)dialogs.openLootDialog();
     }
+    tutorials.schedule();
   }
   return {
     playStory:story.play,
@@ -209,7 +219,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     destroy(){
       if(destroyed)return;destroyed=true;
       window.removeEventListener('resize',revealRosterSelection);
-      story.destroy();inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
+      tutorials.destroy();story.destroy();inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
       notifications.destroy();host.destroy();audio.destroy();files.destroy();
     },
   };

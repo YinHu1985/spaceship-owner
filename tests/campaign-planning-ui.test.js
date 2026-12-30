@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, newSector, escapeEncounter } from '../src/voyage.js';
+import { normalizeCampaignConfig } from '../src/campaign.js';
+import { validateState } from '../src/save-state.js';
 import { grantVisitAccess } from '../src/campaign-operations.js';
 import { getOccupationInfo } from '../src/campaign-pressure.js';
 import { getStationProfile, stationDemandGoods } from '../src/location-profiles.js';
@@ -14,6 +16,70 @@ import { createMenuController } from '../src/ui/controllers/menu-controller.js';
 import { createUIState } from '../src/ui/model.js';
 import { createMapPreferences } from '../src/map-view.js';
 import { getTradePrice } from '../src/commerce.js';
+
+test('recommended starts grant the advertised balance once and retain legacy defaults',()=>{
+  const original=createGame(42);
+  assert.deepEqual(createGame(42,{start:'standard'}),original);
+  assert.equal(createGame(42,{pressure:{preset:'urgent'}}).credits,1240);
+  for(const [start,credits,preset,graceSteps,intervalSteps] of [
+    ['standard',1240,'standard',16,3],['mobilize',6200,'urgent',8,1],['salvage',620,'relaxed',32,6],
+  ]){
+    const state=createGame(42,{start});
+    assert.equal(state.credits,credits);
+    assert.deepEqual(state.campaign.config.pressure,{preset,graceSteps,intervalSteps});
+    const html=renderNewGame(state.campaign.config);
+    assert.equal((html.match(/data-action="campaign-start"/g)||[]).length,3);
+    assert.match(html,new RegExp(`data-start="${start}"[^>]*aria-pressed="true"`));
+    assert.ok(html.includes(`${credits.toLocaleString('zh-CN')} 信用点 · ${graceSteps} 步后入侵 · 每 ${intervalSteps} 步一轮`));
+    const save=JSON.parse(JSON.stringify(state));
+    save.credits=25;
+    assert.ok(validateState(save));
+    assert.equal(save.credits,25);
+    assert.deepEqual(save.campaign.config,state.campaign.config);
+  }
+  for(const start of [null,42,'__proto__','unknown',['mobilize']]){
+    assert.equal(normalizeCampaignConfig({start}),null);
+  }
+});
+
+test('selecting a start preserves ship and world settings and manual clock edits keep the grant',()=>{
+  let state=createGame(17),confirm;
+  const ui=createUIState(state),listeners=new Map(),fields={};
+  ui.screen='new';
+  ui.newConfig=normalizeCampaignConfig({sectorCount:30,sectorSize:80});
+  ui.newShip={...ui.newShip,name:'拾光',hullType:'assault'};
+  const controller=createMenuController({session:{hasSave:()=>true,replace:next=>{state=next;}},getUI:()=>ui,
+    document:{querySelector:key=>fields[key]||null,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},
+    window:{scrollTo(){}},battle:{destroy(){}},map:{stop(){}},host:{close(){},show:html=>{confirm=html;}},
+    playIntro(){},persist(){},render(){},notify:message=>assert.fail(message),
+  });
+  controller.mount();
+  const actions=controller.actions;
+  actions['campaign-start']({dataset:{start:'mobilize'}});
+  assert.equal(ui.newConfig.sectorCount,30);
+  assert.equal(ui.newConfig.sectorSize,80);
+  assert.equal(ui.newConfig.pressure.graceSteps,36);
+  actions['campaign-mode']({dataset:{mode:'single'}});
+  assert.equal(ui.newConfig.start,'mobilize');
+  assert.equal(ui.newConfig.pressure.preset,'urgent');
+  assert.equal(ui.newConfig.pressure.graceSteps,12);
+  for(const id of ['#voyage-difficulty-preview','#voyage-summary','#voyage-pressure-config','.voyage-starts'])fields[id]={};
+  fields['#voyage-size']={value:'80'};
+  const target=fields['#voyage-pressure-preset']={id:'voyage-pressure-preset',value:'off'};
+  listeners.get('input')({target});
+  assert.match(fields['.voyage-starts'].outerHTML,/自定义 · 6,200 信用点 · 入侵关闭/);
+  assert.doesNotMatch(fields['.voyage-starts'].outerHTML,/aria-pressed="true"/);
+  actions['start-new-game']();
+  assert.match(confirm,/自定义 · 6,200 信用点 · 入侵关闭/);
+  assert.equal(state.credits,1240);
+  actions['confirm-new-game']();
+  assert.equal(state.credits,6200);
+  assert.equal(state.ship.name,'拾光');
+  assert.equal(state.ship.hullType,'assault');
+  assert.equal(state.campaign.config.mode,'single');
+  assert.equal(state.campaign.config.pressure.preset,'off');
+  controller.destroy();
+});
 
 test('new voyage shows all pressure choices and the selected literal custom schedule',()=>{
   const state=createGame(42,{mode:'single',sectorCount:1,sectorSize:80,pressure:{preset:'custom',graceSteps:17,intervalSteps:4}});
@@ -82,7 +148,7 @@ test('new-game controller commits the shown pressure settings and opens the stor
   const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
   const controller=createMenuController({session:{hasSave:()=>false,replace:next=>{state=next;}},getUI:()=>ui,
     document:{querySelector:key=>fields[key]||null,querySelectorAll:()=>[],addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},window:{scrollTo(){}},
-    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){}},story:{play:script=>stories.push(script)},persist(){},render(){},notify:message=>assert.fail(message),
+    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){}},playIntro:script=>stories.push(script),persist(){},render(){},notify:message=>assert.fail(message),
   });
   controller.actions['start-new-game']();
   assert.equal(state.campaign.config.sectorCount,5);assert.equal(state.campaign.config.sectorSize,30);

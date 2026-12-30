@@ -73,6 +73,10 @@ flowchart TD
 - 单句的 `portrait` 可以换立绘，`expression` 和 `pose` 会写到画面数据属性，`illustration` 可附加独立插图。当前副官沿用已有立绘。
 - 默认按顺序播放，`next` 可指定行号，`null` 表示结束。`choices` 中每项为 `{label, next}`。选项默认必须回答，设置行级 `optional: true` 后才允许跳过，跳过时沿该行的 `next` 继续。副官通讯脚本见 `ui/views/officer.js`。
 
+副官教程由 `ui/controllers/tutorial-controller.js` 调度，`ui/views/tutorial.js` 按当前旗舰生成台词。每段使用 `campaign.storyFlags` 中的 `tutorial:<主题>` 记录首次播放，随航程存档。浏览器单独保存 `frontier-tutorials` 开关。首次进入页面或弹窗时，等同一轮界面更新完成再检查当前场景，避免覆盖事件选择、把途中经过的节点当成停靠，或把结算前短暂出现的待收取物品当成最终界面。
+
+开局和星港教程共用一次播放，单句的 `source` 和 `title` 可切换章节。首次入侵启用教程时直接播放副官警报，播放结束或跳过后继续处理遭遇。战后由实际结算结果触发教程，重开战报不触发。
+
 ### 入港、航行与页面返回
 
 `state.docked` 随航程存档。新航程和安全港救援默认入港，航行、跃迁和港外应急避难保持出港状态。旧存档缺少该字段时，`validateState` 仅在当前空间站可进入时补为 `true`。`location-access.js` 的 `isDocked` 同时检查入港标记和服务可用性，`setDocked` 处理进出港。星图抵达空间站后仍需入港才能变更编队、购舰、维修和升级。

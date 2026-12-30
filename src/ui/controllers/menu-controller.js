@@ -3,17 +3,17 @@ import { validateState } from '../../save-state.js';
 import { computeStats } from '../../ship-stats.js';
 import { hullDimensions } from '../../ship-config.js';
 import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-identity.js';
-import { DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
+import { CAMPAIGN_STARTS, DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { renderHullPreview } from '../views/hull-selector.js';
-import { campaignSummary, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
+import { campaignSummary, renderCampaignStarts, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
 import { campaignIntro } from '../views/officer.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
 
 /** Title/new-game/settings/file workflows. Host services are injected and replaceable. */
-export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,story,persist,render,notify}) {
+export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro,persist,render,notify}) {
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
   function suggestLandscape() {
@@ -53,7 +53,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
     map.stop('new-game');battle.destroy();
     const state=createGame(undefined,config,ui.newShip);session.replace(state);host.close();resetGameSelection(ui,state);
     ui.autoPreferred=true;ui.battleSpeed=1;persist();render();window.scrollTo(0,0);
-    story.play(campaignIntro(state));
+    playIntro(campaignIntro(state));
   }
   function readPressureConfig() {
     const current=getUI().newConfig.pressure,preset=$('#voyage-pressure-preset')?.value??current?.preset??'standard';
@@ -87,6 +87,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
       const count=$('#voyage-count'),size=$('#voyage-size');
       const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
       if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
+        $('.voyage-starts').outerHTML=renderCampaignStarts(config);
         if(!['voyage-pressure-grace','voyage-pressure-interval'].includes(target.id)) {
           const restoreFocus = target.id === 'voyage-pressure-preset' && document.activeElement === target;
           $('#voyage-pressure-config').outerHTML = renderPressureSettings(config);
@@ -118,11 +119,29 @@ export function createMenuController({session,getUI,document,window,files,audio,
   const actions={
     'main-menu':returnToMenu,'continue-game':continueGame,
     'new-game'(){map.stop('menu');battle.pause();host.close();getUI().screen='new';render();window.scrollTo(0,0);},
-    'campaign-mode'(button){const ui=getUI(),pressure=ui.newConfig.pressure;ui.newConfig=normalizeCampaignConfig({...(button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:DEFAULT_CAMPAIGN_CONFIG),pressure});render();},
+    'campaign-start'(button){
+      const ui=getUI(),start=button.dataset.start;
+      if(ui.screen!=='new'||!Object.hasOwn(CAMPAIGN_STARTS,start))return;
+      ui.newConfig=normalizeCampaignConfig({...ui.newConfig,start,pressure:undefined});
+      render();
+      $(`[data-action="campaign-start"][data-start="${start}"]`)?.focus({preventScroll:true});
+    },
+    'campaign-mode'(button){
+      const ui=getUI(),{start,pressure}=ui.newConfig;
+      const world=button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:DEFAULT_CAMPAIGN_CONFIG;
+      ui.newConfig=normalizeCampaignConfig({...world,start,pressure});render();
+    },
     'new-ship-hull'(button){if(Object.hasOwn(HULL_TYPES,button.dataset.hullType)){getUI().newShip.hullType=button.dataset.hullType;refreshShipPreview();}},
     'new-ship-color'(button){if(Object.hasOwn(SHIP_COLORS,button.dataset.color)){getUI().newShip.color=button.dataset.color;refreshShipPreview();}},
     'random-ship-name'(){const ui=getUI();ui.newShip.name=randomShipName(Math.random,normalizeShipIdentity(ui.newShip).name);$('#voyage-ship-name-input').value=ui.newShip.name;refreshShipPreview();},
     'start-new-game':beginNewGame,'confirm-new-game':newGame,settings,
+    'toggle-tutorials'(button){
+      const ui=getUI();
+      if(ui.modal!=='settings-modal')return;
+      ui.tutorials=!ui.tutorials;
+      files.writeTutorials?.(ui.tutorials);
+      showToggle(button,ui.tutorials);
+    },
     'test-mode'(button){
       const ui=getUI();
       if(ui.modal!=='settings-modal'||battle.isActive())return;

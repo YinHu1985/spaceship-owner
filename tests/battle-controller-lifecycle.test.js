@@ -28,7 +28,7 @@ function fixture({ escaped = null, launch = true, startError = false, arena = fa
     }
   }
   const ui = { screen: 'game', page: 'map', quality: 'high', autoPreferred: true, battleSpeed: 1, modal: null };
-  const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [] };
+  const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [], lessons: [] };
   const bay = { scrollTop: 0, outerHTML: '' }, canvas = { focus() {} }, retreat = { disabled: false, textContent: '' };
   const pauseControl = { dataset: { action: 'pause' }, innerHTML: '' };
   const app = { hidden: false, inert: false }, title = { hidden: true };
@@ -46,6 +46,7 @@ function fixture({ escaped = null, launch = true, startError = false, arena = fa
     render, persist,
     notify: (message, bad) => calls.notices.push({ message, bad }),
     showModal: (body, kind) => { ui.modal = kind || 'dialog'; calls.dialogs.push({ body, kind }); },
+    afterBattle: (topic,context) => calls.lessons.push({topic,context,modal:ui.modal}),
     closeModal, act: result => result.ok, clearToast() {},
     startCombat(_canvas, options) {
       if(startError)throw new Error('Canvas unavailable');
@@ -269,6 +270,7 @@ test('a paid duel uses a full simulation ship, resumes from the menu and settles
   assert.equal(ui.facility,'arena');
   assert.equal(ui.arenaOpponentId,entry.id);
   assert.match(calls.dialogs.at(-1).body,/对战获胜[\s\S]*净收益[\s\S]*实舰未受损/);
+  assert.deepEqual(calls.lessons,[{topic:'arenaAfter',context:{outcome:'victory'},modal:'result-modal'}]);
   assert.equal(controller.openReport('result').outcome,'arena-victory');
   controller.closeReport();
   assert.equal(calls.dialogs.at(-1).kind,'result-modal');
@@ -490,6 +492,7 @@ test('successful paused retreat preserves current hull and disposes the battle w
   controller.pause();
   const before = runtime.snapshot(), credits = state.credits, items = structuredClone(state.items);
   assert.equal(controller.retreat().escaped, true);
+  assert.deepEqual(calls.lessons,[{topic:'retreat',context:undefined,modal:null}]);
   assert.equal(state.hull, before.hull);
   assert.equal(state.encounter, null);
   assert.equal(state.credits, credits);
@@ -556,6 +559,7 @@ test('real simulation victory with rejected settlement preserves the encounter a
   assert.equal(calls.dialogs.length, 0);
   assert.equal(calls.saves.length, 0);
   assert.equal(calls.notices.at(-1).bad, true);
+  assert.equal(calls.lessons.length,0);
 });
 
 test('launch uses the latest prepared equipment and locks its positions before entering the simulation',()=>{
@@ -714,6 +718,7 @@ test('victory and rescue reports survive runtime disposal and the return button 
     controller.closeReport();
     assert.equal(ui.modal, 'result-modal');
     assert.equal(calls.dialogs.at(-1).body, resultMarkup);
+    assert.deepEqual(calls.lessons,[{topic:'battleAfter',context:{victory:!rescue},modal:'result-modal'}]);
     assert.deepEqual(state.pendingLoot, loot);
     assert.equal(state.lastBattleReport, undefined);
     controller.destroy();

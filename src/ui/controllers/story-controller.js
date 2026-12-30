@@ -148,5 +148,5 @@ export function createStoryController({document,window,getUI,map,battle,inventor
     show(0);
     return true;
   }
-  return {play,destroy(){destroyed=true;if(session)finish(true);}};
+  return {play,isActive:()=>!!session,destroy(){destroyed=true;if(session)finish(true);}};
 }

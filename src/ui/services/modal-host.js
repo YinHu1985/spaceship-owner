@@ -2,7 +2,7 @@ import { icon } from '../../art.js';
 import { reveal } from './scene-motion.js';
 
 /** Browser modal surface: focus ownership and inert regions, with no game decisions. */
-export function createModalHost({ document, getUI, beforeOpen = () => {}, beforeReplace = () => {} }) {
+export function createModalHost({ document, getUI, beforeOpen = () => {}, beforeReplace = () => {}, afterOpen = () => {} }) {
   const $ = selector => document.querySelector(selector);
   let returnFocus = null;
   function close() {
@@ -33,6 +33,7 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
     const heading = $('#modal-root h2');
     if (heading) heading.id = 'dialog-title';
     $('#modal-root').querySelector('button')?.focus();
+    afterOpen();
   }
   function trapFocus(event) {
     if (!getUI().modal || event.key !== 'Tab') return false;

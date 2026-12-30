@@ -5,6 +5,8 @@ export function createBrowserFiles({ document, window }) {
   function writeQuality(value) { try { window.localStorage.setItem('frontier-quality', value); } catch { /* Optional preference. */ } }
   function readTestMode() { try { return window.localStorage.getItem('frontier-test-mode') === 'true'; } catch { return false; } }
   function writeTestMode(value) { try { window.localStorage.setItem('frontier-test-mode', String(value === true)); } catch { /* Session only. */ } }
+  function readTutorials() { try { return window.localStorage.getItem('frontier-tutorials') !== 'false'; } catch { return true; } }
+  function writeTutorials(enabled) { try { window.localStorage.setItem('frontier-tutorials', String(enabled)); } catch { /* Session only. */ } }
   function exportSave(state) {
     const blob = new window.Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
     const link = document.createElement('a'), url = window.URL.createObjectURL(blob);
@@ -27,7 +29,7 @@ export function createBrowserFiles({ document, window }) {
     return JSON.parse(text);
   }
   return {
-    readQuality, writeQuality, readTestMode, writeTestMode, exportSave, readSave,
+    readQuality, writeQuality, readTestMode, writeTestMode, readTutorials, writeTutorials, exportSave, readSave,
     destroy() { for (const [url, timer] of urls) { window.clearTimeout(timer); window.URL.revokeObjectURL(url); } urls.clear(); },
   };
 }

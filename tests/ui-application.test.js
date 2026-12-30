@@ -13,6 +13,7 @@ import {getRefitInfo,getBatchDismantleInfo} from '../src/refit.js';
 import {autoArrangeCargo,placeItem} from '../src/inventory.js';
 import {suggestedPlacement} from '../src/loadout-preview.js';
 import {buyShip,toggleEscort} from '../src/fleet.js';
+import {validateState} from '../src/save-state.js';
 
 /** Minimal host surface: no HTML parser or fake inventory implementation. */
 function browserFixture({phonePortrait=false}={}){
@@ -226,6 +227,74 @@ function stageTrade(browser,id,side) {
   const item={dataset:{tradeId:id,side},getAttribute:()=>null};
   browser.document.emit('click',{target:{...item,closest:selector=>selector==='[data-trade-id]'?item:null}});
 }
+
+test('the tutorial setting persists independently of the voyage and never suppresses the opening story',async()=>{
+  const storage=new Map();
+  function start(){
+    const b=browserFixture();
+    b.window.localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
+    const files=createBrowserFiles(b),writes=[];
+    const app=createGameApplication({...b,...serviceFixture(),files,state:createGame(42),hasSave:false,
+      repository:{save:s=>{writes.push(structuredClone(s));return true;}}});
+    app.mount();
+    return {...b,app,writes,story:b.roots['story-root']};
+  }
+  const first=start();
+  first.click('settings');
+  assert.match(first.roots['modal-root'].innerHTML,/aria-label="副官教程" aria-pressed="true"/);
+  assert.equal(first.click('toggle-tutorials')['aria-pressed'],'false');
+  assert.equal(first.writes.length,0);
+  first.app.destroy();
+
+  const game=start(),{click}=game;
+  click('settings');
+  assert.match(game.roots['modal-root'].innerHTML,/aria-label="副官教程" aria-pressed="false"/);
+  click('close-modal');click('new-game');click('start-new-game');
+  await Promise.resolve();
+  assert.match(game.story.innerHTML,/航路接管警报/);
+  click('story-skip');
+  assert.equal(game.writes.at(-1).campaign.storyFlags['tutorial:port'],undefined);
+  click('settings');click('toggle-tutorials');click('close-modal');
+  await Promise.resolve();
+  assert.match(game.story.innerHTML,/副官教程/);
+  assert.ok(game.writes.at(-1).campaign.storyFlags['tutorial:port']);
+  click('story-skip');game.app.destroy();
+});
+
+test('the opening flows into the port guide and other first visits use the real flagship once per voyage',async()=>{
+  const b=browserFixture(),saves=[],{click}=b,story=b.roots['story-root'];
+  const app=createGameApplication({...b,...serviceFixture(),state:createGame(42),hasSave:false,eventCatalog:[],
+    repository:{save:state=>{saves.push(structuredClone(state));return true;}}});
+  app.mount();click('new-game');click('new-ship-hull',{hullType:'guardian'});click('start-new-game');
+  await Promise.resolve();
+  assert.match(story.innerHTML,/主线通讯/);
+  for(let i=0;i<8;i++)click('story-next');
+  assert.match(story.innerHTML,/副官教程/);
+  assert.match(story.innerHTML,/data-speaker="guardian"/);
+  click('story-skip');
+  for(const facility of ['shop','market','yard','arena']){
+    click('visit-facility',{facility});
+    await Promise.resolve();
+    assert.ok(saves.at(-1).campaign.storyFlags['tutorial:'+facility],facility);
+    assert.match(story.innerHTML,/data-speaker="guardian"/);
+    click('story-skip');
+    click('nav',{page:'commercial'});
+    await Promise.resolve();
+    assert.ok(!story.open);
+  }
+  const saved=JSON.parse(JSON.stringify(saves.at(-1)));
+  assert.ok(validateState(saved));
+  app.destroy();
+  const next=browserFixture(),resumed=createGameApplication({...next,...serviceFixture(),state:saved,hasSave:true,eventCatalog:[]});
+  resumed.mount();next.click('continue-game');await Promise.resolve();
+  assert.ok(!next.roots['story-root'].open);
+  next.click('visit-facility',{facility:'shop'});await Promise.resolve();
+  assert.ok(!next.roots['story-root'].open,'no replay after save/load');
+  next.click('new-game');next.click('start-new-game');next.click('confirm-new-game');next.click('story-skip');
+  next.click('visit-facility',{facility:'shop'});await Promise.resolve();
+  assert.ok(next.roots['story-root'].open,'new voyage gets independent guides');
+  resumed.destroy();
+});
 
 test('test mode persists locally while credits and catalog items persist in the current voyage',()=>{
   const state=createGame(42),initial=state.credits,storage=new Map(),writes=[];

@@ -3,7 +3,7 @@ import { HULL_TYPES, normalizeHullType } from './hull-types.js';
 import { renderHullChoices, renderHullPreview } from './ui/views/hull-selector.js';
 import { SHIP_COLORS, normalizeShipIdentity } from './player-art.js';
 import { hullDimensions } from './ship-config.js';
-import { DEFAULT_CAMPAIGN_CONFIG, MAP_SIZE_OPTIONS, PRESSURE_PRESETS, getCampaignConfig, getSectorInfo, normalizeCampaignConfig } from './campaign.js';
+import { CAMPAIGN_STARTS, DEFAULT_CAMPAIGN_CONFIG, MAP_SIZE_OPTIONS, PRESSURE_PRESETS, getCampaignConfig, getSectorInfo, normalizeCampaignConfig } from './campaign.js';
 
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sizeNames={15:'紧凑',30:'标准',50:'宽广',80:'辽阔',120:'巨型'};
@@ -61,10 +61,35 @@ export function renderDifficultyPreview(config){
   return `<div class="voyage-difficulty${levels.length>15?' dense-difficulty':''}" role="img" aria-label="${c.mode==='single'?'距离':'各星区'}难度：${levels.join('、')}">${levels.map((level,index)=>`<span style="--threat:${level}" data-hint="${c.mode==='single'?'距离段':'星区'} ${index+1} · 难度 ${level}"><b>${level}</b></span>`).join('')}</div><div class="voyage-scale-labels"><span>${c.mode==='single'?'起点':'边境'}</span><span>最终目标 · 难度 10</span></div>`;
 }
 
+export function campaignStartSummary(config,compact=false){
+  const start=CAMPAIGN_STARTS[config.start??'standard'];
+  const {preset,graceSteps,intervalSteps}=config.pressure;
+  const name=start.pressure!==preset?'自定义':compact?'':start.name;
+  const timing=preset==='off'?'入侵关闭':`${graceSteps} 步后入侵 · 每 ${intervalSteps} 步一轮`;
+  return [name,`${start.credits.toLocaleString('zh-CN')} 信用点`,timing].filter(Boolean).join(' · ');
+}
+
+export function renderCampaignStarts(config){
+  const key=config.start??'standard';
+  return `<section class="voyage-starts" aria-label="推荐开局">
+    <h2>推荐开局</h2>
+    <div role="group" aria-label="开局方案">
+      ${Object.entries(CAMPAIGN_STARTS).map(([id,start])=>`
+        <button type="button" data-action="campaign-start" data-start="${id}"
+          aria-pressed="${id===key&&config.pressure.preset===start.pressure}">
+          <strong>${start.name}</strong>
+          <span>${icon('credits',14)}${start.credits.toLocaleString('zh-CN')}</span>
+          <small>${PRESSURE_PRESETS[start.pressure].label}入侵</small>
+        </button>`).join('')}
+    </div>
+    <p class="voyage-start-summary" aria-live="polite">${campaignStartSummary(config,true)}</p>
+  </section>`;
+}
+
 export function renderPressureSettings(config){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG,p=c.pressure;
   const custom=p.preset==='custom',off=p.preset==='off';
-  return `<section class="voyage-pressure" id="voyage-pressure-config"><div class="voyage-pressure-heading"><h2>主线推进</h2><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',15)}规则</button></div><label class="voyage-pressure-preset" for="voyage-pressure-preset"><span>AI 侵攻频率</span><select id="voyage-pressure-preset">${Object.entries(PRESSURE_PRESETS).map(([key,preset])=>`<option value="${key}" ${p.preset===key?'selected':''}>${esc(preset.label)}</option>`).join('')}</select></label><div class="voyage-pressure-fields" ${off?'hidden':''}><label for="voyage-pressure-grace"><span>开始侵攻前</span><div><input id="voyage-pressure-grace" type="number" min="1" max="10000" step="1" value="${p.graceSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label><label for="voyage-pressure-interval"><span>每轮推进间隔</span><div><input id="voyage-pressure-interval" type="number" min="1" max="1000" step="1" value="${p.intervalSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label></div><small class="voyage-pressure-note">${off?'不发生星系沦陷，仍可挑战最终中枢。':custom?'按设定航行步数推进。':'参数已按地图规模调整。'}${off?'':' 交易、配装和战斗不推进计时。'}</small></section>`;
+  return `<section class="voyage-pressure" id="voyage-pressure-config"><div class="voyage-pressure-heading"><h2>主线推进</h2><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',15)}规则</button></div><label class="voyage-pressure-preset" for="voyage-pressure-preset"><span>AI 入侵频率</span><select id="voyage-pressure-preset">${Object.entries(PRESSURE_PRESETS).map(([key,preset])=>`<option value="${key}" ${p.preset===key?'selected':''}>${esc(preset.label)}</option>`).join('')}</select></label><div class="voyage-pressure-fields" ${off?'hidden':''}><label for="voyage-pressure-grace"><span>首次入侵前</span><div><input id="voyage-pressure-grace" type="number" min="1" max="10000" step="1" value="${p.graceSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label><label for="voyage-pressure-interval"><span>每轮推进间隔</span><div><input id="voyage-pressure-interval" type="number" min="1" max="1000" step="1" value="${p.intervalSteps}" ${custom?'':'readonly'} inputmode="numeric"><small>次航行</small></div></label></div><small class="voyage-pressure-note">${off?'不发生星系沦陷，仍可挑战最终中枢。':custom?'按设定航行步数推进。':'参数已按地图规模调整。'}${off?'':' 交易、配装和战斗不推进计时。'} 调整频率不改变开局资金。</small></section>`;
 }
 
 export function renderShipSetup(shipOptions={}){
@@ -89,7 +114,7 @@ export function renderShipSetup(shipOptions={}){
 
 export function renderNewGame(config=DEFAULT_CAMPAIGN_CONFIG,shipOptions={}){
   const c=normalizeCampaignConfig(config)||DEFAULT_CAMPAIGN_CONFIG;
-  return frame(`<section class="voyage-setup"><div class="voyage-heading"><div><h1>新航程</h1></div><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',17)}规则说明</button></div><div class="voyage-setup-columns"><section class="voyage-world-setup"><div class="voyage-modes" role="group" aria-label="航程模式">${[['sectors','星区远航','map'],['single','单星区远征','scan']].map(([mode,name,art])=>`<button data-action="campaign-mode" data-mode="${mode}" aria-pressed="${c.mode===mode}">${icon(art,23)}<span>${name}</span></button>`).join('')}</div><div class="voyage-fields">${c.mode==='sectors'?`<label for="voyage-count"><span>星区总数</span><input id="voyage-count" type="number" min="2" max="30" step="1" value="${c.sectorCount}" inputmode="numeric" aria-describedby="voyage-count-range"/><small id="voyage-count-range">2–30 个星区</small></label>`:'<div class="voyage-single-stat"><span>星区总数</span><strong>01</strong><small>连续大地图</small></div>'}<label for="voyage-size"><span>${c.mode==='single'?'地图规模':'每个星区规模'}</span><select id="voyage-size">${MAP_SIZE_OPTIONS[c.mode].map(size=>`<option value="${size}" ${size===c.sectorSize?'selected':''}>${sizeNames[size]} · ${size} 个地点${size===15?'左右':''}</option>`).join('')}</select></label></div><div class="voyage-preview"><div><h2>难度分布</h2><b id="voyage-summary">${esc(campaignSummary(c))}</b></div><div id="voyage-difficulty-preview">${renderDifficultyPreview(c)}</div></div>${renderPressureSettings(c)}</section>${renderShipSetup(shipOptions)}</div><div class="voyage-buttons"><button class="btn subtle" data-action="main-menu">返回</button><button class="btn primary" data-action="start-new-game">${icon('play',18)}开始航程</button></div></section>`,'setup-screen');
+  return frame(`<section class="voyage-setup"><div class="voyage-heading"><div><h1>新航程</h1></div><button class="context-help" data-action="context-help" data-topic="campaign">${icon('help',17)}规则说明</button></div><div class="voyage-setup-columns"><section class="voyage-world-setup">${renderCampaignStarts(c)}<div class="voyage-modes" role="group" aria-label="航程模式">${[['sectors','星区远航','map'],['single','单星区远征','scan']].map(([mode,name,art])=>`<button data-action="campaign-mode" data-mode="${mode}" aria-pressed="${c.mode===mode}">${icon(art,23)}<span>${name}</span></button>`).join('')}</div><div class="voyage-fields">${c.mode==='sectors'?`<label for="voyage-count"><span>星区总数</span><input id="voyage-count" type="number" min="2" max="30" step="1" value="${c.sectorCount}" inputmode="numeric" aria-describedby="voyage-count-range"/><small id="voyage-count-range">2–30 个星区</small></label>`:'<div class="voyage-single-stat"><span>星区总数</span><strong>01</strong><small>连续大地图</small></div>'}<label for="voyage-size"><span>${c.mode==='single'?'地图规模':'每个星区规模'}</span><select id="voyage-size">${MAP_SIZE_OPTIONS[c.mode].map(size=>`<option value="${size}" ${size===c.sectorSize?'selected':''}>${sizeNames[size]} · ${size} 个地点${size===15?'左右':''}</option>`).join('')}</select></label></div><div class="voyage-preview"><div><h2>难度分布</h2><b id="voyage-summary">${esc(campaignSummary(c))}</b></div><div id="voyage-difficulty-preview">${renderDifficultyPreview(c)}</div></div>${renderPressureSettings(c)}</section>${renderShipSetup(shipOptions)}</div><div class="voyage-buttons"><button class="btn subtle" data-action="main-menu">返回</button><button class="btn primary" data-action="start-new-game">${icon('play',18)}开始航程</button></div></section>`,'setup-screen');
 }
 
 export const FINAL_STORY=Object.freeze({

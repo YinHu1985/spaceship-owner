@@ -3,11 +3,12 @@ import { DEFAULT_SHIP_IDENTITY } from '../ship-identity.js';
 import { isDocked } from '../location-access.js';
 
 /** UI-only selections and preferences; never serialized into GameState. */
-export function createUIState(state, quality = 'high', testMode = false) {
+export function createUIState(state, quality = 'high', testMode = false, tutorials = true) {
   return {
     screen: 'menu', newConfig: { ...DEFAULT_CAMPAIGN_CONFIG }, newShip: { ...DEFAULT_SHIP_IDENTITY },
     page: isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, facility: null, contractPort: null,
     testMode: testMode === true,
+    tutorials: tutorials !== false,
     serviceOrigin: null, departureTarget: null, selected: null, clickSwapId: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
