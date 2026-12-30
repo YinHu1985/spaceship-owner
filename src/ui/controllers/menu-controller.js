@@ -42,7 +42,7 @@ export function createMenuController({session,getUI,document,window,files,audio,
     host.close();getUI().screen='game';
     if(battle.isActive()){
       $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=false;
-      audio.setScene('battle');battle.setQuality(getUI().quality);battle.refreshAfterMenu();return;
+      battle.refreshAfterMenu();return;
     }
     returnToShipPosition(getUI(), session.getState());
     persist();render();

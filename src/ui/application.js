@@ -169,7 +169,10 @@ export function createGameApplication({document,window,state,hasSave,repository,
     lastDetail=detailId?{page:ui.page,id:detailId}:null;
     const inspected=selectedLoadout(state,ui);
     const stats=computeStats(inspected),inBattle=ui.page==='battle';
-    audio.setScene(inBattle?'battle':'ambient');if(!inBattle)audio.setPaused(false);
+    // Tools and charts keep the music of the ship's location. An arena
+    // match takes precedence even though the campaign ship stays docked.
+    audio.setScene(inBattle?'battle':isDocked(state)?'port':'ambient');
+    if(!inBattle)audio.setPaused(false);
     const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
     presentScene($('#app'),renderShell({state,ui,content}),window,entering);
     if(ui.page==='map')map.bind();

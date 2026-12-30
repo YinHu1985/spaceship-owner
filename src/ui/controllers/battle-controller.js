@@ -361,8 +361,8 @@ export function createBattleController({
       return settlement;
     }
     if(report)ui.lastBattleReport=report;
-    audio.play(result.victory?'victory':'defeat');persist();
-    returnFromEncounter(ui,state,result.victory?encounter:null);render();
+    persist();returnFromEncounter(ui,state,result.victory?encounter:null);render();
+    audio.play(result.victory?'victory':'defeat');
     lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
     showModal(lastResultMarkup,'result-modal');
     afterBattle('battleAfter',{victory:result.victory});

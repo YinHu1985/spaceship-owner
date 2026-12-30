@@ -28,7 +28,7 @@ function fixture({ escaped = null, launch = true, startError = false, arena = fa
     }
   }
   const ui = { screen: 'game', page: 'map', quality: 'high', autoPreferred: true, battleSpeed: 1, modal: null };
-  const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [], lessons: [] };
+  const calls = { renders: 0, saves: [], dialogs: [], notices: [], runtimes: [], lessons: [], sounds: [], scenes: [] };
   const bay = { scrollTop: 0, outerHTML: '' }, canvas = { focus() {} }, retreat = { disabled: false, textContent: '' };
   const pauseControl = { dataset: { action: 'pause' }, innerHTML: '' };
   const app = { hidden: false, inert: false }, title = { hidden: true };
@@ -36,8 +36,13 @@ function fixture({ escaped = null, launch = true, startError = false, arena = fa
     querySelector: selector => ({ '#combat-canvas': canvas, '#battle-bay': bay, '#battle-pause-control': pauseControl, '[data-action="retreat"]': retreat, '#app': app, '#title-root': title }[selector] || null),
     querySelectorAll: () => [],
   };
-  const audio = { setPaused() {}, setScene() {}, combatEvent() {}, play() {} };
-  const render = () => { calls.renders++; app.hidden = ui.screen !== 'game'; title.hidden = ui.screen === 'game'; };
+  const audio = {
+    setPaused(paused) { calls.paused = paused; },
+    setScene(scene) { calls.scenes.push(scene); },
+    combatEvent() {},
+    play(sound) { calls.sounds.push({sound, page: calls.renderedPage}); },
+  };
+  const render = () => { calls.renders++; calls.renderedPage = ui.page; app.hidden = ui.screen !== 'game'; title.hidden = ui.screen === 'game'; };
   const persist = () => calls.saves.push(structuredClone(state));
   const closeModal = () => { ui.modal = null; };
   const controller = createBattleController({
@@ -278,6 +283,7 @@ test('a paid duel uses a full simulation ship, resumes from the menu and settles
   runtime.callbacks.onComplete({victory:true});
   assert.equal(state.credits,credits);
   assert.equal(calls.dialogs.filter(d=>d.kind==='result-modal').length,2);
+  assert.deepEqual(calls.sounds,[{sound:'victory',page:'commercial'}]);
 });
 
 test('arena loss and concession never touch real ship modes, bindings, location, hull or loot', () => {
@@ -299,6 +305,7 @@ test('arena loss and concession never touch real ship modes, bindings, location,
     if(forfeit){controller.pause();controller.retreat();}
     else runtime.step(5400);
     assert.equal(ui.lastBattleReport.outcome,forfeit?'arena-forfeit':'arena-defeat');
+    assert.deepEqual(calls.sounds,[{sound:'defeat',page:'commercial'}]);
     assert.match(calls.dialogs.at(-1).body,forfeit?/已认输/:/对战失利/);
     for(const saved of [...calls.saves,state]){
       assert.equal(saved.credits,before.credits-entry.fee);
@@ -474,12 +481,15 @@ test('pause, main menu and continue retain one frozen battlefield until explicit
   assert.equal(title.hidden, true);
   assert.equal(app.inert, false);
   assert.equal(calls.renders, renders, 'continuing must reveal the existing canvas instead of rebuilding it');
+  assert.deepEqual(calls.scenes,['battle']);
+  assert.equal(calls.paused,true);
   assert.equal(calls.runtimes.length, 1);
   assert.equal(runtime.destroyed, 0);
   assert.deepEqual(state, campaign);
   assert.deepEqual(runtime.snapshot(), paused);
   assert.equal(runtime.step(600), 0, 'continue preserves the pause overlay');
   controller.resume();
+  assert.equal(calls.paused,false);
   assert.equal(runtime.step(1), 1);
   assert.equal(runtime.snapshot().simTick, paused.simTick + 1);
   controller.destroy();
@@ -560,6 +570,7 @@ test('real simulation victory with rejected settlement preserves the encounter a
   assert.equal(calls.saves.length, 0);
   assert.equal(calls.notices.at(-1).bad, true);
   assert.equal(calls.lessons.length,0);
+  assert.deepEqual(calls.sounds,[]);
 });
 
 test('launch uses the latest prepared equipment and locks its positions before entering the simulation',()=>{
@@ -709,6 +720,7 @@ test('victory and rescue reports survive runtime disposal and the return button 
     if (rescue) controller.confirmRescue();
     else runtime.callbacks.onComplete({ victory: true, hull: 100, kills: 4, bosses: 1, report });
     assert.equal(ui.lastBattleReport.outcome, rescue ? 'defeat' : 'victory');
+    assert.deepEqual(calls.sounds, rescue ? [{sound:'defeat',page:'commercial'}] : [{sound:'victory',page:'map'}]);
     assert.deepEqual(ui.lastBattleReport.totals, report.totals);
     assert.equal(runtime.destroyed, 1);
     assert.match(calls.dialogs.at(-1).body, /data-report-source="result"/);

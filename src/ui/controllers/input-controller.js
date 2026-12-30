@@ -59,7 +59,9 @@ export function createInputController({getUI,document,window,inventory,battle,ma
   return {
     mount(){
       if(mounted)return;mounted=true;
-      events.listen(document,'pointerdown',()=>{void audio.unlock();},{capture:true});
+      // User activation starts on mouse press, but on release for touch and pen.
+      events.listen(document,'pointerdown',event=>{if(event.pointerType==='mouse')void audio.unlock();},{capture:true});
+      events.listen(document,'pointerup',event=>{if(event.pointerType!=='mouse')void audio.unlock();},{capture:true});
       events.listen(document,'pointerdown',touchFire,{passive:false});
       events.listen(document,'keydown',event=>{void audio.unlock();if(map.isActive()){map.cancel();event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
       events.listen(document,'click',click);events.listen(document,'keydown',keydown);

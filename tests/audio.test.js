@@ -12,7 +12,8 @@ test('special activations retain distinct cues and outrank their simultaneous cl
   assert.equal(queue.take(1.05).behavior,'sustained');
 });
 
-function environment(saved){
+const flushMusic=()=>new Promise(resolve=>setImmediate(resolve));
+function environment(saved,loadTrack=async (_context,name)=>({name,duration:name==='victory'?8:96})){
   let factories=0,clock=0,nextTimer=1;
   const intervals=new Map(),listeners=new Map(),data=new Map(saved===undefined?[]:[[AUDIO_STORAGE_KEY,JSON.stringify(saved)]]);
   const storage={getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};
@@ -32,7 +33,7 @@ function environment(saved){
   }
   class Source extends Node{
     frequency=new Param();type='sine';
-    start(at){this.started=at;context.starts.push(this);}
+    start(at){this.started=at;context.starts.push(this);if(this.buffer?.duration&&!this.loop)this.stopsAt=at+this.buffer.duration;}
     stop(at=context.currentTime){this.stopsAt=at;}
   }
   const context={
@@ -48,7 +49,7 @@ function environment(saved){
     async close(){this.closeCalls++;this.state='closed';},
   };
   const timers={setInterval:fn=>{const id=nextTimer++;intervals.set(id,fn);return id;},clearInterval:id=>intervals.delete(id)};
-  const audio=createGameAudio({storage,contextFactory:()=>{factories++;return context;},timers,document:page});
+  const audio=createGameAudio({storage,loadTrack,contextFactory:()=>{factories++;return context;},timers,document:page});
   function advance(seconds){
     for(let i=0;i<Math.round(seconds/.01);i++){
       clock+=.01;if(context.state==='running')context.currentTime+=.01;
@@ -57,7 +58,7 @@ function environment(saved){
     }
   }
   const effects=()=>context.starts.filter(source=>source.target?.target?.target===context.gains[2]);
-  const music=()=>context.starts.filter(source=>source.target?.target?.target===context.gains[1]);
+  const music=()=>context.starts.filter(source=>source.target?.target===context.gains[1]);
   return {audio,context,advance,effects,music,intervals,listeners,page,data,factories:()=>factories};
 }
 
@@ -119,8 +120,8 @@ test('queue drops stale effects, prioritizes hull impacts and boss death, and ne
   assert.equal(q.push({type:'weapon',attackType:'unknown'},3),false);assert.equal(q.push(null,3),false);
 });
 
-test('music is scheduled by AudioContext time, with no catch-up flood and bounded active sources',async()=>{
-  const e=environment();await e.audio.unlock();e.audio.setScene('battle');
+test('one battle loop stays on the audio clock across volleys and long frames, with bounded effects',async()=>{
+  const e=environment();e.audio.setScene('battle');await e.audio.unlock();await flushMusic();
   let peakMusic=0,peakEffects=0;
   for(let i=0;i<400;i++){
     for(let shot=0;shot<40;shot++)e.audio.combatEvent({type:'weapon',attackType:['beam','kinetic','missile'][shot%3]});
@@ -128,9 +129,10 @@ test('music is scheduled by AudioContext time, with no catch-up flood and bounde
     peakMusic=Math.max(peakMusic,e.music().filter(source=>!source.ended).length);
     peakEffects=Math.max(peakEffects,e.effects().filter(source=>!source.ended).length);
   }
-  assert.ok(e.music().length>30);assert.ok(peakMusic<=12);assert.ok(peakEffects<=5);
+  assert.equal(e.music().length,1);assert.equal(peakMusic,1);assert.ok(peakEffects<=5);
+  assert.equal(e.music()[0].buffer.name,'battle');assert.equal(e.music()[0].loop,true);
   const before=e.music().length;e.context.currentTime+=60;e.advance(.05);
-  assert.ok(e.music().length-before<=6,'a long stalled frame schedules at most one current music step');
+  assert.equal(e.music().length,before,'a stalled frame never restarts a loop');
   e.audio.destroy();assert.equal(e.context.nodes.filter(node=>!node.disconnected).length,0);
 });
 
@@ -156,4 +158,83 @@ test('volume settings are clamped, copied and persisted independently of the gam
   assert.deepEqual(JSON.parse(e.data.get(AUDIO_STORAGE_KEY)),{music:.22,effects:.73,muted:true});
   e.audio.setSettings({music:NaN,effects:Infinity,unknown:99});assert.equal(e.audio.getSettings().music,.22);assert.equal(e.audio.getSettings().effects,.73);
   e.audio.setSettings({muted:false});await e.audio.unlock();assert.equal(e.factories(),1);e.audio.destroy();
+});
+
+test('title and flight share one theme, with an independent quiet default and a single victory cue',async()=>{
+  const loaded=[];
+  const e=environment({effects:0},async (_context,name)=>{
+    loaded.push(name);return {name,duration:name==='victory'?8:96};
+  });
+  assert.equal(e.audio.getSettings().music,.18);
+  assert.deepEqual(loaded,[]);
+  await e.audio.unlock();await flushMusic();
+  const names=()=>e.music().map(source=>source.buffer.name);
+  assert.deepEqual(names(),['departure']);
+  e.audio.setScene('port');await flushMusic();
+  e.audio.setScene('port');await e.audio.unlock();await flushMusic();
+  assert.deepEqual(names(),['departure','port']);
+  assert.ok(e.music()[0].stopsAt>e.context.currentTime);
+  e.advance(.6);assert.ok(e.music()[0].disconnected);
+  e.audio.setScene('battle');await flushMusic();
+  assert.deepEqual(loaded,['departure','port','battle','victory']);
+  e.audio.setPaused(true);assert.ok(e.context.gains[1].gain.value<.18);
+  e.audio.setPaused(false);
+  e.audio.setScene('ambient');
+  assert.equal(e.audio.play('victory'),true);
+  assert.equal(e.audio.play('victory'),false);
+  await flushMusic();
+  assert.deepEqual(names(),['departure','port','battle','victory']);
+  assert.equal(e.music().at(-1).loop,false);
+  e.advance(7);assert.equal(e.music().length,4);
+  e.advance(1.1);await flushMusic();
+  assert.deepEqual(names(),['departure','port','battle','victory','departure']);
+  assert.deepEqual(loaded,names(),'no extra load between battle and victory');
+  assert.equal(e.effects().length,0);
+  e.audio.destroy();
+});
+
+test('late track decodes cannot replace newer scenes or restart music after mute or destruction',async()=>{
+  const requests=[];
+  const e=environment({},(_context,name,signal)=>new Promise(resolve=>requests.push({name,signal,finish:()=>resolve({name})})));
+  await e.audio.unlock();await flushMusic();
+  e.audio.setScene('port');await flushMusic();
+  assert.ok(requests[0].signal.aborted);
+  requests[1].finish();requests[0].finish();await flushMusic();
+  assert.deepEqual(e.music().map(s=>s.buffer.name),['port']);
+  e.audio.setScene('ambient');await flushMusic();
+  e.audio.setSettings({music:0});
+  requests[2].finish();await flushMusic();e.advance(.6);
+  assert.equal(e.audio.play('victory'),false);
+  assert.equal(e.music().length,1);
+  assert.ok(e.audio.play('click'),'zero music does not silence effects');
+  e.audio.setSettings({music:.25});await flushMusic();
+  e.audio.destroy();requests[3].finish();await flushMusic();
+  assert.equal(e.music().length,1);
+});
+
+test('a hidden page suspends a loop in place, and changing scenes cancels the fanfare',async()=>{
+  const e=environment({music:.35});
+  await e.audio.unlock();await flushMusic();e.advance(.8);
+  e.audio.setHidden(true);e.advance(10);e.audio.setHidden(false);await flushMusic();
+  assert.equal(e.music().length,1);assert.equal(e.context.gains[1].gain.value,.35);
+  assert.ok(e.audio.play('victory'));await flushMusic();
+  e.audio.setScene('port');await flushMusic();e.advance(10);await flushMusic();
+  assert.deepEqual(e.music().map(s=>s.buffer.name),['departure','victory','port']);
+  e.audio.setSettings({muted:true});e.advance(1);
+  assert.ok(e.music().every(s=>s.disconnected));
+  e.audio.setSettings({muted:false});await flushMusic();
+  assert.equal(e.music().at(-1).buffer.name,'port');assert.equal(e.music().length,4);
+  e.audio.destroy();
+});
+
+test('missing victory audio returns to the scene without blocking normal effects',async()=>{
+  const e=environment({},async (_context,name)=>{
+    if(name==='victory')throw Error('missing');
+    return {name};
+  });
+  e.audio.setScene('battle');await e.audio.unlock();await flushMusic();
+  e.audio.setScene('port');e.audio.play('victory');await flushMusic();
+  assert.deepEqual(e.music().map(s=>s.buffer.name),['battle','port']);
+  assert.equal(e.audio.play('click'),true);
+  e.audio.destroy();
 });

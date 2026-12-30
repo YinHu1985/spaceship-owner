@@ -112,6 +112,25 @@ test('a second thumb fires each hotkey or ability once, with or without a compat
   assert.equal(browser.document.listenerCount(),0);
 });
 
+test('audio unlock follows the activating gesture for mouse, touch, pen and keyboard',()=>{
+  const browser=browserFixture(),target={closest:()=>null,matches:()=>false};
+  let unlocks=0;
+  const input=createInputController({...browser,getUI:()=>({screen:'menu'}),
+    battle:{isActive:()=>false},map:{isActive:()=>false},host:{trapFocus:()=>false},
+    audio:{unlock(){unlocks++;}}});
+  input.mount();
+  for(const pointerType of ['mouse','touch','pen']){
+    const before=unlocks;
+    browser.document.emit('pointerdown',{pointerType,target});
+    assert.equal(unlocks,before+Number(pointerType==='mouse'));
+    browser.document.emit('pointerup',{pointerType,target});
+    assert.equal(unlocks,before+1);
+  }
+  browser.document.emit('keydown',{key:'Enter',target});
+  assert.equal(unlocks,4);
+  input.destroy();
+});
+
 function serviceFixture(){
   const calls={audioDestroyed:0,filesDestroyed:0,sounds:[],scenes:[],exports:[],saves:0};
   return {
@@ -220,6 +239,39 @@ test('application composition is inert before mount, mounts once, and routes men
   assert.equal(browser.roots['title-root'].inert,false);
   assert.match(browser.roots['title-root'].innerHTML,/data-action="start-new-game"/,'closing settings returns to the configured title screen');
   assert.deepEqual(services.calls.sounds,['click','click','click'],'each click is handled exactly once');
+  app.destroy();
+});
+
+test('music follows docking through tool windows, settings, the title and restored voyages',async()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click}=browser;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const scene=()=>services.calls.scenes.at(-1);
+  app.mount();
+  assert.equal(scene(),'ambient');
+  click('new-game');
+  assert.equal(scene(),'ambient');
+  click('main-menu');click('continue-game');
+  assert.equal(scene(),'port');
+  click('nav',{page:'map'});
+  assert.equal(scene(),'port','previewing the chart does not undock');
+  click('service-return');click('visit-facility',{facility:'arena'});
+  click('settings');click('close-modal');
+  assert.equal(scene(),'port');
+  // This fixture has no canvas. A failed launch should return to lobby music.
+  click('arena-select',{opponent:'prism'});click('arena-start',{opponent:'prism'});
+  assert.deepEqual(services.calls.scenes.slice(-2),['battle','port']);
+  click('nav',{page:'commercial'});click('depart-port');
+  assert.equal(scene(),'ambient','station orbit uses the flight theme');
+  click('main-menu');click('continue-game');
+  assert.equal(scene(),'ambient');
+  click('nav',{page:'commercial'});
+  assert.equal(scene(),'port');
+  click('main-menu');
+  assert.equal(scene(),'ambient');
+  services.files.readSave=async()=>createGame(43);
+  browser.document.emit('change',{target:{id:'menu-save-import',dataset:{},files:[{}]}});
+  await Promise.resolve();
+  assert.equal(scene(),'port','loading a docked save restores the port theme');
   app.destroy();
 });
 
