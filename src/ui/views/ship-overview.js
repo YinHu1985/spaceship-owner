@@ -1,4 +1,5 @@
 import { effectiveReduction } from '../../combat-damage.js';
+import { shieldRecovery } from '../../combat-power.js';
 import { inspectShip } from './hull-inspection.js';
 import { HULL_TYPES, normalizeHullType } from '../../hull-types.js';
 import { icon, shipArt } from '../../art.js';
@@ -95,6 +96,7 @@ function renderPower(stats) {
 
 export function renderStatsPanel({state,stats}) {
   const defenses=[['shield','总护盾'],['armor','总装甲'],['antiAir','拦截威力']];
+  const field=shieldRecovery(stats),arena=shieldRecovery(stats,true);
   const reduction=shielded=>['beam','kinetic'].map(type=>precise(effectiveReduction(stats,type,shielded))).join(' / ');
   const weaponRows=stats.weapons.map(w=>{
     const item=state.items.find(i=>i.id===w.id)||{type:w.type};
@@ -114,7 +116,9 @@ export function renderStatsPanel({state,stats}) {
     <dl class="ship-systems">
       ${stats.shield?'<div><dt>有盾减伤 · 光束 / 实弹</dt><dd>'+reduction(true)+'</dd></div>':''}
       <div><dt>无盾减伤 · 光束 / 实弹</dt><dd>${reduction(false)}</dd></div>
-      ${stats.shield?'<div><dt>回盾延迟 / 每秒恢复</dt><dd>'+precise(3.6-stats.shieldDelayCut)+'s / '+precise(2+stats.shield*.025+stats.shieldRegen)+'</dd></div>':''}
+      ${stats.shield?`
+        <div><dt>野外持续回盾</dt><dd>${precise(field.rate)} / 秒</dd></div>
+        <div><dt>竞技场回盾</dt><dd>受击 ${precise(arena.delay)} 秒后 · ${precise(arena.rate)} / 秒</dd></div>`:''}
       ${stats.collisionReduction?'<div><dt>碰撞减伤</dt><dd>'+pct(stats.collisionReduction)+'%</dd></div>':''}
       ${defenseRows.length?`
         <div><dt>近防总射速</dt><dd>${statValue('antiAir',stats.antiAir)}</dd></div>

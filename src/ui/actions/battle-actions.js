@@ -14,6 +14,8 @@ export function createBattleActions({getUI,battle,dialogs}) {
     'module-mode': button => battle.changeModuleMode(button.dataset.moduleId,button.dataset.mode),
     'bind-weapon': button => battle.changeWeaponBinding(button.dataset.slot,button.dataset.moduleId),
     'activate-ability': () => battle.useAbility(),
+    'escort-ability': button => battle.useEscortAbility(Number(button.dataset.escortIndex)),
+    'escort-ability-mode': button => battle.setEscortAbilityMode(Number(button.dataset.escortIndex),button.dataset.mode),
     'hotkey-fire': button => battle.fireBoundWeapon(button.dataset.slot),
     'fire-weapon': button => battle.manualFire(button.dataset.moduleId),
     'flight-mode'(button) {
@@ -31,6 +33,7 @@ export function createBattleActions({getUI,battle,dialogs}) {
     },
     'toggle-auto': () => battle.toggleAutopilot(),
     'power-priority': button => battle.setPowerPriority(button.dataset.priority),
+    'manual-escort-policy': button => battle.setManualEscortPolicy(button.dataset.policy),
     'battle-speed': button => battle.setSpeed(Number(button.dataset.speed)),
     'battle-report': button => battle.openReport(button?.dataset.reportSource),
     'battle-report-back': () => battle.closeReport(),

@@ -30,8 +30,10 @@ export function startCombat(canvas, { flightPad, ...options }) {
   const keys = new Set();
   let target = null, gesture = null, lastPlayer = null;
   const surfaces = flightPad ? [canvas, flightPad] : [canvas];
+  const escortCount = options.arena ? 0 : options.escorts?.length || 0;
+  const escortKeys = escortCount ? `按 ${escortCount > 1 ? '1 / 2' : '1'} 释放对应僚舰能力，` : '';
   canvas.setAttribute('tabindex', '0');
-  canvas.setAttribute('aria-label', '纵版射击战场。WASD 或方向键移动，也可在战场中拖动；武器按各自运行模式开火，空格释放舰型能力，Q / E / R / T 发射绑定武器；P 或 Escape 暂停。');
+  canvas.setAttribute('aria-label', `纵版射击战场。WASD 或方向键移动，也可在战场中拖动。空格释放舰型能力，${escortKeys}Q / E / R / T 发射绑定武器，P 或 Escape 暂停。`);
 
   function resize() {
     const bounds = canvas.getBoundingClientRect();
@@ -110,6 +112,11 @@ export function startCombat(canvas, { flightPad, ...options }) {
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'w', 'a', 's', 'd', 'escape', 'p'].includes(key)) event.preventDefault();
     if (key === ' ') {
       if(!event.repeat)simulation.activateAbility();
+      return;
+    }
+    if (!event.shiftKey && (key === '1' || key === '2') && Number(key) <= escortCount) {
+      event.preventDefault();
+      if (!event.repeat && !status.paused) simulation.activateEscortAbility(Number(key) - 1);
       return;
     }
     if ((key === 'p' || key === 'escape') && !event.repeat) { setPaused(!status.paused); return; }
@@ -204,6 +211,8 @@ export function startCombat(canvas, { flightPad, ...options }) {
     pause: () => setPaused(true), resume: () => setPaused(false),
     setAutopilot, setTestAutopilot: simulation.setTestAutopilot, setSpeed: simulation.setSpeed, setPowerPriority:simulation.setPowerPriority,
     updateLoadout: simulation.updateLoadout, manualFire: simulation.manualFire, activateAbility:simulation.activateAbility, snapshot: simulation.snapshot,
+    activateEscortAbility:simulation.activateEscortAbility, setEscortAbilityMode:simulation.setEscortAbilityMode,
+    setManualEscortPolicy:simulation.setManualEscortPolicy,
     setQuality(value) {
       if (!alive || simulation.status().done) return;
       renderer.setQuality(value); resize();

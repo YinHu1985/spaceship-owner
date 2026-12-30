@@ -78,6 +78,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         const model = ENEMY_MODELS[event.modelId];
         if(model.survival){set('星轨阵列舰 · 生存战','阵列自损 25 秒 · 机心亮点判定',1.5);break;}
         set(event.final ? '归零者 · 航道防卫中枢' : `侦测到${event.major ? '重型旗舰' : '精英舰船'} · ${event.spawned}/${event.count}`,
+          event.final?'沿绿色缺口移动 · 优先避开锁定航道':
           `${model.name} · ${model.role} · ${event.attackType === 'beam' ? '护盾强化' : event.attackType === 'kinetic' ? '装甲强化' : '防空强化'}`, 3.4);
         break;
       }
@@ -87,7 +88,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         break;
       case 'part-destroyed':
         set(PART_NAMES[event.kind]+'已破坏',event.tagged?'标记部件已损毁 · 可回收原料':event.kind==='relay'?'蓄力中断':'敌舰防护削弱',1.1);break;
-      case 'boss-overdrive': set('归零者 · 核心过载', '散热阶段追加侧翼弹幕', 2.8); break;
+      case 'boss-overdrive': set('归零者 · 核心过载', '缺口收窄 · 主炮结束后两翼补射', 2.8); break;
+      case 'station-charged': set('空间站阵列充能完毕', '弹幕威力提高 · 跟随缺口移动', 2.8); break;
       case 'courier-arrival': set('发现补给运输机', '击毁后回收装备或货物', 2.5); break;
       case 'cargo-dropped': set('补给舱已脱落', CATALOG[event.itemType]?.name || '待回收物品', 2); break;
       case 'cargo-recovered': set('已回收补给', CATALOG[event.itemType]?.name || '装备货物', 2.3); break;

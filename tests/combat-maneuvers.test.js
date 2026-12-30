@@ -40,6 +40,18 @@ test('patrol paths are finite, keep flyovers silent and visibly bank away on ret
   }
 });
 
+test('crossing formations give slow targets more exposure while skimmers keep their quick pass',()=>{
+  const plans=Array.from({length:6},(_,i)=>planCombatFormation({seed:42,wave:3+i,count:6,difficulty:10,width}));
+  for(const kind of ['cross','arc']){
+    const {slots}=plans.find(p=>p.kind===kind);
+    const skimmer=slots.find(f=>f.modelId==='skimmer');
+    const heavy=slots.find(f=>f.modelId==='lancer');
+    const passed=f=>sampleCombatManeuver(f,f.delay+7,{width,height}).done;
+    assert.equal(passed(skimmer),true);
+    assert.equal(passed(heavy),false);
+  }
+});
+
 test('live formations do not fire outside the screen or after withdrawal and departures are never kills',()=>{
   const battle=create(),history=new Map(),seen=new Set();
   let sawRetreat=false,sawCross=false,maxPatrol=0;

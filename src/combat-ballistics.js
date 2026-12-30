@@ -25,10 +25,10 @@ const visible = e=>!e.dead&&!(e.hp<=0||e.y+e.r<0||e.x+e.r<0||e.x-e.r>W||e.y-e.r>
 // Both beams stay parallel. Select the nearest real muzzle so a narrow
 // target isn't permanently centred in the gap between the two beams.
 function servoAim(w, muzzles, targets){
-  let aim=0, nearest=Infinity, decoy=false;
+  let aim=0, nearest=Infinity, decoy=false, focused=false;
   const barrels=w.beamSpacing?muzzles.length:1;
   for(const e of targets){
-    if(!visible(e)||decoy&&!e.projection)continue;
+    if(!visible(e)||decoy&&!e.projection||focused&&!e.focused&&!e.projection)continue;
     for(let i=0;i<barrels;i++){
       const m=muzzles[i], dx=e.x-m.x, dy=m.y-e.y;
       if(dy<=0)continue;
@@ -36,10 +36,11 @@ function servoAim(w, muzzles, targets){
       if(Math.abs(angle)>w.servoAngle+1e-9)continue;
       const distance=Math.hypot(dx,dy);
       if(distance>w.range+radius(e)+(w.triggerRadius||w.width/2||4))continue;
-      if(distance>=nearest&&(decoy||!e.projection))continue;
+      if(distance>=nearest&&(decoy||!e.projection)&&(focused||!e.focused))continue;
       aim=angle;
       nearest=distance;
       decoy=!!e.projection;
+      focused=!!e.focused;
     }
   }
   return aim;

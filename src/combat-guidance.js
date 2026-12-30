@@ -117,6 +117,7 @@ export function selectMissileTarget(missile, enemies, projectiles, width, height
   const heading = Math.atan2(missile.vx, -missile.vy);
   for (const enemy of enemies) {
     if (!missileTargetAvailable(enemy, width, height) || !aheadOfMissile(missile, enemy)) continue;
+    if (enemy.focused && Math.hypot(enemy.x - missile.x, enemy.y - missile.y) <= (missile.range ?? Infinity) + enemy.r) return enemy;
     const dx = enemy.x - missile.x, dy = enemy.y - missile.y;
     const angle = Math.abs(heading - Math.atan2(dx, -dy));
     const reserved = reservations.get(enemy.id);

@@ -29,7 +29,7 @@ export const AFFIXES = {
   crossGuard:plus('交叉减伤',2,'crossGuard'), output:plus('回能',.65,'regen','/秒'),
   supply:points('光束增伤',.08,'beamSupply'), shieldRate:plus('回盾',1.8,'shieldRegen','/秒'),
   storage:plus('储能',15,'energy'), loop:points('相邻储能回能增幅',.18,'loop'),
-  delay:plus('回盾提前',.45,'shieldDelayCut','秒'), reach:plus('拦截半径',36,'interceptRange'),
+  delay:plus('快速回盾',.45,'shieldDelayCut'), reach:plus('拦截半径',36,'interceptRange'),
   mount:points('实弹增伤',.08,'mount'), impact:points('碰撞减伤',.08,'collisionReduction'),
   thrust:profile('推进性能',.32,'speed'), driveTap:plus('邻接动力',.35,'driveTap'),
   escape:points('逃离概率',.05,'escapeBonus'), repair:plus('战后修复',8,'repair'),
@@ -68,6 +68,7 @@ export function affixLabel(d,key,part) {
   const {label,mode,unit,limit}=affixRule(d,key);
   const value=limit*part,percent=mode==='scale'||unit==='pct';
   const amount=Number((Math.abs(value)*(percent?100:1)).toFixed(4));
+  if(key==='delay')return label+'（野外回盾 +'+amount+'/秒，竞技场提前 '+amount+' 秒）';
   return label+' '+(value>=0?'+':'−')+amount+(percent?'%':unit);
 }
 

@@ -33,13 +33,17 @@ function approach(from, to, distance) {
   const scale = Math.min(1, distance / (length(dx, dy) || 1));
   return { x: from.x + dx * scale, y: from.y + dy * scale };
 }
-function selectTarget(level, player, enemies, stats, width, height, station) {
+function targetPoint(target) {
+  return target ? { x: target.x, y: target.y, ...(target.id != null ? { id: target.id } : {}) } : null;
+}
+function selectTarget(level, player, enemies, stats, width, height, station, focusId) {
   let target = null, best = Infinity;
-  const candidates=level>=2?enemies.flatMap(e=>e.parts?[...e.parts,e]:[e]):enemies;
+  const candidates=level>=2 || focusId<0 ? enemies.flatMap(e=>e.parts?[...e.parts,e]:[e]) : enemies;
   for (const enemy of candidates) {
     if (enemy.dead || enemy.hp <= 0 || enemy.y < 0 || enemy.y > height || enemy.x < 0 || enemy.x > width) continue;
     // A rival that crossed behind us is still in the duel. Back up to face it again.
     if (enemy.modelId !== 'rival' && enemy.y > player.y + 35) continue;
+    if (focusId != null && enemy.id === focusId) return enemy;
     let score = Math.abs(enemy.x - player.x) * .75 + Math.abs(enemy.y - player.y) * .055 - (enemy.boss ? 28 : 0);
     if(station)score+=Math.abs(enemy.x-station.x)*.54;
     if(enemy.modelId==='rock')score+=180;
@@ -203,17 +207,17 @@ function assistance(player, target, bullets, enemies, speed, width, height, test
     dy += ry / Math.max(1, distance) * 100;
   }
   const goal = within(approach(player, { x: player.x + dx, y: player.y + dy }, speed * .36), width, height);
-  return { ...goal, evading, decision: evading ? '辅助驾驶 · 局部避弹' : target ? '辅助驾驶 · 对齐目标' : '辅助驾驶 · 保持巡航', target: target ? { x: target.x, y: target.y } : null, path: [goal] };
+  return { ...goal, evading, decision: evading ? '辅助驾驶 · 局部避弹' : target ? '辅助驾驶 · 对齐目标' : '辅助驾驶 · 保持巡航', target: targetPoint(target), path: [goal] };
 }
 
 /** Selects a bounded movement goal from current observations. No input is mutated. */
-export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, missileHitRadius = 12, width = COMBAT_WIDTH, height = COMBAT_HEIGHT, station = null, previous = null, testAutopilot = false } = {}) {
+export function planAutopilot({ level = 0, player, enemies = [], bullets = [], pickups = [], hazards = [], stats = {}, speed = 260, missileHitRadius = 12, width = COMBAT_WIDTH, height = COMBAT_HEIGHT, station = null, tactic = 'free', focusId, previous = null, testAutopilot = false } = {}) {
   testAutopilot = testAutopilot === true;
   level = clamp(Math.floor(level || 0), 0, 3);
   speed = Math.max(1, Number(speed) || 260);
   if (!player) throw new TypeError('Autopilot requires the current player position');
   if (!level) return { x: player.x, y: player.y, decision: '手动驾驶', target: null, path: [] };
-  const target = selectTarget(level, player, enemies, stats, width, height, station);
+  const target = selectTarget(level, player, enemies, stats, width, height, station, focusId);
   // A locked beam lane is a visible warning, not knowledge of future spawns.
   // Every pilot can leave it; modules retain their richer bullet planning.
   const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>=h.y-25&&Math.abs(player.x-h.x)<beamClearance(h));
@@ -221,12 +225,18 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     const left=lane.x-lane.width/2-48,right=lane.x+lane.width/2+48;
     const x=left<35?right:right>width-35?left:Math.abs(player.x-left)<=Math.abs(player.x-right)?left:right;
     const goal=within({x,y:player.y},width,height);
-    return {...goal,decision:'规避已锁定的轴炮航道',target:target?{x:target.x,y:target.y}:null,path:[goal]};
+    return {...goal,decision:'规避已锁定的轴炮航道',target:targetPoint(target),path:[goal]};
   }
 
-  const aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width, station);
+  let aimX = station && !target ? station.x : attackLine(player, target, stats.weapons || [], width, station);
   let cruiseY = station?.y ?? height * (level===1?.84:.82);
-  if(target)cruiseY=Math.min(cruiseY,target.y+attackDistance(stats.weapons||[],target));
+  if(target && tactic !== 'withdraw')cruiseY=Math.min(cruiseY,target.y+attackDistance(stats.weapons||[],target));
+  if (station && (tactic === 'hold' || tactic === 'guard')) {
+    const slack = tactic === 'guard' ? 0 : 36;
+    aimX = clamp(aimX, station.x - slack, station.x + slack);
+    cruiseY = Math.max(station.y - slack, cruiseY);
+  }
+  if (target && tactic === 'assault') cruiseY = Math.min(cruiseY, target.y + (target.r || 18) + 135);
   if(target?.modelId==='rival')cruiseY=Math.max(cruiseY,target.y+ARENA_APPROACH_GAP);
   if (level === 1) return assistance(player, target, bullets, enemies, speed, width, height, testAutopilot, aimX, cruiseY);
   const horizon = testAutopilot ? (level === 3 ? 1.2 : .65) : (level === 3 ? .42 : .28);
@@ -234,7 +244,7 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   const relevantEnemies = enemies.filter(e => !e.dead && !e.surface && e.y > player.y - speed * horizon - 150 && e.y < player.y + 140).slice(0, 24);
   let desired = within({ x: aimX, y: cruiseY }, width, height);
   let seekingPickup = null;
-  if (level === 3) {
+  if (level === 3 && tactic !== 'guard' && tactic !== 'hold' && tactic !== 'withdraw') {
     for (const pickup of pickups) {
       const useful = pickup.type === 'equipment' || (pickup.type === 'hull' ? player.hull < (stats.maxHull || 120) * .72 : player.energy < (stats.energy || 100) * .32);
       if (!useful || pickup.life <= 0 || pickup.y < 0 || pickup.y > height - 45) continue;
@@ -273,7 +283,8 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
     const edge = Math.max(0, 70 - end.x) * .9 + Math.max(0, end.x - width + 70) * .9 + Math.max(0, end.y - height + 95) * .7;
     const lengthCost = length(candidate.first.x - player.x, candidate.first.y - player.y) * .008;
     const continuity = previous ? Math.min(90, length(candidate.first.x - previous.x, candidate.first.y - previous.y)) * .012 : 0;
-    const score = risk + alignment + edge + lengthCost + continuity;
+    const priority = tactic === 'guard' ? 4 : tactic === 'hold' ? 2 : 1;
+    const score = risk + alignment * priority + edge + lengthCost + continuity;
     if (score < bestScore) { bestScore = score; best = { ...candidate, risk, route }; }
   }
   const baseline = routeFor(player, player, null, speed, horizon);
@@ -282,5 +293,5 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   const decision = level === 3
     ? evading ? '预测规划 · 绕开危险弹道' : seekingPickup ? '预测规划 · 安全回收补给' : target ? '预测规划 · 选择有效火力目标' : '预测规划 · 巡航扫描'
     : evading ? '战术规避 · 预判来袭弹道' : target ? '战术规避 · 保持攻击航线' : '战术规避 · 保持安全航线';
-  return { ...best.first, evading, decision, target: target ? { x: target.x, y: target.y } : null, path: best.route.slice(1).filter((point, i, points) => !i || point.x !== points[i - 1].x || point.y !== points[i - 1].y).map(({ x, y }) => ({ x, y })) };
+  return { ...best.first, evading, decision, target: targetPoint(target), path: best.route.slice(1).filter((point, i, points) => !i || point.x !== points[i - 1].x || point.y !== points[i - 1].y).map(({ x, y }) => ({ x, y })) };
 }

@@ -10,7 +10,7 @@ export function createInputController({getUI,document,window,inventory,battle,ma
   function touchFire(event){
     if(!battle.isActive()||getUI().modal||getUI().screen!=='game')return;
     const action=event.target.closest('[data-action]');
-    if(!action||!['activate-ability','hotkey-fire'].includes(action.dataset.action))return;
+    if(!action||!['activate-ability','escort-ability','escort-ability-mode','hotkey-fire'].includes(action.dataset.action))return;
     if(event.pointerType!=='touch'){touchShots.delete(action);return;}
     event.preventDefault();
     touchShots.add(action);

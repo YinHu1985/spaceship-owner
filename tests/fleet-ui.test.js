@@ -144,9 +144,14 @@ test('duplicate models retain their own formation seats, equipment and repair co
   const before=structuredClone(state),first=page(state,{shipId:a});
   assert.ok(control(first,'fleet-repair').includes('data-ship-id="'+a+'"'));
   assert.match(first,/撤下僚舰/);
-  const formation=first.match(/<div class="fleet-formation"[\s\S]*?<\/div>/)[0];
-  assert.deepEqual([...formation.matchAll(/data-ship-id="([^"]+)"/g)].map(m=>m[1]),[state.ship.id,b,a]);
+  const placements=[...first.matchAll(/data-cell="(\d)" data-member="(\d)" data-ship-id="([^"]+)"/g)];
+  assert.deepEqual(placements.map(([,cell,member,id])=>[cell,member,id]),[
+    ['3','1',b],['5','2',a],['7','0',state.ship.id],
+  ]);
+  assert.match(first,/data-member="2"[^>]*aria-pressed="true"/);
   const third=page(state,{shipId:c});
+  assert.equal((third.match(/data-action="formation-cell"[^>]* disabled/g)||[]).length,6);
+  assert.doesNotMatch(third,/data-action="formation-(tactic|mode)"/);
   assert.match(control(third,'fleet-escort'),/disabled/);
   assert.doesNotMatch(control(third,'fleet-pilot'),/disabled/);
   assert.match(third,/护航位已满/);
@@ -169,11 +174,16 @@ test('fleet cargo remains in the same cells when a ship with a different silhoue
   assert.deepEqual(getCargoItems(state),cargo);
 });
 
-test('the fleet page defaults to the flagship, shows vacant slots and keeps the yard return contextual',()=>{
+test('the fleet page shows a live formation with the flagship selected and keeps the yard return contextual',()=>{
   const state=funded('arsenal');
   const first=page(state);
   assert.match(first,/<h1>出战编队<\/h1>/);
-  assert.equal((first.match(/class="fleet-slot vacant"/g)||[]).length,2);
+  assert.equal((first.match(/data-action="formation-cell"/g)||[]).length,9);
+  assert.equal((first.match(/data-member="/g)||[]).length,1);
+  assert.match(first,/data-cell="7" data-member="0"[^>]*aria-pressed="true"/);
+  assert.equal((first.match(/data-action="formation-tactic"/g)||[]).length,6);
+  assert.equal((first.match(/data-action="formation-policy"/g)||[]).length,3);
+  assert.doesNotMatch(first,/data-action="(fleet-tactics|formation-save|formation-mode)"/);
   assert.match(first,/出战 <b>1 \/ 3<\/b>待命 <b>0<\/b>/);
   assert.match(control(first,'context-help'),/data-topic="hulls"/);
   assert.doesNotMatch(first,/fleet-modal|data-action="visit-facility"|data-action="fleet-pilot"|data-action="fleet-escort"/);
@@ -185,6 +195,28 @@ test('the fleet page defaults to the flagship, shows vacant slots and keeps the 
   for(const action of ['fleet-outfit','fleet-upgrades']) {
     assert.ok(control(stale,action).includes('data-ship-id="'+state.ship.id+'"'));
   }
+});
+
+test('the grid and orders follow the roster selection, including a reserve awaiting deployment',()=>{
+  const state=funded();
+  const guard=buyShip(state,'guardian').shipId,waiting=buyShip(state,'carrier').shipId;
+  toggleEscort(state,guard);
+  state.fleet.orders={
+    [guard]:{cell:1,tactic:'guard',abilityMode:'manual'},
+    [state.ship.id]:{cell:6,tactic:'focus',abilityMode:'auto'},
+  };
+  state.fleet.manualEscortPolicy='independent';
+  const before=structuredClone(state),active=page(state,{shipId:guard});
+  assert.match(active,/data-cell="1" data-member="1"[^>]*aria-pressed="true"/);
+  assert.match(active,/data-mode="manual" aria-pressed="true"/);
+  assert.match(active,/data-tactic="guard" aria-pressed="true"/);
+  assert.match(active,/data-policy="independent" aria-pressed="true"/);
+  assert.match(active,/自动 · 僚舰 1 掩护 <strong>旗舰<\/strong>/);
+  assert.match(active,/手操 · 僚舰 1 不执行掩护/);
+  const reserve=page(state,{shipId:waiting});
+  assert.match(reserve,/点选上方空格/);
+  assert.doesNotMatch(reserve,/data-action="formation-cell"[^>]* disabled|data-action="formation-(tactic|mode)"/);
+  assert.deepEqual(state,before);
 });
 
 test('formation order leads the roster and every ship can open its own outfit and upgrades',()=>{
@@ -212,6 +244,7 @@ test('formation order leads the roster and every ship can open its own outfit an
   const offers=page(state,{shipId:standby,fleetOffer:'assault'});
   assert.ok(offers.includes('data-action="fleet" data-ship-id="'+standby+'" aria-pressed="false"'));
   assert.match(control(offers,'fleet-buy'),/data-hull-type="assault"/);
+  assert.doesNotMatch(offers,/data-action="formation-/);
   assert.doesNotMatch(offers,/data-action="fleet-(outfit|pilot|upgrades)"/);
   assert.deepEqual(state,before);
 });

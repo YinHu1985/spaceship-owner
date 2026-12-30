@@ -11,6 +11,7 @@ import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { hasPendingLoot, good, bad, log } from './state-events.js';
 import { isDocked } from './location-access.js';
 import { MAX_ESCORTS, partSources } from './fleet-rules.js';
+import { getBattleFormation } from './fleet-formation.js';
 import { rng } from './random.js';
 export { MAX_ESCORTS } from './fleet-rules.js';
 
@@ -119,6 +120,18 @@ export function toggleEscort(state,id) {
   const message=reserve(state,id).ship.name+'号已'+(info.deployed?'撤出编队。':'加入护航。');
   log(state,message);
   return good(message,{deployed:!info.deployed});
+}
+
+/** A placement may enlist a reserve, never remove or displace a deployed ship. */
+export function deployEscortAt(state,id,cell) {
+  if(state.fleet.wingIds.includes(id))return bad('该舰已在编队中。');
+  if(!Number.isInteger(cell)||cell<0||cell>=9||getBattleFormation(state).some(o=>o.cell===cell))
+    return bad('请选择空的阵位。');
+  const result=toggleEscort(state,id);
+  if(!result.ok)return result;
+  const orders=state.fleet.orders??={};
+  orders[id]={tactic:'free',abilityMode:'auto',...orders[id],cell};
+  return result;
 }
 
 // Round each ship's bill before summing, just as for separate repairs.

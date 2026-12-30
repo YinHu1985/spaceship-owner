@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCombatSimulation } from '../src/combat-simulation.js';
+import { fleetPressure } from '../src/combat-fleet.js';
 import { startCombat } from '../src/combat.js';
 import { getEnemyRank } from '../src/enemy-types.js';
 import { getDifficultyInfo } from '../src/campaign.js';
@@ -62,23 +64,73 @@ test('final guardian appears early only at the final encounter and cannot be won
   advance(18);assert.equal(normal.snapshot().boss.modelId,'siege');assert.equal(normal.snapshot().boss.final,false);normal.destroy();
 }));
 
-test('EMP interrupts the guardian, half-hull overload adds bounded side fans only after its locked beam',()=>withBattleEnvironment(({canvas,advance,frame})=>{
-  const battle=startCombat(canvas,{stats:durable,hull:100000,encounter:finalEncounter});
-  advance(9);const boss=battle.snapshot().boss;
+test('final blockade, defenses and station rows are independent of the number of ships',()=>{
+  const samples=[0,2].map(size=>{
+    const escorts=Array.from({length:size},(_,i)=>({ship:{id:'test-'+i,hullType:'guardian'},stats:{...durable,hullType:'guardian'},hull:durable.maxHull}));
+    const sim=createCombatSimulation({stats:durable,hull:durable.maxHull,escorts,encounter:finalEncounter});
+    sim.step(9*60);
+    const {boss,enemyActivity,escorts:wing}=sim.snapshot();
+    assert.equal(wing.length,size);
+    assert.ok(boss.maxHull>18000&&boss.maxShield>2200);
+    sim.step(2*60+27);
+    const rows=sim.frame().bullets.filter(b=>b.pattern==='station'&&b.y<520);
+    assert.ok(rows.some(b=>b.type==='beam'&&b.damage>15));
+    assert.ok(rows.some(b=>b.light&&b.damage<10));
+    const top=rows.filter(b=>b.y===rows.at(-1).y);
+    assert.ok(top.length>=30&&top.some((b,i)=>i&&b.x-top[i-1].x>=130));
+    sim.destroy();
+    return {patrols:enemyActivity.spawned,waves:enemyActivity.waves,boss,rows};
+  });
+  assert.deepEqual(samples[0],samples[1]);
+});
+
+test('a prolonged siege powers up the station but still leaves a visible opening',()=>{
+  const events=[];
+  const sim=createCombatSimulation({stats:durable,hull:durable.maxHull,encounter:finalEncounter,onEvent:e=>{
+    if(e.name==='station-charged')events.push(e);
+  }});
+  sim.step(62*60);
+  assert.equal(events.length,0);
+  sim.step(5*60);
+  const frame=sim.frame(),boss=frame.enemies.find(e=>e.final);
+  assert.equal(events.length,1);
+  assert.ok(boss.gateX>0&&boss.gateWidth>=90);
+  const rows=frame.bullets.filter(b=>b.pattern==='station');
+  assert.ok(rows.length>20&&rows.every(b=>!b.light&&b.damage>20));
+  sim.destroy();
+});
+
+test('EMP interrupts the guardian and the six-shot side fan waits for the locked beam to finish',()=>{
+  const battle=createCombatSimulation({stats:durable,hull:durable.maxHull,encounter:finalEncounter});
+  battle.step(9*60);
+  const boss=battle.snapshot().boss;
   const damage=boss.shield+boss.shieldReduction+boss.maxHull*.55;
-  battle.updateLoadout({...durable,weapons:[{...blast,damage}]});assert.equal(battle.manualFire(blast.id).ok,true);
-  assert.equal(battle.snapshot().boss.attackPhase,'cooling');assert.equal(battle.snapshot().projectiles.hostile,0);
-  frame();assert.equal(battle.snapshot().boss.combatPhase,2);
-  let sawLocked=false,sawFiring=false,sawFan=false,lockedX=null,maxHostile=0;
+  battle.updateLoadout({...durable,weapons:[{...blast,damage}]});
+  assert.equal(battle.manualFire(blast.id).ok,true);
+  assert.equal(battle.snapshot().boss.attackPhase,'cooling');
+  assert.equal(battle.snapshot().projectiles.hostile,0);
+  let sawLocked=false,sawFiring=false,sawRow=false,sawFan=false,lockedX=null;
   for(let i=0;i<15*60;i++){
-    frame();const s=battle.snapshot();maxHostile=Math.max(maxHostile,s.projectiles.hostile);
-    if(!sawFan&&s.boss.attackPhase==='locked'){sawLocked=true;lockedX=s.hazards[0].x;assert.equal(s.projectiles.hostile,0);}
-    if(!sawFan&&s.boss.attackPhase==='firing'){sawFiring=true;assert.equal(s.hazards[0].x,lockedX);assert.equal(s.projectiles.hostile,0);}
-    if(sawFiring&&s.boss.attackPhase==='cooling'&&s.projectiles.hostile>0)sawFan=true;
+    battle.step();
+    const f=battle.frame(),e=f.enemies.find(e=>e.final);
+    assert.equal(e.combatPhase,2);
+    const incoming=f.bullets.filter(b=>b.weaponId?.startsWith('enemy-'+e.id+'-'));
+    const fans=incoming.filter(b=>b.pattern!=='station');
+    assert.ok(incoming.length<fleetPressure(0,false,1,true).hostileLimit);
+    if(e.suppressed)assert.equal(incoming.length,0);
+    if(incoming.some(b=>b.pattern==='station'))sawRow=true;
+    if(e.attackPhase==='locked'){sawLocked=true;lockedX=f.hazards[0].x;}
+    if(e.attackPhase==='firing'){sawFiring=true;assert.equal(f.hazards[0].x,lockedX);}
+    if(fans.length){
+      assert.ok(sawFiring);
+      assert.equal(e.attackPhase,'cooling');
+      assert.equal(fans.length,6);
+      sawFan=true;break;
+    }
   }
-  assert.ok(sawLocked&&sawFiring&&sawFan);assert.ok(maxHostile<=12,'six-shot battery waves remain bounded, even across two cooling phases');
+  assert.ok(sawLocked&&sawFiring&&sawRow&&sawFan);
   battle.destroy();
-}));
+});
 
 function finalReplay(multiplier,fps){return withBattleEnvironment(({canvas,frame})=>{
   let result;const events=[];

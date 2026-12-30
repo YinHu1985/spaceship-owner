@@ -61,7 +61,8 @@ test('regional difficulty widens patrol salvos while preserving the single heavy
   const samples=[1,5,10].map(d=>pressureSample(d));
   assert.deepEqual(samples.map(s=>s.firstVolleys.gunship),[2,3,4]);
   assert.deepEqual(samples.map(s=>s.firstVolleys.bomber),[2,3,4]);
-  assert.deepEqual(samples.map(s=>s.firstVolleys.suppressor),[3,5,7]);
+  assert.deepEqual(samples.map(s=>s.firstVolleys.suppressor),[5,7,11]);
+  assert.deepEqual(samples.map(s=>s.firstVolleys.skimmer),[1,3,3]);
   assert.deepEqual(samples.map(s=>s.firstVolleys.lancer),[1,1,1]);
 });
 

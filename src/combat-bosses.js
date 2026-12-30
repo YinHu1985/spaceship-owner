@@ -32,17 +32,52 @@ function moveScythe(e,homeX) {
 
 export function moveBoss(e,elapsed) {
   const [rate,span]=motion[e.modelId];
-  const homeX=W/2+Math.sin(e.age*rate+e.phase)*span;
+  const homeX=W/2+Math.sin(e.age*rate+e.phase)*span*.7;
   e.suppressed=elapsed<(e.stunnedUntil||0);
   if(e.modelId==='scythe')moveScythe(e,homeX);
   else if(e.hullType!=='spinal'||!e.attackPhase){ e.x=homeX;e.y+=(145-e.y)*STEP*1.7; }
   updatePartPositions(e);
 }
 
+// The station projects alternating rows across the approach. The opening
+// sweeps continuously, never teleports to the pilot. Each row consumes a
+// real barrel's shot. Reserve the core for the warned axial beam.
+export function fireStationRow(e,fit,bullet,scale,elapsed) {
+  const hot=e.combatPhase===2;
+  e.gateWidth=hot?94:130;
+  e.gateX=e.suppressed?null:W/2+Math.sin(e.shotAt*.92+e.phase)*165;
+  if(e.suppressed||e.age<e.shotAt)return;
+  e.shotAt=e.age+(hot?.33:.39);
+  const pulse=e.salvo++;
+  // Preserve both flak cooldowns for the simultaneous post-beam salvo.
+  if(hot&&e.attackPhase==='firing'&&e.phaseUntil-elapsed<.7)return;
+  const beam=pulse%3===1;
+  let gun=beam?fit.main:fit.guns[pulse%3===0?1:2];
+  if(beam&&(e.attackPhase==='locked'||e.attackPhase==='firing')){
+    const relay=activeParts(e,'relay')[0];
+    if(!relay)return;
+    gun=fit.getGun(relay);
+  }
+  if(!fit.discharge(gun))return;
+  // The second flak battery starts with suppressive fire, then switches
+  // to regular shells in a prolonged fight. The safe route never closes.
+  const light=pulse%3===2&&!e.chargedArray;
+  const power=e.chargedArray?7.45:beam?6.15:light?3:5.65;
+  const damage=hostilePower(gun,power*scale);
+  for(let x=5+pulse%2*11;x<W;x+=22){
+    if(Math.abs(x-e.gateX)<e.gateWidth/2)continue;
+    if(bullet({pattern:'station',light,x,y:42,vx:0,vy:545,r:4,life:2,type:gun.attackType,
+      friendly:false,damage,weaponId:gun.id}))e.shots++;
+  }
+}
+
 // Commanders have a scripted trigger discipline but their active barrels,
 // projectile patterns, linked power and available energy come from the bay.
 export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bullet,enemyBullet,launch,queueMissile,elapsed}) {
   const extra=difficulty>=6?1:0;
+  // At long range, ~0.03 radians leaves about one hull-width between
+  // pellets. Sweep a sector with light fire, not a wall of heavy rounds.
+  const screen=difficulty>=9?10:difficulty>=6?5:0;
   const {main,getGun,discharge}=fit;
   let delay=1.5;
   e.salvo++;
@@ -60,21 +95,23 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
       const shields=activeParts(e,'shield').length;
       if(e.salvo%3===1&&shields){
         const gap=W/2+Math.sin(e.salvo*1.8)*190;
-        if(discharge(main))for(let x=18;x<W;x+=shields===2?36:56){
+        if(discharge(main))for(let x=18;x<W;x+=shields===2?27:44){
           if(Math.abs(x-gap)<(shields===2?72:115)) continue;
           if(bullet({x,y:e.y,vx:0,vy:193,r:5,type:main.attackType,weaponId:main.id,life:5,friendly:false,
-            damage:hostilePower(main,damage)*enemyScale}))e.shots++;
+            damage:hostilePower(main,damage*.22)*enemyScale}))e.shots++;
         }
-      }else fan(1+extra,.18,200+danger*8);
+      }else if(screen&&e.salvo%3===2)fan(2+screen,.032,330,.25);
+      else fan(2,.12,200+danger*8,.39);
+      if(screen&&e.salvo%3===0)delay=2.25;
       break;
     }
     case 'energy': {
       const guns=activeParts(e,'gun');
       e.overload=e.salvo%4===3;
-      if(e.salvo%3===0||!guns.length)fan(guns.length+extra,.19,185+danger*8);
+      if(e.salvo%3===0||!guns.length)fan(guns.length+screen,screen?.032:.13,screen?330:185+danger*8,.22);
       else for(const part of guns){
         const gun=getGun(part);
-        if(discharge(gun))enemyBullet(e,aim+Math.sign(part.dx)*.06,gun.attackType,hostilePower(gun,damage),215+danger*8,part.dx,gun.id);
+        if(discharge(gun))enemyBullet(e,aim+Math.sign(part.dx)*.06,gun.attackType,hostilePower(gun,damage*.4),215+danger*8,part.dx,gun.id);
       }
       delay=e.overload?1.15:1.65;break;
     }
@@ -84,7 +121,7 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
         for(const bay of bays){
           const gun=getGun(bay);
           if(discharge(gun))launch('dart',bay.x,bay.y,Math.sign(bay.dx)*(bay.dy>0?1:-1),
-            {weaponId:gun.id,type:gun.attackType,sortieDamage:hostilePower(gun,5+danger)});
+            {weaponId:gun.id,type:gun.attackType,sortieDamage:hostilePower(gun,(5+danger)*(screen?.3:.42))});
         }
       }else fan(bays.length?1+extra:0,.23,165+danger*5,.85);
       delay=2.1;break;
@@ -98,7 +135,11 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
         if(discharge(main))enemyBullet(e,aim,main.attackType,hostilePower(main,damage*(relays.length ? .52 : .34)),285+danger*5,0,main.id);
         for(const part of relays) {
           const gun=getGun(part);
-          if(discharge(gun))enemyBullet(e,aim+Math.sign(part.dx)*.065,gun.attackType,hostilePower(gun,damage*.55),285+danger*5,part.dx,gun.id);
+          if(!discharge(gun))continue;
+          const count=1+screen;
+          const center=aim+Math.sign(part.dx)*(screen?.14:.065);
+          for(let i=0;i<count;i++)enemyBullet(e,center+(i-screen/2)*.032,gun.attackType,
+            hostilePower(gun,damage*(screen?.24:.42)),285+danger*5,part.dx,gun.id);
         }
       }
       delay=2.5;break;
@@ -121,8 +162,8 @@ export function fireCommander(e,{fit,aim,damage,difficulty,danger,enemyScale,bul
       delay=2.3;break;
     }
     case 'assault':
-      if(discharge(main))for(const angle of volleyAngles(main,e.age)){
-        enemyBullet(e,angle,main.attackType,hostilePower(main,damage*.9),205+danger*5,0,main.id);
+      if(discharge(main))for(const angle of volleyAngles({...main,projectileCount:main.projectileCount+2*screen},e.age)){
+        enemyBullet(e,angle,main.attackType,hostilePower(main,damage*.24),screen?325:205+danger*5,0,main.id);
       }
       delay=.95;break;
   }

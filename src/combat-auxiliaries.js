@@ -43,7 +43,11 @@ export function moveAuxiliary(e,{player,enemies,enemyScale=1,danger,difficulty,e
     }
   }else if(e.modelId==='dart'){
     e.x=Math.max(24,Math.min(W-24,e.baseX+e.side*Math.sin(e.age*1.4)*125));
-    if(e.age>=e.shotAt&&e.y<player.y-40){enemyBullet(e,aimEnemy(e),e.type,e.sortieDamage??5+danger,200,0,e.weaponId);e.shotAt=Infinity;}
+    if(e.age>=e.shotAt&&e.y<player.y-40){
+      const aim=aimEnemy(e),width=difficulty>=9?3:difficulty>=6?1:0;
+      for(let i=-width;i<=width;i++)enemyBullet(e,aim+i*.045,e.type,e.sortieDamage??5+danger,width?290:200,0,e.weaponId);
+      e.shotAt=Infinity;
+    }
   }else if(e.modelId==='tender'||e.modelId==='aegis'){
     e.linkId=null;
     if(e.y<0)return;

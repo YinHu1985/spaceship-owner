@@ -31,7 +31,7 @@ export function sampleCombatManeuver(flight, age, { width, height, retreat = nul
   }
   const arrival = flight.maneuver === 'dive' ? 1.65 : 1.85;
   const p = clamp(t / arrival, 0, 1), y = flight.startY + (flight.holdY - flight.startY) * easeOut(p);
-  const drift = flight.maneuver === 'dive' ? dir * 32 * p : Math.sin(t * .7) * 12;
-  return result(flight.startX + drift, y, flight.maneuver === 'dive' ? dir * 32 / arrival : Math.cos(t * .7) * 8.4,
+  const drift = flight.maneuver === 'dive' ? dir * 20 * p : Math.sin(t * .7) * 7;
+  return result(flight.startX + drift, y, flight.maneuver === 'dive' ? dir * 20 / arrival : Math.cos(t * .7) * 4.9,
     Math.max(30, (flight.holdY - flight.startY) * 2 * (1 - p) / arrival), p < 1 ? 'approach' : 'attack', t >= arrival - .2, t >= flight.duration);
 }

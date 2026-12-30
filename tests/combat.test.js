@@ -67,6 +67,38 @@ test('modal input lock prevents P, Escape, canvas gestures and API resume from r
   battle.destroy();
 }));
 
+test('1 and 2 command only the matching escort without taking over the flagship or changing speed',()=>withBattleEnvironment(({canvas,fire})=>{
+  let blocked=false;
+  const escorts=['guardian','phase'].map(hullType=>({
+    ship:{id:'ship-'+hullType,hullType},hull:120,stats:{...starter,hullType,aiLevel:2},
+  }));
+  const battle=startCombat(canvas,{stats:{...starter,hullType:'energy',aiLevel:2},hull:120,escorts,
+    autopilot:true,simulationSpeed:4,isInputBlocked:()=>blocked});
+  const press=(key,options={})=>fire('window','keydown',{key,...options});
+  const active=()=>battle.snapshot().escorts.map(e=>e.ability.active);
+  assert.equal(battle.setEscortAbilityMode(1,'manual').ok,true);
+  assert.equal(battle.snapshot().escorts[1].abilityMode,'manual');
+  blocked=true;press('1');blocked=false;
+  battle.pause();press('1');
+  assert.equal(battle.setManualEscortPolicy('independent').ok,true);
+  assert.equal(battle.snapshot().manualEscortPolicy,'independent');
+  battle.resume();
+  for(const options of [{target:{tagName:'INPUT'}},{ctrlKey:true},{altKey:true},{isComposing:true},{repeat:true}])press('2',options);
+  assert.deepEqual(active(),[false,false]);
+  press('2');press('2',{repeat:true});
+  assert.deepEqual(active(),[false,true]);
+  assert.equal(battle.snapshot().escorts[1].ability.charges,1);
+  press('1');
+  assert.deepEqual(active(),[true,true]);
+  const snapshot=battle.snapshot();
+  assert.equal(snapshot.ability.active,false);
+  assert.equal(snapshot.autopilot,true);
+  assert.equal(snapshot.speedMultiplier,4);
+  assert.equal(snapshot.escorts[0].abilityMode,'auto');
+  assert.equal(battle.activateEscortAbility(0).ok,false,'respect cooldown');
+  battle.destroy();
+}));
+
 test('manual weapons fire once per accepted click without queues, automatic fire or AI takeover', () => withBattleEnvironment(({ canvas, frame }) => {
   const weapons = [
     { ...starter.weapons[0], mode: 'manual' },
@@ -486,6 +518,8 @@ test('multiple boss projectiles hitting in the same simulation tick all damage t
 
 test('live defense updates protect against the existing battlefield immediately and disabling them restores damage', () => withBattleEnvironment(({ canvas, frame, fire, bounds }) => {
   bounds.width = W; bounds.height = H;
+  // This oversized field shield can fully recharge between consecutive hits.
+  const shieldDamage = snapshot => snapshot.report.incoming.reduce((sum,row) => sum + row.shieldDamage, 0);
   const stats = { ...starter, weapons: [], maxHull: 100000, shield: 10000, armorReduction: 0, shieldReduction: 0, antiAirReduction: 0 };
   const battle = startCombat(canvas, { stats, hull: 100000, encounter: { seed: 42, danger: 1 } });
   fire('canvas', 'pointerdown', { pointerId: 1, clientX: W/2, clientY: 200 });
@@ -501,12 +535,12 @@ test('live defense updates protect against the existing battlefield immediately 
   battle.updateLoadout({ ...stats, armorReduction: 100, shieldReduction: 100, antiAirReduction: 100 });
   const protectedShip = followTo(1440);
   assert.ok(protectedShip.incomingHits > before.incomingHits);
-  assert.equal(protectedShip.shield, before.shield);
+  assert.equal(shieldDamage(protectedShip), shieldDamage(before));
   assert.equal(protectedShip.hull, before.hull);
   battle.updateLoadout(stats);
   const exposedShip = followTo(1560);
   assert.ok(exposedShip.incomingHits > protectedShip.incomingHits);
-  assert.ok(exposedShip.shield < protectedShip.shield);
+  assert.ok(shieldDamage(exposedShip) > shieldDamage(protectedShip));
   battle.destroy();
 }));
 

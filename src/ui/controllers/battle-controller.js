@@ -7,7 +7,7 @@ import { renderBattleBay } from '../../battle-bay.js';
 import { renderWeaponHotbar } from '../../weapon-controls.js';
 import { AI_NAMES, itemDisplayName } from '../../item-presentation.js';
 import { fmt, pct, precise, installed } from '../view-helpers.js';
-import { renderEscortStatus, renderPauseLabel } from '../views/battle.js';
+import { escortAbilityLabel, renderEscortMeters, renderEscortStatus, renderPauseLabel } from '../views/battle.js';
 import { renderBattleOutcome, renderRescueRequest, renderBossIntel } from '../views/battle-outcome.js';
 import { renderBattleReport } from '../views/battle-report.js';
 import { renderArenaResult, renderRivalIntel } from '../views/arena-result.js';
@@ -22,7 +22,7 @@ export function createBattleController({
   let combat = null, battleHud = null, combatStats = null, generation = 0;
   let lastResultMarkup = null;
   let match = null;
-  let escortMarkup = '';
+  let escortMeters = [];
   const combatShip = () => match?.player ?? getState();
 
   function describeReport(report, outcome) {
@@ -94,7 +94,7 @@ export function createBattleController({
       render();
       runtime=startCombat($('#combat-canvas'),{
       flightPad:$('#flight-pad'),
-      ...(match?{arena:match.arena}:{}),
+      ...(match?{arena:match.arena}:{formation:G.getBattleFormation(state),manualEscortPolicy:G.getManualEscortPolicy(state)}),
       escorts:match?[]:G.getBattleEscorts(state),
       stats:combatStats,hull:state.hull,encounter:state.encounter,autopilot:ui.autoPreferred,
       shipAppearance:state.ship,testAutopilot:flightSettings.getSettings().testAutopilot,simulationSpeed:ui.battleSpeed,
@@ -122,6 +122,38 @@ export function createBattleController({
     if(match)persist();
     return true;
   }
+  function updateEscorts({escorts=[],paused}) {
+    const panel=$('#battle-escorts');
+    if(!panel)return;
+    const meters=escorts.map(renderEscortMeters);
+    // Only a new roster replaces the controls. A press, focus or hover may
+    // span many HUD ticks at 4× speed.
+    if(panel.children?.length!==escorts.length||escorts.some((e,i)=>panel.children[i].dataset.escortId!==e.ship.id)){
+      panel.innerHTML=renderEscortStatus(escorts,meters);
+      escortMeters=meters;
+    }
+    panel.hidden=!escorts.length;
+    Array.from(panel.children||[]).forEach((row,i)=>{
+      const escort=escorts[i], {ability,disabled,abilityMode,canSetAbilityMode}=escort;
+      if(escortMeters[i]!==meters[i])row.querySelector('.escort-meters').innerHTML=meters[i];
+      const control=row.querySelector('.escort-ability');
+      const ready=!disabled&&!paused&&!!ability?.canUse;
+      control.disabled=!ready;
+      control.classList.toggle('engaged',!disabled&&!!ability?.active);
+      const label=escortAbilityLabel(escort,paused),status=control.querySelector('.escort-ability-state');
+      if(status.textContent!==label)status.textContent=label;
+      const mode=row.querySelector('.escort-mode'),auto=abilityMode!=='manual';
+      mode.disabled=disabled||!canSetAbilityMode;
+      const next=auto?'manual':'auto';
+      if(mode.dataset.mode!==next){
+        mode.dataset.mode=next;
+        mode.setAttribute('aria-pressed',String(auto));
+        mode.textContent=auto?'自动':'手动';
+        mode.dataset.hint=`本场切换为${auto?'手动':'自动'}释放能力，僚舰继续自动驾驶和开火。`;
+      }
+    });
+    escortMeters=meters;
+  }
   function updateHud(data){
    const state=getState(),ui=getUI();
     audio.setPaused(ui.screen==='game'&&!!data.paused);
@@ -133,19 +165,21 @@ export function createBattleController({
         control.innerHTML = renderPauseLabel(data.paused);
       }
     }
+    if(data.paused&&data.escorts?.length&&(!battleHud?.paused||battleHud.manualEscortPolicy!==data.manualEscortPolicy)){
+      const note=$('#manual-escort-note');
+      const available=data.escorts.some(escort=>escort.canSetAbilityMode);
+      document.querySelectorAll('[data-action="manual-escort-policy"]').forEach(button=>{
+        const selected=button.dataset.policy===data.manualEscortPolicy;
+        button.disabled=!available;
+        button.setAttribute('aria-pressed',String(selected));
+        if(selected&&note)note.textContent=button.dataset.hint;
+      });
+    }
     battleHud=data;if(!$('#hud-hull'))return;
     if(data.paused)document.querySelectorAll('[data-action="power-priority"]').forEach(button=>{
       button.setAttribute('aria-pressed',String(button.dataset.priority===(data.powerPriority||'balanced')));
     });
-    const escortPanel=$('#battle-escorts');
-    if(escortPanel){
-      const markup=renderEscortStatus(data.escorts);
-      // Do not repaint or lose the hover target on unchanged telemetry ticks.
-      if(markup!==escortMarkup||!!markup===escortPanel.hidden){
-        escortPanel.innerHTML=escortMarkup=markup;
-        escortPanel.hidden=!markup;
-      }
-    }
+    updateEscorts(data);
     const st=data.liveStats||combatStats||G.computeStats(state);
     for(const key of ['hull','shield','energy']){$(`#hud-${key}`).textContent=fmt(data[key]);$(`#bar-${key}`).style.width=`${Math.max(0,data[key]/(key==='hull'?st.maxHull:st[key]||1)*100)}%`;}
     $('#hud-kills').textContent=data.arena?data.arena.seconds+' 秒':data.kills;
@@ -163,7 +197,8 @@ export function createBattleController({
     const toggle=$('#auto-toggle');toggle.disabled=false;toggle.classList.toggle('primary',!!data.autopilot);toggle.classList.toggle('subtle',!data.autopilot);toggle.setAttribute('aria-pressed',String(!!data.autopilot));toggle.querySelector('span').textContent=data.autopilot?'自动驾驶中 · 手动接管':'开启自动驾驶';
     document.querySelectorAll('[data-action="battle-speed"]').forEach(button=>{button.disabled=!data.autopilot;button.setAttribute('aria-pressed',String(Number(button.dataset.speed)===(data.speedMultiplier||1)));});
     $('#ai-status').textContent=data.autopilot?`${data.testAutopilot?'测试驾驶 · ':''}${AI_NAMES[st.aiLevel]}`:'手动驾驶';
-    $('#ai-decision').textContent=data.autopilot?(data.aiDecision||'扫描并规划航迹'):'等待手动操纵';
+    const guardStatus=data.withdrawing?'前卫后撤避险':data.covering!=null?'掩护僚舰 '+data.covering:'';
+    $('#ai-decision').textContent=data.autopilot?[guardStatus,data.aiDecision||'扫描并规划航迹'].filter(Boolean).join(' · '):'等待手动操纵';
     $('#arena-mode').textContent=data.autopilot?`${data.testAutopilot?'测试驾驶':'AUTOPILOT'} / ${['','ASSIST','TACTICAL','PREDICTIVE'][st.aiLevel]}`:'MANUAL / PILOT CONTROL';
     $('#arena-mode').classList.toggle('test-pilot-active',!!data.autopilot&&!!data.testAutopilot);
     $('#arena-speed').textContent=`${data.speedMultiplier||1}× / ${data.paused?'PAUSED':'LIVE'}`;
@@ -202,6 +237,13 @@ export function createBattleController({
     const result=combat.activateAbility();
     if(!result.ok)notify(result.message,true);
     $('#combat-canvas')?.focus({preventScroll:true});
+    return result;
+  }
+  function commandEscort(command,...args) {
+    if(!combat||match||getUI().modal||getUI().screen!=='game')return;
+    const result=combat[command](...args);
+    if(!result.ok)notify(result.message,true);
+    if(!battleHud?.paused)$('#combat-canvas')?.focus({preventScroll:true});
     return result;
   }
   function updateWeaponHotbar(data){
@@ -360,6 +402,11 @@ export function createBattleController({
     openReport,
     closeReport(){if(!combat&&getUI().lastBattleReport&&lastResultMarkup)showModal(lastResultMarkup,'result-modal');else closeModal();},
     launch,challenge,selectOpponent,refreshArenaControls,updateHud,useAbility,manualFire,fireBoundWeapon,changeWeaponBinding,changeModuleMode,
+    useEscortAbility:index=>commandEscort('activateEscortAbility',index),
+    setEscortAbilityMode:(index,mode)=>commandEscort('setEscortAbilityMode',index,mode),
+    setManualEscortPolicy(value){
+      if(battleHud?.paused&&battleHud.escorts?.length)return commandEscort('setManualEscortPolicy',value);
+    },
     refreshBay:refreshBattleBay,toggleBay,
     selectModule(id){if(combat){getUI().battleSelected=id;refreshBattleBay();}},
     pause:()=>combat?.pause(),resume:()=>{if(!getUI().modal)combat?.resume();},

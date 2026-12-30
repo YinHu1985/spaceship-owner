@@ -264,6 +264,16 @@ export function drawMissile(ctx, b, quality, ink=1, stage) {
 /** A dark rim keeps incoming fire legible over decks and friendly effects. */
 export function drawHostileProjectile(ctx, b, color, quality, ink=1, stage) {
   if (b.type === 'missile') return drawMissile(ctx,b,quality,ink,stage);
+  // A gold diamond marks a charged round, including in low-detail mode.
+  // The inner projectile still shows the actual type and collision radius.
+  if(b.heavy){
+    const r=12*ink;
+    ctx.beginPath();
+    ctx.moveTo(b.x,b.y-r);ctx.lineTo(b.x+r,b.y);
+    ctx.lineTo(b.x,b.y+r);ctx.lineTo(b.x-r,b.y);ctx.closePath();
+    ctx.lineWidth=5*ink;ctx.strokeStyle='#320e24';ctx.stroke();
+    ctx.lineWidth=2.5*ink;ctx.strokeStyle='#ffef80';ctx.stroke();
+  }
   ctx.strokeStyle = '#100f19';
   ctx.fillStyle = color;
   if (b.type === 'beam') {
@@ -280,6 +290,10 @@ export function drawHostileProjectile(ctx, b, color, quality, ink=1, stage) {
     ctx.arc(b.x, b.y, 4.8*ink, 0, Math.PI * 2);
     ctx.lineWidth = 3*ink;
     ctx.stroke();
+    if(b.light){
+      ctx.strokeStyle=color;ctx.lineWidth=2*ink;ctx.stroke();
+      return;
+    }
     ctx.fill();
   }
   if (quality) {

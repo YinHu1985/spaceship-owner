@@ -102,6 +102,13 @@ test('conditional defense costs stay out of the constant budget, but their stora
   assert.doesNotMatch(renderStatsPanel({state,stats:computeStats(state)}),/按需另计|满速推进|维盾|ship-power-warning/);
 });
 
+test('ship readout separates uninterrupted field recharge from arena delay and recovery speed',()=>{
+  const {state,stats}=fixture();
+  const panel=renderStatsPanel({state,stats:{...stats,shield:80,shieldRegen:2,shieldDelayCut:1.2}});
+  assert.match(panel,/野外持续回盾<\/dt><dd>7\.2 \/ 秒/);
+  assert.match(panel,/竞技场回盾<\/dt><dd>受击 2\.4 秒后 · 2 \/ 秒/);
+});
+
 test('a cheap gun can still fire when storage cannot cover a more expensive gun',()=>{
   const {state}=fixture();
   state.items=[{type:'pointdefense_burst',id:'burst',x:1,y:1},{type:'pointdefense_far',id:'far',x:5,y:0}];

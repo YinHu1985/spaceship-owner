@@ -7,14 +7,14 @@ export const ENEMY_HULL_TYPES = Object.freeze({
 
 /** Hulls describe a combat role; strength paint is deliberately independent. */
 export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
-  {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，单发瞄准实弹。可参与直线飞越、俯冲突袭或重机护航；飞越编队不射击，俯冲编队打一轮便转向撤离。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.95,pattern:'single'},
-  {id:'skimmer',name:'游击机',role:'横向游击',description:'后掠翼与分离机身，使用单发光束。可沿侧翼掠袭或弧线串列穿越战场，攻击次数有限，离开航道后不再射击。',attackType:'beam',boss:false,defenseType:null,hull:1,speed:1,weave:48,frequency:1.4,interval:2.7,damage:1,pattern:'single'},
+  {id:'dart',name:'截击机',role:'高速单发',description:'窄三角机翼，单发瞄准实弹。可参与直线飞越、俯冲突袭或重机护航；飞越编队不射击，俯冲编队打一轮便转向撤离。',attackType:'kinetic',boss:false,defenseType:null,hull:.9,speed:1.18,weave:20,frequency:1.1,interval:2.55,damage:.6,pattern:'single'},
+  {id:'skimmer',name:'游击机',role:'横向游击',description:'后掠翼与分离机身，沿侧翼快速掠袭或弧线串列穿越战场。射出低威力光束，难度上升后改为多束扇形压制。',attackType:'beam',boss:false,defenseType:null,hull:1,speed:1,weave:48,frequency:1.4,interval:2.7,damage:.34,pattern:'beam-fan'},
   {id:'lancer',name:'长矛炮艇',role:'慢速重炮',description:'狭长轴向炮管，短暂蓄力后发射高伤害光束。驻留编队在战场上方射击数轮后撤退，不会无限停留。',attackType:'beam',boss:false,defenseType:null,hull:1.15,speed:.82,weave:12,frequency:.9,interval:3.6,damage:1.6,pattern:'heavy'},
-  {id:'gunship',name:'双联炮艇',role:'双炮齐射',description:'宽肩并列炮座，同时射出多枚实弹，高难度下增加炮位。',attackType:'kinetic',boss:false,defenseType:null,hull:1.1,speed:.92,weave:18,frequency:1,interval:3.15,damage:.65,pattern:'twin'},
+  {id:'gunship',name:'双联炮艇',role:'双炮齐射',description:'宽肩并列炮座，同时射出多枚实弹，高难度下增加炮位。',attackType:'kinetic',boss:false,defenseType:null,hull:1.1,speed:.92,weave:18,frequency:1,interval:3.15,damage:.45,pattern:'twin'},
   {id:'bomber',name:'导弹轰炸机',role:'双舱导弹',description:'两侧发射舱逐枚射出追踪导弹，高难度下每轮弹数更多。',attackType:'missile',boss:false,defenseType:null,hull:1.1,speed:.8,weave:20,frequency:.8,interval:3.7,damage:.8,pattern:'missile-pair'},
-  {id:'suppressor',name:'压制机',role:'扇形压制',description:'三叉炮口和展开翼面，霰弹或破片弹呈扇形覆盖航道，高难度下扇面更宽。',attackType:'kinetic',boss:false,defenseType:null,hull:1,speed:.9,weave:27,frequency:1.1,interval:3.8,damage:.5,pattern:'fan'},
+  {id:'suppressor',name:'压制机',role:'扇形压制',description:'三叉炮口和展开翼面，密集的低威力实弹呈扇形覆盖航道，高难度下扇面更宽。',attackType:'kinetic',boss:false,defenseType:null,hull:1,speed:.9,weave:27,frequency:1.1,interval:3.8,damage:.25,pattern:'fan'},
   {id:'courier',name:'武装运输机',role:'装备运输',description:'两侧方形集装舱和中央货箱标识。击毁后掉落装备或货物，拾取后在战斗胜利时送入战利品整理窗口。',attackType:'kinetic',boss:false,supply:true,defenseType:null,hull:1.6,speed:.9,weave:35,frequency:.8,interval:4.5,damage:.55,pattern:'supply'},
-  {id:'turret',name:'固定防卫炮台',role:'定点重炮',description:'八角固定底座与旋转炮管，驻守平台或陆地，短暂瞄准后发射重型实弹。仅在有地表的航道出现；舰船可以从其上空飞越。',attackType:'kinetic',boss:false,surface:true,defenseType:null,hull:1.7,speed:0,weave:0,frequency:0,interval:3.8,damage:1.1,pattern:'heavy'},
+  {id:'turret',name:'固定防卫炮台',role:'定点重炮',description:'八角固定底座与旋转炮管，驻守平台或陆地，短暂瞄准后发射重型实弹。仅在有地表的航道出现；舰船可以从其上空飞越。',attackType:'kinetic',boss:false,surface:true,defenseType:null,hull:1.7,speed:0,weave:0,frequency:0,interval:3.8,damage:1.5,pattern:'heavy'},
   {id:'crawler',name:'履带导弹车',role:'地面机动',description:'横置双履带底盘与双舱发射架，在平台或陆地内横向移动，向空中投射导弹。随地表向后掠过，不会离开地面追击舰船。',attackType:'missile',boss:false,surface:true,defenseType:null,hull:1.4,speed:0,weave:0,frequency:0,interval:4.3,damage:.9,pattern:'missile-pair'},
   {id:'tender',name:'维修支援艇',role:'战地抢修',description:'沿编队后方通过，周期性修复附近受损的巡逻机。',attackType:'beam',support:true,boss:false,defenseType:null},
   {id:'aegis',name:'屏障护航艇',role:'区域防护',description:'为附近的巡逻机补充临时护盾，并拦截来袭导弹。',attackType:'missile',support:true,boss:false,defenseType:null},
@@ -29,7 +29,7 @@ export const ENEMY_MODELS = Object.freeze(Object.fromEntries([
   {id:'arsenal',name:'武库母舰',role:'交替舷射',description:'两舷发射可击毁的分裂弹头。拆除导弹舱可压制发射并削弱防空。',attackType:'missile',boss:true,defenseType:'missile',pattern:'arsenal'},
   {id:'scythe',name:'镰翼突击舰',role:'斜向突进',description:'预警后斜向冲刺，急停后暴露核心。击破推进器可缩短冲刺，全部拆除后停止突进。',attackType:'kinetic',boss:true,defenseType:'kinetic',pattern:'scythe'},
   {id:'siege',name:'攻城主炮舰',role:'蓄力主炮',description:'大型散热翼围绕轴向炮管。主炮依次蓄力、锁定航道、持续照射；击破输能器可打断主炮，散热器受损会延长冷却。',attackType:'beam',boss:true,major:true,defenseType:'beam',pattern:'siege'},
-  {id:'warden',name:'归零者',role:'航道防卫中枢',description:'环形控制核心与四组侧翼阵列。主炮先追踪蓄力，再锁定航道照射，输能器破坏时主炮中断并暴露核心。船体降至一半后进入过载，在主炮停止后追加侧翼扇形弹幕。击毁后解除航道封锁，仍可继续探索。',attackType:'beam',boss:true,major:true,final:true,defenseType:'beam',pattern:'warden'},
+  {id:'warden',name:'归零者',role:'航道防卫中枢',description:'空间站交替释放实弹和光束，绿色标记预告缺口，久战后威力提升。主炮先追踪再锁定航道，击破输能器可中断照射。半血后缺口收窄，照射结束时两翼补射。建议三舰出战。',attackType:'beam',boss:true,major:true,final:true,defenseType:'beam',pattern:'warden'},
 ].map(model=>[model.id,Object.freeze(model)])));
 
 export const ENEMY_RANKS = Object.freeze([

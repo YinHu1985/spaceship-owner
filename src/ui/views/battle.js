@@ -3,6 +3,7 @@ import { POWER_PRIORITIES } from '../../combat-power.js';
 /** Read-only view: explicit data in, HTML out. DOM ownership belongs to its controller. */
 import { icon } from '../../art.js';
 import { getEncounterPlan } from '../../encounter-plan.js';
+import { TACTICS, MANUAL_ESCORT_POLICIES, getManualEscortPolicy } from '../../fleet-formation.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { AI_NAMES } from '../../item-presentation.js';
 import { renderBattleBay } from '../../battle-bay.js';
@@ -20,23 +21,66 @@ const powerHints={
   drive:'为一秒满速推进预留电量',
 };
 
-/** One stable call sign per deployed ship. A disabled vessel keeps its number.
- * These are full AI pilots, never the launchers in a ship's drone wing. */
-export function renderEscortStatus(escorts=[]) {
+const escortPolicyHints={
+  follow:'保持任务，尽量配合旗舰走位和集火。',
+  independent:'保持任务，僚舰彼此配合，忽略旗舰。',
+  free:'暂停编队任务，僚舰各自作战。',
+};
+
+function renderManualEscortPolicy(state) {
+  if(!state.fleet?.wingIds?.length)return '';
+  const selected=getManualEscortPolicy(state);
+  return `<div class="power-priority manual-escort-policy" role="group" aria-label="本场手动驾驶时的僚舰策略">
+    <span>手动驾驶时的僚舰策略 · 仅本场</span>
+    ${Object.entries(MANUAL_ESCORT_POLICIES).map(([key,label])=>`<button type="button" data-action="manual-escort-policy" data-policy="${key}" data-hint="${escortPolicyHints[key]}" aria-pressed="${selected===key}">${label}</button>`).join('')}
+    <small id="manual-escort-note" aria-live="polite">${escortPolicyHints[selected]}</small>
+  </div>`;
+}
+
+export function renderEscortMeters({ship,player,hull,maxHull,maxShield,disabled,tactic,covering,withdrawing,guardTargets},i) {
   const width=(value,max)=>max>0?Math.min(100,Math.max(0,pct(value/max))):0;
-  return escorts.map(({ship,player,hull,maxHull,maxShield,disabled},i)=>{
-    const hp=disabled?0:Math.max(0,hull),shield=disabled?0:player.shield;
-    const status=disabled?'失能':fmt(Math.ceil(hp))+' / '+fmt(maxHull);
-    const name=esc(ship.name)+'号';
-    const label=`AI 僚舰 ${i+1} · ${name} · ${HULL_TYPES[ship.hullType]?.name||''} · 船体 ${status}${maxShield?' · 护盾 '+fmt(shield)+' / '+fmt(maxShield):''}`;
-    return `<div class="escort-readout${disabled?' disabled':''}" data-escort-id="${esc(ship.id)}" data-hint="${label}" role="group" aria-label="${label}">
-      <b class="escort-number">${i+1}</b><span class="escort-name"><small>AI<span> 僚舰</span></small>${name}</span><strong>${status}</strong>
+  const hp=disabled?0:Math.max(0,hull),shield=disabled?0:player.shield;
+  const status=disabled?'失能':fmt(Math.ceil(hp))+' / '+fmt(maxHull);
+  const name=esc(ship.name)+'号';
+  const callSign=index=>index===0?'旗舰':'僚舰 '+index;
+  const order=TACTICS[tactic]||TACTICS.free;
+  const current=withdrawing?'后撤避险':tactic==='guard'&&covering!=null&&!disabled?'掩护'+callSign(covering):order;
+  const shortOrder=tactic==='guard'&&covering>0&&!disabled?'掩护 '+covering+' 号':current;
+  const coverage=tactic==='guard'?' · 掩护范围 '+(guardTargets?.map(callSign).join('、')||'无'):'';
+  const label=`AI 僚舰 ${i+1} · ${name} · ${HULL_TYPES[ship.hullType]?.name||''} · ${current}${coverage} · 船体 ${status}${maxShield?' · 护盾 '+fmt(shield)+' / '+fmt(maxShield):''}`;
+  return `<div class="escort-readout${disabled?' disabled':''}" data-hint="${label}" role="group" aria-label="${label}">
+      <b class="escort-number">${i+1}</b><span class="escort-name"><small>${shortOrder}</small>${name}</span><strong>${status}</strong>
       <div class="escort-bars" aria-hidden="true">
         ${maxShield?`<i class="escort-shield" style="width:${width(shield,maxShield)}%"></i>`:''}
         <i class="escort-hull" style="width:${width(hp,maxHull)}%"></i>
       </div>
     </div>`;
+}
+
+/** The call sign stays assigned to a disabled ship. Keep the two live command
+ * buttons outside the meters so a changing shield cannot swallow a click. */
+export function renderEscortStatus(escorts=[],meters=escorts.map(renderEscortMeters)) {
+  return escorts.map(({ship},i)=>{
+    const {abilityName,description}=HULL_TYPES[ship.hullType];
+    return `<div class="escort-slot" data-escort-id="${esc(ship.id)}">
+      <div class="escort-meters">${meters[i]}</div>
+      <button type="button" class="escort-ability" data-action="escort-ability" data-escort-index="${i}" aria-keyshortcuts="${i+1}" aria-label="僚舰 ${i+1} · ${esc(abilityName)}" data-hint="按 ${i+1} 释放${esc(abilityName)} · ${esc(description)}自动模式也可主动释放。" disabled>
+        <span>${esc(abilityName)}</span><span class="escort-ability-state"></span>
+      </button>
+      <button type="button" class="escort-mode" data-action="escort-ability-mode" data-escort-index="${i}" aria-label="僚舰 ${i+1} 自动释放舰型能力" disabled></button>
+    </div>`;
   }).join('');
+}
+
+export function escortAbilityLabel({disabled,ability},paused) {
+  if(disabled||!ability)return '失能';
+  if(paused)return '暂停';
+  if(ability.charging)return '蓄力';
+  if(ability.active&&!ability.canUse)return '余 '+ability.remaining.toFixed(1)+'s';
+  if(!ability.canUse)return ability.cooldownRemaining>0?ability.cooldownRemaining.toFixed(1)+'s':ability.blockedReason;
+  if(ability.type==='phase'||ability.type==='assault')return ability.charges+'/2';
+  if(ability.type==='arsenal')return ability.reserve+' 发';
+  return '就绪';
 }
 
 export function renderBattlePage({state,ui,stats:st}) {
@@ -71,6 +115,7 @@ export function renderBattlePage({state,ui,stats:st}) {
           <span>供电优先</span>
           ${Object.entries(POWER_PRIORITIES).map(([key,label])=>`<button type="button" data-action="power-priority" data-priority="${key}" data-hint="${powerHints[key]}" aria-pressed="${key==='balanced'}">${label}</button>`).join('')}
         </div>
+        ${arena?'':renderManualEscortPolicy(state)}
         <div class="pause-secondary">${button('battle-report','战斗统计','target','subtle')}${button('main-menu','返回主菜单','home','subtle')}</div>
         <div class="pause-secondary flight-compact">${button('battle-bay','舰载格仓','cargo','subtle')}${button('settings','设置','settings','subtle')}${contextHelp('battle','操作')}</div>
         ${arena?`<div class="pause-escape">

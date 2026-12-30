@@ -22,15 +22,18 @@ export function planCombatFormation({ seed, wave, count, difficulty = 1, width =
     const escort = kind === 'escort' && index !== lead;
     const maneuver = kind === 'escort' ? (escort ? (index % 2 ? 'dive' : 'flyby') : 'suppress') : kind;
     const paired = difficulty >= 5 && ['cross', 'arc'].includes(kind);
+    const modelId = kind === 'escort' ? (escort ? (index % 2 ? 'skimmer' : 'dart') : 'bomber') : MODELS[((wave - 1) * 4 + index) % MODELS.length];
+    // Stretch crossings, not the opening approach or the silent fly-through.
+    const crossing = modelId === 'skimmer' ? 1 : 1.5;
     return {
-      modelId: kind === 'escort' ? (escort ? (index % 2 ? 'skimmer' : 'dart') : 'bomber') : MODELS[((wave - 1) * 4 + index) % MODELS.length],
+      modelId,
       maneuver, direction: paired && index % 2 ? -direction : direction,
       startX: center + (index - (count - 1) / 2) * spacing,
       startY: -65 - Math.abs(index - (count - 1) / 2) * 24,
       holdY: 135 + (index % 3) * 42,
       delay: ['cross', 'arc'].includes(maneuver) ? Math.floor(index / (paired ? 2 : 1)) * .27 : 0,
       lane: index, volleyLimit: maneuver === 'flyby' ? 0 : maneuver === 'dive' ? 1 : maneuver === 'suppress' ? 2 + Math.floor((difficulty - 1) / 5) : difficulty >= 7 ? 2 : 1,
-      duration: maneuver === 'suppress' ? 7.3 : maneuver === 'arc' ? 6.4 : 5.6,
+      duration: maneuver === 'suppress' ? 7.3 : maneuver === 'arc' ? 6.4 * crossing : maneuver === 'cross' ? 5.6 * crossing : 5.6,
     };
   });
   // Every third phrase leaves a breathing space; swarm still uses its faster base cadence.

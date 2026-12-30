@@ -1,5 +1,7 @@
 import { icon, shipArt } from '../../art.js';
 import { getFleet, getShipOffer, getFlagshipInfo, getEscortInfo, MAX_ESCORTS, dockRestriction } from '../../fleet.js';
+import { getBattleFormation, getManualEscortPolicy } from '../../fleet-formation.js';
+import { manualPolicy, renderFleetDeployment } from './formation-editor.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { hullDimensions, shipBaySize } from '../../ship-config.js';
 import { getCargoSize } from '../../cargo.js';
@@ -14,36 +16,19 @@ const rowRole = entry => entry.flagship ? '旗舰' : entry.deployed ? 'AI 僚舰
 const shipId = ship => `data-ship-id="${esc(ship.id)}"`;
 const miniature = ship => `<span class="fleet-mini" aria-hidden="true">${shipArt(ship)}</span>`;
 
-function formation(deployed,selectedId) {
-  return `<div class="fleet-formation" role="group" aria-label="出战编队">
-    ${Array.from({length:1+MAX_ESCORTS},(_,index)=>{
-      const entry=deployed[index];
-      const role=index===0?'旗舰':'AI 僚舰 '+index;
-      if(!entry)return `<span class="fleet-slot vacant">
-        <span class="fleet-empty" aria-hidden="true">${icon('ship',26)}</span>
-        <span class="fleet-slot-copy"><small>${role}</small><b>未编入</b></span></span>`;
-      const {ship,hull,stats}=entry;
-      const integrity=Math.max(0,Math.min(100,hull/stats.maxHull*100));
-      return `<button type="button" class="fleet-slot" data-action="fleet" ${shipId(ship)}
-        aria-pressed="${ship.id===selectedId}" data-hint="${shipName(ship)} · ${family(ship)} · 船体 ${fmt(hull)}/${precise(stats.maxHull)}">
-        ${miniature(ship)}
-        <span class="fleet-slot-copy"><small>${role}<span> · ${family(ship)}</span></small>
-          <b>${shipName(ship)}</b>
-          <span class="fleet-integrity${hull<stats.maxHull?' damaged':''}" aria-hidden="true"><i style="width:${integrity}%"></i></span>
-        </span>
-      </button>`;
-    }).join('')}
-  </div>`;
-}
-
-function roster(entries,selectedId) {
-  return entries.map(entry=>{
+function roster(state,entries,selectedId) {
+  return entries.map((entry,index)=>{
     const {ship,stats,hull}=entry;
+    const movable=entry.flagship||entry.deployed||getEscortInfo(state,ship.id).ok;
+    const integrity=Math.max(0,Math.min(100,hull/stats.maxHull*100));
     return `<button type="button" data-action="fleet" ${shipId(ship)} aria-pressed="${ship.id===selectedId}"
-      data-hint="${shipName(ship)} · ${family(ship)}">
+      class="${movable?'movable':''}" data-hint="${shipName(ship)} · ${family(ship)} · 船体 ${fmt(hull)}/${precise(stats.maxHull)}">
       ${miniature(ship)}
-      <span class="fleet-brief"><b>${shipName(ship)}</b><small>${family(ship)} · <span class="${hull<stats.maxHull?'damaged':''}">${fmt(hull)}/${precise(stats.maxHull)}</span></small></span>
-      <em class="${entry.flagship?'command':entry.deployed?'escort':''}">${rowRole(entry)}</em>
+      <span class="fleet-brief"><b>${shipName(ship)}</b>
+        <small>${family(ship)} · <span class="${hull<stats.maxHull?'damaged':''}">${fmt(hull)}/${precise(stats.maxHull)}</span></small>
+        <span class="fleet-integrity${hull<stats.maxHull?' damaged':''}" aria-hidden="true"><i style="width:${integrity}%"></i></span>
+      </span>
+      <em class="${entry.flagship?'command':entry.deployed?'escort':''}">${entry.deployed?'僚舰 '+index:rowRole(entry)}</em>
     </button>`;
   }).join('');
 }
@@ -138,17 +123,20 @@ export function renderFleetPage({state,ui}) {
   const selected=byId.get(ui.shipId)||fleet[0];
   const shop=typeof ui.fleetOffer==='string'&&Object.hasOwn(HULL_TYPES,ui.fleetOffer);
   const key=shop?ui.fleetOffer:selected.ship.hullType;
+  const member=deployed.indexOf(selected),policy=getManualEscortPolicy(state);
+  const waiting=member<0?{name:selected.ship.name,reason:getEscortInfo(state,selected.ship.id).reason}:null;
   const status=`<span class="fleet-count">出战 <b>${deployed.length} / ${1+MAX_ESCORTS}</b>待命 <b>${standby.length}</b></span>`;
   return `${renderPageHeading('FORMATION','出战编队',status+serviceReturn(ui)+contextHelp('hulls'))}
-    ${formation(deployed,shop?null:selected.ship.id)}
-    <div class="fleet-body">
+    <div class="fleet-body ${shop?'fleet-shop':'fleet-manage'}">
       <section class="panel fleet-select" aria-label="舰船选择">
         <div class="fleet-tabs">
           <button type="button" data-action="fleet" ${shipId(selected.ship)} aria-pressed="${!shop}">我的舰船 · ${fleet.length}</button>
           <button type="button" data-action="fleet-offer" data-hull-type="${key}" aria-pressed="${shop}">${icon('plus',15)}购入新舰</button>
         </div>
-        <div class="fleet-roster" role="group" aria-label="${shop?'舰型目录':'舰船名册'}">${shop?shipyard(state,key):roster([...deployed,...standby],selected.ship.id)}</div>
+        <div class="fleet-roster" role="group" aria-label="${shop?'舰型目录':'舰船名册'}">${shop?shipyard(state,key):roster(state,[...deployed,...standby],selected.ship.id)}</div>
       </section>
+      ${shop?'':renderFleetDeployment(deployed.map(entry=>entry.ship),getBattleFormation(state),member,policy,waiting)}
+      ${shop?'':manualPolicy(policy)}
       <section class="panel fleet-detail${shop?' fleet-purchase':''}" aria-live="polite" aria-label="${shop?'采购详情':'舰船详情'}">
         ${shop?purchaseDetails(state,key):ownedDetails(state,selected)}
       </section>

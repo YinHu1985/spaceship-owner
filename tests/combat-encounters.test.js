@@ -47,6 +47,37 @@ test('encounter roles change actual formation and projectile density at equal re
   }
 });
 
+test('late patrol volleys distinguish suppressive fire, aimed shots and telegraphed artillery',()=>{
+  const battle=make('balanced',{encounter:{seed:0,danger:5,difficulty:10,sceneContext:{stellarType:'yellow-star',nodeType:'combat'}}});
+  const damage={},warning=new Map();
+  let elite,regular;
+  for(let tick=0;tick<15*60;tick++){
+    battle.step();
+    const {enemies,bullets}=battle.frame();
+    for(const e of enemies){
+      if(e.modelId==='lancer'){
+        if(e.special)elite??=e;
+        else regular??=e;
+      }
+      if(e.charge>0)warning.set(e.id,(warning.get(e.id)||0)+1);
+      if(e.special||!e.shots||damage[e.modelId])continue;
+      const shot=bullets.find(b=>b.weaponId?.startsWith('enemy-'+e.id+'-'));
+      if(!shot)continue;
+      const artillery=e.modelId==='lancer'||e.modelId==='turret';
+      assert.equal(!!shot.heavy,artillery);
+      if(artillery)assert.ok(warning.get(e.id)>=15,'at least a quarter second to see a heavy shot');
+      damage[e.modelId]=shot.damage;
+    }
+  }
+  battle.destroy();
+  for(const key of ['skimmer','suppressor'])assert.ok(damage[key]>=5&&damage[key]<=10,key);
+  for(const key of ['dart','gunship'])assert.ok(damage[key]>=12&&damage[key]<=22,key);
+  for(const key of ['lancer','turret'])assert.ok(damage[key]>=40,key);
+  assert.ok(regular.maxHp>350&&regular.maxShield===0);
+  assert.ok(elite.maxHp>regular.maxHp*2&&elite.maxShield>350);
+  assert.ok(elite.shieldReduction>0&&elite.shieldReduction<10,'extra durability mostly comes from hull and shield capacity');
+});
+
 test('a high-tier bomber staggers all six launchers and keeps separate lanes as its salvo reaches the pilot',()=>{
   const battle=make('swarm',{encounter:{difficulty:10,danger:5}});
   let bomber;

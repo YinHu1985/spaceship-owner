@@ -1,6 +1,6 @@
 /** Headless balance sample. Execute with node scripts/verify-enemies.mjs. */
 import assert from 'node:assert/strict';
-import { ARENA_OPPONENTS, createArenaRival } from '../src/arena-roster.js';
+import { ARENA_OPPONENTS, createArenaRival, getArenaOpponents } from '../src/arena-roster.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
 import { getEncounterPlan } from '../src/encounter-plan.js';
 import { HULL_TYPES } from '../src/hull-types.js';
@@ -43,7 +43,7 @@ function sample(ship,difficulty,danger,finalBoss=false){
     const encounter={...regular,seed,difficulty,danger,finalBoss};
     let receipt;
     const battle=createCombatSimulation({stats,hull:stats.maxHull,encounter,autopilot:true,onComplete:r=>{receipt=r;}});
-    battle.step(120*60);
+    battle.step((finalBoss?300:120)*60);
     const result=battle.snapshot();
     const key=finalBoss?'seed '+seed:models[i];
     if(!receipt){unfinished++;samples[key]='未结束';}
@@ -62,10 +62,46 @@ const commanders=late.map(ship=>sample(ship,10,5));
 const final=late.map(ship=>sample(ship,10,5,true));
 console.log('战役自动驾驶，胜场显示结算秒数，120 秒截断');
 console.table([...early,...commanders]);
-console.log('最终决战');
+console.log('最终决战单舰对照，300 秒截断。完整舰队样本见 verify-hull-matchups.mjs。');
 console.table(final);
 assert.ok(early.every(row=>row.胜===seeds.length),'a factory hull failed against a first-sector commander');
-assert.ok(commanders.at(-1).胜===seeds.length&&final.at(-1).胜===seeds.length,'check late-game enemy balance');
+assert.equal(commanders.at(-1).胜,seeds.length,'a late shield build should handle regular commanders');
+assert.equal(final[0].败,seeds.length,'a factory ship should not survive the station barrage');
+
+// Leave the empty cells empty. Recompute adjacency, power and hull capacity
+// exactly as the hangar does when the armor and shields are removed.
+function defenseSample(bare){
+  let wins=0,stalled=0,total=0,low=0,hits=0;
+  for(const {id} of getArenaOpponents(true).filter(p=>p.testOnly)){
+    const ship=createArenaRival(id);
+    if(bare)ship.items=ship.items.filter(i=>!['armor','shield'].includes(resolveItem(i).family));
+    const stats=computeStats(ship);
+    for(const seed of seeds){
+      let result,minimum=stats.maxHull;
+      const battle=createCombatSimulation({stats,hull:stats.maxHull,autopilot:true,
+        encounter:{...regular,seed,difficulty:10,danger:5},onComplete:r=>{result=r;},
+        onEvent:e=>{
+          if(e.type==='player-hit'&&e.hullDamage>0)minimum=Math.min(minimum,battle.snapshot().hull);
+        }});
+      battle.step(240*60);
+      total++;
+      if(!result)stalled++;
+      else if(result.victory)wins++;
+      hits+=battle.snapshot().incomingHits;
+      low+=minimum/stats.maxHull;
+      battle.destroy();
+    }
+  }
+  return {配置:bare?'拆下装甲和护盾':'原配橙装',总场数:total,胜:wins,负:total-wins-stalled,超时:stalled,
+    场均受击:+(hits/total).toFixed(1),'平均最低船体%':+(low/total*100).toFixed(1)};
+}
+if(process.argv.includes('--defense')){
+  console.log('难度 10 均衡战，同一批旗舰和航程，240 秒截断。');
+  const [full,bare]=[false,true].map(defenseSample);
+  console.table([full,bare]);
+  assert.equal(full.超时,0);
+  assert.ok(full.胜>bare.胜&&full['平均最低船体%']>bare['平均最低船体%']);
+}
 
 // Active pilots measure how movement and counterplay change the stationary baseline.
 const challengers=[...Object.values(HULL_TYPES).map(({key,name})=>[name,start(key)]),

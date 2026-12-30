@@ -13,7 +13,7 @@ export const ITEM_STAT_LABELS=Object.freeze({
   driveEnergyPerSecond:'移动耗能 / 秒',shieldEnergyPerSecond:'维持耗能 / 秒',shieldEnergyPerPoint:'每点回盾耗能',interceptEnergyCost:'近防单发耗能',
   interceptPower:'单发拦截威力',interceptDps:'每秒拦截威力',interceptRange:'拦截半径',antiAir:'近防射速',
   weaponEnergyPerSecond:'武器耗能 / 秒',systemEnergyPerSecond:'系统耗能 / 秒',
-  beamSupply:'邻接光束增伤',shieldRegen:'额外回盾/秒',loop:'储能直连回能',shieldDelayCut:'回盾提前 / 秒',armorBeamReduction:'装甲减光束',shieldKineticReduction:'护盾减实弹',mount:'邻接实弹增伤',collisionReduction:'碰撞减伤',shieldTap:'邻接反应堆增容',driveTap:'邻接反应堆提速',escapeBonus:'撤离率加成',scanDamage:'邻接火力',scanSpeed:'邻接弹速',scanAA:'邻接近防射速',focus:'聚焦增伤',narrow:'束宽损失',focusSpeed:'聚焦弹速',
+  beamSupply:'邻接光束增伤',shieldRegen:'额外回盾/秒',loop:'储能直连回能',shieldDelayCut:'快速回盾',armorBeamReduction:'装甲减光束',shieldKineticReduction:'护盾减实弹',mount:'邻接实弹增伤',collisionReduction:'碰撞减伤',shieldTap:'邻接反应堆增容',driveTap:'邻接反应堆提速',escapeBonus:'撤离率加成',scanDamage:'邻接火力',scanSpeed:'邻接弹速',scanAA:'邻接近防射速',focus:'聚焦增伤',narrow:'束宽损失',focusSpeed:'聚焦弹速',
   totalDps:'总预期 DPS',beamDps:'光束 DPS',kineticDps:'实弹 DPS',missileDps:'导弹 DPS',totalEnergyPerSecond:'总耗能 / 秒',
   beam:'光束火力',kinetic:'实弹火力',missile:'导弹火力',energy:'电池容量',regen:'能量恢复 / 秒',shield:'护盾容量',armor:'装甲耐久',shieldReduction:'护盾减光束',armorReduction:'装甲减实弹',antiAirReduction:'制导减伤',maxHull:'船体上限',weaponCount:'独立武器数',droneCount:'出动僚机数',fireEnergyPerSecond:'自动火力耗能 / 秒',escapeChance:'逃离概率',speed:'推进性能',scanner:'扫描等级',repair:'战后修复',aiLevel:'驾驶规划等级',aiDamageBonus:'火控伤害加成'});
 export const AI_NAMES=Object.freeze(['基础驾驶','基础驾驶','战术规避','预测规划']);

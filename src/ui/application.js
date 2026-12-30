@@ -21,6 +21,7 @@ import { createPageController } from './controllers/page-controller.js';
 import { createInputController } from './controllers/input-controller.js';
 import { createInventoryActions } from './actions/inventory-actions.js';
 import { createShipActions } from './actions/ship-actions.js';
+import { createFormationController } from './actions/formation-actions.js';
 import { selectedLoadout } from './ship-context.js';
 import { createCommerceActions } from './actions/commerce-actions.js';
 import { createContractActions } from './actions/contract-actions.js';
@@ -51,8 +52,9 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const inspector=createHullInspector({document,window});
   const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
+  const formation=createFormationController({getState,getUI,dialogs,host,act,render,document});
   const router=createActionRouter(
-    menu.actions,catalog.actions,events.actions,pageActions,
+    menu.actions,catalog.actions,events.actions,pageActions,formation.actions,
     createTestActions({getState,getUI,act,render}),
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
@@ -96,7 +98,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     trade:['.page-trade .content','.page-trade .offer-panel','.exchange-grid-wrap','.offer-drop','.slot-grid-scroll'],
     map:['.starmap-viewport','.sector-map-viewport','.contact-list'],
     catalog:['.catalog-table-wrap','.catalog-categories','#enemy-catalog'],
-    fleet:['.fleet-roster','.page-fleet .content','.fleet-detail'],
+    fleet:['.fleet-roster','.page-fleet .content','.fleet-detail','.fleet-deploy','.fleet-select'],
     hangar:['.equipment-panel','.slot-grid-scroll'],
     upgrade:['.ship-inspector','.hull-services'],
     refit:['.refit-cargo-panel','.slot-grid-scroll','.refit-equipped-list'],
@@ -168,6 +170,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
     presentScene($('#app'),renderShell({state,ui,content}),window,entering);
     if(ui.page==='map')map.bind();
+    if(ui.page==='fleet')formation.bind();
     for(const [selector,positions] of Object.entries(scrollPositions)){
       document.querySelectorAll(selector).forEach((node,index)=>{
         node.scrollTop=positions[index]?.top||0;

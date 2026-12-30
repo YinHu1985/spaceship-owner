@@ -34,14 +34,20 @@ export function escortStation(side,leader){
   };
 }
 
-export function fleetPressure(size,swarm,pressure) {
+export function fleetPressure(size,swarm,pressure,finalEncounter=false) {
+  // The same blockade and station face every fleet. Only the friendly
+  // projectile budget needs room for the additional pilots.
+  const extra=finalEncounter?0:size;
+  // Leave room for the preceding patrol's last rounds while a commander
+  // or the station opens fire. Avoid cutting off the right half of a row.
+  const hostileLimit=finalEncounter?320:208+extra*32+Math.round((swarm?128:32)*pressure);
   return {
-    waveExtra:1+size,
-    waveLimit:(swarm?10:8)+size,
-    patrolLimit:(swarm?36:27)+size*5+Math.floor(pressure*4),
-    interval:1-.055*size,
-    volleyInterval:1-.055*size,
-    hostileLimit:208+size*32,
+    waveExtra:1+extra,
+    waveLimit:(swarm?10:8)+extra,
+    patrolLimit:(swarm?36:27)+extra*5+Math.floor(pressure*4),
+    interval:1-.055*extra,
+    volleyInterval:1-.055*extra,
+    hostileLimit,
     friendlyLimit:240+size*112,
   };
 }

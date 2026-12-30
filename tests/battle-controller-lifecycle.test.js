@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, moveTo, escapeEncounter, computeStats, ARENA_OPPONENTS, validateState, buyShip, toggleEscort, getBattleEscorts } from '../src/domain.js';
 import { createCombatSimulation } from '../src/combat-simulation.js';
+import { deployedShips, getBattleFormation, setBattleFormation } from '../src/fleet-formation.js';
 import { createBattleController } from '../src/ui/controllers/battle-controller.js';
 import { createMenuController } from '../src/ui/controllers/menu-controller.js';
 import { createBattleActions } from '../src/ui/actions/battle-actions.js';
@@ -84,6 +85,9 @@ test('the flagship launches with the roster and AI meters keep their slot after 
   assert.equal(panel.hidden,false);
   assert.match(panel.innerHTML,/AI 僚舰 1[\s\S]*AI 僚舰 2/);
   assert.match(panel.innerHTML,/escort-shield/);
+  assert.match(panel.innerHTML,/data-action="escort-ability" data-escort-index="0" aria-keyshortcuts="1"/);
+  assert.match(panel.innerHTML,/data-action="escort-ability-mode" data-escort-index="1"/);
+  assert.doesNotMatch(panel.innerHTML,/\btitle=/);
   const update=runtime.snapshot();
   update.escorts[0].disabled=true;
   const remaining=update.escorts[1];
@@ -92,6 +96,57 @@ test('the flagship launches with the roster and AI meters keep their slot after 
   runtime.callbacks.onUpdate(update);
   assert.match(panel.innerHTML,/失能[\s\S]*AI 僚舰 2 · A&lt;&amp;号[\s\S]*escort-hull" style="width:50%/);
   assert.equal(ui.autoPreferred,false);
+  controller.destroy();
+});
+
+test('escort commands use saved defaults, keep the live buttons stable and last for one sortie',()=>{
+  const {state,ui,controller,calls,document}=fixture({formation:['guardian','energy'],launch:false});
+  const formation=deployedShips(state).map(({id},i)=>({shipId:id,cell:[3,0,4][i],
+    tactic:i===1?'guard':'hold',abilityMode:i===1?'manual':'auto'}));
+  assert.ok(setBattleFormation(state,formation).ok);
+  const defaults=getBattleFormation(state);
+  const rows=formation.slice(1).map(({shipId})=>{
+    const label={},button={classList:{toggle(){}},querySelector:()=>label};
+    const elements={'.escort-ability':button,'.escort-mode':{dataset:{},setAttribute(){}},'.escort-meters':{}};
+    return {dataset:{escortId:shipId},querySelector:selector=>elements[selector],button,mode:elements['.escort-mode'],label};
+  });
+  const elements={'#battle-escorts':{children:rows}},lookup=document.querySelector;
+  document.querySelector=selector=>lookup(selector)||(elements[selector]??={
+    classList:{toggle(){}},style:{},setAttribute(){},querySelector:()=>({style:{}}),
+  });
+  const actions=createBattleActions({battle:controller,getUI:()=>ui});
+  assert.equal(controller.launch(),true);
+  const runtime=calls.runtimes[0];
+  assert.deepEqual(runtime.callbacks.formation,defaults);
+  assert.equal(rows[0].mode.textContent,'手动');
+  assert.equal(rows[1].mode.textContent,'自动');
+  const fire=index=>actions['escort-ability']({dataset:{escortIndex:String(index)}});
+  const toggle=index=>actions['escort-ability-mode']({dataset:{escortIndex:String(index),mode:rows[index].mode.dataset.mode}});
+  runtime.pause();
+  assert.equal(rows[0].button.disabled,true);
+  assert.equal(rows[0].mode.disabled,false);
+  assert.ok(toggle(0).ok);
+  assert.equal(rows[0].mode.textContent,'自动');
+  runtime.resume();
+  assert.equal(rows[0].button.disabled,false);
+  ui.modal='settings';
+  assert.equal(fire(0),undefined);
+  assert.equal(toggle(1),undefined);
+  ui.modal=null;
+  assert.ok(fire(0).ok);
+  assert.equal(rows[0].button.disabled,true);
+  assert.equal(rows[0].label.textContent,'余 4.0s');
+  assert.equal(rows[1].button.disabled,false);
+  const hud=runtime.snapshot();
+  hud.escorts[0].covering=2;
+  hud.escorts[1].disabled=true;
+  runtime.callbacks.onUpdate(hud);
+  assert.match(rows[0].querySelector('.escort-meters').innerHTML,/掩护僚舰 2 · 掩护范围 旗舰、僚舰 2/);
+  assert.equal(rows[1].button.disabled,true);
+  assert.equal(rows[1].mode.disabled,true);
+  assert.equal(elements['#battle-escorts'].innerHTML,undefined,'meter updates never replace controls');
+  assert.deepEqual(getBattleFormation(state),defaults);
+  assert.deepEqual(calls.saves,[]);
   controller.destroy();
 });
 
@@ -150,7 +205,8 @@ test('arena excludes the campaign formation from the runtime and HUD',()=>{
   const {state,ui,controller,calls}=fixture({formation:['guardian'],arena:true});
   assert.equal(controller.challenge(ARENA_OPPONENTS[0].id),true);
   assert.deepEqual(calls.runtimes[0].callbacks.escorts,[]);
-  assert.doesNotMatch(renderBattlePage({state,ui,stats:computeStats(state)}),/flagship-readout|battle-escorts/);
+  assert.equal(calls.runtimes[0].callbacks.formation,undefined);
+  assert.doesNotMatch(renderBattlePage({state,ui,stats:computeStats(state)}),/flagship-readout|battle-escorts|manual-escort-policy/);
   controller.destroy();
 });
 
@@ -293,6 +349,7 @@ test('the pause panel can change flagship power priority without advancing or re
   const page=renderBattlePage({state,ui,stats:computeStats(state)});
   assert.equal((page.match(/data-action="power-priority"/g)||[]).length,4);
   assert.match(page,/data-priority="balanced"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(page,/manual-escort-policy/);
   const choose=priority=>createBattleActions({battle:controller})['power-priority']({dataset:{priority}});
   choose('drive');
   assert.equal(controller.getHud().powerPriority,'balanced');
@@ -307,6 +364,49 @@ test('the pause panel can change flagship power priority without advancing or re
   assert.equal(runtime.snapshot().energy,energy);
   controller.resume();
   assert.equal(runtime.snapshot().powerPriority,'drive');
+  controller.destroy();
+});
+
+test('pause policy changes are local to one sortie and apply only while piloting manually',()=>{
+  const {state,ui,controller,document,calls}=fixture({launch:false,formation:['guardian']});
+  const orders=deployedShips(state).map(({id},i)=>({shipId:id,cell:i?0:3,tactic:i?'guard':'hold',abilityMode:'auto'}));
+  assert.ok(setBattleFormation(state,orders,'independent').ok);
+  ui.autoPreferred=false;
+  controller.launch();
+  const runtime=calls.runtimes[0],note={},lookup=document.querySelector;
+  assert.equal(runtime.callbacks.manualEscortPolicy,'independent');
+  const page=renderBattlePage({state,ui,stats:computeStats(state)});
+  const buttons=[...page.matchAll(/data-action="manual-escort-policy" data-policy="([^"]+)" data-hint="([^"]+)" aria-pressed="([^"]+)"/g)]
+    .map(([,policy,hint,pressed])=>({dataset:{policy,hint},pressed,setAttribute(name,value){this.pressed=value;}}));
+  document.querySelectorAll=selector=>selector==='[data-action="manual-escort-policy"]'?buttons:[];
+  document.querySelector=selector=>selector==='#manual-escort-note'?note:lookup(selector);
+  const active=()=>buttons.filter(button=>button.pressed==='true').map(button=>button.dataset.policy);
+  const choose=policy=>createBattleActions({battle:controller})['manual-escort-policy'](buttons.find(button=>button.dataset.policy===policy));
+  const escort=()=>controller.getHud().escorts[0];
+  assert.equal(buttons.length,3);
+  assert.deepEqual(active(),['independent']);
+  assert.deepEqual(escort().guardTargets,[]);
+  assert.equal(choose('free'),undefined,'no live battle commands outside pause');
+  controller.pause();
+  assert.ok(choose('follow').ok);
+  assert.deepEqual(active(),['follow']);
+  assert.deepEqual(escort().guardTargets,[0]);
+  assert.equal(note.textContent,buttons.find(b=>b.dataset.policy==='follow').dataset.hint);
+  assert.ok(choose('free').ok);
+  assert.deepEqual(active(),['free']);
+  assert.equal(escort().tactic,'free');
+  assert.equal(runtime.step(30),0);
+  ui.modal='settings';
+  assert.equal(choose('follow'),undefined);
+  ui.modal=null;
+  controller.resume();
+  controller.toggleAutopilot();
+  assert.equal(escort().tactic,'guard');
+  assert.deepEqual(escort().guardTargets,[0]);
+  controller.toggleAutopilot();
+  assert.equal(escort().tactic,'free');
+  assert.equal(state.fleet.manualEscortPolicy,'independent');
+  assert.deepEqual(calls.saves,[]);
   controller.destroy();
 });
 

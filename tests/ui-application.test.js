@@ -83,7 +83,7 @@ test('a second thumb fires each hotkey or ability once, with or without a compat
     inventory:{hasDrag:()=>false},audio:{unlock(){},play(){}},
     router:{dispatch:name=>shots.push(name)}});
   input.mount();
-  for(const action of ['hotkey-fire','activate-ability']){
+  for(const action of ['hotkey-fire','activate-ability','escort-ability','escort-ability-mode']){
     const target={dataset:{action},getAttribute:()=>null,closest:q=>q==='[data-action]'?target:null};
     const down=()=>browser.document.emit('pointerdown',{target,pointerType:'touch',isPrimary:false});
     const click=detail=>browser.document.emit('click',{target,detail});
@@ -1086,7 +1086,8 @@ test('registration keeps the chosen flagship and fleet browsing never replaces i
   assert.doesNotMatch(html(),/data-action="fleet"|data-ship-picker/);
   browser.click('service-return');browser.click('nav',{page:'fleet'});
   assert.equal(modal(),'');
-  assert.match(html(),/旗舰<span> · 突击舰/);
+  assert.match(html(),/data-member="0" data-ship-id="ship-1"/);
+  assert.match(html(),/data-hull-model="assault"/);
   const saves=services.calls.saves;
   browser.click('fleet-offer',{hullType:'guardian'});
   assert.match(html(),/绝对防御/);
@@ -1124,7 +1125,8 @@ test('fleet actions buy and manage a specific ship, stay on the formation page a
   assert.equal(entry.hull,120);
   browser.click('fleet-pilot',{shipId});
   assert.equal(state.ship.id,shipId);
-  assert.match(html(),/旗舰<span> · 相位舰/);
+  assert.ok(html().includes('data-member="0" data-ship-id="'+shipId+'"'));
+  assert.match(html(),/data-hull-model="phase"/);
   assert.deepEqual(state.fleet.wingIds,[former]);
   browser.click('fleet',{shipId:former});browser.click('fleet-escort',{shipId:former});
   assert.deepEqual(state.fleet.wingIds,[]);
@@ -1736,5 +1738,162 @@ test('the yard repairs the selected ship or the entire fleet without changing th
   assert.equal(state.ship,flagship);
   assert.deepEqual(state.fleet.wingIds,[wing]);
   assert.equal(services.calls.saves,saves+2);
+  app.destroy();
+});
+
+test('briefing formation edits can be discarded or committed once before returning to the encounter',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  state.credits=25000;
+  for(const type of ['carrier','guardian']){
+    state.fleet.parts[type]=3;
+    assert.ok(toggleEscort(state,buyShip(state,type).shipId).ok);
+  }
+  moveTo(state,'n2');
+  const encounter=structuredClone(state.encounter);
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const {click}=browser,modal=()=>browser.roots['modal-root'].innerHTML;
+  app.mount();click('continue-game');
+  const saves=services.calls.saves;
+  assert.match(modal(),/data-action="fleet-tactics"/);
+  click('fleet-tactics');
+  assert.equal((modal().match(/data-action="formation-cell"/g)||[]).length,9);
+  assert.equal((modal().match(/data-action="formation-policy"/g)||[]).length,3);
+  assert.match(modal(),/data-policy="follow" aria-pressed="true"/);
+  click('formation-guard');
+  assert.match(modal(),/僚舰 2 掩护 <strong>旗舰、僚舰 1/);
+  click('formation-policy',{policy:'free'});
+  assert.match(modal(),/手操 · 僚舰 2 不执行掩护/);
+  click('close-modal');
+  assert.equal(state.fleet.orders,undefined);
+  assert.equal(state.fleet.manualEscortPolicy,undefined);
+  assert.equal(services.calls.saves,saves);
+  click('fleet-tactics');click('formation-guard');
+  click('formation-policy',{policy:'independent'});
+  assert.match(modal(),/手操 · 僚舰 2 掩护 僚舰 1/);
+  click('formation-mode',{mode:'manual'});
+  click('formation-cell',{cell:'0'}); // move the guard
+  click('formation-cell',{cell:'4'}); // select the other escort
+  click('formation-cell',{cell:'5'}); // leave a gap
+  click('formation-tactic',{tactic:'focus'});
+  assert.match(modal(),/僚舰 2 掩护 <strong>旗舰<\/strong>/);
+  assert.match(modal(),/手操 · 僚舰 2 不执行掩护/);
+  assert.match(modal(),/data-policy="independent" aria-pressed="true"/);
+  click('formation-save');click('formation-save');
+  assert.equal(services.calls.saves,saves+1);
+  assert.equal(state.fleet.manualEscortPolicy,'independent');
+  assert.deepEqual(state.fleet.orders[state.fleet.wingIds[1]],{cell:0,tactic:'guard',abilityMode:'manual'});
+  assert.deepEqual(state.fleet.orders[state.fleet.wingIds[0]],{cell:5,tactic:'focus',abilityMode:'auto'});
+  assert.deepEqual(state.encounter,encounter);
+  assert.match(modal(),/战前情报/);
+  app.destroy();
+});
+
+test('fleet board and roster share the selected ship and save only changed orders, once per action',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  state.credits=25000;
+  for(const type of ['carrier','guardian']){
+    state.fleet.parts[type]=3;
+    assert.ok(toggleEscort(state,buyShip(state,type).shipId).ok);
+  }
+  const [carrier,guardian]=state.fleet.wingIds;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const {click}=browser,html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');click('nav',{page:'fleet'});
+  const saves=services.calls.saves;
+  assert.equal((html().match(/data-action="formation-cell"/g)||[]).length,9);
+  assert.equal((html().match(/data-action="formation-policy"/g)||[]).length,3);
+  assert.doesNotMatch(html(),/data-action="(fleet-tactics|formation-save)"/);
+  click('fleet-tactics');
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  click('fleet',{shipId:carrier});
+  assert.match(html(),/data-member="1"[^>]*aria-pressed="true"/);
+  click('formation-cell',{cell:'5'});
+  assert.ok(html().includes('data-action="fleet-outfit" data-ship-id="'+guardian+'"'));
+  click('formation-tactic',{tactic:'free'});
+  click('formation-save');
+  assert.equal(services.calls.saves,saves);
+  assert.equal(state.fleet.orders,undefined);
+  click('formation-guard');
+  assert.match(html(),/僚舰 2 掩护 <strong>旗舰、僚舰 1/);
+  click('formation-policy',{policy:'independent'});
+  assert.match(html(),/手操 · 僚舰 2 掩护 僚舰 1/);
+  click('formation-mode',{mode:'manual'});
+  click('formation-cell',{cell:'0'});
+  click('formation-cell',{cell:'4'});
+  click('formation-cell',{cell:'5'});
+  click('formation-tactic',{tactic:'focus'});
+  assert.match(html(),/僚舰 2 掩护 <strong>旗舰<\/strong>/);
+  assert.match(html(),/手操 · 僚舰 2 不执行掩护/);
+  assert.deepEqual(state.fleet.orders[guardian],{cell:0,tactic:'guard',abilityMode:'manual'});
+  assert.deepEqual(state.fleet.orders[carrier],{cell:5,tactic:'focus',abilityMode:'auto'});
+  assert.equal(state.fleet.manualEscortPolicy,'independent');
+  assert.equal(services.calls.saves,saves+6);
+  click('formation-free');click('formation-free');
+  assert.deepEqual(state.fleet.orders[guardian],{cell:0,tactic:'free',abilityMode:'manual'});
+  assert.equal(services.calls.saves,saves+7);
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  assert.equal(browser.roots['toast-root'].innerHTML,'');
+  app.destroy();
+});
+
+test('a selected reserve joins directly in an empty cell and the ship shop cannot issue formation orders',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(44);
+  state.credits=25000;state.fleet.parts.carrier=3;
+  const shipId=buyShip(state,'carrier').shipId;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const {click}=browser,html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');click('nav',{page:'fleet'});
+  const saves=services.calls.saves;
+  click('fleet',{shipId});
+  assert.doesNotMatch(html(),/data-action="formation-(tactic|mode)"/);
+  click('formation-tactic',{tactic:'guard'});
+  click('formation-mode',{mode:'manual'});
+  click('fleet-offer',{hullType:'guardian'});
+  assert.doesNotMatch(html(),/data-action="formation-cell"/);
+  click('formation-cell',{cell:'0'});
+  click('formation-policy',{policy:'free'});
+  assert.deepEqual(state.fleet.wingIds,[]);
+  assert.equal(services.calls.saves,saves);
+  click('fleet',{shipId});
+  click('formation-cell',{cell:'0'});
+  assert.deepEqual(state.fleet.wingIds,[shipId]);
+  assert.deepEqual(state.fleet.orders[shipId],{cell:0,tactic:'free',abilityMode:'auto'});
+  assert.match(html(),/data-cell="0" data-member="1"[^>]*aria-pressed="true"/);
+  assert.match(html(),/data-action="formation-mode"/);
+  assert.equal(services.calls.saves,saves+1);
+  click('formation-mode',{mode:'manual'});
+  assert.equal(state.fleet.orders[shipId].abilityMode,'manual');
+  assert.equal(services.calls.saves,saves+2);
+  app.destroy();
+});
+
+test('editing the embedded board keeps its scroll positions and keyboard focus across renders',()=>{
+  const browser=browserFixture(),state=createGame(42),{click,document}=browser;
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();click('continue-game');click('nav',{page:'fleet'});
+  const panels=['.fleet-roster','.page-fleet .content','.fleet-detail','.fleet-deploy','.fleet-select'];
+  const scroll=Object.fromEntries(panels.map((key,i)=>[key,{scrollTop:16+i,scrollLeft:52+i}]));
+  const before=structuredClone(scroll);
+  const find=document.querySelector;
+  let focused;
+  document.querySelector=selector=>{
+    if(selector.startsWith('.page-fleet [')||selector.startsWith('.fleet-roster [')){
+      return {focus(options){focused=selector;assert.ok(options.preventScroll);}};
+    }
+    return find(selector);
+  };
+  document.querySelectorAll=selector=>scroll[selector]?[scroll[selector]]:[];
+  Object.defineProperty(browser.roots.app,'innerHTML',{set(){
+    for(const panel of Object.values(scroll))panel.scrollTop=panel.scrollLeft=0;
+  }});
+  click('fleet',{shipId:state.ship.id});
+  assert.equal(focused,'.fleet-roster [aria-pressed="true"]');
+  click('formation-cell',{cell:'1'});
+  assert.equal(focused,'.page-fleet [data-member="0"]');
+  click('formation-tactic',{tactic:'hold'});
+  assert.equal(focused,'.page-fleet [data-tactic="hold"]');
+  click('formation-policy',{policy:'free'});
+  assert.equal(focused,'.page-fleet [data-policy="free"]');
+  assert.deepEqual(scroll,before);
   app.destroy();
 });

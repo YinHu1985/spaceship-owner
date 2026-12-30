@@ -9,6 +9,7 @@ import { isWeaponDefinition } from './weapon-profiles.js';
 import { WEAPON_SHORTCUTS } from './weapon-bindings.js';
 import { UPGRADES } from './shipyard.js';
 import { MAX_ESCORTS, newFleet } from './fleet-rules.js';
+import { validFleetOrders } from './fleet-formation.js';
 
 // Old single-ship saves had rectangular bays with four closed corners.
 // Only relocate modules that would hit the new outline. Never discard one.
@@ -92,5 +93,5 @@ export function validateFleet(s,ids,safeId) {
         ![...s.items,...s.pendingLoot].some(i=>i.x===null&&i.id===id&&isWeaponDefinition(CATALOG[i.type])))weaponBindings[key]=null;
     }
   }
-  return fleet.wingIds.every(id=>id!==s.ship.id&&seen.has(id));
+  return validFleetOrders(fleet.orders,seen,fleet.manualEscortPolicy)&&fleet.wingIds.every(id=>id!==s.ship.id&&seen.has(id));
 }

@@ -106,7 +106,7 @@ function primary(d,baseKeys){
     return row(ITEM_STAT_LABELS[key],n,text,key==='narrow'||SYSTEM_POWER_COSTS.includes(key));
   });
   if(d.family==='pointdefense')rows.push(row(ITEM_STAT_LABELS.interceptDps,d.stats.antiAir*d.stats.interceptPower));
-  return {rows};
+  return {rows,note:baseKeys.includes('shieldDelayCut')?'每点快速回盾在野外每秒多恢复 1 点护盾，在竞技场提前 1 秒回盾。':''};
 }
 
 function renderValue(current,previous){

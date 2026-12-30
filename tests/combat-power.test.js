@@ -64,26 +64,47 @@ test('an empty battery still permits steering, AI, scanner and passive bonuses, 
   sim.destroy();
 });
 
-test('shield regeneration pays only for restored points after the delay, with partial or exhausted charge',()=>{
+test('field shields recharge during hits, paying only for restored points with partial or exhausted charge',()=>{
   const player={energy:2,shield:83,shieldRegen:0,shieldDelayCut:0,hitAt:0};
   const telemetry=createCombatTelemetry();
   const power=createCombatPower(player,telemetry);
   power.equip(starter);
-  power.shields(1,3);
-  close(player.shield,83);
-  close(player.energy,2-.14);
-  power.shields(1,4);
+  power.shields(1,0);
   close(player.shield,84);
+  close(player.energy,2-.14-.12);
+  power.shields(1,1);
   close(player.energy,2-2*.14-.12);
   player.shield=10;
   player.energy=.14+.12*.5;
-  power.shields(1,5);
+  player.hitAt=2;
+  power.shields(1,2);
   close(player.shield,10.5);
   close(player.energy,0);
-  power.shields(1,6);
+  power.shields(1,3);
   close(player.shield,10.5);
   close(telemetry.snapshot().totals.shieldUpkeepEnergyUsed,.14*3);
   close(telemetry.snapshot().totals.shieldRechargeEnergyUsed,.12*1.5);
+});
+
+test('quick recharge boosts continuous field regeneration and only shortens the arena delay',()=>{
+  const stats={...starter,shield:80,shieldRegen:2,shieldDelayCut:1.2};
+  for(const dueling of [false,true]){
+    const player={energy:10,shield:0,hitAt:0};
+    const power=createCombatPower(player,createCombatTelemetry(),dueling);
+    power.equip(stats);
+    power.setPriority('defense');
+    close(power.weaponEnergy(),10-.14-(dueling?2:7.2)*.12);
+    for(let tick=1;tick<=60;tick++){
+      player.hitAt=tick/60;
+      power.shields(1/60,tick/60);
+    }
+    close(player.shield,dueling?0:7.2);
+    power.shields(.1,3.3);
+    close(player.shield,dueling?0:7.92);
+    power.shields(.1,3.5);
+    close(player.shield,dueling ? .2 : 8.64);
+    close(player.energy,10-.14*1.2-.12*player.shield);
+  }
 });
 
 test('changing equipment updates live shield costs without creating energy or granting a free refill',()=>{

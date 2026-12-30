@@ -32,7 +32,7 @@ flowchart TD
 | 实例 | `affixes`、`neighbor-affixes`、`equipment`、`item-instances`、`equipment-migration` | 词条抽取与校验、邻接支援、实例属性和品质、物品 ID 分配、旧档型号迁移 |
 | 舱室 | `cargo`、`ship-layout`、`ship-stats`、`inventory` | 形状与空间计算、装配属性、放置/领取/暂存/运行模式命令 |
 | 单舰整备 | `ship-management` | 按舰船 ID 查询装配和提交命令，协调指定舰船主仓与共享货仓的物品归属 |
-| 舰队 | `ship-config`、`ship-identity`、`shipyard`、`fleet`、`fleet-rules`、`fleet-save` | 舱格、身份、编队、回收、维修、单舰升级与存档校验 |
+| 舰队 | `ship-config`、`ship-identity`、`shipyard`、`fleet`、`fleet-rules`、`fleet-formation`、`fleet-save` | 舱格、身份、编队、阵型战术、回收、维修、单舰升级与存档校验 |
 | 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
 | 改造 | `refit` | 词条重铸、提升品质、超限改装的预览与扣费、拆解回收 |
 | 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
@@ -82,6 +82,12 @@ flowchart TD
 委托定位和货物报价共用 `ui.departureTarget`。预览时点选其他节点不会覆盖该标记。出港时展开目标菜单，等待玩家确认启程。该目标只保留在当前会话。
 
 ### 编队和单舰整备
+
+`fleet-formation.js` 按舰船 ID 将站位、战术和僚舰能力默认模式保存到 `state.fleet.orders`。缺省时全员自由作战、能力自动。出战顺序为旗舰、僚舰 1、僚舰 2。编队页的名册、阵型和舰船详情共享 `ui.shipId`。选船只更新界面，修改阵型和策略即时保存，`deployEscortAt` 同时处理待命舰入列和落位。战前窗口复用阵型和战术控件，仅在确认保存时提交草稿，不能更改名单。`guardTargets` 同时用于预览和战斗，保护对象由后方行和列距确定。
+
+`combat-tactics.js` 为每场野外战斗复制指令，按存活情况、真实位置与来弹决定掩护对象和移动目标。预判已被挡住的弹仅从后排本次规划中过滤。实际开火、移动耗能、命中和伤害仍在模拟器处理。战斗中的 `activateEscortAbility` 和 `setEscortAbilityMode` 使用从 0 开始的僚舰下标，`covering` 和 `guardTargets` 使用含旗舰的全队下标。竞技场忽略阵型。
+
+`state.fleet.manualEscortPolicy` 保存手动驾驶时的全队僚舰策略，缺省为 `follow`。切换手自动或使用本场 `setManualEscortPolicy` 时，模拟根据原战术和当前策略重新规划。独立执行只参考僚舰及其原阵位，自由作战临时解除任务。切换不改变原始指令、技能模式、充能或武器状态。
 
 「舰船」窗口下设舱室和舰体。两者由 `renderShipWindow` 共用选船器、属性与返回来源，按标签分别保存滚动位置。「装备改造」独立打开。「编队」负责设置旗舰、调整护航席位、购舰和维修，也能打开目标船的舱室或舰体。星港船坞的「舰体升级」和「编队与购舰」分别打开舰体页和编队页。
 

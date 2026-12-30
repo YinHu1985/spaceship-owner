@@ -31,6 +31,10 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
     ui.fleetOffer=null;
     return true;
   }
+  function renderRoster() {
+    render();
+    document.querySelector('.fleet-roster [aria-pressed="true"]')?.focus({preventScroll:true});
+  }
   function rosterCommand(command,id) {
     if(!onRoster())return;
     const ui=getUI();
@@ -38,7 +42,7 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
     const result=command(getState(),id);
     if(!act(result))return;
     select(result.shipId||id);
-    render();
+    renderRoster();
   }
   function openService(button,page) {
     if(!onRoster()||getUI().fleetOffer)return;
@@ -58,14 +62,14 @@ export function createShipActions({getState,getUI,dialogs,host,act,render,naviga
     },
     fleet(button) {
       if(!onRoster())return;
-      if(select(button.dataset.shipId||serviceShipId(getState(),getUI())))render();
+      if(select(button.dataset.shipId||serviceShipId(getState(),getUI())))renderRoster();
     },
     'fleet-offer'(button) {
       if(!onRoster())return;
       const state=getState(),ui=getUI();
       const hullType=button.dataset.hullType||G.getShipLoadout(state,serviceShipId(state,ui))?.ship.hullType;
       if(!Object.hasOwn(G.HULL_TYPES,hullType))return;
-      ui.fleetOffer=hullType;render();
+      ui.fleetOffer=hullType;renderRoster();
     },
     'fleet-buy':button=>rosterCommand(G.buyShip,button.dataset.hullType),
     'fleet-pilot':button=>rosterCommand(G.pilotShip,button.dataset.shipId),

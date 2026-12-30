@@ -14,7 +14,8 @@ export { getShop, readShop, getShopCargoSize, getStationSpecialties, getStationD
 export { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getStationProfile, getLootProfile } from './location-profiles.js';
 export { getCampaignPressureInfo, getOccupationInfo, isLocationServiceAvailable } from './campaign-pressure.js';
 export { isDocked, setDocked } from './location-access.js';
-export { MAX_ESCORTS, getFleet, getBattleEscorts, getShipOffer, buyShip, getFlagshipInfo, pilotShip, getEscortInfo, toggleEscort, repairShip, getFleetRepairInfo, repairAllShips } from './fleet.js';
+export { MAX_ESCORTS, getFleet, getBattleEscorts, getShipOffer, buyShip, getFlagshipInfo, pilotShip, getEscortInfo, toggleEscort, deployEscortAt, repairShip, getFleetRepairInfo, repairAllShips } from './fleet.js';
+export { getBattleFormation, setBattleFormation, getManualEscortPolicy } from './fleet-formation.js';
 export { getShipLoadout, runShipCommand } from './ship-management.js';
 export { repair, UPGRADES, upgradeCost, getUpgradeInfo, upgrade } from './shipyard.js';
 export { generateMap, createGame, moveTo, escapeEncounter, completeBattle, newSector } from './voyage.js';

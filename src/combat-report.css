@@ -49,6 +49,9 @@
 }
 .power-priority button:is(:hover,:focus-visible) { border-color:#d0ba84; }
 .power-priority button[aria-pressed=true] { background:#d0ba84; border-color:#d0ba84; color:#111f29; font-weight:bold; }
+.manual-escort-policy { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.manual-escort-policy :is(span,small) { grid-column:1/-1; }
+.manual-escort-policy small { font-size:11px;color:#9cbdc4; }
 @media(max-height:640px) {
   .game-shell .pause-console { padding-block:12px; }
   .power-priority { margin-block:7px; }
@@ -67,6 +70,16 @@
 .pause-escape b { color:#d6e3d9; font-variant-numeric:tabular-nums; }
 .pause-utility { margin-top:8px; }
 .game-shell .pause-utility>.text-button { min-height:32px; color:#d4ab99; font-size:12px; }
+/* Keep the new policy and its explanation above the scroll fold, even in
+   the narrow canvas between a tablet's controls and its loadout panel. */
+.game-shell .pause-console:has(.manual-escort-policy) {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  align-items:center;padding:12px 10px;
+}
+.game-shell .pause-console:has(.manual-escort-policy) h2 { margin:0;font-size:16px; }
+.game-shell .pause-console:has(.manual-escort-policy) > div { grid-column:1/-1;margin:0; }
+.game-shell .pause-console:has(.manual-escort-policy) .btn { padding-inline:5px;font-size:12px; }
+.game-shell .pause-console:has(.manual-escort-policy) .pause-escape { padding-block:6px; }
 @media(max-width:720px){.modal.combat-report-modal{width:100%;padding:26px 16px}.combat-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.combat-report-summary dd{font-size:17px}.combat-report-context{flex-direction:column;gap:7px}.combat-report-table th,.combat-report-table td{padding:10px 9px}.combat-report-section>summary{font-size:13px}}
 
 /* Keep the weapon or damage source visible while comparing distant columns. */

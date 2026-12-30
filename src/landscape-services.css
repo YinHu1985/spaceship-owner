@@ -54,19 +54,11 @@
     .contact-heading { padding:4px 8px; }
   }
 
-  /* Keep all three deployment slots and the ship list beside the selected ship. */
-  .page-fleet .fleet-formation { gap:6px;margin-bottom:6px; }
-  .page-fleet .fleet-slot { min-height:0;grid-template:auto / clamp(36px,7vw,72px) minmax(0,1fr);padding:3px 7px 3px 3px;gap:6px; }
-  .fleet-formation .fleet-slot .fleet-mini { height:clamp(34px,11dvh,58px); }
-  .fleet-formation .fleet-slot-copy { gap:1px; }
-  .fleet-formation .fleet-slot-copy small { font-size:11px; }
-  .fleet-formation .fleet-slot-copy b { font-size:13px; }
-  .fleet-integrity { margin-top:1px;height:3px; }
-  .page-fleet .fleet-body { flex:1 1 0;min-height:0;grid-template:minmax(0,1fr) / clamp(180px,28%,286px) minmax(0,1fr);gap:6px; }
-  .page-fleet .fleet-select { min-height:0;gap:5px;padding:4px; }
+  .page-fleet .fleet-shop { flex:1 1 0;min-height:0;grid-template:minmax(0,1fr) / clamp(180px,28%,286px) minmax(0,1fr);gap:6px; }
+  .page-fleet .fleet-shop .fleet-select { min-height:0;gap:5px;padding:4px; }
   .fleet-select .fleet-tabs button { min-height:33px;gap:2px;font-size:12px; }
-  .page-fleet .fleet-roster { flex:1;min-height:0;flex-direction:column;overflow:auto;scroll-snap-type:none; }
-  .page-fleet .fleet-roster button {
+  .page-fleet .fleet-shop .fleet-roster { flex:1;min-height:0;flex-direction:column;overflow:auto;scroll-snap-type:none; }
+  .page-fleet .fleet-shop .fleet-roster button {
     position:relative;flex:none;grid-template-columns:34px minmax(0,1fr) auto;
     gap:4px;padding:4px;font-size:12px;
   }
@@ -74,7 +66,7 @@
   .fleet-roster .fleet-brief { gap:2px; }
   .fleet-brief b { font-size:13px; }
   .fleet-roster button em { position:static;width:auto;font-size:10px; }
-  .page-fleet .fleet-body .fleet-detail.panel {
+  .page-fleet .fleet-shop .fleet-detail.panel {
     grid-template:"title title" auto "preview stats" 1fr "actions actions" auto / minmax(0,1fr) 42%;
     align-items:stretch;min-height:0;overflow:auto;scrollbar-width:thin;
   }
@@ -103,14 +95,70 @@
   .fleet-command .fleet-actions { display:flex;flex-wrap:nowrap;gap:5px; }
   .fleet-command .fleet-actions .btn { flex:1;min-height:34px;padding:4px 2px;gap:3px;font-size:12px;white-space:nowrap; }
   @media (max-width:720px) {
-    .fleet-actions>.btn svg,.fleet-tabs button svg,.fleet-roster .fleet-mini { display:none; }
-    .page-fleet .fleet-roster button { grid-template-columns:minmax(0,1fr) auto;padding:6px; }
-    .page-fleet .fleet-body .fleet-detail.panel {
+    .fleet-actions>.btn svg,.fleet-tabs button svg,.fleet-shop .fleet-roster .fleet-mini { display:none; }
+    .page-fleet .fleet-shop .fleet-roster button { grid-template-columns:minmax(0,1fr) auto;padding:6px; }
+    .page-fleet .fleet-shop .fleet-detail.panel {
       grid-template:"title" auto "preview" max-content "stats" auto "actions" auto / minmax(0,1fr);
     }
     .page-fleet .fleet-detail .hull-preview { grid-template-columns:25% minmax(0,1fr); }
     .fleet-detail .fleet-conditions { grid-template-columns:repeat(3,minmax(0,1fr)); }
     .fleet-detail .fleet-caption { display:inline-block;margin-right:6px; }
+  }
+  /* Short screens keep the roster and the whole grid reachable together. */
+  .page-fleet .fleet-manage {
+    flex:1 1 0;min-height:0;gap:5px;grid-template:"select deploy orders" auto "select deploy detail" minmax(0,1fr) "policy deploy detail" auto /
+      minmax(160px,25fr) minmax(256px,40fr) minmax(0,35fr);
+  }
+  .fleet-manage .formation-policy { grid-template-columns:minmax(0,1fr);padding:5px;gap:4px; }
+  .fleet-manage .formation-policy strong { font-size:12px; }
+  .fleet-manage .formation-policy p { display:none; }
+  .fleet-manage .formation-policy>div { gap:2px; }
+  .page-fleet .fleet-manage .formation-policy .btn { font-size:11px;min-height:30px; }
+  .page-fleet .fleet-manage .fleet-select { padding:3px;gap:3px; }
+  .page-fleet .fleet-manage .fleet-tabs button { min-height:30px;white-space:nowrap;font-size:11px; }
+  .page-fleet .fleet-manage .fleet-roster { flex:1;contain:size;flex-direction:column;overflow:auto; }
+  .page-fleet .fleet-manage .fleet-roster button {
+    flex:none;grid-template-columns:32px minmax(0,1fr);position:relative;
+  }
+  .fleet-manage .fleet-roster button em { position:absolute;left:1px;bottom:3px;width:36px; }
+  .fleet-manage .fleet-roster .fleet-mini { height:31px;margin-bottom:12px; }
+  .fleet-manage .fleet-detail {
+    overflow:auto;scrollbar-width:thin;min-height:0;
+    grid-template:"title" auto "actions" auto "preview" max-content "stats" auto / minmax(0,1fr);
+  }
+  .fleet-manage .fleet-orders { padding:3px 6px;min-height:133px; }
+  .fleet-manage .fleet-orders .formation-options { margin:2px 0 4px;gap:3px; }
+  .fleet-manage .fleet-orders .btn { padding:1px 4px;min-height:29px;font-size:12px; }
+  .fleet-manage .fleet-orders p { font-size:11px; }
+  .fleet-manage .fleet-deploy { padding-inline:4px;grid-template-rows:auto auto minmax(152px,1fr) auto; }
+  .fleet-deploy .formation-map { min-height:0; }
+  .fleet-manage .fleet-deploy>header { min-height:36px; }
+  .fleet-manage .fleet-deploy>header strong { font-size:14px; }
+  .fleet-manage .fleet-deploy>header small { white-space:nowrap;font-size:10px; }
+  .fleet-manage .fleet-deploy .btn { padding:2px 5px;font-size:12px;min-height:30px; }
+  .fleet-manage .fleet-deploy .formation-direction { margin-bottom:2px;font-size:11px; }
+  .fleet-manage .fleet-deploy .formation-piece {
+    grid-template-columns:minmax(0,1fr) 54%;grid-template-rows:auto auto;align-content:center;
+    gap:1px;padding:2px;
+  }
+  .fleet-deploy .formation-piece>span:first-child { display:block;font-size:10px; }
+  .fleet-deploy .formation-piece b { font-size:11px; }
+  .fleet-deploy .formation-piece .fleet-mini { grid-area:1 / 1 / 3 / 2; }
+  .fleet-deploy .formation-piece small { font-size:10px; }
+  .fleet-deploy .formation-cover { font-size:11px;line-height:1.3; }
+  .fleet-manage .fleet-detail .hull-preview { border:0;min-height:max-content; }
+  .fleet-manage .fleet-detail .hull-preview-art { height:106px; }
+  .fleet-manage .fleet-detail .fleet-actions { display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .fleet-manage .fleet-detail .fleet-actions svg { display:none; }
+  .fleet-manage .fleet-detail .fleet-command { position:static; }
+  @media(max-width:720px) {
+    .page-fleet .fleet-manage {
+      grid-template:"select deploy" auto "policy orders" auto "detail detail" auto / minmax(163px,35%) minmax(0,1fr);
+      flex:1 0 auto;
+    }
+    .fleet-manage .fleet-deploy .formation-map { min-height:162px; }
+    .fleet-manage .formation-policy p { display:block; }
+    .fleet-manage .fleet-detail .fleet-actions { display:flex; }
   }
   /* The hull summary and all three upgrade offers stay in the same order. */
   .game-shell.page-upgrade .hangar-layout { flex:none;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto; }

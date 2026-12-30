@@ -49,14 +49,20 @@
   #flight-deck .battle-meters b { color:#f1ecdf;font:600 13px var(--mono); }
   #flight-deck .battle-meters .progress-track { height:6px;margin:0; }
   #flight-deck #battle-escorts:not([hidden]) {
-    grid-area:2/1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);
-    margin:0 var(--edge);gap:8px;padding:4px 0;border:0;border-block:1px solid #38505c;
+    grid-area:2/1;display:grid;grid-auto-flow:row;grid-auto-columns:minmax(0,1fr);
+    margin:0 var(--edge);gap:4px;padding:4px 0;border:0;border-block:1px solid #38505c;
   }
+  #flight-deck .escort-slot { grid-template-columns:minmax(0,1fr) 56px 34px;align-items:center;gap:4px; }
+  #flight-deck .escort-meters { grid-column:1; }
+  #flight-deck .escort-slot button { min-height:33px;font-size:10px;line-height:1.1;padding:1px; }
+  #flight-deck .escort-ability { flex-direction:column;justify-content:center;gap:2px; }
+  #flight-deck .escort-ability span { max-width:100%; }
   #flight-deck .escort-readout {
     grid-template-columns:18px minmax(0,1fr);grid-template-rows:auto auto;gap:3px 5px;
   }
   #flight-deck .escort-name { font-size:10px; }
-  #flight-deck .escort-name small,#flight-deck .escort-readout strong { display:none; }
+  #flight-deck .escort-name small { display:block;font-size:9px;overflow:hidden;text-overflow:ellipsis; }
+  #flight-deck .escort-readout strong { display:none; }
   #flight-deck .escort-number { width:18px;height:21px;font-size:11px; }
   #flight-deck #flight-autopilot {
     grid-area:3/1;display:flex;flex-direction:column;gap:5px;margin:0;
@@ -180,6 +186,11 @@
   #flight-deck .pause-console { width:min(365px,100%);padding:12px 16px; }
   #flight-deck .pause-console h2 { font-size:17px;margin:0 0 8px; }
   #flight-deck .pause-secondary.flight-compact { display:flex; }
+  #flight-deck .pause-console:has(.manual-escort-policy) { width:min(560px,100%);padding:10px;gap:8px 12px; }
+  #flight-deck .pause-console:has(.manual-escort-policy) h2 { margin:0; }
+  #flight-deck .pause-console:has(.manual-escort-policy) > div { grid-column:auto;margin:0; }
+  #flight-deck .pause-console .manual-escort-policy { grid-row:3/5; }
+  #flight-deck .pause-console:has(.manual-escort-policy) .pause-utility { grid-column:1/-1; }
   #flight-deck .pause-escape { margin-top:7px;padding:6px 0; }
   #flight-deck .pause-utility { margin:3px 0 0; }
   #flight-deck:has(#battle-bay-toggle[aria-expanded=true]) {
@@ -209,6 +220,15 @@
     #flight-deck #auto-toggle { font-size:11px; }
     #flight-deck #boss-intel .boss-card { grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);gap:3px 5px; }
   }
+  @media(max-width:610px) {
+    #flight-deck .escort-readout { grid-template-columns:minmax(0,1fr);gap:2px; }
+    #flight-deck .escort-bars { grid-column:1; }
+    #flight-deck .escort-number { grid-row:1;width:100%;height:17px; }
+    #flight-deck .escort-name { display:none; }
+    #flight-deck:has(#battle-escorts:not([hidden])) .battle-wave {
+      white-space:normal;font-size:10px;line-height:1.1;max-height:2.2em;
+    }
+  }
   @media(max-height:340px) {
     #flight-deck .battle-meters b { font-size:12px; }
     #flight-deck .battle-side #flight-autopilot { padding-block:4px;gap:3px; }
@@ -218,8 +238,9 @@
     #flight-deck .pause-secondary { margin-top:4px; }
   }
   @media(max-height:285px) {
-    #flight-deck #battle-escorts:not([hidden]),#flight-deck .battle-wave,
-    #flight-deck .battle-score { display:none; }
+    #flight-deck .battle-wave,#flight-deck .battle-score { display:none; }
+    #flight-deck .escort-slot button { min-height:25px; }
+    #flight-deck .escort-name small { display:none; }
     #flight-deck #flight-intel { margin-top:-16px; }
     #flight-deck #auto-toggle,#flight-deck .speed-controls>button { height:28px; }
     #weapon-hotbar .weapon-hotkey { gap:1px; }
