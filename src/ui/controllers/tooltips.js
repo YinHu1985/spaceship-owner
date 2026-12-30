@@ -20,7 +20,7 @@ export function createTooltips({document,window}){
       if(left<gap){
         left=(anchor.left+anchor.right-width)/2;
         top=anchor.top>window.innerHeight-anchor.bottom?anchor.top-height-gap:anchor.bottom+gap;
-      }
+      }else tip.classList.add('opens-left');
     }
     tip.style.left=clamp(left,window.innerWidth-width)+'px';
     tip.style.top=clamp(top,window.innerHeight-height)+'px';

@@ -98,12 +98,6 @@
   .game-shell.page-trade .trade-funds > span:first-child { font-size:var(--type-meta); }
   .game-shell.page-trade .trade-funds-amount b { font-size:14px; }
 
-  .game-shell.page-trade .trade-comparison { min-height:clamp(54px,21dvh,100px); }
-  .game-shell.page-trade .trade-spec { padding:3px 5px; }
-  .game-shell.page-trade .trade-spec strong { font-size:var(--type-name);gap:3px;margin:1px 0; }
-  .game-shell.page-trade .trade-spec strong svg { width:16px;height:16px; }
-  .game-shell.page-trade .trade-spec.empty span { margin-top:3px; }
-
   /* Only the item list scrolls. Keep the quote and action at the bottom. */
   .game-shell.page-trade .panel-heading .offer-label { flex:1;gap:3px;justify-content:space-evenly; }
   .game-shell.page-trade .offer-label span { white-space:nowrap; }
@@ -177,10 +171,8 @@
   }
   @media (max-width:740px) {
     .game-shell.page-trade .trade-cargo-status svg,
-    .game-shell.page-trade .trade-partner p,
-    .game-shell.page-trade .trade-spec strong svg { display:none; }
+    .game-shell.page-trade .trade-partner p { display:none; }
     .game-shell.page-trade .trade-cargo-status > span { display:block;overflow:hidden;text-overflow:ellipsis; }
-    .game-shell.page-trade .trade-spec { padding-inline:3px; }
     .game-shell.page-trade .trade-panel-footer { padding-inline:4px; }
   }
   @media (max-width:610px) {

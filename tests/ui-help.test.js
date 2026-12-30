@@ -97,7 +97,8 @@ test('trade help covers the shared scroll area and selecting a ship for comparis
   assert.match(trade,/点选主仓装备.*卸入货仓/);
   assert.match(renderHelpContent('refit'),/切换舰船.*卸入货仓.*自动选中/);
   assert.match(trade,/舰名.*旗舰、僚舰或待命舰.*保留交换区/);
-  assert.match(trade,/悬停.*键盘聚焦.*点选.*所选舰船/);
+  assert.match(trade,/所选舰船.*同类装备.*提示旁.*一件.*优先匹配同型号/);
+  assert.match(trade,/悬停.*键盘聚焦.*长按.*主仓点选.*同类装备.*恢复自动匹配/);
   assert.doesNotMatch(trade,/切换到「已装备」/);
 });
 

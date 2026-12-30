@@ -104,7 +104,7 @@ function fixture({ pending = false } = {}) {
     elementsFromPoint: () => [grid],
     body: { append: node => nodes.set(node.id, node) },
   };
-  const window = { ...eventTarget(), innerWidth: 1200, innerHeight: 800, CSS: { escape: value => value } };
+  const window = { ...eventTarget(), setTimeout, clearTimeout, innerWidth: 1200, innerHeight: 800, CSS: { escape: value => value } };
   let paints = 0, receipts = 0;
   const controller = createInventoryController({
     getState: () => state, getUI: () => ui, document, window, now: () => 100,
@@ -229,41 +229,74 @@ test('an automatic cargo selection cannot displace a module by clicking an adjac
   f.controller.destroy();
 });
 
-test('inspecting trade stock updates cards and highlighting without repainting or allowing ship drags', () => {
-  const f = fixture(), state = f.state();
-  const npcId = getCommercialNpcs(state).find(npc => npc.stockRule === 'standard').id;
-  const stock = getShop(state, npcId);
-  Object.assign(f.ui, { npcId, page: 'trade', buy: [], sell: [], tradeInspection: { pinned: null, stockId: null } });
-  f.window.innerWidth = 640;
-  const pane = {}, highlighted = new Set();
-  f.nodes.set('trade-comparison', pane);
-  const installed = state.items.filter(item => Number.isInteger(item.x)).map(item => ({
-    dataset: { moduleId: item.id, action: 'trade-inspect' },
-    closest(selector) { return selector.includes('[data-action]') ? this : null; },
-    toggleAttribute(name, active) {
-      assert.equal(name, 'data-match');
-      if (active) highlighted.add(item.id); else highlighted.delete(item.id);
-    },
-  }));
-  f.document.querySelectorAll = selector => selector === '.trade-installed-item' ? installed : [];
-  const product = type => ({
-    dataset: { side: 'buy', tradeId: stock.find(item => item.type === type).id },
-    closest: function(selector) { return selector.includes('.exchange-item') ? this : null; },
-    contains: () => false,
+function tradeFixture(){
+  const f=fixture(),state=f.state();
+  const npcId=getCommercialNpcs(state).find(npc=>npc.stockRule==='standard').id;
+  const stock=getShop(state,npcId);
+  Object.assign(f.ui,{npcId,page:'trade',buy:[],sell:[],tradeInspection:{shipId:state.ship.id,pinned:null}});
+  f.product=(type,selector='.exchange-item')=>({
+    ...f.module,
+    dataset:{side:'buy',tradeId:stock.find(item=>item.type===type).id},
+    closest(query){ return query.includes(selector)?this:null; },
+    matches:query=>query===':focus-visible',
   });
+  f.tip=()=>f.nodes.get('item-tooltip');
   f.controller.mount();
-  f.pointer('pointerover', { target: product('beam') });
-  assert.match(pane.innerHTML, /同类舰装/);
-  assert.deepEqual([...highlighted], [f.item.id]);
-  f.document.fire('focusin', { target: product('shield') });
-  assert.deepEqual([...highlighted], [state.items.find(item => item.type === 'shield').id]);
-  f.pointer('pointerdown', { target: installed[0] });
-  f.pointer('pointermove', { target: installed[0], clientX: 180 });
-  assert.equal(f.controller.hasDrag(), false);
-  assert.equal(f.paints(), 0);
-  assert.deepEqual(f.ui.buy, []);
-  assert.deepEqual(f.ui.sell, []);
+  return f;
+}
+
+test('trade stock and staged purchases compare in one tooltip without touching the cargo grids',()=>{
+  const f=tradeFixture();
+  const before=structuredClone(f.ui);
+  const pane={innerHTML:'untouched'};
+  f.nodes.set('trade-comparison',pane);
+  f.pointer('pointerover',{pointerType:'mouse',target:f.product('beam')});
+  assert.match(f.tip().innerHTML,/红激光炮[^]*已装备[^]*紫外脉冲炮/);
+  f.document.fire('focusin',{target:f.product('drone','.offer-item')});
+  assert.equal(f.tip().innerHTML.match(/tooltip-equipped/g).length,1,'one card even with two matching drones');
+  f.pointer('pointerover',{pointerType:'mouse',target:f.product('missile')});
+  assert.doesNotMatch(f.tip().innerHTML,/tooltip-equipped|已装备|未装备/);
+  assert.equal(f.tip().innerHTML.match(/class="tooltip-title"/g).length,1);
+  assert.equal(pane.innerHTML,'untouched');
+  const installed={
+    dataset:{moduleId:f.item.id,action:'trade-inspect'},
+    closest(selector){return selector.includes('[data-action]')?this:null;},
+  };
+  f.pointer('pointerdown',{pointerType:'mouse',target:installed});
+  f.pointer('pointermove',{pointerType:'mouse',target:installed,clientX:180});
+  assert.equal(f.controller.hasDrag(),false);
+  assert.equal(f.paints(),0);
+  assert.deepEqual(f.ui,before);
   f.controller.destroy();
+});
+
+test('touch hold previews trade gear without staging it, while taps and swipes stay distinct',()=>{
+  const f=tradeFixture(),target=f.product('beam');
+  f.window.getComputedStyle=()=>({touchAction:'pan-x pan-y'});
+  let show;
+  f.window.setTimeout=fn=>{show=fn;return 1;};
+  f.window.clearTimeout=()=>{show=null;};
+  f.pointer('pointerdown',{target});
+  f.pointer('pointerup',{target});
+  assert.equal(show,null);
+  assert.ok(!f.document.fire('click',{pointerId:7,detail:1}).stopped);
+  f.pointer('pointerdown',{target});
+  f.pointer('pointermove',{target,clientY:80});
+  assert.equal(show,null);
+  f.pointer('pointerdown',{target});
+  f.pointer('pointercancel',{target});
+  assert.equal(show,null);
+  f.pointer('pointerdown',{target});
+  show();
+  assert.match(f.tip().innerHTML,/已装备/);
+  f.pointer('pointerup',{target});
+  assert.equal(f.tip(),undefined);
+  assert.equal(f.document.fire('click',{pointerId:7,detail:1}).stopped,true);
+  assert.equal(f.paints(),0);
+  assert.deepEqual(f.ui.buy,[]);
+  f.pointer('pointerdown',{target});
+  f.controller.destroy();
+  assert.equal(show,null);
 });
 
 test('a two-axis touch scroller leaves swipes to the browser and still accepts mouse drags', () => {

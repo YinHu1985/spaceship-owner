@@ -30,7 +30,7 @@
 /* The small strip of enamel on a plate catches more light than its bed.
    Hover, selection and adjacency feedback keep their own outlines. */
 :where(.game-shell:not(.page-battle),.loot-modal)
-  :is(#ship-grid,.slot-grid) .slot-item:not(:hover,.selected,:focus-within,[data-match]) .slot-item-cell,
+  :is(#ship-grid,.slot-grid) .slot-item:not(:hover,.selected,:focus-within) .slot-item-cell,
 #drag-ghost.grid-drag-ghost>.slot-item-cell {
   --inlay:color-mix(in srgb,var(--rarity-color) 50%,var(--rarity-bg));
   background:

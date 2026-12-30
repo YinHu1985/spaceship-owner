@@ -121,7 +121,7 @@ export function renderTradePage({state,ui,stats}){
        ${button('cargo-arrange','整理','','subtle','aria-label="整理货仓"')}
      </header>
      ${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}
-     ${renderTradeLoadout({state,stats,shop,ui})}
+     ${renderTradeLoadout({state,stats,ui})}
    </div>
    ${renderTradeFooter({side:'player',credits:state.credits,note:`出售待选 · ${countUnits(own)} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
  </section>

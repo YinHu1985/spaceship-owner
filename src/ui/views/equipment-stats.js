@@ -6,7 +6,7 @@ import {
   AI_NAMES, ITEM_STAT_LABELS, affixLabel, energyValue, itemCategoryLabel, itemDisplayName,
   itemRarity, statValue, weaponPatternParts,
 } from '../../item-presentation.js';
-import { esc, precise } from '../view-helpers.js';
+import { esc, installed, MODE_NAMES, precise, rarityStyle } from '../view-helpers.js';
 
 const resolved = item => item?.stats && item?.name ? item : resolveItem(item);
 
@@ -140,13 +140,23 @@ export function renderEquipmentStats(item,{state,showAffixes=true,compact=false}
   return `<div class="gear-stats${compact?' gear-compact':''}${compare?' gear-comparing':''}"><div class="gear-primary"><div class="gear-section-label"><b>主属性</b>${heading}</div>${repeat}<dl>${rows}</dl>${fitted.note?`<div class="gear-mechanic">${esc(fitted.note)}</div>`:''}</div>${rolls}</div>`;
 }
 
-export function renderItemTooltip(item,state){
+function tooltipContent(item,state,comparedWith=null){
   const d=resolved(item);
   if(!d)return '';
   const quality=itemRarity(d);
   const size=d.hullPart?`舰队持有 ${state.fleet.parts[d.hullPart]} 件`:d.shape.length+' 格';
-  const heading=`<div class="tooltip-title">${moduleArt(d.type)}<div><strong>${esc(itemDisplayName(item))}</strong><small><b>${quality.label} · ${quality.name}</b> · ${itemCategoryLabel(d)} · ${size}</small></div></div>`;
-  const body=d.cargoOnly?`<div class="gear-description">${esc(d.description)}</div>`:renderEquipmentStats(d,{state:Number.isInteger(item.x)&&Number.isInteger(item.y)?state:null});
-  const footer=!d.cargoOnly&&d.synergy?`<div class="tooltip-synergy">${esc(d.synergy)}</div>`:'';
+  const kind=(comparedWith&&MODE_NAMES[d.mode])||itemCategoryLabel(d);
+  const badge=comparedWith?'<span class="tooltip-badge">已装备</span>':'';
+  const heading=`<div class="tooltip-title">${moduleArt(d.type)}<div><strong>${badge}${esc(itemDisplayName(item))}</strong><small><b>${quality.label} · ${quality.name}</b> · ${kind} · ${size}</small></div></div>`;
+  const body=d.cargoOnly?`<div class="gear-description">${esc(d.description)}</div>`:renderEquipmentStats(d,{state:installed(item)?state:null});
+  const footer=!d.cargoOnly&&d.synergy&&d.synergy!==comparedWith?.synergy?`<div class="tooltip-synergy">${esc(d.synergy)}</div>`:'';
   return heading+body+footer;
+}
+
+export function renderItemTooltip(item,state,comparison=null){
+  if(!comparison)return tooltipContent(item,state);
+  const d=resolved(item);
+  // Compare the two physical items, without adjacency bonuses from the ship.
+  return `<div class="tooltip-card">${tooltipContent(d,null)}</div>
+    <div class="tooltip-card tooltip-equipped" style="${rarityStyle(comparison)}">${tooltipContent(comparison,null,d)}</div>`;
 }

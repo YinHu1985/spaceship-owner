@@ -16,7 +16,7 @@ function rotationControl(item) {
 
 /** The trade view shares the ship geometry but exposes only inspection buttons.
  * Inventory drag, placement and rotation handlers must never see those buttons. */
-export function renderInstalledGrid({state,stats=computeStats(state),selectedId,matchId,inspection=false,preview=null}) {
+export function renderInstalledGrid({state,stats=computeStats(state),selectedId,inspection=false,preview=null}) {
   const {gridWidth:columns,gridHeight:rows}=state.ship;
   const synergy=createSynergyView(state,stats,selectedId);
   const modules=state.items.filter(installed);
@@ -26,7 +26,7 @@ export function renderInstalledGrid({state,stats=computeStats(state),selectedId,
     const controls=preview
       ? {role:'img',tabindex:undefined,'data-gear-preview':gearPreviewData(item)}
       : inspection
-      ? {'data-action':'trade-inspect','data-gear-preview':gearPreviewData(item),'data-module-id':item.id,'aria-pressed':selected,'data-match':item.id===matchId?true:undefined}
+      ? {'data-action':'trade-inspect','data-gear-preview':gearPreviewData(item),'data-module-id':item.id,'aria-pressed':selected}
       : {'data-item':item.id,'data-inventory':'ship'};
     return renderSlotItem({
       item,x:item.x,y:item.y,selected,tag:inspection?'button':'div',
