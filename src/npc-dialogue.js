@@ -6,13 +6,16 @@ import { normalizeShipIdentity, SHIP_COLORS } from './player-art.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-export function renderNpcDialogue(npc,{player={},topic='greeting'}={}) {
+export function renderNpcDialogue(npc,{player={},topic='greeting',rumor}={}) {
   const dialogue=getNpcDialogue(npc,{topic});
   if(!dialogue)return '';
   const ship=normalizeShipIdentity(player),chatting=dialogue.topic==='rumor';
   const accent=/^#[\da-f]{3,8}$/i.test(npc.accent||'')?npc.accent:'#8bbfd3';
   const hail=npc.scene==='wild'?'这里是短波频道，能收到我的信号吗？':'刚靠上泊位，方便核对一下货单吗？';
   const playerLine=chatting?'最近航路上有什么消息？':hail;
+  const lead=chatting && rumor;
+  const reply=lead ? `给你传个坐标。${lead.message}` : dialogue.text;
+  const note=lead ? `<small class="muted">已记入航行日志 · 第 ${escape(lead.expiresDay)} 周失效 · 到访后可查地点详情</small>` : '';
   const options=dialogue.actions.map(action=>{
     const isTrade=action.id==='trade',isChat=action.id==='chat';
     const event=isTrade?'npc-trade':isChat?(chatting?'npc-talk':'npc-chat'):'close-modal';
@@ -30,7 +33,7 @@ export function renderNpcDialogue(npc,{player={},topic='greeting'}={}) {
       <div class="npc-conversation-body">
         <ol class="npc-conversation-lines" aria-label="双方对话">
           <li class="npc-conversation-turn is-player"><span class="npc-captain-portrait">${captainPortrait(SHIP_COLORS[ship.color].light)}</span><div><span class="npc-speaker">你 <small>· ${escape(ship.name)}号舰长</small></span><p>${escape(playerLine)}</p></div></li>
-          <li class="npc-conversation-turn is-contact"><span class="npc-speaker">${escape(npc.name)}</span><p>${escape(dialogue.text)}</p></li>
+          <li class="npc-conversation-turn is-contact"><span class="npc-speaker">${escape(npc.name)}</span><p>${escape(reply)}</p>${note}</li>
         </ol>
         <div class="npc-conversation-choices" role="group" aria-label="对话选项">${options}</div>
       </div>

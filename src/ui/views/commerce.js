@@ -21,7 +21,6 @@ import { renderCommercialPage } from './port.js';
 import { renderTradeLoadout } from './trade-loadout.js';
 import { renderSpecialStorage } from './special-storage.js';
 import { tradeNumber, tradeOffer, renderOfferCounts, renderSaleQuantity, renderTradeSummary } from './trade-offer.js';
-import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
 import { renderShipWindow } from './ship-overview.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
@@ -96,14 +95,13 @@ export function renderTradePage({state,ui,stats}){
  const {npc,shop,own,quote,staged,cargoSize,shopCargoSize}=tradeOffer(state,ui);
  if(!npc)return renderCommercialPage({state,ui});
  const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradeUnitPrice(state, item, 'sell', npc.id)]));
- const market=shop.concat(own).some(item=>CATALOG[item.type].category==='commodity'&&!item.shipment)?marketButton():'';
  return `<header class="trade-partner panel" style="--npc-accent:${npc.accent}">
    <span class="trade-partner-portrait">${npcPortrait(npc)}</span>
    <div class="trade-identity"><strong>与${esc(npc.name)}交易 <small>${esc(npc.role)} · 友好</small></strong>
      <p>${esc(currentNode(state).name)} · ${tradeNumber(countUnits(shop),'件')} 件库存</p></div>
    <div class="trade-controls">
      ${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}" aria-label="再聊聊"`)}
-     ${market}${contextHelp('trade')}${closeButton('leave-trade',tradeReturn(ui.facility))}
+     ${contextHelp('trade')}${closeButton('leave-trade',tradeReturn(ui.facility))}
    </div>
  </header>
  <div class="trade-layout"><section class="panel trader-panel player-panel">

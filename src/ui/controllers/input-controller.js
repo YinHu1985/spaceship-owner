@@ -81,6 +81,7 @@ export function createInputController({getState,getUI,document,window,inventory,
       events.listen(document,'keydown',event=>{void audio.unlock();if(map.isActive()){map.cancel();event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
       events.listen(document,'click',click);events.listen(document,'keydown',keydown);
       events.listen(document,'input',({target})=>{
+        if(target.id==='rest-weeks')router.dispatch('inn-preview',target);
         if(target.dataset?.saleQuantity!==undefined)editSaleQuantity(getState(),getUI(),target);
       });
       events.listen(document,'focusout',({target})=>{

@@ -1,4 +1,4 @@
-.port-dispatch,.contract-tracker {
+.contract-tracker {
   display:flex;
   align-items:center;
   gap:9px;
@@ -7,19 +7,13 @@
   color:#e6ce9a;
   background:#24251eee;
   border:1px solid #87714c;
-  font:500 13px var(--font);
+  font:500 12px var(--font);
   font-variant-numeric:tabular-nums;
   letter-spacing:.04em;
-}
-.port-dispatch { background:linear-gradient(105deg,#eed39e,#cfad6d); color:#1c2221; border-color:#f1dcac; }
-.port-dispatch span { padding-inline-start:10px; border-left:1px solid #40382255; font:600 14px var(--mono); }
-.port-dispatch:hover { filter:brightness(1.1); }
-.contract-tracker {
   flex:none;
   min-width:0;
   max-width:100%;
   text-align:left;
-  font-size:12px;
 }
 .contract-tracker strong { font-weight:500; }
 .contract-tracker :is(strong,.contract-place) { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
@@ -98,6 +92,22 @@
 }
 .dispatch-subhead { color:#a7b9bc; font-size:var(--type-label); margin:0 0 20px; }
 .dispatch-subhead strong { color:#c4d9d5; font-weight:500; }
+/* Keep the board title and close button outside the scrolling offers.
+   The compact landscape layout puts both heading rows side by side. */
+.modal-backdrop:has(> .contract-modal > .dispatch-list) { grid-template-rows:minmax(0,1fr); }
+.contract-modal:has(> .dispatch-list) {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr);
+  max-height:min(90dvh,100%);
+  overflow:hidden;
+}
+.contract-modal > .dispatch-list {
+  min-height:0;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
 .dispatch-list { display:grid; gap:12px; }
 .dispatch-order,.dispatch-active {
   --order-color:#a0d2c7;

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN" data-skin="enhanced">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#060f18">
+  <title>边境漫游者 · 舰桥演示</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./src/console-materials.css">
+  <link rel="stylesheet" href="./demo/deck.css">
+</head>
+<body>
+  <header id="nav">
+    <div class="brand">
+      <svg width="48" height="48" viewBox="0 0 60 60" fill="#f6d697" aria-hidden="true">
+        <path d="M30 2 45 41 36 36 30 16 24 36 15 41ZM11 20l6-2-7 19 7-4-2 5-13 7zm38 0-6-2 7 19-7-4 2 5 13 7z"/>
+        <path d="M30 24 36 45 30 56 24 45zM5 48l14-7 4-1-4 8zm50 0-14-7-4-1 4 8z"/>
+      </svg>
+      <div>边境漫游者<small>FRONTIER DRIFTER</small></div>
+    </div>
+    <nav aria-label="演示场景">
+      <button data-view="battle" aria-pressed="true"><i data-icon="target"></i>战斗演示</button>
+      <button data-view="panels" aria-pressed="false"><i data-icon="ship"></i>舰桥面板</button>
+    </nav>
+    <div class="tools">
+      <div class="switch" role="group" aria-label="画面对比">
+        <button data-theme="classic" aria-pressed="false">原版</button>
+        <button data-theme="enhanced" aria-pressed="true">增强</button>
+      </div>
+      <button id="full" title="切换全屏" aria-label="切换全屏"><i data-icon="expand"></i></button>
+    </div>
+  </header>
+  <main id="battle">
+    <div id="sky"></div>
+    <section id="field" aria-label="战斗模拟">
+      <canvas id="enhanced" aria-label="增强战场，点击指定位置发射重炮"></canvas>
+      <canvas id="classic" hidden aria-label="原版战场，点击指定位置发射重炮"></canvas>
+      <button id="resume" type="button" hidden><i data-icon="play"></i>播放战斗演示</button>
+      <div class="sight left"></div><div class="sight right"></div>
+      <div id="target">
+        <div><i data-icon="target"></i><b id="enemy-name">攻城主炮舰</b><span id="percent"></span></div>
+        <div class="track"><i id="enemy-hull"></i></div>
+      </div>
+      <div class="transport">
+        <button id="pause" aria-label="暂停" title="暂停 (空格)"></button>
+        <button id="restart" aria-label="重新演示" title="重新演示"><i data-icon="reset"></i></button>
+        <span id="time">00:00</span>
+        <div role="group" aria-label="播放速度">
+          <button data-speed="0.25" aria-pressed="false">0.25×</button>
+          <button data-speed="0.5" aria-pressed="false">0.5×</button>
+          <button data-speed="1" aria-pressed="true">1×</button>
+        </div>
+      </div>
+    </section>
+    <aside id="port" aria-label="航行仪表">
+      <section class="panel telemetry">
+        <h2><i data-icon="ship"></i>旗舰状态<small>VITALS</small></h2>
+        <div class="portrait">
+          <div><b>游隼号</b>主炮舰</div>
+        </div>
+        <div class="meters"></div>
+      </section>
+      <section class="panel scope">
+        <h2><i data-icon="scan"></i>战术雷达<small>RADAR</small></h2>
+        <div class="radar"><canvas id="radar" width="480" height="480" aria-label="敌我相对位置"></canvas></div>
+        <div class="readout"><span>敌舰 <b id="count"></b></span><span>击毁 <b id="kills"></b></span></div>
+      </section>
+    </aside>
+    <aside id="starboard" aria-label="火控与通信">
+      <section class="panel armory">
+        <h2><i data-icon="target"></i>武器控制<small>WEAPONS</small></h2>
+        <div class="switch presets" role="group" aria-label="火力配置">
+          <button data-preset="starter" aria-pressed="false">初始装配</button>
+          <button data-preset="showcase" aria-pressed="true">特效演示</button>
+          <button data-preset="rapid" aria-pressed="false">后期速射</button>
+        </div>
+        <div class="loadout" role="group" aria-label="选择演示武器"></div>
+      </section>
+      <section class="panel comm">
+        <h2><i data-icon="operations"></i>舰内通讯<small>COMMS</small></h2>
+        <div class="officer">
+          <img src="./src/assets/officers/spinal.webp" alt="沈宁">
+          <div><b>沈宁</b>火控官<span class="signal" aria-hidden="true"></span></div>
+        </div>
+        <p id="message">已锁定敌舰。点选战场上的目标，发射重炮。</p>
+      </section>
+    </aside>
+  </main>
+  <iframe title="舰桥面板 · 临时航程" id="panels" hidden></iframe>
+  <div id="boot" role="status">
+    <span>正在启动战斗演示…</span>
+    <noscript>请允许浏览器运行 JavaScript。</noscript>
+    <button hidden onclick="location.reload()">重新加载</button>
+  </div>
+  <script>
+    function showLoadError() {
+      const status=document.getElementById('boot');
+      status.hidden=false;
+      status.querySelector('span').textContent='战斗演示加载失败，请检查浏览器是否允许脚本运行。';
+      status.querySelector('button').hidden=false;
+    }
+    window.addEventListener('error',showLoadError);
+  </script>
+  <script id="launch">
+    if(location.protocol==='file:') {
+      location.replace('./demo/battle-standalone.html'+location.hash);
+    } else {
+      import('./demo/deck.js').catch(error=>{console.error(error);showLoadError()});
+    }
+  </script>
+</body>
+</html>

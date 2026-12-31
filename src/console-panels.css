@@ -1,0 +1,158 @@
+:root {
+  --hud-ice:#93ecfc;
+  --hud-caption:linear-gradient(110deg,#2550659c,#1b354872 37%,#0f202d9e);
+  --hud-inner:inset 0 1px #8adcff25,inset 0 0 0 3px #04101c91,inset 0 0 25px #0008;
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) {
+  --hud-glass:var(--hud-finish);
+  --hud-edge:1px solid #577785;
+  --hud-shadow:var(--hud-inner),0 9px 25px #0106119c;
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) .topbar {
+  background:linear-gradient(180deg,#010916ae,transparent);
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) .header-actions button.icon-button:not(:hover,:focus-visible,[aria-current]) {
+  background:var(--hud-milled);border-radius:2px;box-shadow:inset 0 0 0 2px #0004;border-color:#587783;
+}
+:root:not([data-skin=classic]) .tool-launcher::after,
+:root:not([data-skin=classic]) .game-shell .port-hub .facility-marker>button::before {
+  background:linear-gradient(100deg,color-mix(in srgb,var(--accent,var(--edge)) 16%,transparent),transparent 62%),var(--hud-milled);
+  box-shadow:inset 0 0 0 3px #08132081;
+}
+:root:not([data-skin=classic]) .game-shell .port-hub .facility-marker>button:is(.ready,:hover,:focus-visible,:active)::before {background:var(--plate)}
+:root:not([data-skin=classic]) .tool-launcher:after {
+  box-shadow:inset 0 0 0 3px #08132081,inset 0 -3px var(--accent);
+}
+:root:not([data-skin=classic]) .game-shell.tool-open .tool-window,
+:root:not([data-skin=classic]) #modal-root .modal {
+  border-color:transparent;border-image:var(--hud-frame);border-radius:19px;
+  background:linear-gradient(135deg,#2f4c5b3b,transparent 30%),var(--hud-grid),#06121ef5;
+  box-shadow:0 18px 42px #010611c4,inset 0 0 28px 10px #0009;
+}
+:root:not([data-skin=classic]) .game-shell.page-map.tool-open .tool-window {
+  background:linear-gradient(#030d1859,#030d18a1),url(./assets/scenes/chart.webp) center/cover;
+}
+:root:not([data-skin=classic]) .game-shell.tool-open .tool-window>.page-heading {
+  background:linear-gradient(97deg,#2750655c,transparent 54%,#12293673);
+  border-color:#5da9bf68;
+}
+:root:not([data-skin=classic]) .game-shell .tool-window>.page-heading h1 {
+  color:#ffdfa2;
+  text-shadow:0 0 10px #ffca7c4a;
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) :is(.panel,.price-group,.contact-rail,.chart-menu:not(.chart-shortcut),.refit-material-ledger):not(.equipment-panel,.galaxy-panel,.rarity-surface),
+:root:not([data-skin=classic]) #modal-root .modal .panel:not(.rarity-surface) {
+  border-color:#314558;border-image:var(--hud-bezel);border-radius:11px;
+  background:var(--hud-glass);box-shadow:var(--hud-inner);
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) .panel:not(.galaxy-panel,.rarity-surface)::before,
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) .panel:not(.galaxy-panel,.rarity-surface)::after {display:none}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) :is(.contact-heading,.panel-heading,.fleet-detail-title,.fleet-tabs,.price-group h3) {
+  background:var(--hud-caption);color:#ceeff9;border-color:#51737e;
+}
+:root:not([data-skin=classic]) .game-shell .price-group h3 {
+  color:var(--hud-ice);box-shadow:inset 0 -1px #3b5d67;
+}
+:root:not([data-skin=classic]) .game-shell .price-group+.price-group h3 {color:#ffcb86;background:linear-gradient(105deg,#553d21af,transparent)}
+:root:not([data-skin=classic]) .game-shell .price-group h3::after {background:var(--hud-stripes);height:9px;max-width:30px;opacity:.54;margin-left:auto}
+:root:not([data-skin=classic]) .game-shell :is(.ship-tools,.map-view-tabs) {
+  background:#030c16;border-color:#385865;box-shadow:inset 1px 2px 4px #000,0 1px #72b7c73b;
+}
+:root:not([data-skin=classic]) .game-shell :is(.ship-tools,.map-view-tabs,.fleet-tabs) button[aria-pressed=true] {
+  background:linear-gradient(#4a3d2a,#231e18);color:#ffe19a;border-color:#c5a467;box-shadow:inset 0 -2px #f8c776;
+}
+:root:not([data-skin=classic]) :where(.game-shell:not(.page-battle),#modal-root) :is(.btn.subtle:not(.danger),.window-close,.modal-close,.context-help):not(:hover,:focus-visible,:disabled,[aria-pressed=true],[aria-current],.active) {
+  background:var(--hud-milled);color:#c6deec;border-color:#516778;border-radius:2px;box-shadow:0 2px 3px #0006;
+}
+:root:not([data-skin=classic]) :where(.game-shell:not(.page-battle),#modal-root) .btn.primary:not(:hover,:disabled) {
+  background:linear-gradient(110deg,#ffe7ae,#f9cc7a 50%,#dea452);color:#251809;
+  box-shadow:inset 0 0 0 2px #463017b8,inset 0 0 0 3px #ffedba,0 3px 12px #e29a3435;
+}
+:root:not([data-skin=classic]) .game-shell .hangar-layout .ship-inspector .ship-panel {
+  background:radial-gradient(ellipse 85% 173px at 14% 80px,#16789444,transparent),var(--hud-glass);
+}
+:root:not([data-skin=classic]) .game-shell .ship-panel .ship-visual {
+  background:repeating-radial-gradient(circle,#64c7dc59 0 1px,transparent 1px 18px),
+    linear-gradient(transparent 49%,#70dafa44 50%,transparent 51%),var(--hud-grid);
+  box-shadow:inset 0 0 18px #0c1b2e;
+}
+:root:not([data-skin=classic]) .game-shell .ship-visual .ship-art {filter:drop-shadow(0 0 6px #37dcfa6b)}
+:root:not([data-skin=classic]) .game-shell .ship-panel .ship-condition:not(.damaged) {
+  color:#9cf9cf;text-shadow:0 0 7px #38d4ae75;
+}
+:root:not([data-skin=classic]) .game-shell .ship-panel .output-readout {
+  background:linear-gradient(112deg,#21485385,#071321a6);box-shadow:inset 0 1px #3b6470,inset 0 -1px #3b6470;
+}
+:root:not([data-skin=classic]) .game-shell:not(.page-battle) :is(.output-meter,.progress-track,.deck-fill) {
+  mask:repeating-linear-gradient(90deg,#000 0 9px,transparent 9px 11px);
+}
+:root:not([data-skin=classic]) .game-shell .ship-panel .ship-systems>div:nth-child(odd) {background:#6cb7ce08}
+:root:not([data-skin=classic]) .game-shell.page-hangar .panel.equipment-panel {
+  background:none;box-shadow:none;border-color:transparent;
+}
+:root:not([data-skin=classic]) .game-shell .bay-deck {
+  --deck-accent:#78e6f7;
+  position:relative;border-radius:11px;border-color:transparent;box-shadow:var(--hud-inner);
+  background:var(--hud-glass);
+}
+:root:not([data-skin=classic]) .game-shell .cargo-deck {--deck-accent:#ffcc7d}
+:root:not([data-skin=classic]) .game-shell .bay-deck .deck-heading {
+  background:linear-gradient(117deg,color-mix(in srgb,var(--deck-accent) 18%,#0d1d2b),#0e2030 67%);
+  box-shadow:inset 0 1px #8fe7ef30,0 3px 5px #0005;
+}
+:root:not([data-skin=classic]) .game-shell .deck-heading h2 {color:var(--deck-accent);text-shadow:0 0 9px #97eeff33}
+:root:not([data-skin=classic]) .game-shell .bay-deck :is(.grid-surround,.cargo-grid-wrap) {
+  background:radial-gradient(ellipse at 50% 32%,#2558715c,transparent 80%),url(./assets/console/schematic.svg) center/100% 100% no-repeat,var(--hud-grid),#04101bc9;
+  box-shadow:inset 0 0 40px #000a;
+}
+:root:not([data-skin=classic]) .game-shell .cargo-deck .cargo-grid-wrap {
+  background:radial-gradient(ellipse at 50% 33%,#7863402e,transparent 80%),url(./assets/console/schematic.svg) center/100% 100% no-repeat,var(--hud-grid),#050f1ac9;
+}
+:root:not([data-skin=classic]) .game-shell .bay-deck :is(.deck-toolbar,.cargo-deck-controls) {
+  background:linear-gradient(103deg,#173545,#0d1a26);border-top-color:#4a7583;box-shadow:inset 0 0 0 2px #03090f69;
+}
+
+/* The frame is painted inside the existing box. Keep every scroll container,
+   item footprint, heading and chart anchor in the original coordinate system. */
+:root:not([data-skin=classic]) .game-shell .ship-picker {
+  background:linear-gradient(105deg,#25425899,transparent),#081521;
+  border-color:#4e7180;box-shadow:inset 0 0 0 2px #06121e;
+}
+:root:not([data-skin=classic]) .game-shell .refit-cargo-heading,
+:root:not([data-skin=classic]) #modal-root .npc-conversation-channel {
+  background:var(--hud-caption),#081622;box-shadow:inset 0 -1px #6fc9da45;
+}
+:root:not([data-skin=classic]) .game-shell :is(.refit-cargo-grid,.trade-bay,.fleet-deploy .hull-preview),
+:root:not([data-skin=classic]) #modal-root .flight-options {
+  background:radial-gradient(ellipse at 50% 30%,#24658132,transparent 75%),var(--hud-grid),#05111dd9;
+  box-shadow:inset 0 0 18px #0007;
+}
+:root:not([data-skin=classic]) .game-shell .port-price {
+  box-shadow:inset 0 -1px #99e3ff19;
+}
+:root:not([data-skin=classic]) #modal-root .modal {
+  background:var(--hud-glass);background-color:#071524;
+}
+:root:not([data-skin=classic]) #modal-root .modal>h2 {
+  color:#ffe1a7;text-shadow:0 1px 8px #ffca7c2b;
+}
+:root:not([data-skin=classic]) #modal-root :is(.encounter-facts,.journal-card) {
+  background:linear-gradient(105deg,#32658833,transparent 75%),var(--hud-grid),#091a28;
+  box-shadow:inset 0 1px #95c9ff22,inset 0 0 16px #01081585;
+}
+:root:not([data-skin=classic]) #modal-root .transmission-desk {
+  background:var(--hud-glass);box-shadow:inset 0 2px #030d17,0 -10px 28px #01071780;
+}
+:root:not([data-skin=classic]) .game-shell .bay-deck::after {
+  content:"";pointer-events:none;position:absolute;inset:0;
+  border-image:var(--hud-bezel);
+}
+@media (max-width:980px), (max-height:620px) {
+  :root:not([data-skin=classic]) .game-shell.tool-open .tool-window,
+  :root:not([data-skin=classic]) #modal-root .modal {
+    border-image:var(--hud-bezel);border-radius:10px;
+  }
+  :root:not([data-skin=classic]) .game-shell .bay-deck::after {
+    border-image-width:13px 15px;
+  }
+}

@@ -33,14 +33,23 @@ export function renderContacts(npcs, options) {
   return renderContactRail(npcs.map(personCard), options);
 }
 
-function marker({key,x,y,narrow:[nx,ny]}, dispatchHtml) {
+function marker({key,x,y,narrow:[nx,ny]}) {
   const entry = PORT_FACILITIES[key];
-  const control = key==='depart' ? `<button type="button" class="facility-link" data-action="depart-port" aria-label="出港">
-    ${icon('engine',22)}<span><strong>出港</strong><small>进入航行地图</small></span>${icon('chevron',14)}
-  </button>` : entry ? `<button class="facility-link" data-action="visit-facility" data-facility="${key}">
-    ${icon(entry.icon,22)}<span><strong>${entry.name}</strong><small>${entry.service}</small></span>${icon('chevron',14)}
-  </button>` : dispatchHtml;
-  return `<div class="facility-marker marker-${key}" style="--px:${x/10}%;--py:${y/4.8}%;--nx:${nx/10}%;--ny:${ny/4.8}%">${control}</div>`;
+  return `<div class="facility-marker marker-${key}" style="--px:${x/10}%;--py:${y/4.8}%;--nx:${nx/10}%;--ny:${ny/4.8}%">
+    <button class="facility-link" data-action="visit-facility" data-facility="${key}">
+      ${icon(entry.icon,22)}<span><strong>${entry.name}</strong><small>${entry.service}</small></span>${icon('chevron',14)}
+    </button>
+  </div>`;
+}
+
+function portActions(rest,dispatchHtml) {
+  return `<div class="port-ops" role="group" aria-label="星港操作">
+    ${rest?`<button type="button" class="port-op port-rest" data-action="inn" aria-haspopup="dialog">${icon('rest')}休息</button>`:''}
+    ${dispatchHtml}
+    <button type="button" class="port-op port-depart" data-action="depart-port" data-hint="进入航行地图">
+      ${icon('engine')}出港${icon('chevron',14)}
+    </button>
+  </div>`;
 }
 
 export function renderPortHeading({node,facility,tools='',intelHtml=''}) {
@@ -53,15 +62,18 @@ export function renderPortHeading({node,facility,tools='',intelHtml=''}) {
 }
 
 /** No roster on the port plan. Only facilities can expose resident NPCs. */
-export function renderPortOverview({node, intelHtml, dispatchHtml, economy, blockedReason, tools=''}) {
-  const activeSites=blockedReason?[]:portSites.filter(site=>site.key!=='board'||dispatchHtml);
+export function renderPortOverview({node, intelHtml, dispatchHtml='', rest=false, economy, blockedReason, tools=''}) {
+  const activeSites=blockedReason?[]:portSites;
   return `<section class="port-hub" data-station="${esc(node.stationType)}" aria-label="星港全图">
     ${renderPortHeading({node,intelHtml,tools})}
     <div class="port-chart">
-      <div class="port-stage"><div class="port-diagram">
-        ${portOverviewArt(activeSites)}
-        ${activeSites.map(site=>marker(site,dispatchHtml)).join('')}
-      </div></div>
+      <div class="port-stage">
+        ${blockedReason?'':portActions(rest,dispatchHtml)}
+        <div class="port-diagram">
+          ${portOverviewArt(activeSites)}
+          ${activeSites.map(marker).join('')}
+        </div>
+      </div>
       ${blockedReason?`<div class="port-lock">${esc(blockedReason)}</div>`:''}
     </div>
     ${economy}

@@ -7,7 +7,8 @@ import { renderContractBoard, renderTaskJournal } from '../src/ui/views/contract
 import { renderJournalContent } from '../src/ui/views/voyage-log.js';
 import { renderMarketReport } from '../src/ui/views/market-report.js';
 import { renderInitialPreview } from '../src/ui/views/hangar.js';
-import { renderInn } from '../src/ui/views/inn.js';
+import { renderNpcDialogue } from '../src/npc-dialogue.js';
+import { getCommercialNpcs } from '../src/npcs.js';
 
 const open = () => G.createGame(42,{ruleset:'open',sectorCount:3,sectorSize:50});
 const ok = result => assert.ok(result.ok,result.message);
@@ -93,7 +94,7 @@ test('a visited port outside a scan keeps its prices and entrance timer but lose
   assert.deepEqual(reports(s,item),distant);
 });
 
-test('an inn clue preserves its text without unlocking remote prices, services or contacts',()=>{
+test('a port contact’s clue preserves its text without unlocking remote prices, services or contacts',()=>{
   const s=open();
   const clue=G.hearRumor(structuredClone(s)).rumor;
   const node=s.map.nodes.find(n=>n.id===clue.nodeId);
@@ -103,7 +104,8 @@ test('an inn clue preserves its text without unlocking remote prices, services o
   assert.ok(!renderInitialPreview({state:s,item:goods}).includes(node.name));
   blockPort(s,node);
   assert.deepEqual(G.hearRumor(s).rumor,clue);
-  assert.match(renderInn(s),/到访后可查地点详情/);
+  const npc=getCommercialNpcs(s)[0];
+  assert.match(renderNpcDialogue(npc,{topic:'chat',rumor:clue}),/到访后可查地点详情/);
   assert.equal(G.getIntelSource(s,node),'rumor');
   assert.ok(!renderMarketReport(s,{}).includes(node.name));
   assert.ok(!renderInitialPreview({state:s,item:goods}).includes(node.name));

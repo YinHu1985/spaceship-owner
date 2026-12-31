@@ -243,7 +243,7 @@ test('the journal names assigned coordinates but hides unexplored wormholes on e
   assert.doesNotMatch(board,/UNKNOWN-RIFT/);
   for(const job of G.getContractBoard(s).offers) ok(G.acceptContract(s,job.id));
   const before=structuredClone(s);
-  for(const section of ['records','contracts','history','story','factions','rumors','instances']) {
+  for(const section of ['records','contracts','market','history','story','factions','rumors','instances']) {
     const html=renderTaskJournal(s,section);
     assert.doesNotMatch(html,/UNKNOWN-RIFT|undefined|NaN/);
     if(section==='contracts')assert.match(html,/HIDDEN-/);

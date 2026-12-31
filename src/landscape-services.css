@@ -16,8 +16,7 @@
     gap:5px;padding:4px 7px;white-space:nowrap;font-size:12px;letter-spacing:0;
   }
   .port-chart .facility-link strong { font-size:13px; }
-  .port-chart :is(.facility-link small,.facility-marker button>svg:last-child,.contract-tracker strong) { display:none; }
-  .port-chart .facility-marker .port-dispatch span { padding-left:4px; }
+  .port-chart :is(.facility-link small,.facility-marker button>svg:last-child) { display:none; }
   @container (max-height:230px) {
     .port-chart .facility-marker>button { width:98px;min-height:34px;padding-inline:5px; }
   }

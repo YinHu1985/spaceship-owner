@@ -2,7 +2,7 @@ import { CATALOG } from './catalog.js';
 import { drawClusterMissile } from './ui/views/hull-effects.js';
 
 /** Short, local impact cues. The renderer supplies simulation time and owns their lifetime. */
-export function drawDefensePulse(ctx, impact, ship, quality) {
+export function drawDefensePulse(ctx, impact, ship, quality, light) {
   const player = impact.type === 'player-hit';
   const radius = player ? 43 : ship.major ? 106 : ship.boss ? 77 : 30;
   const progress = 1 - impact.life / impact.duration;
@@ -16,6 +16,12 @@ export function drawDefensePulse(ctx, impact, ship, quality) {
     const width = radius + progress * 7;
     const height = width * (player ? 1.23 : 1);
     const sweep = .46 + progress * .98;
+    if(light){
+      ctx.save();
+      if(player)ctx.translate(0,-5);
+      light.shield(width,height,sweep);
+      ctx.restore();
+    }
     ctx.beginPath();
     ctx.ellipse(0, player ? -5 : 0, width, height, 0, -Math.PI/2 - sweep, -Math.PI/2 + sweep);
     if (quality) {
@@ -102,13 +108,14 @@ const wakes = {
 };
 const fullTrail = [[10,1.15,.07],[8,1.6,.09],[6,2,.11],[4,2.5,.15],[2,3.1,.22]];
 const shortTrail = [[7,1.5,.15],[3,2.4,.26]];
+const luminousTrail = [[10,9,.08],[9,5,.14],[8,2.8,.22],[6,1.65,.56],[3,1.45,.85]];
 
 // Batch each layer by class and squadron so crossed trails never stack into a flash.
-function drawTrailGroup(ctx, groups, color, opacity, quality, ink) {
-  ctx.strokeStyle = color;
+function drawTrailGroup(ctx, groups, color, opacity, quality, ink, glow) {
   for (const [tier, group] of groups) {
     const wake = wakes[tier];
-    for (const [samples, width, alpha] of quality ? fullTrail : shortTrail) {
+    for (const [samples, width, alpha] of glow ? luminousTrail : quality ? fullTrail : shortTrail) {
+      ctx.strokeStyle = glow && width>2 ? glow : color;
       const length = Math.ceil(samples * wake.length) * 2;
       ctx.beginPath();
       for (const missile of group) {
@@ -132,7 +139,7 @@ function addTrail(groups, missile) {
 }
 
 /** Sampled flight history stays behind hulls, telegraphs and live projectiles. */
-export function drawMissileTrails(ctx, bullets, enemies, quality, ink=1) {
+export function drawMissileTrails(ctx, bullets, enemies, quality, ink=1, luminous=false) {
   let own, escorts, hostile;
   for (const b of bullets) {
     if (b.type !== 'missile' || b.dead || !b.trail?.length) continue;
@@ -147,8 +154,9 @@ export function drawMissileTrails(ctx, bullets, enemies, quality, ink=1) {
   ctx.save();
   ctx.lineCap = ctx.lineJoin = 'round';
   if (escorts) drawTrailGroup(ctx, escorts, '#a5d7ec', .6, false, ink);
-  if (own) drawTrailGroup(ctx, own, '#bde8fb', 1, quality, ink);
-  if (hostile) drawTrailGroup(ctx, hostile, '#ff946a', .8, quality, ink);
+  if(luminous)ctx.globalCompositeOperation='lighter';
+  if (own) drawTrailGroup(ctx, own, '#bde8fb', 1, quality, ink, luminous && '#348bff');
+  if (hostile) drawTrailGroup(ctx, hostile, '#ff946a', .8, quality, ink, luminous && '#fa5528');
   ctx.restore();
 }
 

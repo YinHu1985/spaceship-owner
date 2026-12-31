@@ -44,7 +44,7 @@ flowchart TD
 | 委托与悬赏 | `contracts`、`reputation`、`fixed-targets` | 个人声望、难度匹配、固定首领、期限和结算历史 |
 | 城市事件 | `events`、`visit-events`、`event-catalog` | 事件筛选、阵营声望变化和任务邀请 |
 | 临时星区 | `instances`、`instance-layouts`、`world-links` | 主题与航路、存续、时钟、返航点和存档校验 |
-| 情报与旅店 | `intel`、`inn` | 可见性、限时传闻和等待预警 |
+| 情报与休息 | `intel`、`inn` | 可见性、NPC 限时传闻、星港休息与风险预警 |
 | 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
 | 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
 | 战斗规则 | `combat-simulation`、`combat-power`、`combat-point-defense`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、供电与耗能、逐炮拦截、独立伤害、AI、敌舰/地表、世界尺寸 |
@@ -88,7 +88,7 @@ flowchart TD
 
 ### 航程规则与世界时间
 
-`getCampaignRules(state)` 从航程配置解析玩法、星区连接、基础难度、剧情目标和危机启动方式。`mode` 只表示单区或多区。省略 `ruleset` 时使用 `invasion`，关闭推进仍保留静默中枢。开放世界使用 `ruleset: 'open'`，末区没有中枢。所有开放世界开局方案默认使用 `pressure.preset: 'off'`，旅店的 `INN_SIGNAL_ENABLED` 也保持关闭。底层测试可显式设置其他推进预设，通过 `activateInvasion(state)` 验证剧情时钟从触发当周开始。该接口无法启动已关闭的时钟，也无法重置已启动的时钟。
+`getCampaignRules(state)` 从航程配置解析玩法、星区连接、基础难度、剧情目标和危机启动方式。`mode` 只表示单区或多区。省略 `ruleset` 时使用 `invasion`，关闭推进仍保留静默中枢。开放世界使用 `ruleset: 'open'`，末区没有中枢。所有开放世界开局方案默认使用 `pressure.preset: 'off'`，玩家主动唤醒入侵的入口也保持关闭。底层测试可显式设置其他推进预设，通过 `activateInvasion(state)` 验证剧情时钟从触发当周开始。该接口无法启动已关闭的时钟，也无法重置已启动的时钟。
 
 `OPEN_WORLD_LAYOUT` 预设四个环形互联星区。第一星区使用 `sectorSize`（可选规模由 `OPEN_CHART_SIZES` 定义，默认 80，最大 200），其余使用 `smallSectorSize`（默认 30）。通过 `getSectorSize(sector,source)` 读取当前星区的规模。旧配置显式指定了 `sectorCount` 且没有 `smallSectorSize` 时，继续按统一大小生成尚未进入的星区，已生成的地图沿用存档。
 
@@ -138,7 +138,7 @@ configureTroops(node, [
 
 两种模式共用 `event-catalog.js` 的阵营事件。进店或对话时按设施、控制方、发布方和阵营声望筛选，选择时复核成本、声望上下限和委托。勘探邀请经 `acceptContract` 接取同一份委托，直接的阵营声望选项经 `changeFactionStanding` 结算。
 
-`ui/views/voyage-log.js` 和 `ui/views/contracts.js` 绘制日志和任务详情。`ui/actions/contract-actions.js` 集中处理日志切页、目标定位、交付、勘测和放弃。只读查询不承担任务结算。任务历史独立于 30 条近期记录，交易页面打开日志不清空待选物品。
+`ui/views/voyage-log.js` 和 `ui/views/contracts.js` 绘制日志和任务详情。「航行日志」→「行情」复用 `ui/views/market-report.js` 的商路报价。交易时优先展示已选货物，星港的当地供需面板仍直接显示本港价格。`ui/actions/contract-actions.js` 集中处理日志切页、目标定位、交付、勘测和放弃。只读查询不承担任务结算。任务历史独立于 30 条近期记录，交易页面打开日志不清空待选物品。
 
 ### 开放世界的固定首领
 
@@ -159,7 +159,9 @@ configureTroops(node, [
 
 `assignMarketLevels` 为开放世界大星区的各港口分别指定 `marketLevel`，用于店主等级和来访商人的抽取权重。高等级港口分散在各区，补货时不会随战力增长。省略该字段时沿用区域难度。
 
-`intel.js` 统一星图、市场、委托和日志的可见性。两种模式的常驻地图公开星体、星名与航路。`publicLandmark` 标出星港和星门，星门可按航向定位。`getChartRules` 分别读取全探索和战争迷雾。前者决定 `isKnownLocation` 是否跳过到访要求，后者决定 `isLiveLocation` 是否检查地图和扫描跳数。两者都满足才能展示完整地点详情。`getIntelSource` 返回的 `scan` 不代表到访，旅店传闻只保留 `RUMOR_WEEKS` 周，也不会解锁资料。副本提供完整局部地图。旅店等待先由 `getInnPreview` 提示已知风险，`restAtInn` 按周执行，失守时提前停止。
+`intel.js` 统一星图、市场、委托和日志的可见性。两种模式的常驻地图公开星体、星名与航路。`publicLandmark` 标出星港和星门，星门可按航向定位。`getChartRules` 分别读取全探索和战争迷雾。前者决定 `isKnownLocation` 是否跳过到访要求，后者决定 `isLiveLocation` 是否检查地图和扫描跳数。两者都满足才能展示完整地点详情。`getIntelSource` 返回的 `scan` 不代表到访。副本提供完整局部地图。
+
+航路传闻仅在开放世界生成。玩家选择「聊聊近况」时，`openNpcDialogue` 优先处理对话事件，再由 `hearRumor` 检查当前联系人。每周按航程种子、星图和港口确定一名消息来源，最多记录一条传闻。传闻沿用 `campaign.rumors` 存档字段，保留 `RUMOR_WEEKS` 周，不会解锁地点详情。
 
 `template` 决定作战种类，`factionId` 决定敌友。机械单位沿用原有舰装，`combat-wildlife.js` 负责掠影鳐、潮脊巨兽、游离晶簇和虹裂晶核的移动与攻击。`wildlife-art.js` 绘制对应模型，预警、自动驾驶与伤害判定共用战斗状态。具体规则见[敌人与战斗](docs/ENEMIES.md)。
 
@@ -167,7 +169,9 @@ configureTroops(node, [
 
 `state.docked` 随航程存档。新航程和安全港救援默认入港，航行、跃迁和港外应急避难保持出港状态。旧存档缺少该字段时，`validateState` 仅在当前空间站可进入时补为 `true`。`location-access.js` 的 `isDocked` 同时检查入港标记和服务可用性，`setDocked` 处理进出港。星图抵达空间站后仍需入港才能变更编队、购舰、维修和升级。
 
-星港全图的 `depart-port` 负责出港并进入航行地图。「星图」悬浮按钮始终打开只读窗口，即使当前已经在航行地图上。两个界面共用本区星图、星区总览和地图控制器。`ui/chart-mode.js` 的 `isReadonlyChart(state, ui)` 同时考虑入港状态和星图是否有返回来源。地图视图、地点情报、联系人、启程、跃迁和航段结算共用这一判断。只读窗口把航线详情嵌在目的地菜单中，航行地图保留多跳航线的独立详情窗口。
+星港全图中的商店街、自由集市、船坞和竞技场是地点入口。操作按钮依次为「休息」「委托」「出港」。两种模式都可用滑块选择休息 1～12 周。`getInnPreview` 预报醒来周次和已知风险，确认后由 `restAtInn` 逐周推进世界时间，港口封锁时提前中止。
+
+`depart-port` 负责出港并进入航行地图。「星图」悬浮按钮始终打开只读窗口，即使当前已经在航行地图上。两个界面共用本区星图、星区总览和地图控制器。`ui/chart-mode.js` 的 `isReadonlyChart(state, ui)` 同时考虑入港状态和星图是否有返回来源。地图视图、地点情报、联系人、启程、跃迁和航段结算共用这一判断。只读窗口把航线详情嵌在目的地菜单中，航行地图保留多跳航线的独立详情窗口。
 
 「星图」「舰船」「编队」「装备改造」各有独立的悬浮按钮。打开任一窗口后，窗口在顶部仪表下方展开并隐藏这四个入口。`ui.serviceOrigin` 记录原页面及滚动位置。窗口内的快捷操作沿用最初的来源，例如从编队进入舱室后，点 × 或按 `Esc` 直接回到打开编队前的页面。图鉴仍从顶部打开，关闭后恢复先前的界面。
 

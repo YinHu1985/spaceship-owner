@@ -1,0 +1,116 @@
+/* Paint the existing flight deck in place. The arena, slots and touch surfaces
+   continue to use their original geometry in every orientation. */
+:root:not([data-skin=classic]) .page-battle {
+  --flight-rim:inset 0 0 0 3px #040c1666,inset 0 0 26px #01060e99,0 5px 14px #010711ad;
+  --flight-rack:linear-gradient(108deg,#599dc62b,transparent 45%),var(--hud-milled);
+  --flight-lit:linear-gradient(112deg,#fff0be,#f4cd84 51%,#d89846);
+  --flight-contact:inset 0 1px #ccf5ff32,inset 0 -2px #030a1485,0 1px 3px #0007;
+  background:radial-gradient(ellipse at 50% 0%,#1b3d53,transparent 72%),var(--hud-grid),#040c16;
+}
+:root:not([data-skin=classic]) .page-battle .topbar {
+  background:linear-gradient(90deg,#09142166,transparent 60%),var(--hud-milled);
+  border-color:#678493;box-shadow:inset 0 -3px #030912,0 3px 12px #0007;
+}
+:root:not([data-skin=classic]) .page-battle .statusbar {
+  background:linear-gradient(#122535,#07121e);border-color:#47616e;color:#9cb9c9;
+}
+:root:not([data-skin=classic]) .page-battle :is(.battle-side,.battle-bay,.pause-console) {
+  border-color:transparent;border-image:var(--hud-bezel);border-radius:11px;
+  background:var(--hud-glass);box-shadow:var(--flight-rim);
+}
+:root:not([data-skin=classic]) .page-battle :is(.battle-side,.battle-bay)::before,
+:root:not([data-skin=classic]) .page-battle :is(.battle-side,.battle-bay)::after { content:none }
+:root:not([data-skin=classic]) .page-battle .combat-arena {
+  border-image:linear-gradient(132deg,#bee8ec,#365265 21%,#253d50 70%,#9ac7ce) 1;
+  box-shadow:0 0 0 2px #020912,0 0 0 3px #61798966,0 6px 17px #0009;
+}
+:root:not([data-skin=classic]) .page-battle .arena-topline {
+  background:linear-gradient(#05121fed,transparent);color:#bfefff;text-shadow:0 1px 3px #020912;
+}
+
+/* The tick marks tint the fill instead of punching holes in small values. */
+:root:not([data-skin=classic]) .page-battle .progress-track {
+  --light:#7ce7c7;background:#030a13;box-shadow:inset 0 1px 2px #000,0 1px #8bb9ce59;
+}
+:root:not([data-skin=classic]) .page-battle .progress-track.blue { --light:#78caff }
+:root:not([data-skin=classic]) .page-battle .progress-track.amber { --light:#ffce78 }
+:root:not([data-skin=classic]) .page-battle .progress-track.red { --light:#ff826a }
+:root:not([data-skin=classic]) .page-battle .progress-track i {
+  background:repeating-linear-gradient(90deg,transparent 0 9px,#00152d77 9px 10px),
+    linear-gradient(#fffc,transparent 42%,#000a2038),var(--light);
+}
+:root:not([data-skin=classic]) .page-battle .battle-meters b { color:#e8faff;text-shadow:0 0 7px #65cbff55 }
+:root:not([data-skin=classic]) .page-battle :is(.bay-header h2 svg,.ai-panel-heading svg,.battle-side>.eyebrow) {
+  color:#96efff;filter:drop-shadow(0 0 4px #53d2f65c);
+}
+:root:not([data-skin=classic]) .page-battle .battle-wave {
+  background:linear-gradient(100deg,#18404a,#081f2d);border-color:#47758a;
+  color:#b4f4f1;box-shadow:inset 2px 0 #80e1d8,inset 0 0 9px #02071087;
+}
+:root:not([data-skin=classic]) .page-battle :is(.battle-defense span,.ai-decision) {
+  background:linear-gradient(#04101ce0,#10293b9c);box-shadow:inset 0 1px 4px #0007,0 1px #73cbdf38;
+}
+:root:not([data-skin=classic]) .page-battle .boss-card:is([data-attack-phase=locked],[data-attack-phase=firing]) {
+  background:linear-gradient(104deg,#812f285c,#461b2640);border-color:#bf695e;
+}
+
+/* Surround the bay without painting over the rarity, links or mode badges. */
+:root:not([data-skin=classic]) .page-battle .bay-header {
+  background:linear-gradient(109deg,#2d607662,transparent 78%);border-color:#547a89;
+}
+:root:not([data-skin=classic]) .page-battle .bay-grid-section {
+  background:radial-gradient(ellipse at center,#2a6f884d,transparent 78%),var(--hud-grid),#02111c4a;
+}
+:root:not([data-skin=classic]) .page-battle .bay-module-controls {
+  background:linear-gradient(120deg,#254c633a,transparent 60%),#07152270;border-color:#496c80;
+}
+:root:not([data-skin=classic]) .page-battle :is(.bay-control-status>i,.bay-mode-legend i) {
+  box-shadow:0 0 5px currentColor;
+}
+:root:not([data-skin=classic]) .page-battle :is(.bay-mode-controls,.weapon-binding-controls,.escort-slot) button {
+  box-shadow:var(--flight-contact);
+}
+:root:not([data-skin=classic]) .page-battle :is(.speed-controls>button,.power-priority button,
+    .bay-mode-controls>button,.weapon-binding-controls button[data-slot]):enabled:not([aria-pressed=true],:hover,:focus-visible) {
+  background:var(--flight-rack);border-color:#49677b;color:#c7dce8;box-shadow:var(--flight-contact);
+}
+:root:not([data-skin=classic]) .page-battle :is(.bay-fire-button,.power-priority button[aria-pressed=true]):enabled:not(:hover,:focus-visible) {
+  background:var(--flight-lit);color:#291b0c;border-color:#e6bc7a;
+  box-shadow:inset 0 0 0 2px #443222b0,inset 0 0 0 3px #fff0b7,0 0 10px #edac4224;
+}
+:root:not([data-skin=classic]) .page-battle #flight-deck .speed-controls button[aria-pressed=true]:enabled {
+  background:linear-gradient(#245666,#102e40);border-color:#508fa4;color:#adf7ff;box-shadow:inset 0 -2px #7ceaff;
+}
+
+/* Each key reads its own live rarity or hull-ability palette. */
+:root:not([data-skin=classic]) .page-battle .weapon-hotbar {
+  background:var(--hud-milled);border-color:#728b95;
+}
+:root:not([data-skin=classic]) .page-battle #weapon-hotbar .weapon-hotkey:not(.empty) {
+  background:linear-gradient(115deg,#a3d9f015 0 23%,transparent 23.5%),
+    linear-gradient(180deg,#f0fcff12,transparent 35%,#00071770),var(--rarity-bg);
+  box-shadow:var(--flight-contact);text-shadow:0 1px 2px #000;
+}
+:root:not([data-skin=classic]) .page-battle #weapon-hotbar .weapon-hotkey:is(.ready,.engaged) {
+  box-shadow:inset 0 0 0 1px var(--rarity-color),inset 0 0 16px color-mix(in srgb,var(--rarity-color) 26%,transparent);
+}
+:root:not([data-skin=classic]) .page-battle .hotkey-charge { box-shadow:0 0 6px var(--rarity-color) }
+:root:not([data-skin=classic]) .page-battle .pause-cover {
+  background:radial-gradient(ellipse,#0e273875,#020814db),var(--hud-grid);
+}
+:root:not([data-skin=classic]) .page-battle .pause-console h2 { color:#ffe2a6;text-shadow:0 0 9px #ebbc6244 }
+
+/* On compact landscape screens the panel wrappers are display:contents. */
+@media (orientation:landscape) and (max-height:540px),
+       (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
+  :root:not([data-skin=classic]) .game-shell.page-battle #flight-deck.battle-layout {
+    background:var(--hud-grid),var(--hud-glass);
+  }
+  :root:not([data-skin=classic]) .page-battle #flight-deck #flight-pad {
+    background:radial-gradient(ellipse at center,#167da454,transparent 76%),var(--hud-grid),#020d18;
+    box-shadow:inset 0 0 10px #0009,inset 0 0 0 2px #748a9829;
+  }
+  :root:not([data-skin=classic]) .page-battle .flight-gimbal i {
+    background:radial-gradient(ellipse at 45% 24%,#3c7187,#0a2634 65%);box-shadow:0 0 10px #68dbf859;
+  }
+}

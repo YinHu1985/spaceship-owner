@@ -1,13 +1,10 @@
-/** Control centres and the corresponding points on the painted station.
- * Coordinates share a 1000 × 480 view box. Narrow phones use a second
- * arrangement with departure in the middle and the arena below. */
+/** Only physical destinations get leaders on the station illustration.
+ * Coordinates share a 1000 × 480 view box. */
 export const portSites = [
   { key:'shop',   x:165, y:102, narrow:[275,44],  anchor:[314,176] },
-  { key:'depart', x:500, y:102, narrow:[500,240], anchor:[500,166] },
   { key:'market', x:835, y:102, narrow:[725,44],  anchor:[680,158] },
   { key:'yard',   x:218, y:404, narrow:[275,436], anchor:[249,244] },
-  { key:'board',  x:850, y:404, narrow:[725,436], anchor:[730,238] },
-  { key:'arena',  x:534, y:404, narrow:[500,592], anchor:[534,314] },
+  { key:'arena',  x:705, y:404, narrow:[725,436], anchor:[534,314] },
 ];
 
 function leader({x,y,narrow:[nx,ny],anchor:[ax,ay]}) {

@@ -103,7 +103,9 @@ test('full cargo rejects dispatch atomically and redirects to the bay', () => {
   }
   const before = structuredClone(state);
   assert.equal(offer(state, 'freight').full, true);
-  assert.match(renderContractBoard(state), /dispatch-bay/);
+  const board=renderContractBoard(state);
+  assert.match(board,/dispatch-bay/);
+  assert.match(board,/<h2>港口委托<\/h2>[^]*class="dispatch-subhead"[^]*<div class="dispatch-list" role="region" aria-label="港口委托列表" tabindex="0">/);
   assert.equal(acceptContract(state, job.id).ok, false);
   assert.deepEqual(state, before);
   ok(acceptContract(state, offer(state, 'escort').id));

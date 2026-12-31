@@ -19,28 +19,13 @@
 .page-commercial:has(.port-lock) .facility-art { filter:grayscale(.6) brightness(.65); }
 .port-chart .port-lock { color:#ffd4a6;background:#23141cf5;border-width:1px 0; }
 
-/* Corner cuts follow the brass line on the map, including the task marker. */
+/* Corner cuts follow the brass line on the map. */
 .port-hub .facility-marker {
   --edge:#f1d39ebd;
   --plate:linear-gradient(110deg,#1e2b37ee,#08111ff7 76%);
   --bevel:8px;
   --notch:polygon(var(--bevel) 0,100% 0,100% calc(100% - var(--bevel)),calc(100% - var(--bevel)) 100%,0 100%,0 var(--bevel));
   filter:drop-shadow(0 3px 5px #0009);
-}
-.port-chart .marker-board {
-  --edge:#f3c87e;
-  --plate:linear-gradient(110deg,#554029f7,#1c1b20f5 83%);
-}
-.port-chart .marker-depart {
-  --edge:#a7eee0;
-  --plate:linear-gradient(110deg,#26605f,#103037 85%);
-  filter:drop-shadow(0 3px 8px #040f17) drop-shadow(0 0 8px #55ddcc45);
-}
-.port-chart .marker-depart .facility-link { color:#eefff8; }
-.port-chart .marker-depart .facility-link :is(svg,small) { color:#a7eee0; }
-.port-chart .marker-board:has(.ready) {
-  --edge:#a7efd0;
-  --plate:linear-gradient(110deg,#1d524cf7,#0a242af5);
 }
 .port-chart .facility-marker::before {
   content:"";position:absolute;inset:0;pointer-events:none;
@@ -140,3 +125,78 @@
 .page-commercial .arena-faceoff em { color:var(--port-light);border-color:#c79a57ba;background:#101522ed; }
 .page-commercial .arena-stats { background:#0c1420;border-color:#8799a133; }
 .page-commercial .arena-terms,.page-commercial .arena-entry { background:#121f2e; }
+
+/* The stage centres this row within the chart, excluding the price column and its gap. */
+.port-ops {
+  --key-height:clamp(40px,10cqh,54px);
+  --key-width:clamp(116px,17cqw,172px);
+  position:relative;z-index:1;display:flex;justify-content:center;gap:min(8cqw,92px);
+  margin-block:clamp(8px,5cqh,44px) clamp(22px,4cqh,32px);
+}
+.port-ops .port-op {
+  --stroke:color-mix(in srgb,var(--lit) 65%,#233243);
+  width:var(--key-width);position:relative;display:flex;align-items:center;justify-content:center;
+  gap:8px;height:var(--key-height);min-width:0;
+  padding:0 5px 3px;
+  border:1px solid var(--stroke);border-radius:5px;
+  background:
+    linear-gradient(116deg,#f6ffff12 31%,transparent 31.5% 35%,#f6ffff08 35.5% 38%,transparent 38.5%),
+    linear-gradient(180deg,#ecffff2b,transparent 48%,#0003 49%,#0109145c 90%,#07111b 91%),
+    linear-gradient(105deg,var(--face),#142334);
+  color:var(--label,#f6f9fd);font-size:clamp(14px,1.6cqw,17px);font-weight:600;
+  letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 2px #020b19;
+  box-shadow:inset 0 1px #ffffffe0,inset 1px 0 #e7efff24,inset 0 -3px #060b15aa,0 2px 2px #0009;
+  transition:filter .12s,box-shadow .12s;
+}
+.port-op::after {
+  content:"";position:absolute;inset:auto 29% 1px;height:2px;border-radius:2px;
+  background:var(--lit);box-shadow:0 0 7px var(--lit);pointer-events:none;
+}
+.port-op svg { color:var(--lit);flex:none;filter:drop-shadow(0 0 4px var(--stroke)); }
+.port-ops .port-depart {
+  --lit:#85fff0;--face:#167078;
+}
+.port-board { --lit:#ffda8a;--face:#664526;--label:#fff0cf; }
+.port-rest { --lit:#c4c6ff;--face:#424576;--label:#ecebff; }
+.port-board b {
+  min-width:1.65em;border-radius:4px;
+  color:var(--lit);background:#17150fec;
+  font:600 14px/1.55 var(--mono);box-shadow:inset 0 1px 3px #000,0 1px #ffde9a60;
+}
+.port-ops :is(.contract-tracker,.port-dispatch) {
+  position:absolute;top:calc(100% + 7px);left:50%;transform:translateX(-50%);
+  width:min(100%,244px);
+  min-width:0;min-height:34px;justify-content:center;padding:5px 9px;gap:6px;
+  background:linear-gradient(#3e352a,#1d1b19);border:1px solid #aa8951;border-radius:4px;
+  color:#f4dfb6;box-shadow:inset 0 1px #fff3,inset 0 -2px #0006;
+}
+.port-ops .ready { color:#acffdc;background:linear-gradient(#235551,#0f292a);border-color:#63bda5; }
+.port-ops .contract-place { display:none; }
+.port-ops button:is(:hover,:focus-visible) { filter:brightness(1.25); }
+.port-ops button:focus-visible { outline:2px solid #fff;outline-offset:1px; }
+.port-ops button:active {
+  filter:brightness(.9);
+  box-shadow:inset 0 3px 8px #020914d9,0 1px #c0ebff55;
+}
+@container (max-width:620px) {
+  .port-ops { --key-width:min(26cqw,122px);gap:5cqw; }
+}
+@media (max-width:740px) and (orientation:portrait) {
+  .port-ops:has(.contract-tracker,.port-dispatch) { margin-bottom:42px; }
+}
+@container (max-width:490px) or (max-height:290px) {
+  .port-ops { --key-height:39px; }
+  .port-ops .port-op { padding-inline:3px;font-size:14px;gap:5px;letter-spacing:0; }
+  .port-op svg { width:17px; }
+  .port-depart svg:last-child { display:none; }
+  .port-board b { font-size:12px; }
+  .port-ops :is(.contract-tracker,.port-dispatch) { min-height:31px;padding:3px 5px;top:calc(100% + 4px); }
+}
+@container (max-height:310px) {
+  .port-ops { margin-top:6px;margin-bottom:10px; }
+  .port-ops:has(.contract-tracker,.port-dispatch) { margin-bottom:34px; }
+}
+@container (max-width:345px) {
+  .port-ops .port-op { gap:3px; }
+  .port-board>svg { display:none; }
+}

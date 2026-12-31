@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="232" viewBox="0 0 300 232">
+  <!-- Nine-slice alloy moulding. Corners and recessed catches stay at 1:1. -->
+  <defs>
+    <linearGradient id="steel" x1=".16" y1="0" x2=".42" y2="1">
+      <stop stop-color="#adc3c8"/><stop offset=".06" stop-color="#435866"/><stop offset=".21" stop-color="#192f3b"/>
+      <stop offset=".47" stop-color="#49616a"/><stop offset=".68" stop-color="#263949"/><stop offset=".88" stop-color="#0b151e"/>
+      <stop offset="1" stop-color="#8ba2af"/>
+    </linearGradient>
+    <linearGradient id="rail" x2="0" y2="1">
+      <stop stop-color="#aec4ce"/><stop offset=".1" stop-color="#587181"/><stop offset=".4" stop-color="#304650"/>
+      <stop offset=".65" stop-color="#182432"/><stop offset=".8" stop-color="#0b131b"/><stop offset="1" stop-color="#344651"/>
+    </linearGradient>
+    <linearGradient id="latch" x1=".1" x2=".8" y2=".8">
+      <stop stop-color="#4e6572"/><stop offset=".18" stop-color="#263745"/><stop offset=".34" stop-color="#58707e"/>
+      <stop offset=".38" stop-color="#a2b3bc"/><stop offset=".43" stop-color="#576772"/><stop offset=".64" stop-color="#2d4050"/><stop offset="1" stop-color="#0d1b25"/>
+    </linearGradient>
+    <linearGradient id="light">
+      <stop stop-color="#488994"/><stop offset=".25" stop-color="#acffff"/><stop offset=".76" stop-color="#a8f6ff"/><stop offset="1" stop-color="#3e7985"/>
+    </linearGradient>
+    <path id="shape" d="M19 3H102L106 6H194L198 3H281L297 19V75L294 79V153L297 157V213L281 229H198L194 226H106L102 229H19L3 213V157L6 153V79L3 75V19Z"/>
+    <g id="cap">
+      <path d="M1 19L19 1H53L47 7H22L7 22V43L1 49Z" fill="url(#latch)" stroke="#081019"/>
+      <path d="M1.5 48V19L19 1.5H52" stroke="#9fb5c2" fill="none"/>
+      <path d="M8 22L22 8H46M8 23V41" stroke="#77858b" fill="none"/>
+      <path d="M2 54L6 50V72L2 76ZM54 6L58 2H80L76 6Z" fill="#0e1a24"/>
+      <path d="M4 55V71" stroke="#6c8793" stroke-width="1.4"/>
+      <path d="M9 17L18 8M12 18L19 11" stroke="#071721" stroke-width="2"/>
+      <path d="M9 16L17 8" fill="none" stroke="#f7cb84" stroke-width="1.8"/>
+      <circle cx="29.5" cy="4.5" r="2.6" fill="#111924" stroke="#82949e" stroke-width=".7"/>
+      <path d="M28 5.5L31 3.5" stroke="#636e79"/>
+      <path d="M60 3.5H76M64 5.5H73" stroke="#6598a3"/>
+    </g>
+    <g id="rim">
+      <path d="M43 1H103L107 4H193L197 1H257L252 7H201L196 11H104L99 7H48Z" fill="url(#rail)" stroke="#111b26" stroke-width=".8"/>
+      <path d="M103 6.5H197L194 10.5H106Z" fill="#041520"/>
+      <path d="M109 8.5H191" stroke="url(#light)" stroke-width="1.4"/>
+      <path d="M18 12H96L101 16H199L204 12H282" stroke="#628997" stroke-opacity=".64" fill="none"/>
+    </g>
+  </defs>
+  <g fill="none" stroke-linejoin="round">
+    <use href="#shape" stroke="#030910" stroke-width="8"/>
+    <use href="#shape" stroke="url(#steel)" stroke-width="5"/>
+    <use href="#shape" stroke="#0c1521" stroke-width="2"/>
+    <path d="M22 8H96L101 12H199L204 8H278L292 22V73L289 78V154L292 159V210L278 224H204L199 220H101L96 224H22L8 210V159L11 154V78L8 73V22Z" stroke="#52737e"/>
+  </g>
+  <use href="#rim"/><use href="#rim" transform="translate(0 232) scale(1 -1)"/>
+  <use href="#cap"/><use href="#cap" transform="translate(300 0) scale(-1 1)"/>
+  <use href="#cap" transform="translate(0 232) scale(1 -1)"/><use href="#cap" transform="translate(300 232) scale(-1 -1)"/>
+</svg>

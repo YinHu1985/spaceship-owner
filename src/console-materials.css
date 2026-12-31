@@ -1,0 +1,17 @@
+/* Shared cockpit materials. The machined frame and glass stay independent of content. */
+:root {
+  --hud-cut:polygon(0 18px,18px 0,calc(100% - 18px) 0,100% 18px,100% calc(100% - 18px),calc(100% - 18px) 100%,18px 100%,0 calc(100% - 18px));
+  --hud-inlay:polygon(0 8px,8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%);
+  --hud-glass:var(--hud-finish);
+  --hud-finish:
+    linear-gradient(124deg,#a2eaff0c 0%,#b6e7ff04 23%,transparent 23.2% 26%,#d9eeff04 26.2% 30%,transparent 30.2%),
+    repeating-linear-gradient(0deg,#5ab4d206 0 1px,transparent 1px 4px),
+    radial-gradient(ellipse at 0% 0%,#254c607a,transparent 72%),
+    radial-gradient(ellipse at 100% 100%,#14364194,transparent 70%),#06131fea;
+  --hud-milled:linear-gradient(180deg,#77909b 0%,#2a414f 3%,#203442 18%,#142433 55%,#0c1925 90%,#030b12 97%,#3a525f);
+  --hud-bezel:url(./assets/console/armature.svg) 48 52 / 28px 31px / 0 stretch;
+  --hud-frame:url(./assets/console/armature.svg) 47 52 / 47px 52px / 0 stretch;
+  --hud-stripes:repeating-linear-gradient(-56deg,currentColor 0 3px,transparent 3.5px 6px);
+  --hud-grid:linear-gradient(#7ed8ff0b 1px,transparent 1px) center / 24px 24px,
+         linear-gradient(90deg,#7ed8ff0b 1px,transparent 1px) center / 24px 24px;
+}

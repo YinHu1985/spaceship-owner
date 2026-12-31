@@ -2,6 +2,7 @@ import { getCampaignRules, getSectorCount } from '../../campaign.js';
 import { getCampaignPressureInfo } from '../../campaign-pressure.js';
 import { getArrivalInfo } from '../../contacts.js';
 import { enemyMarkerText } from './contact-intel.js';
+import { renderMarketReport } from './market-report.js';
 import { instanceSummary } from './instances.js';
 import { getCurrentInstance, getInstances, hasFutureRefresh } from '../../instances.js';
 import { FACTIONS, getFactionStanding, getFactionRelation } from '../../factions.js';
@@ -62,7 +63,7 @@ function mainStory(state) {
   if (pressure.completed) return card('主线已完成 · 静默中枢','归零者已被击败，AI 封锁已经解除。首次奖励已结算，可继续自由探索。');
   const report = pressure.enabled ? pressure.nextWaveIn === null ? '前线已推进到最后一批。' : '距下一批失守还有 ' + pressure.nextWaveIn + ' 周。' : '目前没有入侵推进。';
   if (getCampaignRules(state).objective !== 'core')
-    return card('自由探索','暂无主线任务。' + report + '可在星港寻找委托，前往旅店打听传闻。');
+    return card('自由探索','暂无主线任务。' + report + '可在星港接取委托，或与商人、冒险者聊聊近况，听听航路传闻。');
   const last = getSectorCount(state);
   const direction = state.map.instanceId ? '先返回常驻星区。' : state.sector === last ? '前往静默中枢。' : '通过星门前往第 ' + last + ' 星区。';
   return card('主线 · 摧毁静默中枢',direction + '击败归零者，解除所有 AI 封锁。首次完成可获得快子光矛。任务无截止期限。') +
@@ -152,7 +153,8 @@ function temporaryCharts(state) {
   }).join('') || empty('尚未发现可用的临时星区入口');
 }
 
-export function renderJournalContent(state,section) {
+export function renderJournalContent(state,section,ui) {
+  if (section==='market') return renderMarketReport(state,ui);
   if (section==='story') return mainStory(state);
   if (section==='factions') return relations(state);
   if (section==='rumors') return intelligence(state);

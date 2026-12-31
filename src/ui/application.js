@@ -64,7 +64,7 @@ export function createGameApplication({document,window,state,hasSave,library,rep
   const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear,
     afterBattle:(topic,context)=>tutorials.afterBattle(topic,context)});
   const events=createEventController({getState,getUI,map,host,act,render,catalog:eventCatalog});
-  const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
+  const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render,act});
   const story=createStoryController({document,window,getUI,map,battle,inventory,audio});
   const tutorials=createTutorialController({getState,getUI,story,map,battle,persist});
   const menu=createMenuController({session,library,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro:tutorials.playIntro,persist,render,notify});

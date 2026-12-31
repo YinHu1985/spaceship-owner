@@ -10,7 +10,7 @@ import { computeStats } from '../src/ship-stats.js';
 import { getScanRange } from '../src/intel.js';
 import { renderUpgradePage } from '../src/ui/views/commerce.js';
 import { renderUpgrade } from '../src/ui/views/dialogs.js';
-import { renderInn } from '../src/ui/views/inn.js';
+import { renderJournalContent } from '../src/ui/views/voyage-log.js';
 import { campaignIntro } from '../src/ui/views/officer.js';
 
 const invasion={fullExploration:true,fogOfWar:false};
@@ -22,12 +22,12 @@ function checked(html,id){
   return input.includes(' checked');
 }
 
-test('open-world briefings and inn offers respect the two chart settings independently',()=>{
+test('open-world briefings and journal scans respect the two chart settings independently',()=>{
   for(const fullExploration of [true,false])for(const fogOfWar of [true,false]){
     const state=createGame(18,{ruleset:'open',fullExploration,fogOfWar});
-    const inn=renderInn(state), intro=campaignIntro(state).lines.map(line=>line.text).join('');
-    assert.equal(inn.includes('data-action="inn-news"'),!fullExploration);
-    assert.equal(inn.includes('当前扫描范围'),fogOfWar);
+    const intel=renderJournalContent(state,'rumors'), intro=campaignIntro(state).lines.map(line=>line.text).join('');
+    assert.equal(intro.includes('航路传闻'),!fullExploration);
+    assert.equal(intel.includes('扫描范围'),fogOfWar);
     assert.equal(intro.includes('抵达后再补全'),!fullExploration);
     assert.equal(intro.includes('飞出扫描范围'),fogOfWar);
   }

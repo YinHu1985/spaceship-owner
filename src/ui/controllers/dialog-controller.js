@@ -9,7 +9,7 @@ import { selectedLoadout } from '../ship-context.js';
 import { renderIncome, renderLoot, renderLootDiscard, renderDismantle, renderEncounter, renderItemHelp, renderUpgrade } from '../views/dialogs.js';
 
 /** Dialog workflows; the injected host alone owns focus/inert and modal DOM. */
-export function createDialogController({ events, getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render }) {
+export function createDialogController({ events, getState, getUI, document, host, inventory, audio, battle, flightSettings, notify, render, act }) {
   const $ = selector => document.querySelector(selector);
   function openIncome() {
     const state = getState(), ui = getUI(), receipt = ui.income;
@@ -106,11 +106,22 @@ export function createDialogController({ events, getState, getUI, document, host
     host.close(); render();
     return true;
   }
+  let speakingTo = null;
   function openNpcDialogue(id, topic = 'greeting') {
     const state = getState(), npc = localContact(state,getUI(),id);
     if (!npc) return notify('当前无法联系对方。', true);
-    if (topic === 'chat' && events?.visit('npc-dialogue',id)) return;
-    host.show(renderNpcDialogue(npc,{player:state.ship,topic}), 'npc-dialogue-modal');
+    let rumor;
+    if (topic === 'chat') {
+      if (getUI().modal !== 'npc-dialogue-modal' || speakingTo !== id) return;
+      if (events?.visit('npc-dialogue',id)) return;
+      const result = G.hearRumor(state,id);
+      if (result.ok) {
+        act(result,{quiet:true});
+        rumor = result.rumor;
+      }
+    }
+    speakingTo = topic === 'greeting' ? id : null;
+    host.show(renderNpcDialogue(npc,{player:state.ship,topic,rumor}), 'npc-dialogue-modal');
   }
   function help(topic = 'help', rank = null) {
     const state = getState(), ui = getUI();

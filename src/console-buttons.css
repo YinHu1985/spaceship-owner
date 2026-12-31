@@ -1,0 +1,87 @@
+/* The key face sits between the existing finish and the label. Let each
+   control keep its own action colour, status marks, hit area and focus ring.
+   Zero specificity here is important for absolute and sticky close buttons.
+   Ship and chart hit targets, shaped inventory tiles, and controls with their
+   own cut-out plates do not get a rectangular surface. */
+:where(:root:not([data-skin=classic]) :is(
+  button:not(.port-op,.port-ops *,.tool-launcher,.facility-marker>button,
+    .title-actions>button,.story-box,.story-choices button,.inspect-hull,
+    .starmap-node,.sector-map-node,.slot-item,.slot-cell,.slot-item-select),
+  .inspect-hull>span,:is(.map-display-menu,.special-storage,.market-stock)>summary
+)) {
+  position:relative;
+  isolation:isolate;
+  --key-glint:#ceefff69;
+  --key-foot:#00091385;
+  --key-line:transparent;
+  --key-wash:transparent;
+
+  &::before {
+    content:"";
+    position:absolute;inset:0;z-index:-1;pointer-events:none;border-radius:inherit;
+    /* A short polished edge, a recessed indicator and two machined faces. */
+    background:
+      linear-gradient(90deg,transparent,var(--key-glint),transparent)
+        left 8% top 0 / min(55%,64px) 2px no-repeat,
+      linear-gradient(var(--key-line),var(--key-line))
+        center bottom 1px / min(52%,68px) 2px no-repeat,
+      linear-gradient(115deg,#c9ebff0e 0 23%,transparent 23.5% 27%,#e1f8ff08 27.5% 31%,transparent 31.5%),
+      linear-gradient(#eeffff1f,#96c3da07 45%,#0109180b 49%,#00081526 94%),
+      var(--key-wash);
+    box-shadow:
+      inset 0 1px #e5f8ff45,inset 1px 0 #caedff20,inset -1px 0 #000a1954,
+      inset 0 -2px var(--key-foot),0 2px 2px #01081485;
+  }
+
+  /* A lit switch stays distinguishable from the momentary press below.
+     Use its own ink for rarity filters, firing modes and flight controls. */
+  &:is([aria-pressed=true],[aria-current=page],[aria-expanded=true],.active,details[open]>summary) {
+    --key-line:currentColor;
+    --key-glint:#fff5d69e;
+    --key-wash:radial-gradient(ellipse at bottom,color-mix(in srgb,currentColor 12%,transparent),transparent 68%);
+  }
+  &:is(.primary,.bay-fire-button,.rift-trigger) {
+    --key-glint:#fffce7;
+    --key-foot:#6f461c96;
+    --key-wash:linear-gradient(117deg,#fff7d533,transparent 66%);
+  }
+  &:is(.danger,.slot-delete,.refit-dismantle) {
+    --key-glint:#ffccab99;
+    --key-wash:linear-gradient(110deg,#c364452a,transparent 62%);
+  }
+
+  @media (hover:hover) {
+    &:hover:not(:disabled) { --key-glint:#fff;--key-wash:#b0eaff13; }
+  }
+  &:focus-visible { --key-glint:white;--key-wash:#ffe4a718; }
+  &:active:not(:disabled)::before {
+    background:linear-gradient(#03081263,transparent 81%);
+    box-shadow:inset 0 2px 5px #010712a8,inset 0 -1px #def9ff40;
+  }
+  &:disabled::before {
+    background:linear-gradient(#b4d3e312,transparent 68%,#01091222);
+    box-shadow:inset 0 1px #d5f5ff22,inset 0 -1px #00091965;
+  }
+}
+
+/* Transparent utility controls need a dark bed over the station artwork.
+   Keep the header keys square when hover switches their base colour. */
+:root:not([data-skin=classic]) .game-shell .header-actions button.icon-button {
+  border-radius:2px;
+}
+:root:not([data-skin=classic]) :is(.text-button,.chart-menu-close,.hangar-inspect,
+  .storage-detail button[aria-label],.voyage-ship-setup .icon-button):not(:hover,:focus-visible) {
+  background:linear-gradient(115deg,#203d50d9,#091622db);
+}
+:root:not([data-skin=classic]) :is(.window-close,.modal-close,.inspect-close,.chart-menu-close):is(:hover,:focus-visible) {
+  background:linear-gradient(#703c3c,#341c27);border-color:#efab91;color:#ffe1d6;
+}
+
+/* These already have independent bevels, so follow their clipped edges. */
+:root:not([data-skin=classic]) .game-shell .port-hub .facility-marker>button::before {
+  box-shadow:inset 0 1px #e1f6ff57,inset 0 -3px #020a1488,inset 0 0 0 3px #09152955;
+}
+:root:not([data-skin=classic]) .game-shell .port-hub .facility-marker>button:active::before,
+:root:not([data-skin=classic]) .tool-launcher:active::after {
+  box-shadow:inset 0 3px 6px #000b,inset 0 -1px #fff7cc45;
+}

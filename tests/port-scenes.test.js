@@ -10,11 +10,13 @@ function visit(state,facility) {
   return renderShell({state,ui,content:renderCommercialPage({state,ui})});
 }
 
-test('only reachable destinations receive leaders on the painted port chart', () => {
+test('only the four physical destinations receive leaders, while the port groups its commands', () => {
   const state=createGame(42);
   const hub=visit(state);
   assert.match(hub,/src="\.\/src\/assets\/scenes\/port\.webp"/);
-  assert.equal(hub.match(/class="facility-leader"/g).length,6);
+  assert.equal(hub.match(/class="facility-leader"/g).length,4);
+  assert.equal(hub.match(/class="port-op /g).length,3);
+  assert.equal(hub.match(/data-action="inn"/g).length,1);
   assert.equal(hub.match(/data-action="visit-facility"/g).length,4);
   assert.equal(hub.match(/data-action="contracts"/g).length,1);
   assert.equal(hub.match(/data-action="depart-port"/g).length,1);
@@ -22,7 +24,7 @@ test('only reachable destinations receive leaders on the painted port chart', ()
   state.encounter={};
   const locked=visit(state);
   assert.match(locked,/port-lock/);
-  assert.doesNotMatch(locked,/facility-leader|data-action="(?:visit-facility|contracts|depart-port|npc-talk)"/);
+  assert.doesNotMatch(locked,/facility-leader|port-ops|data-action="(?:visit-facility|contracts|depart-port|inn|npc-talk)"/);
 });
 
 test('port and facility titles share the top heading above the return button', () => {
@@ -44,11 +46,13 @@ test('port and facility titles share the top heading above the return button', (
   }
 });
 
-test('the hub and both markets group their actions together and keep quotes separate from contacts', () => {
+test('the hub and both markets keep the local prices and use the journal for route comparisons', () => {
   const state=createGame(42);
   for(const facility of [undefined,'market','shop']){
     const html=visit(state,facility);
-    assert.match(html,/class="scene-tools"[^]*data-action="market-report"[^]*data-action="context-help" data-topic="trade"/);
+    assert.match(html,/class="scene-tools"[^]*data-action="context-help" data-topic="trade"/);
+    assert.doesNotMatch(html,/data-action="market-report"|查看商路行情/);
+    assert.match(html,/data-action="voyage-log"/);
     assert.match(html,/aria-label="当地行情"[^]*特产供应[^]*高价收购/);
     if(facility)assert.match(html,/class="contact-rail"[^]*class="contact-list"[^]*<\/aside>[^]*aria-label="当地行情"/);
   }

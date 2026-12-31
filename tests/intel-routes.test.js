@@ -58,7 +58,7 @@ test('a public starport landmark does not expose its services before discovery',
   assert.deepEqual(state,before);
   state.campaign.rumors=[{mapId:state.map.mapId,nodeId:node.id,day:state.day,expiresDay:state.day+RUMOR_WEEKS}];
   const rumored=inspect(state,node);
-  assert.match(rumored,/旅店情报/);
+  assert.match(rumored,/航路传闻/);
   assert.match(rumored,/抵达后可探明/);
   assert.doesNotMatch(rumored,/特产供应|高价收购|供货等级|临时补给站/);
   assert.doesNotMatch(rumored,blocked);

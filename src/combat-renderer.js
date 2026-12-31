@@ -17,6 +17,8 @@ import { getRippleShape } from './combat-ripple.js';
 import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissile, drawMissileHealth, drawMissileTrails } from './combat-effects.js';
 import { enemyHeading } from './ui/views/flight-attitude.js';
 import { createFlightStage } from './ui/views/flight-stage.js';
+import { createWeaponLight } from './ui/views/weapon-light.js';
+import { createDetonation } from './ui/views/detonation.js';
 
 // Canvas text uses world units. Keep small fields readable in CSS pixels,
 // accounting for the extra scale on the banner and the numbered escort tags.
@@ -38,7 +40,7 @@ function combatFonts(cssScale=1, ink=1, markSize=1) {
 }
 
 /** Canvas adapter. Never calls or mutates the simulation; cosmetics have their own RNG. */
-export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {}) {
+export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighting=true } = {}) {
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('当前浏览器不支持 Canvas 2D');
   const appearance = normalizeShipIdentity(shipAppearance);
@@ -46,6 +48,9 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
   const palette = { beam: '#7cf5ee', kinetic: '#ffcb7b', missile: '#d5edff' };
   const hostilePalette = { ...palette, beam: '#eda1ff', missile: '#ff857b' };
   let quality = true;
+  const canLight=lighting && !!canvas.ownerDocument?.createElement && !!ctx.drawImage;
+  let light, detonate;
+  const sparks=[];
   let viewport = { scale: 1, x: 0, y: 0, markSize: 1, ink: 1, fonts: combatFonts() };
   let visualSeed = (((Number(seed) || 1597334677) >>> 0) ^ 0x9e3779b9) >>> 0;
   const visualRandom = () => { visualSeed = (Math.imul(visualSeed, 1664525) + 1013904223) >>> 0; return visualSeed / 4294967296; };
@@ -87,8 +92,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         effect.life -= STEP;
         if (effect.life <= 0) defenses.delete(id);
       }
-      for (const list of [interceptEffects, pulseEffects, explosions]) for (const effect of list) effect.life -= STEP;
-      for (const list of [particles, interceptEffects, pulseEffects, explosions]) for (let i = list.length - 1; i >= 0; i--) if (list[i].life <= 0) list.splice(i, 1);
+      for (const list of [interceptEffects, pulseEffects, explosions, sparks]) for (const effect of list) effect.life -= STEP;
+      for (const list of [particles, interceptEffects, pulseEffects, explosions, sparks]) for (let i = list.length - 1; i >= 0; i--) if (list[i].life <= 0) list.splice(i, 1);
     }
   }
   function showNotice(event) {
@@ -139,15 +144,22 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         break;
       case 'enemy-destroyed': {
         if (event.surface && surfaceWrecks.length < 6) surfaceWrecks.push({ patchIndex: event.patchIndex, x: event.localX, y: event.localY });
-        const duration = event.boss ? .76 : event.family ? .52 : .35;
+        const detailed=quality && canLight && !event.family && (event.boss||explosions.filter(e=>e.detailed).length<4);
+        const duration = detailed ? (event.boss ? 1.35 : .72) : event.boss ? .76 : event.family ? .52 : .35;
         if (event.boss || explosions.length < (quality ? 12 : 4)) {
-          explosions.push({ x: event.x, y: event.y, boss: event.boss, family:event.family, duration, life: duration });
+          explosions.push({ x: event.x, y: event.y, boss: event.boss, family:event.family, duration, life: duration,
+            detailed,seed:event.tick*31+Math.round(event.x+event.y) });
         }
         burst(event.x, event.y, event.family==='crystal'?'#caa7ff':event.family==='beasts'?'#8dfbd4':event.boss ? '#ffc977' : '#ecad78', event.boss ? 32 : 10, event.boss ? 1.8 : 1);
         break;
       }
       case 'enemy-hit':
         defend(event);
+        if(canLight && quality && sparks.length<24 && (event.hullDamage>0||event.shieldDamage>0)) {
+          const missile=event.attackType==='missile';
+          sparks.push({x:event.x,y:event.y,size:missile?39:21,life:.36,seed:event.tick+sparks.length,
+            tint:missile?'blue':event.attackType==='beam'?'cyan':'gold'});
+        }
         if (event.hullDamage > 0) burst(event.x, event.y, palette[event.attackType], 3, .5);
         break;
       case 'collision': burst(event.x, event.y, '#ffaf83', 14); break;
@@ -189,14 +201,16 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     for(const w of weapons)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>=tick&&w.activeUntil>0){
       const charging=ability?.charging&&(w.id==='hull-spinal'||w.id?.endsWith('/hull-spinal'));
       drawAxialBeam(ctx,player,w.width,charging);
+      light?.axial(player,w.width,charging,tick*STEP);
     }
   }
   function drawFriendlyShip({player,maxShield,ability,weapons,drones},paint,elapsed,id) {
     const hit=id==='player'?flash>0:elapsed-player.hitAt<.08;
+    light?.engines(player,elapsed,id!=='player');
     for(const drone of drones||[])drawPilotDrone(ctx,drone,paint,elapsed,quality,false,stage);
     drawPilot(ctx,player,paint,{ability,elapsed,quality,maxShield,hit,stage});
     drawChargedGuns(ctx,player,weapons);
-    if(defenses.has(id))drawDefensePulse(ctx,defenses.get(id),player,quality);
+    if(defenses.has(id))drawDefensePulse(ctx,defenses.get(id),player,quality,light);
   }
   function drawEnemy(e, elapsed) {
     if(e.dashPhase==='rush')drawCommanderWake(ctx,e,quality);
@@ -216,7 +230,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     }
     ctx.restore();
     if(e.modelId==='warhead')drawMissileHealth(ctx,e,viewport.ink);
-    if (defenses.has(e.id)) drawDefensePulse(ctx, defenses.get(e.id), e, quality);
+    if (defenses.has(e.id)) drawDefensePulse(ctx, defenses.get(e.id), e, quality,light);
   }
   function drawFields(fields,elapsed) {
     for(const f of fields||[]){
@@ -259,6 +273,10 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     const { alive, paused, elapsed, simTick, player, escorts=[], maxEnergy, environment,
       enemies, bullets, pickups, hazards, aiPlan, autopilot: autoEnabled, weapons: weaponStates } = frame;
     if (!alive) return;
+    if (quality && canLight && !light) {
+      light=createWeaponLight(ctx,canvas.ownerDocument);
+      detonate=createDetonation(canvas.ownerDocument);
+    }
     const { fonts } = viewport;
     stage?.begin(frame,quality,viewport.scale);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -274,7 +292,12 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.fillStyle=slowing(frame.arena?.ability)?'#ff6c4610':'#477eff19';
       ctx.fillRect(0,0,W,H);
     }
-    if(frame.arena)drawArenaCourt(ctx,frame.arena,fonts.clock);
+    if(frame.arena){
+      // The central clock and the opponent's health must remain legible when
+      // a sustained column passes through the middle of the court.
+      drawSustainedFire(frame,simTick);
+      drawArenaCourt(ctx,frame.arena,fonts.clock);
+    }
     for (const wreck of surfaceWrecks) {
       const patch = getSurfacePatch(environment, wreck.patchIndex, worldTime), x = patch.x + wreck.x, y = patch.y + wreck.y;
       if (y < -40 || y > H + 40) continue;
@@ -302,7 +325,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     for (let y = elapsed * 25 % 60; y < H; y += 60) {
       ctx.fillStyle = '#7895a544'; ctx.fillRect(20, y, 7, 1); ctx.fillRect(W - 27, y, 7, 1);
     }
-    drawMissileTrails(ctx, bullets, enemies, quality, viewport.ink);
+    drawMissileTrails(ctx, bullets, enemies, quality, viewport.ink, !!light);
     drawFields(frame.fields,elapsed);
     drawFields(frame.arena?.fields,elapsed);
     for(const escort of escorts)drawFields(escort.fields,elapsed);
@@ -333,19 +356,29 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     for (const e of enemies) if (!e.surface && !e.dead) {
       if(frame.arena){
         drawArenaRival(ctx,e,frame,quality,stage);
-        if(defenses.has(e.id))drawDefensePulse(ctx,defenses.get(e.id),e,quality);
+        if(defenses.has(e.id))drawDefensePulse(ctx,defenses.get(e.id),e,quality,light);
       }else drawEnemy(e, elapsed);
     }
+    // Bound the cost of simultaneous kills. Preserve wildlife silhouettes
+    // and the precise blast radius of area attacks in both quality modes.
     for (const effect of explosions) {
       if(effect.family)drawWildBurst(ctx,effect,quality);
+      else if(light && effect.detailed){
+        detonate(ctx,effect.x,effect.y,1.45*(1-effect.life/effect.duration),effect.boss?125:49,effect.seed);
+      }
       else drawExplosion(ctx,effect,quality);
+    }
+    if(light && sparks.length){
+      ctx.save();ctx.globalCompositeOperation='lighter';
+      for(const s of sparks)light.spark(s,.36-s.life,sparks.length>10?5:11);
+      ctx.restore();
     }
     if(escorts.length){
       ctx.globalAlpha=.46;
       for(const escort of escorts)if(!escort.disabled)drawSustainedFire(escort,simTick);
       ctx.globalAlpha=1;
     }
-    drawSustainedFire(frame,simTick);
+    if(!frame.arena)drawSustainedFire(frame,simTick);
     for(const p of pulseEffects){ctx.globalAlpha=p.life/.65;ctx.strokeStyle='#96eaf5';ctx.lineWidth=5;ctx.beginPath();ctx.arc(p.x,p.y,25+(1-p.life/.65)*Math.hypot(W,H),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;}
 
     for (const b of bullets) {
@@ -355,12 +388,16 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.strokeStyle = palette[b.type]; ctx.fillStyle = palette[b.type];
       if(b.mined)drawMine(b,elapsed);
       else if (b.type==='missile') {
+        light?.projectile(b,viewport.ink);
         drawMissile(ctx,b,quality&&!escort,viewport.ink,stage);
       } else if (b.projectilePattern === 'ripple') {
         const shape = getRippleShape(b.rippleDistance, { maxWidth: b.rippleMaxWidth, growthDistance: b.rippleGrowthDistance,initialWidth:0 });
         ctx.beginPath(); ctx.ellipse(b.x, b.y, shape.radiusX, shape.radiusY, 0, 0, Math.PI * 2);
         ctx.strokeStyle = '#7cf5ee88'; ctx.lineWidth = shape.thickness; ctx.stroke();
+        if(light){ctx.strokeStyle='#36adff30';ctx.lineWidth=shape.thickness+10;ctx.stroke();}
         ctx.strokeStyle = '#d0fff8'; ctx.lineWidth = 1.5; ctx.stroke();
+      } else if (light && (b.type==='beam'||b.type==='kinetic')) {
+        light.projectile(b,viewport.ink);
       } else if (b.fromDrone&&b.type==='beam') {
         ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x, b.y + 12);
         if (quality&&!escort) { ctx.strokeStyle = '#74eafa50'; ctx.lineWidth = 6; ctx.stroke(); }
@@ -428,6 +465,10 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     if(frame.arena&&frame.ability?.type!=='interceptor')drawArenaHitArea(ctx,player);
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
+    // Draw all halos first so no later halo can wash out a neighbouring rim.
+    if(light)for(const b of bullets){
+      if(!b.friendly&&!b.dead&&!b.crystalSpike&&!b.mined&&!b.barrage&&!b.projectilePattern)light.projectile(b,viewport.ink);
+    }
     for(const b of bullets)if(!b.friendly&&!b.dead){
       if(b.crystalSpike)drawCrystalSpike(ctx,b,viewport.ink);
       else if(b.mined)drawMine(b,elapsed);
@@ -459,6 +500,9 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     draw(frame) { advanceToTick(frame.simTick); draw(frame); },
     acceptEvent, resize,
     destroy(){stage?.dispose();},
-    setQuality(value) { quality = value !== false && value !== 'low'; },
+    setQuality(value) {
+      quality = value !== false && value !== 'low';
+      if(!quality){light=null;sparks.length=0;}
+    },
   };
 }

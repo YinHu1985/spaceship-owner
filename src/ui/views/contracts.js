@@ -110,7 +110,7 @@ export function renderDockDispatch(state) {
   const command = active ? localCommand(state,active,'port-dispatch ready') || renderContractTracker(active,state) : '';
   if (currentNode(state).type !== 'station') return command;
   const { offers } = getContractBoard(state);
-  return `<button class="port-dispatch" data-action="contracts">${icon('catalog',16)}港口委托<span>${offers.length}</span>${icon('chevron',12)}</button>${command}`;
+  return `<button type="button" class="port-op port-board" data-action="contracts" aria-haspopup="dialog" aria-label="港口委托，可接 ${offers.length} 单">${icon('tasks')}委托<b>${offers.length}</b></button>${command}`;
 }
 
 export function renderContractTracker(job,state) {
@@ -263,11 +263,11 @@ function reputationSummary(state) {
 }
 
 const sections = [
-  ['records','航行记录'],['contracts','任务'],['story','主线'],['history','任务历史'],
+  ['records','航行记录'],['contracts','任务'],['market','行情'],['story','主线'],['history','任务历史'],
   ['factions','阵营关系'],['rumors','情报与传闻'],['instances','临时星区'],
 ];
 
-export function renderTaskJournal(state,sectionId,{pendingTrade=false,selectedId}={}) {
+export function renderTaskJournal(state,sectionId,{pendingTrade=false,selectedId,ui}={}) {
   const jobs = getActiveContracts(state);
   const section = sections.find(([id])=>id===sectionId)?.[0] || 'contracts';
   const readOnly = pendingTrade ? '请先确认交易或清空交换区。' :
@@ -287,7 +287,7 @@ export function renderTaskJournal(state,sectionId,{pendingTrade=false,selectedId
           node.type==='gate' && getContractBoard(state).offers.length ? button('contracts','查看星门悬赏','target','subtle') : ''}</div>
       <div class="journal-assignments">${list}${selected?renderActive(state,selected,readOnly):'<p class="journal-empty">暂无进行中的委托</p>'}</div>`;
   } else if (section==='history') content = renderHistory(state);
-  else content = renderJournalContent(state,section,readOnly);
+  else content = renderJournalContent(state,section,ui);
   return `<div class="journal-head"><h2>航行日志</h2><span>第 ${state.day} 周</span></div>
     <nav class="captain-tabs" aria-label="日志栏目">${tabs}</nav><div class="journal-body">
       ${['contracts','history','factions'].includes(section)?reputationSummary(state):''}${content}</div>`;
@@ -298,7 +298,7 @@ export function renderContractBoard(state) {
   const count = state.contracts?.active.length ?? 0;
   const gate = currentNode(state).type==='gate';
   return `<h2>${gate?'星门悬赏':'港口委托'}</h2><div class="dispatch-subhead"><strong>${esc(currentNode(state).name)}</strong><span>${gate?'常驻 · 不随声望变化':refreshIn+' 周后换单 · 可接 '+offers.length+' 单'}</span></div>
-    <div class="dispatch-list">
+    <div class="dispatch-list" role="region" aria-label="${gate?'星门悬赏':'港口委托'}列表" tabindex="0">
       ${reputationSummary(state)}
       ${count?button('task-journal','追踪进行中的委托 · '+count,'tasks','subtle'):''}
       ${offers.map(job=>renderOffer(state,job)).join('')||(gate?'<p>暂无可接悬赏。</p>':'<p>本批暂无可接委托，可到其他空港查看。</p>')}

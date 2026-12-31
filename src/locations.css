@@ -74,10 +74,10 @@
   grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;
 }
 .port-stage {
-  display:grid;place-items:center;place-self:stretch;grid-template:minmax(0,1fr) / minmax(0,1fr);
+  display:grid;place-items:center;place-self:stretch;grid-template:auto minmax(0,1fr) / minmax(0,1fr);
   container-type:size;
 }
-.port-diagram { position:relative;width:min(100%,1220px);height:min(100%,650px); }
+.port-diagram { grid-row:2;position:relative;width:min(100%,1220px);height:min(100%,650px); }
 .port-chart-art { display:block;width:100%;height:100%;overflow:visible;pointer-events:none; }
 .leader-narrow { display:none; }
 .port-meta {
@@ -101,14 +101,6 @@
 .facility-link span { flex:1; }
 .facility-link strong { font-size:var(--type-name);font-weight:600;color:#e4efed; }
 .facility-link small { display:block;margin-top:4px;font-size:var(--type-label);color:#a6bac2; }
-.facility-marker .port-dispatch,.facility-marker .contract-tracker {
-  border-color:#ae915e;border-left-color:#ffe4a5;background:linear-gradient(110deg,#433a2cf7,#211e19f7);
-  color:#f5db9e;font-size:14px;
-}
-.facility-marker .port-dispatch span { margin-left:auto;border-color:#b8995e; }
-.facility-marker :is(.contract-tracker,.port-dispatch).ready { color:#a6efc8;border-color:#70b697;background:#153835; }
-.facility-marker .port-dispatch.ready { justify-content:center; }
-.facility-marker .contract-tracker .contract-place { display:none; }
 .facility-marker>button:hover,.facility-marker>button:focus-visible {
   border-color:#f7e3a9;filter:brightness(1.19);box-shadow:0 0 20px #fbbf5638,inset 0 0 0 3px #ffe28112;
 }
@@ -168,36 +160,33 @@
 @container (max-width:660px) {
   .facility-marker>button { width:min(26cqw,154px);padding:7px;gap:4px;min-height:44px; }
   .port-chart .facility-link small,.port-chart .facility-link>svg:last-child { display:none; }
-  .port-chart .facility-link strong,.port-chart .port-dispatch { font-size:var(--type-name); }
+  .port-chart .facility-link strong { font-size:var(--type-name); }
 }
 @media(max-width:740px) and (orientation:portrait) {
   .port-hub,.facility-layout { grid-template: auto / minmax(0,1fr); }
   .port-chart { min-height:clamp(300px,44dvh,440px); }
-  .port-diagram { height:auto;aspect-ratio:1000/480; }
+  .port-diagram { height:min(100%,340px); }
   .facility-layout>.port-prices,.facility-layout>.gate-terminal { margin-top:clamp(88px,18dvh,180px);max-height:none; }
   .port-prices { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start; }
   .price-group { padding:8px; }
   .facility-marker>button { width:134px;min-height:46px;padding:7px;gap:6px;font-size:13px; }
   .facility-link strong { font-size:var(--type-name); }
   .facility-link small,.facility-marker>button>svg:last-child { display:none; }
-  .facility-marker .contract-tracker strong { display:none; }
-  .facility-marker .port-dispatch span { padding-inline-start:7px; }
 }
 @media(max-width:500px) and (orientation:portrait) {
-  /* Keep the two lower markers and the arena clear of the station title. */
+  /* Keep the lower markers clear of the station title. */
   .port-chart { min-height:calc(70vw + 92px); }
   .port-meta { padding:9px 10px 0;gap:5px 7px; }
   .port-meta .destination-occupation { order:3;padding:0 5px; }
   .port-identity { gap:5px; }
   .port-identity h1 { font-size:var(--type-page); }
   .port-identity small { display:none; }
-  .port-diagram { width:125%;bottom:6vw; }
+  .port-diagram { width:125%;height:auto;min-height:190px;aspect-ratio:1000/480; }
   .facility-marker { left:var(--nx);top:var(--ny); }
   .leader-narrow { display:inline; }
   .leader-wide { display:none; }
   .facility-marker>button { width:clamp(110px,35vw,134px);gap:4px; }
   .facility-marker>button>svg:first-child { width:17px; }
-  .facility-marker .port-dispatch { font-size:12px;white-space:nowrap;padding-inline:5px; }
   .port-price { gap:6px; }
   .port-price>svg { width:35px;height:35px; }
   .port-price strong { font-size:var(--type-ui); }

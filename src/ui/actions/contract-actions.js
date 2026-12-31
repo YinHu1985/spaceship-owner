@@ -10,7 +10,7 @@ export function createContractActions({ getState, getUI, host, act, render, navi
     const ui = getUI();
     if (ui.page === 'battle') return;
     if (id || ui.modal !== 'contract-modal journal-modal') selectedId = id ?? ui.trackedContract;
-    host.show(renderTaskJournal(getState(),section,{pendingTrade:tradePending(),selectedId}), 'contract-modal journal-modal');
+    host.show(renderTaskJournal(getState(),section,{pendingTrade:tradePending(),selectedId,ui}), 'contract-modal journal-modal');
   }
 
   function showBoard() {

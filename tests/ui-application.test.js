@@ -718,6 +718,9 @@ test('shop street allows a batch order and switches back to the equipment counte
   assert.match(html(),/购入 4/);
   browser.click('voyage-log');
   assert.match(browser.roots['modal-root'].innerHTML,/航行记录/);
+  browser.click('task-journal',{section:'market'});
+  assert.match(browser.roots['modal-root'].innerHTML,/journal-modal[^]*航行日志[^]*当前交易对象[^]*在售货物/);
+  assert.match(html(),/购入 4/);
   browser.click('task-journal',{section:'contracts'});
   assert.doesNotMatch(browser.roots['modal-root'].innerHTML,/查看港口委托/);
   browser.click('close-modal');

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" data-skin="enhanced">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <base href="../">
+  <link rel="icon" href="data:,">
+  <title>边境漫游者 · 舰船整备预览</title>
+  <style>
+    body { margin:0; background:#06101b; color:#c6e3ef; }
+    #connecting { position:fixed; inset:0; display:grid; place-items:center; font:14px system-ui; }
+    /* This host has no sound device or file access. */
+    .audio-settings, [data-action=import], [data-action=export] { display:none !important; }
+  </style>
+</head>
+<body>
+  <div id="connecting" role="status">正在连接舰桥…</div>
+  <div id="save-status" aria-live="polite"></div>
+  <div id="title-root"></div>
+  <div id="app"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" role="status" aria-live="polite"></div>
+  <dialog id="story-root" aria-label="剧情对话"></dialog>
+  <script type="module" src="./demo/panels.js"></script>
+</body>
+</html>

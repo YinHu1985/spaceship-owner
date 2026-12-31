@@ -124,8 +124,6 @@
 .dispatch-order.mission,.dispatch-active.mission { --order-color:#c9abef; }
 .dispatch-order.liaison,.dispatch-active.liaison { --order-color:#75d7dd; }
 .contract-modal .dispatch-art > svg { margin:auto; color:var(--order-color); }
-.facility-marker.marker-board:has(>button+button) { display:grid; gap:3px; }
-.facility-marker.marker-board:has(>button+button)>button { min-height:36px; padding-block:6px; }
 @media(max-width:700px),(max-height:540px) {
   .modal.contract-modal.journal-modal { height:95dvh; padding:13px; }
   .journal-head h2 { font-size:17px; }
@@ -142,4 +140,10 @@
   .journal-body .dispatch-standing { margin-bottom:7px; }
   .journal-terms { gap:2px;margin-top:6px; }
   .journal-modal .dispatch-steps li { white-space:normal; }
+}
+
+/* Eight journal topics fit in two predictable rows on portrait screens. */
+@media (max-width:595px) {
+  .captain-tabs { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px; }
+  .captain-tabs button { padding:8px 1px;white-space:nowrap; }
 }

@@ -3,7 +3,6 @@ import { installed } from '../view-helpers.js';
 import { localContact } from '../locations.js';
 import { getRefitInfo, rerollAffix, promoteItem, overlimitAffix, dismantleItem, canDismantle, getBatchDismantleInfo, dismantleItems } from '../../refit.js';
 import { renderBatchReview, renderOverlimitReview } from '../../refit-ui.js';
-import { renderMarketReport } from '../views/market-report.js';
 import { tradeSelection } from '../views/trade-offer.js';
 import { emptyOffer } from '../model.js';
 
@@ -29,11 +28,6 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
     host.close();render();
   }
   return {
-    'market-report'() {
-      const state = getState(), ui = getUI();
-      if (!['commercial','trade'].includes(ui.page) || !G.isLocationServiceAvailable(state)) return;
-      host.show(renderMarketReport(state,ui),'market-report');
-    },
     'visit-facility'(button) { navigate('commercial', button.dataset.facility); },
     'locate-market'(button) {
       const state = getState(), id = button.dataset.nodeId;

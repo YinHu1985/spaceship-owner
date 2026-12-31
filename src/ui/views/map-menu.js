@@ -235,7 +235,7 @@ function intelSource(state,node) {
   const source=getIntelSource(state,node);
   if(source==='rumor') {
     const news=getRumors(state).find(r=>r.mapId===state.map.mapId&&r.nodeId===node.id);
-    return `旅店情报 · 余 ${news.expiresDay-state.day} 周`;
+    return `航路传闻 · 余 ${news.expiresDay-state.day} 周`;
   }
   return source==='scan'?'舰载扫描':node.visited?'已到访':isKnownLocation(state,node)?'已探明':'坐标已知';
 }

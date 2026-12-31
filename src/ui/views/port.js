@@ -7,13 +7,12 @@ import { getStationProfile, stationDemandGoods } from '../../location-profiles.j
 import { sectorSummary } from '../chart-mode.js';
 import { getSectorInfo, getGateAccess } from '../../campaign.js';
 import { getFleetRepairInfo } from '../../fleet.js';
-import { canVisitInn } from '../../inn.js';
+import { canRestAtPort } from '../../inn.js';
 import { renderShipSelector } from './ship-selector.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
 import { gateExitAlert } from './contact-intel.js';
 import { renderDockDispatch, renderGateBountyAction } from './contracts.js';
-import { marketButton } from './market-report.js';
 import { renderArena } from './arena.js';
 import { esc, fmt, precise, currentNode, sceneTools, button, rarityStyle } from '../view-helpers.js';
 
@@ -63,9 +62,7 @@ export function renderCommercialPage({state,ui,stats}) {
   const node=currentNode(state), available=isLocationServiceAvailable(state);
   const gate=node.type==='gate', place=gate?'gate':ui.facility;
   const facility=!!place && canVisit(state,place);
-  const market=available && getStationProfile(node) && !['yard','arena'].includes(place) ? marketButton() : '';
-  const inn=!facility && canVisitInn(state) ? button('inn','旅店','home','subtle','aria-label="进入星港旅店"') : '';
-  const tools=sceneTools(place==='arena'?'arena':'trade',inn+market);
+  const tools=sceneTools(place==='arena'?'arena':'trade');
   if (facility) {
     const back=gate ? button('return-flight','返回航行地图','back','port-return') :
       button('nav','返回星港','back','port-return','data-page="commercial"');
@@ -80,7 +77,7 @@ export function renderCommercialPage({state,ui,stats}) {
   }
   const blockedReason=available?'':state.campaign.emergencyShelter?'应急避难 · 港口服务未开放':'AI 占领 · 港口服务封锁';
   return renderPortOverview({
-    node,tools,blockedReason,dispatchHtml:available?renderDockDispatch(state):'',
+    node,tools,blockedReason,rest:canRestAtPort(state),dispatchHtml:available?renderDockDispatch(state):'',
     intelHtml:renderOccupationIntel(state,node),economy:renderSpecialtyPanel({state,compact:true}),
   });
 }

@@ -1,5 +1,5 @@
-/** Rumours and rest are explicit commands. Viewing a room, choosing a
- * duration or reading the voyage log never rolls a destination or costs time. */
+/** A port contact can share a lead during a chat. Reading the voyage log,
+ * greeting a contact or previewing a stay never grants intel or costs time. */
 import { getActiveContracts } from './contracts.js';
 import { advanceWorldTime, activateInvasion, campaignTravelNotice } from './campaign-operations.js';
 import { getCampaignPressureInfo, getOccupationInfo } from './campaign-pressure.js';
@@ -8,21 +8,24 @@ import { getRumors, isKnownLocation, isLiveLocation, RUMOR_WEEKS } from './intel
 import { getStationProfile, stationDemandGoods } from './location-profiles.js';
 import { CATALOG } from './catalog.js';
 import { isDocked } from './location-access.js';
+import { getCommercialNpcs } from './npcs.js';
 import { chartDistances } from './routes.js';
 import { resolveLocation } from './world-links.js';
 import { worldSteps } from './world-clock.js';
 import { hash } from './random.js';
 import { bad, good, hasPendingLoot, log } from './state-events.js';
 
-export function canVisitInn(state) {
-  return state.campaign.config.ruleset==='open' && !state.map.instanceId && isDocked(state) &&
+export const MAX_REST_WEEKS = 12;
+
+export function canRestAtPort(state) {
+  return !state.map.instanceId && isDocked(state) &&
     !state.encounter && !hasPendingLoot(state);
 }
 
 export function getInnPreview(state,weeks) {
-  if (!canVisitInn(state)) return bad('请先进入可以停靠的星港并收取待领物品。');
-  if (!Number.isSafeInteger(weeks) || weeks<1 || weeks>12 || !Number.isSafeInteger(state.day+weeks))
-    return bad('休息时间须为 1 至 12 周。');
+  if (!canRestAtPort(state)) return bad('请先进入可以停靠的星港并收取待领物品。');
+  if (!Number.isSafeInteger(weeks) || weeks<1 || weeks>MAX_REST_WEEKS || !Number.isSafeInteger(state.day+weeks))
+    return bad(`休息时间须为 1 至 ${MAX_REST_WEEKS} 周。`);
   const node=state.map.nodes.find(n=>n.id===state.map.currentId);
   const pressure=getCampaignPressureInfo(state);
   const warnings=[];
@@ -51,7 +54,7 @@ export function getInnPreview(state,weeks) {
       warnings.push(`「${instance.name}」入口将在第 ${instance.expiresDay} 周关闭。`);
   }
   const expiring=getRumors(state).filter(r=>r.expiresDay<=toDay).length;
-  if(expiring)warnings.push(`${expiring} 条旅店传闻将过期。`);
+  if(expiring)warnings.push(`${expiring} 条航路传闻将过期。`);
   return good('',{duration,toDay,warnings});
 }
 
@@ -73,10 +76,16 @@ function rumorText(node) {
   return `一支过境船队分享了${node.name}的航线和星图记录。`;
 }
 
-export function hearRumor(state) {
-  if(!canVisitInn(state))return bad('请先进入开放的星港。');
+export function hearRumor(state,npcId) {
+  if(state.campaign.config.ruleset!=='open' || !canRestAtPort(state))return bad('请先进入开放的星港。');
   const active=getRumors(state);
-  if(active.some(r=>r.day===state.day))return bad('本周已收到领航员的消息。');
+  if(active.some(r=>r.day===state.day))return bad('本周已收到航路传闻。');
+  // One local contact knows the lead each week. Reopening a conversation,
+  // changing the order of visits or restoring a save cannot reroll the source.
+  const contacts=getCommercialNpcs(state);
+  const key=`${state.seed}:${state.map.mapId}:${state.map.currentId}:${state.day}:inn`;
+  const source=contacts.length && contacts[hash(key+':contact')%contacts.length];
+  if(!source || (npcId!==undefined && npcId!==source.id))return bad('对方没有新的航路消息。');
   const distances=chartDistances(state.map,state.map.currentId);
   const reported=new Set(active.filter(r=>r.mapId===state.map.mapId).map(r=>r.nodeId));
   // A rumour is a lead, not a visit. Never issue two active clues for one location.
@@ -86,18 +95,17 @@ export function hearRumor(state) {
   if(!candidates.length)return bad('本星区没有新的航路传闻。');
   const ports=candidates.filter(node=>node.type==='station');
   const pool=ports.length && !reported.size?ports:candidates;
-  const key=`${state.seed}:${state.map.mapId}:${state.map.currentId}:${state.day}:inn`;
   const node=pool[hash(key)%pool.length];
   const rumor={mapId:state.map.mapId,nodeId:node.id,day:state.day,expiresDay:state.day+RUMOR_WEEKS,message:rumorText(node)};
   state.campaign.rumors=[...active,rumor];
-  log(state,`收到星港旅店的消息，传闻在第 ${rumor.expiresDay} 周失效。`);
+  log(state,`从${source.name}处听到航路传闻，第 ${rumor.expiresDay} 周失效。`);
   return good('情报已记录在航行日志中。',{rumor:{...rumor}});
 }
 
 // Keep the player trigger closed even on charts with a scripted invasion clock.
 const INN_SIGNAL_ENABLED = false;
 export function canAwakenInvasion(state) {
-  return INN_SIGNAL_ENABLED && canVisitInn(state) && state.sector===3 && state.campaign.config.pressure.preset!=='off' &&
+  return INN_SIGNAL_ENABLED && state.campaign.config.ruleset==='open' && canRestAtPort(state) && state.sector===3 && state.campaign.config.pressure.preset!=='off' &&
     state.campaign.invasion.startedAt===null;
 }
 

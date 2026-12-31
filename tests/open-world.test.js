@@ -58,7 +58,7 @@ test('the menu keeps original invasion defaults and starts the four-sector ring 
   assert.match(html,/data-action="context-help" data-topic="campaign"/);
   const help=renderHelpContent('campaign');
   assert.match(help,/没有 AI 入侵/);
-  assert.match(help,/旅店/);
+  assert.match(help,/聊聊近况.*传闻/);
   assert.doesNotMatch(help,/第三星区的旅店|接通信号|唤醒/);
   for(const size of OPEN_CHART_SIZES) {
     let state=createGame(73),intro,confirmation;
@@ -97,7 +97,7 @@ test('the menu keeps original invasion defaults and starts the four-sector ring 
     assert.match(renderCommercialPage({state,ui}),/data-action="inn"/);
     assert.equal(restore(state).campaign.invasion.startedAt,null);
   }
-  assert.doesNotMatch(renderCommercialPage({state:createGame(73),ui:{}}),/data-action="inn"/);
+  assert.match(renderCommercialPage({state:createGame(73),ui:{}}),/data-action="inn"[^]*休息/);
 });
 
 test('uncharted contacts cannot leak via markers, market, route, travel labels, log or fallback dialogs', () => {
@@ -213,20 +213,59 @@ test('rest stops as a port falls and cannot be repeated outside a usable station
   assert.equal(restore(state).day,4);
 });
 
-test('choosing a duration or cancelling an inn stay does nothing until explicit confirmation', () => {
-  const state=open(),ui={page:'commercial',modal:null};
-  let html;
-  const host={show:(body,id)=>{html=body;ui.modal=id;},close:()=>{ui.modal=null;}};
+function restFixture(state) {
+  const ui={page:'commercial',modal:null};
+  const controls={};
+  const modal={querySelector:key=>controls[key]??={classList:{toggle(){}}}};
+  const host={show(body,id){this.html=body;ui.modal=id;},close(){ui.modal=null;}};
   const actions=createInnActions({getState:()=>state,getUI:()=>ui,act:r=>r.ok,render(){},host});
-  assert.equal(canAwakenInvasion(state),false);
-  assert.equal(awakenInvasion(state).ok,false);
-  const before=structuredClone(state);
-  actions.inn();actions['inn-wait']({dataset:{weeks:'3'}});
-  assert.match(html,/第 4 周/);
-  actions.inn();actions['inn-confirm-wait']();
-  assert.deepEqual(state,before);
-  actions['inn-wait']({dataset:{weeks:'3'}});actions['inn-confirm-wait']();actions['inn-confirm-wait']();
+  const choose=value=>actions['inn-preview']({value:String(value),max:12,closest:()=>modal,style:{setProperty(){}},setAttribute(){}});
+  return {ui,actions,host,controls,choose};
+}
+
+test('both modes offer one continuous rest control and only explicit confirmation passes time', () => {
+  for(const state of [open(),createGame(42)]) {
+    const {ui,actions,host,choose,controls}=restFixture(state);
+    const before=structuredClone(state);
+    actions.inn();
+    assert.match(host.html,/type="range" id="rest-weeks" min="1" max="12" step="1" value="1"/);
+    assert.doesNotMatch(host.html,/inn-news|打听消息|旅店|data-weeks=/);
+    assert.ok(!('inn-news' in actions));
+    for(let weeks=1;weeks<=12;weeks++){
+      choose(weeks);
+      assert.equal(controls.output.value,weeks+' 周');
+      assert.equal(controls['#rest-wake'].textContent,'第 '+(weeks+1)+' 周');
+    }
+    host.close();
+    actions['inn-confirm-wait']();
+    assert.deepEqual(state,before);
+    actions.inn();
+    assert.match(host.html,/确认休息 1 周/);
+    choose(7);
+    actions['inn-confirm-wait']();
+    actions['inn-confirm-wait']();
+    assert.equal(ui.modal,null);
+    assert.equal(state.day,8);
+    assert.equal(restore(state).day,8);
+  }
+});
+
+test('escape mode previews a blockade before rest, then disembarks on the actual week of capture',()=>{
+  const state=createGame(42,{pressure:{preset:'custom',graceSteps:3},fullExploration:false});
+  assert.equal(hearRumor(state).ok,false,'rest does not enable open world rumours');
+  const {ui,actions,choose,controls}=restFixture(state);
+  actions.inn();choose(2);
+  assert.doesNotMatch(controls['#rest-report'].innerHTML,/封锁/);
+  choose(10);
+  assert.match(controls['#rest-report'].innerHTML,/第 4 周本港将被封锁/);
+  assert.equal(controls['#rest-wake'].textContent,'第 4 周');
+  assert.equal(controls['[data-action="inn-confirm-wait"]'].textContent,'确认休息 3 周');
+  assert.equal(state.day,1);
+  actions['inn-confirm-wait']();
   assert.equal(state.day,4);
+  assert.equal(state.docked,false);
+  assert.equal(ui.page,'map');
+  assert.equal(restore(state).day,4);
 });
 
 test('third-sector inns cannot awaken an invasion, even with a scripted clock or stale confirmation',()=>{
@@ -244,7 +283,7 @@ test('third-sector inns cannot awaken an invasion, even with a scripted clock or
     assert.ok(setDocked(state,true).ok);
     const before=structuredClone(state);
     actions.inn();
-    assert.match(html,/打听消息/);
+    assert.doesNotMatch(html,/打听消息|旅店/);
     assert.doesNotMatch(html,/inn-signal|旧航路|辨认信号|唤醒/);
     assert.equal(renderWakeSignal(state),'');
     actions['inn-signal']();

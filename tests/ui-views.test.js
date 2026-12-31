@@ -152,18 +152,20 @@ test('selected equipment views keep placement and live customized values read-on
   assert.equal(item.enhancements.power,2);
 });
 
-test('departure is a single station marker, and only port interiors offer a return to the hub',()=>{
+test('departure is a port action separate from station markers, and only port interiors offer a return to the hub',()=>{
   const input=fixture();
   input.ui.page='commercial';
   const hub=renderCommercialPage(input);
-  assert.match(hub,/class="port-diagram"[^]*marker-depart[^]*data-action="depart-port"[^]*出港/);
+  assert.match(hub,/class="port-ops"[^]*data-action="inn"[^]*休息[^]*data-action="contracts"[^]*委托[^]*data-action="depart-port"[^]*出港[^]*class="port-diagram"/);
+  assert.equal(hub.match(/class="facility-marker /g).length,4);
+  assert.doesNotMatch(hub,/marker-depart|marker-board|旅店|打听消息/);
   assert.equal(hub.match(/data-action="depart-port"/g).length,1);
   assert.doesNotMatch(hub,/page-heading|返回星港|window-close/);
   for(const facility of ['shop','market','yard','arena']){
     input.ui.facility=facility;
     const scene=renderCommercialPage(input);
     assert.match(scene,/class="btn port-return" data-action="nav" data-page="commercial"[^]*返回星港/);
-    assert.doesNotMatch(scene,/page-heading|depart-port/);
+    assert.doesNotMatch(scene,/page-heading|depart-port|port-ops|data-action="inn"/);
   }
 });
 
