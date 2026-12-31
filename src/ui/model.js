@@ -2,6 +2,8 @@ import { DEFAULT_CAMPAIGN_CONFIG } from '../campaign.js';
 import { DEFAULT_SHIP_IDENTITY } from '../ship-identity.js';
 import { isDocked } from '../location-access.js';
 
+export const emptyOffer = () => ({ buy:[], sell:[], sellQuantities:{} });
+
 /** UI-only selections and preferences; never serialized into GameState. */
 export function createUIState(state, quality = 'high', testMode = false, tutorials = true) {
   return {
@@ -9,10 +11,11 @@ export function createUIState(state, quality = 'high', testMode = false, tutoria
     page: isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, facility: null, contractPort: null,
     testMode: testMode === true,
     tutorials: tutorials !== false,
+    storageSelection: null, storageOpen: {},
     serviceOrigin: null, departureTarget: null, selected: null, clickSwapId: null, grab: null, lootSelected: null, income: null, campaignNotice: null,
     battleSelected: null, lastBattleReport: null, preparingEncounter: false, rotation: 0,
     node: state.map.currentId, mapView: 'local', mapMenu: 'arrival', sector: state.sector, npcId: null,
-    arenaOpponentId: null, refitSelected: null, refitBatch: null, tradeInspection: null, buy: [], sell: [], modal: null, quality,
+    arenaOpponentId: null, refitSelected: null, refitBatch: null, tradeInspection: null, ...emptyOffer(), modal: null, quality,
     autoPreferred: true, battleSpeed: 1, catalogTab: 'equipment', catalogCategory: 'all',
     catalogRarity: 'all', catalogQuery: '', enemyRank: 0,
   };
@@ -30,8 +33,8 @@ export function resetGameSelection(ui, state) {
 export function returnToShipPosition(ui, state) {
   Object.assign(ui, {
     page:isDocked(state)?'commercial':'map', shipId:null, fleetOffer:null, mapView:'local', mapMenu:'arrival', node:state.map.currentId, sector:state.sector,
-    facility:null, contractPort:null, npcId:null, tradeInspection:null, buy:[], sell:[], selected:null, clickSwapId:null, grab:null, hangarInspect:null,
-    serviceOrigin:null, departureTarget:null, preparingEncounter:false,
+    facility:null, contractPort:null, npcId:null, tradeInspection:null, ...emptyOffer(), selected:null, clickSwapId:null, grab:null, hangarInspect:null,
+    serviceOrigin:null, departureTarget:null, preparingEncounter:false, storageSelection:null,
   });
 }
 

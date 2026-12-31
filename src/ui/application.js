@@ -6,7 +6,7 @@ import { isDocked } from '../location-access.js';
 import { getCargoItems } from '../cargo.js';
 import { renderMainMenu, renderNewGame } from '../main-menu.js';
 import { createSession } from './session.js';
-import { createUIState, returnToShipPosition } from './model.js';
+import { createUIState, emptyOffer, returnToShipPosition } from './model.js';
 import { createActionRouter } from './action-router.js';
 import { createModalHost } from './services/modal-host.js';
 import { createNotifications } from './services/notifications.js';
@@ -80,7 +80,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
       'close-modal':()=>battle.isActive()?host.close():dialogs.requestClose(),
     },
   );
-  const input=createInputController({getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify});
+  const input=createInputController({getState,getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify});
 
   function saveFeedback(saved) {
     if(saved!==false)return;
@@ -140,6 +140,8 @@ export function createGameApplication({document,window,state,hasSave,repository,
   function render(origin) {
     if(destroyed)return;
     const state=getState();
+    if(ui.storageSelection?.mode!==(ui.modal==='loot-modal'?'loot':ui.page))ui.storageSelection=null;
+    ui.compactStorage=!!window.matchMedia?.('(orientation:landscape) and (max-width:1024px) and (max-height:540px), (orientation:landscape) and (max-height:620px) and (pointer:coarse)')?.matches;
     if(!state.encounter)ui.preparingEncounter=false;
     if(ui.screen!=='game'){
       map.disposeView();inventory.beforeRender();catalog.destroy();
@@ -158,7 +160,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     map.disposeView();inventory.beforeRender();catalog.destroy();
     if(ui.page==='trade'&&!localContact(state,ui,ui.npcId)){
       ui.page=(ui.facility||isDocked(state))?'commercial':'map';
-      ui.npcId=null;ui.tradeInspection=null;ui.buy=[];ui.sell=[];
+      Object.assign(ui,{npcId:null,tradeInspection:null,...emptyOffer()});
     }
     if(ui.page==='commercial'&&!canVisit(state,ui.facility))returnToShipPosition(ui,state);
     if(!['hangar','catalog','map'].includes(ui.page))ui.hangarInspect=null;

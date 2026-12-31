@@ -1,7 +1,7 @@
 import {CATALOG,NUMERIC_FAMILIES,RARITIES} from './catalog.js';
 import {MAX_ENHANCEMENT_LEVEL,WEAPON_ENHANCEMENT_STEPS,enhancementTracks} from './refit-data.js';
 import {getBaseWeaponProfile,isWeaponDefinition} from './weapon-profiles.js';
-import {MAX_MATERIAL_QUANTITY} from './material-stacks.js';
+import {isSpecialType,MAX_MATERIAL_QUANTITY} from './material-stacks.js';
 import {SYSTEM_POWER_COSTS} from './system-models.js';
 
 import {affixScore,validAffixes,qualityFor,qualityCap,refitQuality,applyAffixes} from './affixes.js';
@@ -35,7 +35,7 @@ export function normalizeItemInstance(item) {
   if(item.refit)item.refit={...item.refit};
   if(item.affixes!==undefined)item.affixes={...item.affixes};
   if(!isItemModeAllowed(item.type,mode))return false;
-  if(item.quantity!==undefined&&(!def.material||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>MAX_MATERIAL_QUANTITY))return false;
+  if(item.quantity!==undefined&&(!isSpecialType(item.type)||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>MAX_MATERIAL_QUANTITY))return false;
   if(['untradeable','protected'].some(key=>item[key]!==undefined&&typeof item[key]!=='boolean'))return false;
   if(!Number.isInteger(level)||level<0||level>10||!bonuses||typeof bonuses!=='object'||Array.isArray(bonuses))return false;
   if(Object.entries(bonuses).some(([key,value])=>!Object.hasOwn(LIMITS,key)||!Object.hasOwn(def.stats,key)||!Number.isFinite(value)||value<0||value>LIMITS[key]))return false;
@@ -74,7 +74,7 @@ export function resolveItem(itemOrType) {
   // Rerolling cheap stock must not create a guaranteed resale profit.
   const priceMultiplier=qualityPriceMultiplier(item.refit?.baseScore??score);
   return {...def,...(weapon?{weapon}:{}),...(weaponModifier?{weaponModifier}:{}),
-    ...(def.material?{quantity:item.quantity??1}:{}),untradeable:!!item.untradeable,protected:!!item.protected,
+    ...(def.storageGroup?{quantity:item.quantity??1}:{}),untradeable:!!item.untradeable,protected:!!item.protected,
     id:item.id,type:item.type,upgradeLevel:item.upgradeLevel,statBonuses:{...item.statBonuses},
     ...(item.refit?{refit:item.refit}:{}),affixCap:def.affixPool?.length?qualityCap(rarity):0,
     enhancements:{...enhancements},enhancementLevel:Object.values(enhancements).reduce((sum,level)=>sum+level,0),

@@ -252,10 +252,12 @@ test('workshop actions save only paid rerolls, then deposit recovery without a s
   assert.equal(f.ui.income, null);
   assert.deepEqual(state.pendingLoot, []);
   assert.ok(recovery.result.yields.length);
-  assert.deepEqual(G.getCargoItems(state).map(({type,quantity})=>({type,count:quantity})), recovery.result.yields);
+  assert.deepEqual(G.getCargoItems(state),[]);
+  assert.deepEqual(state.storedMaterials.map(({type,quantity})=>({type,count:quantity})), recovery.result.yields);
   const saved = f.saves.at(-1);
   assert.equal(G.validateState(saved), true);
   assert.deepEqual(saved.items, state.items);
+  assert.deepEqual(saved.storedMaterials, state.storedMaterials);
   assert.deepEqual(saved.pendingLoot, []);
   assert.equal(f.session.accept({ ok:true }).receipt, null, 'the next action cannot report the same materials again');
   const before = JSON.stringify(state), writes = f.saves.length, accepted = f.accepted.length;

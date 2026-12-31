@@ -79,7 +79,7 @@ export function renderCatalogRows({ui,items=catalogEntries(ui)}){
      <td><div class="catalog-name"><span class="catalog-art rarity-surface" style="${rarityStyle(grade)}">${moduleArt(key)}</span>
        <div><strong>${esc(d.name)}</strong><small>${esc(fields.label)}</small>${d.affixPool?.length&&!band?'<small class="rarity-badge">白至橙</small>':rarityBadge(grade)}</div></div>
        ${d.cargoOnly?'':`<p class="catalog-description">${esc(d.description)}</p>`}</td>
-     <td><div class="catalog-footprint">${d.hullPart?'不占货仓':renderCatalogShape(d.shape)+'<span>'+d.shape.length+' 格</span>'}</div></td>
+     <td><div class="catalog-footprint">${renderCatalogShape(d.shape)}<span>${d.shape.length} 格${d.storageGroup?' · 可专用收纳':''}</span></div></td>
      <td class="catalog-price">${price}${d.untradeable?'<small class="special-item-tag">赠送 · 不可出售</small>':d.rarity==='red'?`<small class="reserved-label">${key==='beam_red'?'最终目标奖励':'暂未开放获取'}</small>`:''}
        ${ui?.testMode?grantButtons(key,d,ui.catalogRarity):''}</td>
      <td class="catalog-effect">${d.cargoOnly?`<strong>${esc(fields.effect)}</strong>`:renderEquipmentStats(resolveItem(key),{showAffixes:false,compact:true})}</td>

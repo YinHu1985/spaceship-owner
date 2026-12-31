@@ -1,4 +1,5 @@
 import { resolveItem } from '../../equipment.js';
+import { countHullParts } from '../../special-storage.js';
 import { installedItemStats } from '../../ship-stats.js';
 import { SYSTEM_POWER_COSTS } from '../../system-models.js';
 import { moduleArt } from '../../art.js';
@@ -144,7 +145,7 @@ function tooltipContent(item,state,comparedWith=null){
   const d=resolved(item);
   if(!d)return '';
   const quality=itemRarity(d);
-  const size=d.hullPart?`舰队持有 ${state.fleet.parts[d.hullPart]} 件`:d.shape.length+' 格';
+  const size=d.hullPart?`舰队持有 ${countHullParts(state,d.hullPart)} 件`:d.shape.length+' 格';
   const kind=(comparedWith&&MODE_NAMES[d.mode])||itemCategoryLabel(d);
   const badge=comparedWith?'<span class="tooltip-badge">已装备</span>':'';
   const heading=`<div class="tooltip-title">${moduleArt(d.type)}<div><strong>${badge}${esc(itemDisplayName(item))}</strong><small><b>${quality.label} · ${quality.name}</b> · ${kind} · ${size}</small></div></div>`;

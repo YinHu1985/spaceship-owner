@@ -94,6 +94,20 @@ test('trade prices use quote overrides, retain free prices, and fall back to sto
   assert.match(fallback,/>160<\/small>/);
 });
 
+test('one-cell stacks abbreviate large quantities without losing exact labels or enabling hull part sales',()=>{
+  const parts={...item('part','hull_part_spinal',0,0),quantity:1234};
+  const own=renderCargoGrid({items:[parts],interaction:'trade',side:'sell'});
+  assert.match(own,/×1234，[^"]*不可出售/);
+  assert.match(own,/aria-disabled="true"/);
+  assert.match(own,/>1\.2千<\/small>/);
+  assert.match(own,/>禁售<\/small>/);
+  const material={...item('lens','refit_optics',0,0),quantity:1e12,price:60e12};
+  const stock=renderCargoGrid({items:[material],interaction:'trade',side:'buy'});
+  assert.match(stock,/×1000000000000，[^"]*购入，60,000,000,000,000 信用点/);
+  assert.match(stock,/>1兆<\/small>/);
+  assert.match(stock,/>60兆<\/small>/);
+});
+
 test('commodities have rotation controls and loot choices expose independent pickup identities',()=>{
   const goods=item('ore-1','ore_titanium',1,1,1),weapon=item('beam-2','beam',0,0);
   const html=renderCargoGrid({items:[goods],selectedId:'ore-1'});

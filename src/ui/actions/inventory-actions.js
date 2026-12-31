@@ -1,13 +1,45 @@
 import * as G from '../../domain.js';
 import { serviceShipId } from '../ship-context.js';
-import { itemQuantity } from '../../material-stacks.js';
 
-export function createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}) {
+export function createInventoryActions({getState,getUI,inventory,dialogs,host,act,render}) {
+  const context=ui=>ui.modal==='loot-modal'?'loot':!ui.modal&&['hangar','trade'].includes(ui.page)?ui.page:null;
   function edit(command,...args){
     const state=getState();
     return G.runShipCommand(state,serviceShipId(state,getUI()),command,...args);
   }
   return {
+    'storage-toggle'(button) {
+      const ui=getUI(),mode=context(ui);
+      if(!mode)return;
+      const details=button.closest('details');
+      (ui.storageOpen??={})[mode]=!details.open;
+      details.querySelector('.storage-detail')?.remove();
+      details.querySelector('.storage-slot[aria-expanded="true"]')?.setAttribute('aria-expanded','false');
+      ui.storageSelection=null;
+    },
+    'storage-select'({dataset:{type}}) {
+      const ui=getUI(),mode=context(ui);
+      if(!mode||!G.isSpecialType(type))return;
+      ui.storageSelection=ui.storageSelection?.type===type&&ui.storageSelection.mode===mode?null:{mode,type};
+      inventory.refreshInventory();
+    },
+    'storage-withdraw'(button) {
+      const ui=getUI(),mode=context(ui),type=button.dataset.type;
+      if(!mode||mode==='trade'||ui.storageSelection?.mode!==mode||ui.storageSelection.type!==type)return;
+      const input=button.closest('.storage-transfer').querySelector('input');
+      if(!input.reportValidity())return;
+      const result=G.withdrawSpecial(getState(),type,input.valueAsNumber);
+      if(!act(result,{showIncome:false}))return;
+      ui.storageSelection=null;
+      inventory.selectModule(result.item,null,{allowReplace:false});
+    },
+    'storage-deposit'({dataset:{moduleId}}) {
+      const ui=getUI();
+      if(context(ui)!=='loot'||!moduleId||ui.selected!==moduleId)return;
+      if(!act(G.depositSpecial(getState(),moduleId)))return;
+      ui.selected=null;ui.grab=null;ui.hangarInspect=null;ui.storageSelection=null;
+      inventory.refreshInventory();
+    },
     'hangar-inspect'() {
       const ui=getUI(), target=ui.selected??'ship';
       ui.hangarInspect=ui.hangarInspect===target?null:target;
@@ -26,7 +58,7 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
       const ui=getUI();
       if(ui.modal&&ui.modal!=='loot-modal')return;
       act(ui.page==='trade'?G.autoArrangeCargo(getState(),ui.sell):edit(G.autoArrangeCargo));
-      ui.selected=null;ui.hangarInspect=null;
+      ui.selected=null;ui.hangarInspect=null;ui.storageSelection=null;
       inventory.refreshInventory();
     },
     'loot-open'() {
@@ -41,20 +73,22 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
     'loot-collect'(button) {
       const ui=getUI();
       if(ui.modal!=='loot-modal'||ui.lootSelected!==button.dataset.moduleId)return;
-      if(!act(G.collectLoot(getState(),ui.lootSelected),{quiet:true}))return;
-      ui.selected=null;ui.lootSelected=null;ui.grab=null;
+      const destination=button.dataset.destination||'cargo';
+      if(!act(G.collectLoot(getState(),ui.lootSelected,{destination}),{quiet:true}))return;
+      ui.selected=null;ui.lootSelected=null;ui.grab=null;ui.storageSelection=null;
       dialogs.openLootDialog();
     },
     'loot-select'(button) {
       const ui=getUI(),item=getState().pendingLoot?.find(i=>i.id===button.dataset.moduleId);
       if(ui.modal!=='loot-modal'||!item)return;
+      ui.storageSelection=null;
       ui.selected=null;ui.lootSelected=item.id;ui.rotation=item.rotation||0;ui.grab=inventory.defaultGrab(item,ui.rotation);dialogs.openLootDialog();
     },
     'loot-collect-all'() {
-      if(getUI().modal!=='loot-modal')return;
-      const state=getState();let count=0;
-      for(const item of [...state.pendingLoot])if(G.collectLoot(state,item.id).ok)count+=itemQuantity(item);
-      persist();getUI().lootSelected=null;dialogs.openLootDialog();notify(count?`已装入 ${count} 件物品。`:'货仓没有能放下剩余物品的空间。',!count);
+      const ui=getUI();
+      if(ui.modal!=='loot-modal')return;
+      if(!act(G.collectAllLoot(getState()),{showIncome:false}))return;
+      ui.storageSelection=null;ui.lootSelected=null;dialogs.openLootDialog();
     },
     'loot-finish': () => dialogs.finishLootCollection(),
     'loot-discard-rest'() {

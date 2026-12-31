@@ -126,7 +126,7 @@ test('every hull has deterministic but non-guaranteed sources, with commander mo
   }
 });
 
-test('only victory credits parts, and loss of an escort parks it for repair without removing its equipment',()=>{
+test('only victory queues parts for collection, and a disabled escort keeps its equipment',()=>{
   for(const victory of [true,false]){
     const s=fleet(),[a,b]=s.fleet.ships,modules=structuredClone(b.items);
     assert.ok(G.moveTo(s,'n2').ok);
@@ -134,6 +134,12 @@ test('only victory credits parts, and loss of an escort parks it for repair with
       escorts:[{shipId:b.ship.id,hull:0},{shipId:a.ship.id,hull:51}]};
     const receipt=G.completeBattle(s,result);
     assert.ok(receipt.ok);
+    assert.equal(s.fleet.parts.carrier,0);
+    assert.equal(s.fleet.parts.phase,0);
+    const parts=s.pendingLoot.filter(item=>G.CATALOG[item.type].hullPart);
+    assert.deepEqual(parts.map(item=>[item.type,item.quantity]),victory?[['hull_part_carrier',2],['hull_part_phase',1]]:[]);
+    assert.ok(G.validateState(structuredClone(s)));
+    for(const item of parts)assert.ok(G.collectLoot(s,item.id).ok);
     assert.equal(s.fleet.parts.carrier,victory?2:0);
     assert.equal(s.fleet.parts.phase,victory?1:0);
     assert.equal(s.fleet.parts.energy,0);
@@ -152,6 +158,26 @@ test('only victory credits parts, and loss of an escort parks it for repair with
       assert.equal(a.hull,51);
     }
   }
+});
+
+test('fleet purchases charge dedicated parts before spending only the remainder from cargo',()=>{
+  const state=fleet([]);
+  state.fleet.parts.carrier=1;
+  const parts=createOwnedItem(state,'hull_part_carrier',null,null,0,{quantity:3});
+  state.pendingLoot.push(parts);
+  assert.ok(G.collectLoot(state,parts.id,{destination:'cargo'}).ok);
+  const before=structuredClone(state);
+  assert.equal(G.getShipOffer(state,'carrier').ownedParts,4);
+  assert.deepEqual(state,before);
+  assert.ok(G.buyShip(state,'carrier').ok);
+  assert.equal(state.fleet.parts.carrier,0);
+  assert.equal(parts.quantity,1);
+  assert.ok(state.items.includes(parts));
+  assert.equal(G.getShipOffer(state,'carrier').ownedParts,1);
+  const after=structuredClone(state);
+  assert.equal(G.buyShip(state,'carrier').ok,false);
+  assert.deepEqual(state,after);
+  assert.ok(G.validateState(state));
 });
 
 test('retreat commits current per-ship health once on escape, never on a failed attempt',()=>{

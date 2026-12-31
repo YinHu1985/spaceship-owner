@@ -58,7 +58,7 @@ test('shared pending-income queue blocks departure and ship purchases until phys
   assert.equal(buyShip(state, 'guardian').ok, false);
   assert.equal(JSON.stringify(state), waiting);
 
-  assert.equal(Inventory.collectLoot(state, material.id).ok, true);
+  assert.equal(Inventory.collectLoot(state, material.id,{destination:'cargo'}).ok, true);
   assert.equal(Inventory.hasPendingLoot(state), false);
   assert.ok(getCargoItems(state).some(item => item.id === material.id));
   assert.ok(Number.isInteger(material.cargoX) && Number.isInteger(material.cargoY));

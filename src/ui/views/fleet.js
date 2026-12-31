@@ -5,6 +5,7 @@ import { manualPolicy, renderFleetDeployment } from './formation-editor.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { hullDimensions, shipBaySize } from '../../ship-config.js';
 import { getCargoSize } from '../../cargo.js';
+import { countHullParts } from '../../special-storage.js';
 import { serviceReturn } from '../../docking-ui.js';
 import { renderPageHeading } from '../../ui-headings.js';
 import { button, contextHelp, esc, fmt, precise } from '../view-helpers.js';
@@ -38,7 +39,7 @@ function shipyard(state,selected) {
     const offer=getShipOffer(state,key);
     return `<button type="button" data-action="fleet-offer" data-hull-type="${key}" aria-pressed="${key===selected}">
       ${miniature({hullType:key})}
-      <span class="fleet-brief"><b>${name}</b><small>零件 ${offer.ownedParts} / ${offer.parts}</small></span>
+      <span class="fleet-brief"><b>${name}</b><small>零件 ${fmt(offer.ownedParts)} / ${offer.parts}</small></span>
       <em class="${offer.ok?'escort':''}">${offer.ok?'可购':offer.ownedParts<offer.parts?'缺零件':'暂不可购'}</em>
     </button>`;
   }).join('');
@@ -74,7 +75,7 @@ function ownedDetails(state,entry) {
       </div>
       <div class="fleet-caption">主仓 ${main.usable} 格 · 舰队货仓 ${cargo.width}×${cargo.height}</div>
       <div class="fleet-caption">结构 ${ship.upgrades.hull} · 扩容 ${main.usable-hullDimensions(ship.hullType).main.usable} 格 · 导航 ${ship.upgrades.scanner}</div>
-      <div class="fleet-caption">${family(ship)}零件 <b>${fmt(state.fleet.parts[ship.hullType])}</b></div>
+      <div class="fleet-caption">${family(ship)}零件 <b>${fmt(countHullParts(state,ship.hullType))}</b></div>
     </div>
     <footer class="fleet-command">
       ${reasons?`<div class="fleet-warning">${esc(reasons)}</div>`:deployed?'<div class="fleet-caption">设为旗舰后，原旗舰将接替本舰的护航席位。</div>':''}

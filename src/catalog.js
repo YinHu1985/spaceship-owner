@@ -77,17 +77,16 @@ for (const type of COMMODITY_TYPES) {
 
 for(const [type,material]of Object.entries(MATERIAL_DEFINITIONS)){
   const priceMultiplier=PRICE_SCALE[RARITIES[material.rarity].order];
-  CATALOG[type]={...material,family:type,category:'material',cargoOnly:true,material:true,color:RARITIES[material.rarity].color,shape:[[0,0]],stats:{},whiteBasePrice:material.price/priceMultiplier,priceMultiplier,description:`${material.description}同类原料可堆叠，每堆占货仓 1 格。`,synergy:'改造原料：在改造台消耗，不提供舰船属性'};
+  CATALOG[type]={...material,family:type,category:'material',cargoOnly:true,material:true,storageGroup:'改造原料',color:RARITIES[material.rarity].color,shape:[[0,0]],stats:{},whiteBasePrice:material.price/priceMultiplier,priceMultiplier,description:`${material.description}可放入专用收纳，留在普通货仓时每堆占 1 格。`,synergy:'改造原料：在改造台消耗，不提供舰船属性'};
 }
 
 
-// A vendor displays a single part in a slot. A purchase credits the fleet
-// directly, so this offer must never be generated as loot or stored in cargo.
+// Hull salvage has its own drop table. Parts also fit in ordinary cargo.
 for(const [key,hull] of Object.entries(HULL_TYPES)){
   const type='hull_part_'+key;
-  CATALOG[type]={family:type,hullPart:key,category:'hullPart',name:hull.name+'零件',
+  CATALOG[type]={family:type,hullPart:key,category:'hullPart',storageGroup:'舰船零件',name:hull.name+'零件',
     cargoOnly:true,rarity:'blue',color:RARITIES.blue.color,price:1000,shape:[[0,0]],stats:{},
-    description:'成交后直接计入舰队零件库存，不占货仓。',
+    description:'用于购买'+hull.name+'和升级该型舰船。可放入专用收纳，留在普通货仓时每堆占 1 格。不可出售。',
     synergy:'用于购买'+hull.name+'，以及升级该型舰船的结构和导航计算机。'};
 }
 

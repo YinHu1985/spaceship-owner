@@ -37,6 +37,7 @@ export function createGame(seed=Math.floor(Date.now()%1000000000),config,shipOpt
   state.equipmentVersion=EQUIPMENT_VERSION;
   state.docked=true;
   state.fleet=newFleet(identity.hullType);
+  state.storedMaterials=[];
   state.campaign=campaign;state.sectorMaps={1:state.map};
   for(const args of starterLayout(identity.hullType))state.items.push(createOwnedItem(state,...args));
   for(const type of starterCargo(identity.hullType))state.items.push(createOwnedItem(state,type));
@@ -104,8 +105,14 @@ export function completeBattle(state,result) {
     const campaignCompleted=!!encounter.finalBoss&&node?.finalBoss===true&&!state.campaign.finalBossDefeated;
     const random=rng(`${encounter.seed}:loot`),type=rollLoot(random,{source:'battle',difficulty:encounter.difficulty,danger:encounter.danger,profile:node?.lootProfile});
     const recoveredTypes=(Array.isArray(result.recoveredDrops)?result.recoveredDrops:[]).slice(0,12).filter(isLootType);
-    if(!canAllocateItems(state,1+recoveredTypes.length+(campaignCompleted?1:0)))return bad('无法创建战利品实例，请重新载入存档。');
-    reward={campaignCompleted,type,recoveredTypes};
+    const hullParts={};
+    for(const key of Object.keys(HULL_TYPES)){
+      const count=result.hullParts?.[key];
+      if(Number.isSafeInteger(count)&&count>0&&count<=1000)hullParts[key]=count;
+    }
+    const required=1+recoveredTypes.length+Object.keys(hullParts).length+(campaignCompleted?1:0);
+    if(!canAllocateItems(state,required)||(state.pendingLoot?.length??0)+required>5000)return bad('无法创建战利品实例，请重新载入存档。');
+    reward={campaignCompleted,type,recoveredTypes,hullParts};
   }
   // Preserve the encounter and all rewards if any physical item cannot be allocated.
   const escorts=settleEscorts(state,result);
@@ -114,19 +121,12 @@ export function completeBattle(state,result) {
   if(result.victory) {
     state.hull=clamp(finite(result.hull,state.hull)+stats.repair,1,stats.maxHull);
     const rewardScale=encounter.occupation?encounter.rewardScale:getLocationInfo(state,node).rewardScale;
-    const {campaignCompleted,type,recoveredTypes}=reward;
+    const {campaignCompleted,type,recoveredTypes,hullParts}=reward;
     let credits=Math.round((110+encounter.danger*55+clamp(Math.floor(finite(result.kills)),0,200)*3)*rewardScale);
     let scrap=Math.round((6+encounter.danger*3+clamp(Math.floor(finite(result.bosses)),0,2)*4)*Math.sqrt(rewardScale));
     if(campaignCompleted){credits+=Math.round(1200*rewardScale);scrap+=Math.round(30*Math.sqrt(rewardScale));state.campaign.finalBossDefeated=true;state.campaign.completedDay=state.day;clearVisitAccess(state);}
     const pause=encounter.occupation?repelOccupation(state):0;
     scrap=operationLogGain(state,scrap);
-    const hullParts={};
-    for(const key of Object.keys(HULL_TYPES)){
-      const count=result.hullParts?.[key];
-      if(!Number.isSafeInteger(count)||count<1||count>1000)continue;
-      hullParts[key]=count;
-      state.fleet.parts[key]+=count;
-    }
     state.credits+=credits;state.scrap+=scrap;state.victories++;
     if(node&&!encounter.occupation&&!encounter.investigation){node.cleared=true;node.lastActivityDay=state.day;}
     const recover = (model, source, index) => {
@@ -137,9 +137,11 @@ export function completeBattle(state,result) {
     const item = recover(type, 'battle', 0);
     const recovered = recoveredTypes.map((model, index) => recover(model, 'courier', index));
     const finalReward=campaignCompleted?queueLoot(state,createOwnedItem(state,'beam_red')):null;
+    const parts=Object.entries(hullParts).map(([key,quantity])=>
+      queueLoot(state,createOwnedItem(state,'hull_part_'+key,null,null,0,{quantity})));
     initializeNpcCommerce(state);
     const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 运行日志与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件战场掉落物。`:''}${pause?`已击退占领军。入侵额外暂停 ${pause} 周，期间可安全穿过已沦陷地点。`:''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}`;
-    log(state,message);return good(message,{credits,scrap,hullParts,escorts,loot:[item,...recovered,...(finalReward?[finalReward]:[])],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
+    log(state,message);return good(message,{credits,scrap,hullParts,escorts,loot:[item,...recovered,...(finalReward?[finalReward]:[]),...parts],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
   state.hull=Math.ceil(stats.maxHull*.55);

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createGame, getShop, transact } from '../src/domain.js';
 import { getCommercialNpcs, getNpcRecord } from '../src/npcs.js';
 import { getTradeView } from '../src/commerce.js';
+import { createOwnedItem } from '../src/item-instances.js';
+import { storeSpecialItem } from '../src/special-storage.js';
 import { renderCommercialPage, renderTradePage } from '../src/ui/views/commerce.js';
 
 function balances(html) {
@@ -10,6 +12,19 @@ function balances(html) {
   assert.equal(footers.length, 2);
   return Object.fromEntries(footers.map(footer => [footer.match(/data-party="(player|npc)"/)[1], footer]));
 }
+
+test('large sale quantities retain exact controls and totals within compact trade labels',()=>{
+  const state=createGame(42), npcId=getCommercialNpcs(state)[0].id;
+  const amount=1e12, stack=createOwnedItem(state,'refit_optics',null,null,0,{quantity:amount});
+  const {item}=storeSpecialItem(state,stack);
+  const ui={page:'trade',facility:'shop',npcId,buy:[],sell:[item.id],sellQuantities:{[item.id]:amount}};
+  const html=renderTradePage({state,ui});
+  assert.match(html,/data-hint="1,000,000,000,000 件"[^>]*>≈1兆<\/span>/);
+  assert.match(html,/data-hint="36,000,000,000,000 信用点"[^>]*>≈36兆<\/span>/);
+  assert.match(html,/type="range"[^>]*max="1000000000000" step="1" value="1000000000000"/);
+  assert.match(html,/售后剩余 0 件<\/span><b>\+36,000,000,000,000<\/b>/);
+  assert.match(html,/data-action="confirm-trade"[^>]*disabled/);
+});
 
 for (const [facility, kind, count] of [['shop', 'standard', 2], ['market', 'traveler', 4]]) {
   test(`${facility} switches directly between its own traders and never bypasses a pending offer`, () => {

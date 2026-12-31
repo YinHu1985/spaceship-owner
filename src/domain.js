@@ -6,6 +6,10 @@ export { ABILITY_COSTS, abilityProfile, abilityUpgradeRows, abilityMilestones } 
 export { SECTOR_COUNT, SECTORS, getSectorInfo, getGateAccess, getCampaignConfig, getSectorCount, getLocationInfo, normalizeCampaignConfig } from './campaign.js';
 export { resolveItem, defaultItemMode } from './equipment.js';
 export { getCargoItems, getCargoSize } from './cargo.js';
+export { isSpecialType } from './material-stacks.js';
+export { SPECIAL_STORAGE_GROUPS, getStoredMaterials, specialQuantity, countHullParts, depositSpecial, withdrawSpecial } from './special-storage.js';
+export { getTradeUnitPrice } from './commerce.js';
+export { collectAllLoot } from './inventory.js';
 export { isCellAvailable, canPlace } from './ship-layout.js';
 export { dropEquipment, replacementPlan } from './equipment-swap.js';
 export { computeStats } from './ship-stats.js';

@@ -4,7 +4,7 @@ import {createGame,moveTo} from '../src/voyage.js';
 import {createGameApplication} from '../src/ui/application.js';
 import {createInputController} from '../src/ui/controllers/input-controller.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
-import {getShop, getTradePrice} from '../src/commerce.js';
+import {getShop, getTradePrice, getTradeUnitPrice} from '../src/commerce.js';
 import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {resolveItem} from '../src/equipment.js';
@@ -477,14 +477,15 @@ test('a mixed merchant purchase stores materials and credits hull parts directly
   assert.equal(state.fleet.parts.spinal,2);
   browser.click('confirm-trade');
   assert.equal(state.fleet.parts.spinal,3);
-  assert.equal(state.items.find(i=>i.type===material.type).quantity,3);
+  assert.equal(state.storedMaterials.find(i=>i.type===material.type).quantity,3);
+  assert.ok(!state.storedMaterials.some(i=>i.id===core.id));
   assert.ok(!state.items.some(i=>i.type===part.type||i.id===core.id));
   assert.ok(!getShop(state,npc.id).some(i=>i.id===part.id));
   assert.ok(getShop(state,npc.id).some(i=>i.id===core.id));
   stageTrade(browser,core.id,'buy');
   assert.match(html(),/稳态晶核[^]*需要支付/);
   browser.click('confirm-trade');
-  assert.ok(state.items.some(i=>i.type==='refit_core'));
+  assert.ok(state.storedMaterials.some(i=>i.type==='refit_core'));
   assert.ok(!getShop(state,npc.id).some(i=>i.id===core.id));
   assert.equal(state.scrap,0);
   app.destroy();
@@ -543,19 +544,86 @@ test('arranging cargo in trade preserves quoted stacks, bids and the inspected s
   stageTrade(browser,offer.id,'buy');stageTrade(browser,sale.id,'sell');
   click('select-ship',{shipId});click('trade-inspect',{moduleId:gun.id});
   const saves=services.calls.saves,credits=state.credits,ships=structuredClone(state.fleet.ships);
-  const salePrice=getTradePrice(state,sale,'sell',npc.id);
+  const salePrice=getTradeUnitPrice(state,sale,'sell',npc.id);
   assert.match(html(),/我的货仓[^]*?data-action="cargo-arrange"[^]*?id="own-trade-grid"/);
   assert.equal(html().match(/data-action="cargo-arrange"/g).length,1);
   click('cargo-arrange');
   assert.equal(services.calls.saves,saves+1);
-  assert.notEqual(sale.cargoY,7);
-  assert.deepEqual(state.items.filter(i=>i.type==='refit_conductor').map(i=>[i.id,i.quantity]),[[stacks[0].id,7],[sale.id,3]]);
+  assert.equal(sale.cargoY,7);
+  assert.deepEqual(state.items.filter(i=>i.type==='refit_conductor').map(i=>[i.id,i.quantity]),[[sale.id,3]]);
+  assert.equal(state.storedMaterials.find(i=>i.type==='refit_conductor').quantity,7);
   assert.deepEqual(state.fleet.ships,ships);
   assert.ok(html().includes(`data-action="unload-equipped" data-ship-id="${shipId}" data-module-id="${gun.id}"`));
-  assert.match(html(),/购入 1[^]*出售 3/);
+  assert.match(html(),/购入 1[^]*出售 1/);
+  assert.match(html(),/普通货仓 · 单价[^]*售后剩余 2 件/);
   click('confirm-trade');
   assert.equal(state.credits,credits+salePrice-offer.price);
-  assert.equal(state.items.find(i=>i.type==='refit_conductor').quantity,7);
+  assert.equal(state.items.find(i=>i.id===sale.id).quantity,2);
+  assert.equal(state.storedMaterials.find(i=>i.type==='refit_conductor').quantity,7);
+  app.destroy();
+});
+
+test('trade edits ordinary and dedicated stacks independently without rebuilding either hold',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click,document}=browser;
+  const make=quantity=>createOwnedItem(state,'refit_optics',null,null,0,{quantity});
+  const ordinary=make(12),stored=make(36);
+  state.items.push(Object.assign(ordinary,{cargoX:7,cargoY:7}));
+  state.storedMaterials.push(stored);
+  const npc=getCommercialNpcs(state)[0],price=getTradeUnitPrice(state,ordinary,'sell',npc.id);
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog:[]});
+  const html=()=>browser.roots.app.innerHTML;
+  app.mount();click('continue-game');
+  click('visit-facility',{facility:'shop'});click('npc-trade',{npc:npc.id});
+  stageTrade(browser,stored.id,'sell');stageTrade(browser,ordinary.id,'sell');
+  const before=html(),credits=state.credits,saves=services.calls.saves;
+  assert.match(before,/出售 2/);
+  assert.match(before,/type="range"[^>]*普通货仓[^>]*max="12" step="1" value="1"/);
+  assert.match(before,/type="range"[^>]*专用收纳[^>]*max="36" step="1" value="1"/);
+
+  // Only the existing controls and totals are patched during input. The
+  // minimal test host provides those targets, without implementing a browser.
+  const counts={},summary={},confirm={};
+  const panel={querySelector:q=>({'.offer-label':counts,'.trade-summary':summary,'[data-action="confirm-trade"]':confirm})[q]};
+  function controls(item){
+    const fields={},row={dataset:{saleId:item.id},closest:()=>panel,querySelector:q=>fields[q]??={}};
+    const input=type=>fields['input[type="'+type+'"]']={
+      dataset:{saleQuantity:''},max:item.quantity,closest:()=>row,validity:{valid:true},
+      get valueAsNumber(){return Number(this.value);},
+    };
+    const number=input('number'),range=input('range');
+    return {number,range,fields,
+      enter(target,value){target.value=value;document.emit('input',{target});},
+      adjust(saleAdjust){
+        const control={dataset:{saleAdjust},getAttribute:()=>null,closest:q=>q==='[data-sale-id]'?row:q==='button,[role="button"]'?control:null};
+        document.emit('click',{target:control});
+      }};
+  }
+  const a=controls(ordinary),b=controls(stored);
+  a.enter(a.number,5);assert.equal(a.range.value,5);
+  b.enter(b.range,10);assert.equal(b.number.value,10);
+  assert.match(counts.innerHTML,/出售 15/);
+  assert.match(summary.innerHTML,new RegExp('出售抵扣[^]*− '+15*price+'<'));
+  a.adjust('all');assert.equal(a.number.value,12);
+  assert.equal(a.fields['.sale-subtotal span'].textContent,'售后剩余 0 件');
+  a.adjust('less');assert.equal(a.range.value,11);
+  b.adjust('more');assert.equal(b.number.value,11);
+  b.enter(b.number,37);assert.equal(confirm.disabled,true);
+  assert.equal(b.fields['.sale-warning'].hidden,false);
+  b.number.validity.valid=false;
+  document.emit('focusout',{target:b.number});
+  assert.equal(b.number.value,11);
+  assert.equal(b.fields['.sale-warning'].hidden,true);
+  assert.equal(html(),before);
+  assert.equal(services.calls.saves,saves);
+  assert.deepEqual([ordinary.quantity,stored.quantity],[12,36]);
+  click('nav',{page:'catalog'});click('catalog-return');
+  assert.match(html(),/出售 22/);
+  stageTrade(browser,ordinary.id,'sell');stageTrade(browser,ordinary.id,'sell');
+  assert.match(html(),/出售 12/,'reselecting one of two stacks starts that stack at one');
+  click('confirm-trade');
+  assert.equal(state.credits,credits+12*price);
+  assert.deepEqual([ordinary.quantity,stored.quantity],[11,25]);
+  assert.ok(validateState(structuredClone(state)));
   app.destroy();
 });
 
@@ -1732,13 +1800,13 @@ test('single recovery deposits new stacks, merges matching stacks and returns di
     for(const item of [first,second]){
       const action={moduleId:item.id};
       click('refit-select',action);click('refit-dismantle',action);
-      assert.match(modal(),/回收材料自动放入货仓/);
+      assert.match(modal(),/回收材料自动放入专用收纳/);
       click('refit-dismantle-confirm',action);
       assert.equal(modal(),'');
       assert.match(html(),/id="refit-cargo-grid"/);
       assert.deepEqual(state.pendingLoot,[]);
       assert.ok(!state.items.includes(item));
-      assert.deepEqual(state.items.filter(i=>i.type==='refit_weave').map(i=>i.quantity),[initial+2]);
+      assert.deepEqual(state.storedMaterials.filter(i=>i.type==='refit_weave').map(i=>i.quantity),[initial+2]);
       assert.equal(state.nextId,serial+(initial?0:1));
     }
     assert.equal(services.calls.saves,writes+2);
@@ -1780,7 +1848,7 @@ test('batch recovery toggles physical cargo, reviews one combined yield, and dep
   assert.equal(modal(),'');
   click('refit-batch-review');
   assert.match(modal(),/拆解 2 件装备？[^]*钢质装甲板[^]*高爆导弹发射器[^]*回收材料[^]*复合纤维[^]*×2/);
-  assert.match(modal(),/自动放入货仓/);
+  assert.match(modal(),/自动放入专用收纳/);
   toggle(second);
   click('close-modal');
   assert.equal(selected(),2);
@@ -1791,7 +1859,7 @@ test('batch recovery toggles physical cargo, reviews one combined yield, and dep
   click('refit-batch-review');click('refit-batch-confirm');
   assert.equal(modal(),'');
   assert.equal(state.pendingLoot.length,0);
-  assert.deepEqual(state.items.filter(i=>i.type==='refit_weave').map(({type,quantity:count})=>({type,count})),expected);
+  assert.deepEqual(state.storedMaterials.filter(i=>i.type==='refit_weave').map(({type,quantity:count})=>({type,count})),expected);
   assert.ok(!state.items.some(i=>[first.id,second.id].includes(i.id)));
   assert.match(html(),/复合纤维<\/span><b>2<\/b>/);
   assert.match(html(),/data-action="cargo-arrange"/);
@@ -1818,6 +1886,30 @@ test('closing the workshop abandons its batch without consuming cargo',()=>{
   app.destroy();
 });
 
+test('auto collection respects a manual cargo choice until the player arranges the hold',()=>{
+  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const parts=createOwnedItem(state,'hull_part_guardian',null,null,0,{quantity:3});
+  const cores=[4,2].map(quantity=>createOwnedItem(state,'refit_core',null,null,0,{quantity}));
+  const gun=createOwnedItem(state,'beam');
+  state.pendingLoot=[parts,...cores,gun];
+  mockLootLayout(browser);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();click('continue-game');
+  click('loot-collect',{moduleId:parts.id,destination:'cargo'});
+  click('loot-collect',{moduleId:cores[0].id,destination:'special'});
+  assert.equal(state.storedMaterials[0].quantity,4);
+  click('loot-collect-all');
+  assert.equal(state.storedMaterials[0].quantity,6);
+  assert.equal(state.pendingLoot.length,0);
+  assert.equal(state.fleet.parts.guardian,0);
+  assert.ok(state.items.includes(parts));
+  click('cargo-arrange');
+  assert.equal(state.fleet.parts.guardian,3);
+  assert.ok(!state.items.includes(parts));
+  assert.ok(state.items.includes(gun));
+  app.destroy();
+});
+
 test('only confirmed leftovers in the loot buffer can be discarded, even after continuing a save',()=>{
   const browser=browserFixture(),state=createGame(42),{click}=browser;
   const keep=createOwnedItem(state,'refit_core',null,null,0,{quantity:3});
@@ -1827,7 +1919,7 @@ test('only confirmed leftovers in the loot buffer can be discarded, even after c
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
   const modal=()=>browser.roots['modal-root'].innerHTML;
   app.mount();click('continue-game');
-  assert.match(modal(),/装入货仓/);
+  assert.match(modal(),/存入专用[^]*普通货仓/);
   assert.doesNotMatch(modal(),/data-action="(?:discard|loot-discard-rest)"/);
   click('loot-discard-rest');
   assert.deepEqual(state.pendingLoot,[keep,leave]);
@@ -1920,9 +2012,11 @@ test('merging material stacks in the hangar never increases a staged sale on ret
   assert.match(html(),/出售 1/);
   click('nav',{page:'hangar'});click('cargo-arrange');click('service-return');
   assert.match(html(),/出售 0/);
-  assert.equal(state.items.find(i=>i.id===one.id).quantity,7);
+  assert.equal(state.storedMaterials.find(i=>i.id===one.id).quantity,7);
   stageTrade(browser,one.id,'sell');
-  assert.match(html(),/出售 7/);
+  assert.match(html(),/出售 1[^]*持有 7 件[^]*售后剩余 6 件/);
+  click('nav',{page:'catalog'});click('catalog-return');
+  assert.match(html(),/出售 1[^]*持有 7 件[^]*售后剩余 6 件/);
   app.destroy();
 });
 

@@ -24,6 +24,7 @@ import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { getOccupationInfo, getCampaignPressureInfo, REPULSE_STEPS } from './campaign-pressure.js';
 import { canVisit } from './location-access.js';
 import { getPatrolInfo } from './investigation.js';
+import { isSpecialType } from './material-stacks.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
 const finite = (value,fallback=0) => Number.isFinite(value) ? value : fallback;
@@ -161,14 +162,24 @@ function validSave(s) {
   if(!Array.isArray(s.pendingLoot)||s.pendingLoot.length>5000)return false;
   if(!migrateEquipment(s,legacyCargo))return false;
   const ids=new Set();
+  // Pre-storage campaigns keep manually placed stacks and legacy part balances.
+  if(s.storedMaterials===undefined)s.storedMaterials=[];
+  if(!Array.isArray(s.storedMaterials))return false;
+  const types=new Set();
+  for(const item of s.storedMaterials){
+    if(!isSpecialType(item?.type)||CATALOG[item.type].hullPart||types.has(item.type)||item.shipment||
+      !safeId(item.id)||ids.has(item.id)||!normalizeItemInstance(item)||item.rotation!==0||
+      item.x!==null||item.y!==null||item.cargoX!==null||item.cargoY!==null)return false;
+    ids.add(item.id);types.add(item.type);
+  }
   for(const item of s.items) {
-    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||CATALOG[item.type].hullPart||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
+    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3)return false;
     ids.add(item.id);
     if(item.type==='siegebeam'||item.x===null&&item.y===null)continue;
     if(!canPlace(s,item,item.x,item.y,item.rotation,item.id))return false;
   }
   for(const item of s.pendingLoot){
-    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||CATALOG[item.type].hullPart||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3||item.x!==null||item.y!==null)return false;
+    if(!safeId(item.id)||ids.has(item.id)||!knownType(item.type)||!normalizeItemInstance(item)||!Number.isInteger(item.rotation)||item.rotation<0||item.rotation>3||item.x!==null||item.y!==null)return false;
     if(item.cargoX!=null||item.cargoY!=null)return false;
     item.cargoX=null;item.cargoY=null;ids.add(item.id);
   }
@@ -238,7 +249,7 @@ function validSave(s) {
   if(s.docked!==undefined && typeof s.docked!=='boolean')return false;
   s.docked=s.docked!==false && canVisit(s);
   if(!s.shops||typeof s.shops!=='object'||Array.isArray(s.shops))s.shops={};
-  for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>i&&safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=1e8&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];
+  for(const [key,items] of Object.entries(s.shops))if(!Array.isArray(items)||items.length>5000||!items.every(i=>i&&safeId(i.id)&&knownType(i.type)&&normalizeItemInstance(i)&&Number.isFinite(i.price)&&i.price>=0&&i.price<=(CATALOG[i.type].material?Math.max(1e8,(i.quantity??1)*CATALOG[i.type].price):1e8)&&Number.isInteger(i.rotation)&&i.rotation>=0&&i.rotation<=3)||new Set(items.map(i=>i.id)).size!==items.length)delete s.shops[key];
   for(const items of Object.values(s.shops))for(const item of items){if(ids.has(item.id))return false;ids.add(item.id);}
   // Imported instances must not collide with any later purchased or looted item.
   const prefix=`i-${s.seed}-`;

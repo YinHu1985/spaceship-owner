@@ -7,6 +7,7 @@ import { hullDimensions } from './ship-config.js';
 import { starterLayout } from './starter-layout.js';
 import { computeStats } from './ship-stats.js';
 import { getCargoItems } from './cargo.js';
+import { countHullParts, spendHullParts } from './special-storage.js';
 import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { hasPendingLoot, good, bad, log } from './state-events.js';
 import { isDocked } from './location-access.js';
@@ -44,7 +45,7 @@ export function getBattleEscorts(state) {
 
 export function getShipOffer(state,key) {
   if(typeof key!=='string'||!Object.hasOwn(HULL_TYPES,key))return {ok:false,reason:'未知舰型。'};
-  const credits=3800,parts=3,ownedParts=state.fleet.parts[key],name=HULL_TYPES[key].name;
+  const credits=3800,parts=3,ownedParts=countHullParts(state,key),name=HULL_TYPES[key].name;
   const moduleCount=starterLayout(key).length;
   const reason=dockRestriction(state,'购买舰船')||
     (ownedParts<parts?`${name}回收零件不足，还差 ${parts-ownedParts} 个。`:
@@ -56,6 +57,7 @@ export function getShipOffer(state,key) {
 export function buyShip(state,key) {
   const offer=getShipOffer(state,key);
   if(!offer.ok)return bad(offer.reason);
+  if(!spendHullParts(state,key,offer.parts))return bad('舰船零件不足，请重新确认。');
   const fleet=state.fleet, serial=fleet.nextId,random=rng(`${state.seed}:fleet:${serial}`);
   const used=new Set([state.ship.name,...fleet.ships.map(s=>s.ship.name)]);
   const available=SHIP_NAME_POOL.filter(name=>!used.has(name));
@@ -69,7 +71,6 @@ export function buyShip(state,key) {
   fleet.ships.push({ship,hull:120,items,weaponBindings:{q:null,e:null,r:null,t:null}});
   fleet.nextId++;
   state.credits-=offer.credits;
-  fleet.parts[key]-=offer.parts;
   const message=`${name}号（${offer.name}）已加入舰队，配备标准舰装。`;
   log(state,message);
   return good(message,{shipId:ship.id});

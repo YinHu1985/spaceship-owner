@@ -14,6 +14,7 @@ import { itemDisplayName as itemName, refitHistory, itemHelpLink, equipmentEffec
 import { gearPreview, renderAffixSummary, renderEquipmentStats } from './equipment-stats.js';
 import { renderAffixLimits } from './catalog.js';
 import { renderCargoGrid, renderLootChoices } from '../../cargo-ui.js';
+import { renderSpecialStorage } from './special-storage.js';
 import { renderAudioSettings } from '../../audio-ui.js';
 import { campaignStartSummary, campaignSummary, FINAL_STORY } from '../../main-menu.js';
 import { SHIP_COLORS } from '../../ship-identity.js';
@@ -45,11 +46,13 @@ function lootSelection(item,pending,rotation) {
   const id=`data-module-id="${esc(item.id)}"`;
   const d=resolveItem(item);
   const rotate=d.shape.length>1?button('rotate','旋转','rotate','subtle'):'';
-  const transfer=pending?button('loot-collect','装入货仓','cargo','primary',id)
+  const special=d.storageGroup&&!item.shipment;
+  const stash=special?button(pending?'loot-collect':'storage-deposit','存入专用','','primary',id+' data-destination="special"'):'';
+  const transfer=pending?button('loot-collect',special?'普通货仓':'装入货仓',special?'':'cargo',special?'subtle':'primary',id+' data-destination="cargo"')
     :item.shipment?'':button('loot-buffer','移回暂存','trade','subtle',id);
   const angle=pending&&rotate?` · ${rotation*90}°`:'';
   return `<div class="loot-selection"><span>${esc(itemName(item))}${angle}</span>
-    <div class="loot-actions">${rotate}${transfer}</div></div>`;
+    <div class="loot-actions">${rotate}${stash}${transfer}</div></div>`;
 }
 
 export function renderLoot({state,ui,selected}) {
@@ -62,6 +65,7 @@ export function renderLoot({state,ui,selected}) {
       <section class="loot-cargo-pane">
         <div class="cargo-toolbar"><h3>我的货仓</h3><span class="cargo-capacity">${used} / ${size.width*size.height} 格</span>${button('cargo-arrange','整理','','subtle')}</div>
         ${renderCargoGrid({id:'loot-cargo-grid',items,...size,selectedId:ui.selected})}
+        ${renderSpecialStorage(state,ui,'loot')}
         ${selected&&!pending?lootSelection(selected,false,ui.rotation):''}
       </section>
       <section class="loot-pending-pane" data-loot-buffer>
@@ -91,7 +95,7 @@ export function renderDismantle({info,id,item}) {
  const cells=info.item.shape.length,limited=cells<info.dismantle.yields.length;
  const limit=limited?`这件装备最多回收 ${cells} 种材料，按下列顺序优先保留。`:'';
  const yields=info.dismantle.yields.map(y=>`<li>${esc(CATALOG[y.type].name)} <b>${y.min===y.max?y.min:`${y.min}–${y.max}`} 件</b> · ${pct(y.chance)}% ${limited?'判定概率':'回收率'}</li>`).join('');
- return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2>${qualitySummary(info.item)}<p>装备将被消耗，回收材料自动放入货仓，优先合并同类材料。${limit}</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
+ return `<div class="eyebrow">WORKSHOP / RECOVERY</div><h2>拆解${esc(itemName(item))}？</h2>${qualitySummary(info.item)}<p>装备将被消耗，回收材料自动放入专用收纳，合并同类材料。${limit}</p><ul class="refit-salvage-preview">${yields}</ul><div class="modal-actions">${button('refit-dismantle-confirm','确认拆解','scrap','danger',`data-module-id="${esc(id)}"`)}${button('close-modal','取消','','subtle')}</div>`;
 }
 
 export function renderEncounter({state,ui,testAutopilot=false}) {

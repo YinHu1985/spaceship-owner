@@ -6,7 +6,8 @@ import { ADVENTURER_STOCK, getCommercialNpcs, getNpc, getNpcRecord, ensureNpcSta
 import { resolveItem, normalizeItemInstance, rollAffixes } from './equipment.js';
 import { chooseWeighted, equipmentPool, isLootType } from './loot-rules.js';
 import { makeItemInstance, createOwnedItem, canAllocateItems } from './item-instances.js';
-import { countUnits, itemQuantity, planMaterialStacks } from './material-stacks.js';
+import { countUnits, isSpecialType, itemQuantity } from './material-stacks.js';
+import { getStoredMaterials, storeSpecialItem } from './special-storage.js';
 import { MATERIAL_TYPES, isRefitCore } from './refit-data.js';
 import { HULL_TYPES } from './hull-types.js';
 import { clearWeaponBinding } from './weapon-bindings.js';
@@ -65,7 +66,7 @@ export function getStationDemandGoods(state, nodeId = state.map.currentId) {
 
 function cargoPrice(node, resolved, side) {
   if (resolved.category === 'commodity') return getCommodityPrice(node, resolved.type, side);
-  return (side === 'sell' ? Math.floor(resolved.price * .6) : resolved.price) * itemQuantity(resolved);
+  return side === 'sell' ? Math.floor(resolved.price * .6) : resolved.price;
 }
 
 /** Published unit prices only. Browsing a remote port never creates an NPC or a stock record. */
@@ -78,7 +79,7 @@ export function getCommodityMarkets(state, item) {
     .sort((a,b) => b.price - a.price || a.hops - b.hops);
 }
 
-function resolvedTradePrice(state, itemOrType, resolved, side, npc) {
+function resolvedUnitPrice(state, itemOrType, resolved, side, npc) {
   if (resolved.hullPart && side === 'sell') return 0;
   if (resolved.cargoOnly && !resolved.hullPart) return cargoPrice(state.map.nodes.find(n => n.id === state.map.currentId), resolved, side);
   if (side === 'sell') return Math.floor(resolved.price * .6);
@@ -88,14 +89,20 @@ function resolvedTradePrice(state, itemOrType, resolved, side, npc) {
   return Math.round(resolved.price * (.78 + random() * .28));
 }
 
-export function getTradePrice(state, itemOrType, side = 'buy', npcId) {
+export function getTradeUnitPrice(state, itemOrType, side = 'buy', npcId) {
   const resolved = resolveItem(itemOrType);
   if (!resolved || !['buy', 'sell'].includes(side) || resolved.untradeable) return 0;
-  return resolvedTradePrice(state, itemOrType, resolved, side, resolveTrader(state, npcId ?? 'standard'));
+  return resolvedUnitPrice(state, itemOrType, resolved, side, resolveTrader(state, npcId ?? 'standard'));
+}
+
+/** Whole-lot price. Always round the unit price before multiplying. */
+export function getTradePrice(state, itemOrType, side = 'buy', npcId) {
+  const unit = getTradeUnitPrice(state, itemOrType, side, npcId);
+  return unit ? unit * itemQuantity(itemOrType) : 0;
 }
 
 function stockPrice(state, npc, item) {
-  return resolvedTradePrice(state, item, resolveItem(item), 'buy', npc);
+  return resolvedUnitPrice(state, item, resolveItem(item), 'buy', npc) * itemQuantity(item);
 }
 
 function refreshStockPrices(state, npc, items) {
@@ -242,36 +249,58 @@ export function initializeNpcCommerce(state) {
   for (const npc of getCommercialNpcs(state)) getShop(state, npc.id);
 }
 
-function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
+function quoteWithStock(state, { buyIds = [], sellIds = [], sellQuantities = {} }, npc, shop) {
   const rejectEmpty = message => ({ ...fail(message), buyTotal: 0, sellTotal: 0, net: 0 });
   if (!npc) return rejectEmpty('这位交易对象当前不在此区域，或尚未处理遭遇，无法交易。');
   if (state.pendingLoot?.length) return rejectEmpty('请先整理暂存区的待收取物品再交易。');
   if (!Array.isArray(buyIds) || !Array.isArray(sellIds)) return rejectEmpty('交易清单格式无效。');
   const buySet = new Set(buyIds), sellSet = new Set(sellIds);
   if (buySet.size !== buyIds.length || sellSet.size !== sellIds.length) return rejectEmpty('交易中不能重复选择同一件物品。');
-  const buys = shop.filter(i => buySet.has(i.id)), sells = state.items.filter(i => sellSet.has(i.id));
+  if (!sellQuantities || typeof sellQuantities !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(sellQuantities)) ||
+      Object.keys(sellQuantities).some(id => !sellSet.has(id))) return rejectEmpty('出售数量与交易清单不符。');
+  const stored = getStoredMaterials(state);
+  const buys = shop.filter(i => buySet.has(i.id)), sells = [...state.items, ...stored].filter(i => sellSet.has(i.id));
   if (buys.length !== buySet.size || sells.length !== sellSet.size) return rejectEmpty('交易物品已变化，请重新选择。');
-  if (sells.some(item => resolveItem(item).untradeable)) return rejectEmpty('特殊物品不可出售，请从交易清单中移除。');
-  if (sells.some(item => CATALOG[item.type].hullPart)) return rejectEmpty('舰型零件不能出售。');
+  // Older callers omit quantities to sell entire stacks. A partial sale keeps
+  // its original ID and cell, and only the sold portion gets a new shop ID.
+  const removed = new Set(), remainders = new Map();
+  let sellTotal = 0;
+  for (const item of sells) {
+    const resolved = resolveItem(item);
+    if (!resolved) return rejectEmpty('交易物品已变化，请重新选择。');
+    if (resolved.untradeable) return rejectEmpty('特殊物品不可出售，请从交易清单中移除。');
+    if (resolved.hullPart) return rejectEmpty('舰型零件不能出售。');
+    const available = itemQuantity(resolved);
+    const units = Object.hasOwn(sellQuantities, item.id) ? sellQuantities[item.id] : available;
+    if (!Number.isSafeInteger(units) || units < 1 || units > available) return rejectEmpty('出售数量无效或超过库存，请重新选择。');
+    if (units === available) removed.add(item.id);
+    else remainders.set(item.id, available - units);
+    sellTotal += resolvedUnitPrice(state, item, resolved, 'sell', npc) * units;
+  }
   const buyTotal = buys.reduce((sum, item) => sum + item.price, 0);
-  const sellTotal = sells.reduce((sum, item) => sum + resolvedTradePrice(state, item, resolveItem(item), 'sell', npc), 0);
+  if (!Number.isSafeInteger(buyTotal) || !Number.isSafeInteger(sellTotal)) return rejectEmpty('交易金额过大，请减少交易数量。');
   const result = { ok: true, message: '', npcId: npc.id, buyTotal, sellTotal, net: buyTotal - sellTotal, discardedByShop: [] };
   const reject = message => ({ ...result, ok: false, message });
   if (sells.some(item => item.x !== null || item.y !== null)) return reject('已安装的装备不能交易，请先卸入货仓。');
-  const cargoRemaining = getCargoItems(state).filter(i => !sellSet.has(i.id));
-  // Hull parts are fleet counters. Reserve neither cargo space nor instance IDs.
-  const cargoBuys = [], hullParts = {};
+  const cargoRemaining = getCargoItems(state).filter(i => !removed.has(i.id));
+  // Check all incoming lots together against the post-sale inventory. Never
+  // mutate either the visible stock or the owner's stack while quoting.
+  const preview = {
+    storedMaterials: stored.filter(i => !removed.has(i.id)).map(item =>
+      ({...item, quantity:remainders.get(item.id) ?? itemQuantity(item)})),
+    fleet: {parts:{...state.fleet?.parts}},
+  };
+  const cargoBuys = [], hullParts = {}, newStacks = new Set();
   for (const item of buys) {
-    const type = CATALOG[item.type].hullPart;
-    if (!type) { cargoBuys.push(item); continue; }
-    hullParts[type] = (hullParts[type] || 0) + 1;
-    const held = state.fleet?.parts?.[type];
-    if (!Number.isSafeInteger(held) || held < 0 || held + hullParts[type] > 1e12) return reject('舰型零件库存异常或已达上限。');
+    if (!isSpecialType(item.type)) { cargoBuys.push(item); continue; }
+    const key = CATALOG[item.type].hullPart;
+    const copy = {...item}, receipt = storeSpecialItem(preview, copy);
+    if (!receipt.ok) return reject(key ? '舰型零件库存异常或已达上限。' : receipt.message);
+    if (key) hullParts[key] = (hullParts[key] || 0) + itemQuantity(item);
+    else if (receipt.item === copy) newStacks.add(item.id);
   }
-  const {slots,merged} = planMaterialStacks(cargoBuys,cargoRemaining);
-  const cargoPlacements = packCargo(slots, getCargoSize(state), cargoRemaining);
+  const cargoPlacements = packCargo(cargoBuys, getCargoSize(state), cargoRemaining);
   if (!cargoPlacements) return reject('我方货仓没有足够空间，无法完成交易。请整理货仓或出售部分物品。');
-  for(const [id,mergeInto] of merged)cargoPlacements.push({id,mergeInto});
   const remaining = shop.filter(i => !buySet.has(i.id)), eligible = sells.filter(i => allowedStock(i.type, npc.stockRule));
   let shopPlacements;
   if (npc.kind === 'standard') {
@@ -286,14 +315,24 @@ function quoteWithStock(state, { buyIds = [], sellIds = [] }, npc, shop) {
   }
   if (result.net > state.credits) return reject(`信用点不足，还差 ${result.net - state.credits}。`);
   if (-result.net > npc.credits) return reject(`对方资金不足，还差 ${-result.net - npc.credits} 信用点。请减少出售数量，或用货物交换。`);
-  return { ...result, cargoPlacements, shopPlacements, hullParts };
+  if (state.credits - result.net > 1e12 || npc.credits + result.net > 1e12) return reject('交易后信用点将超过上限，请减少交易数量。');
+  if (state.items.filter(i => !removed.has(i.id)).length + cargoBuys.length > 5000) return reject('存档物品容量已满，请先出售部分物资。');
+  const splits = shopPlacements.filter(p => remainders.has(p.id)).length;
+  if (!canAllocateItems(state, cargoBuys.length + newStacks.size + splits)) return reject('无法创建物品实例，请重新载入存档。');
+  return { ...result, cargoPlacements, shopPlacements, hullParts, plan:{removed, remainders, sells, newStacks} };
 }
 
 /** One resolved contact supplies the entire UI; neither previews nor failures mutate state. */
-export function getTradeView(state, selection = {}) {
+function prepareTrade(state, selection) {
   const npc = resolveTrader(state, selection.npcId ?? selection.kind ?? 'standard');
   const shop = readNpcStock(state, npc);
-  return { npc, shop, own: getCargoItems(state), quote: quoteWithStock(state, selection, npc, shop),
+  const { plan, ...quote } = quoteWithStock(state, selection, npc, shop);
+  return { npc, shop, quote, plan };
+}
+
+export function getTradeView(state, selection = {}) {
+  const { npc, shop, quote } = prepareTrade(state, selection);
+  return { npc, shop, own: getCargoItems(state), quote,
     cargoSize: getCargoSize(state), shopCargoSize: { ...cargoSizeFor(npc) } };
 }
 
@@ -307,41 +346,46 @@ export function transact(state, selection = {}) {
   const { buyIds = [], sellIds = [] } = selection;
   if (!Array.isArray(buyIds) || !Array.isArray(sellIds)) return fail('交易清单格式无效。');
   if (!buyIds.length && !sellIds.length) return fail('先将物品放入中间的交易区。');
-  const view = getTradeView(state, selection), { quote, npc: trader } = view;
+  const { quote, npc: trader, plan } = prepareTrade(state, selection);
   if (!quote.ok) return quote;
-  const newInstances = quote.cargoPlacements.filter(p=>!p.mergeInto).length;
-  if (state.items.length - sellIds.length + newInstances > 5000) return fail('存档物品容量已满，请先出售部分物资。');
-  if (!canAllocateItems(state, newInstances)) return fail('无法创建物品实例，请重新载入存档。');
-  const buySet = new Set(buyIds), sellSet = new Set(sellIds);
+  const { removed, remainders, sells, newStacks } = plan;
+  const buySet = new Set(buyIds);
   const ownedPlacement = new Map(quote.cargoPlacements.map(p => [p.id, p]));
   const stockPlacement = new Map(quote.shopPlacements.map(p => [p.id, p]));
-  const sold = state.items.filter(i => sellSet.has(i.id));
   // All selection, space, balance and instance capacity checks precede writes.
   const shop = getShop(state, trader.id);
-  const destinations = new Map(state.items.map(item=>[item.id,item]));
-  const purchases = shop.filter(i => buySet.has(i.id)), bought = new Set(), added = [];
+  const purchases = shop.filter(i => buySet.has(i.id)), bought = new Set();
+  const sold = sells.map(item => {
+    if (removed.has(item.id)) return item;
+    const remaining = remainders.get(item.id), lot = {...item, quantity:itemQuantity(item)-remaining};
+    item.quantity = remaining;
+    return lot;
+  });
+  for (const id of removed) clearWeaponBinding(state, id);
+  state.items = state.items.filter(item => !removed.has(item.id));
+  if (state.storedMaterials) state.storedMaterials = state.storedMaterials.filter(item => !removed.has(item.id));
   for(const source of purchases){
     if (CATALOG[source.type].hullPart) continue;
-    const position = ownedPlacement.get(source.id);
-    if(position.mergeInto){
-      const stack=destinations.get(position.mergeInto);
-      stack.quantity=itemQuantity(stack)+itemQuantity(source);
-      bought.add(stack);
+    if (isSpecialType(source.type)) {
+      const item = newStacks.has(source.id) ? createOwnedItem(state, source.type, null, null, 0, source) : source;
+      bought.add(storeSpecialItem(state, item).item);
       continue;
     }
+    const position = ownedPlacement.get(source.id);
     const item = createOwnedItem(state, source.type, null, null, position.rotation, source);
     item.cargoX = position.cargoX; item.cargoY = position.cargoY;
-    destinations.set(source.id,item);
-    added.push(item);
+    state.items.push(item);
     bought.add(item);
   }
-  for (const id of sellIds) clearWeaponBinding(state, id);
-  state.items = state.items.filter(i => !sellSet.has(i.id)).concat(added);
   for (let i = shop.length - 1; i >= 0; i--) if (buySet.has(shop[i].id)) shop.splice(i, 1);
   for (const item of sold) {
     const position = stockPlacement.get(item.id);
     if (!position) continue;
-    const offered = makeItemInstance(item.type, { id: item.id, source: item, ...position });
+    const offered = remainders.has(item.id)
+      ? createOwnedItem(state, item.type, null, null, position.rotation, item)
+      : makeItemInstance(item.type, { source: item, ...position });
+    offered.cargoX = position.cargoX;
+    offered.cargoY = position.cargoY;
     offered.price = stockPrice(state, trader, offered);
     shop.push(offered);
   }

@@ -30,6 +30,20 @@ function buttons(html, action) {
   return html.match(new RegExp('<button[^>]*data-action="' + action + '"[^>]*>', 'g')) || [];
 }
 
+test('the existing arrange command stores loose resources without adding a hangar transfer button',()=>{
+  const {state,ui,actions,hangar}=fixture();
+  const part=createOwnedItem(state,'hull_part_guardian',null,null,0,{quantity:5});
+  state.pendingLoot=[part];
+  assert.ok(collectLoot(state,part.id,{destination:'cargo'}).ok);
+  ui.selected=part.id;
+  const html=hangar();
+  assert.equal(buttons(html,'storage-deposit').length,0);
+  assert.equal(buttons(html,'cargo-arrange').length,1);
+  actions['cargo-arrange']();
+  assert.equal(state.fleet.parts.guardian,5);
+  assert.equal(ui.selected,null);
+});
+
 test('landscape inspection keeps both grids and the selected item while exposing its preview or ship totals', () => {
   const {ui, state, item, actions, hangar} = fixture();
   const before = structuredClone(state);
@@ -119,12 +133,19 @@ test('one material ledger precedes both workshop panels regardless of the select
   const {state,item} = fixture();
   assert.ok(toCargo(state,item.id).ok);
   const material = createOwnedItem(state,'refit_optics',null,null,0,{quantity:5});
-  state.pendingLoot.push(material);
-  assert.ok(collectLoot(state,material.id).ok);
-  for (const selectedId of [null,material.id,item.id]) {
+  const stored = createOwnedItem(state,'refit_optics',null,null,0,{quantity:7});
+  const parts = createOwnedItem(state,'hull_part_spinal',null,null,0,{quantity:3});
+  state.pendingLoot.push(material,stored,parts);
+  assert.ok(collectLoot(state,material.id,{destination:'cargo'}).ok);
+  assert.ok(collectLoot(state,parts.id,{destination:'cargo'}).ok);
+  assert.ok(collectLoot(state,stored.id).ok);
+  for (const selectedId of [null,material.id,parts.id,item.id]) {
     const html = renderRefit(state,{selectedId});
     const ledger = html.indexOf('class="refit-material-ledger"');
     assert.equal((html.match(/class="refit-material-ledger"/g)||[]).length,1);
+    assert.match(html,/光学基片<\/span><b>12<\/b>/);
+    if(selectedId===material.id)assert.match(html,/舰队持有<\/span><strong>12 件/);
+    if(selectedId===parts.id)assert.match(html,/舰船零件<\/h3>[^]*舰队持有<\/span><strong>5 件/);
     assert.ok(ledger < html.indexOf('class="panel refit-cargo-panel"'));
     assert.ok(ledger < html.indexOf(selectedId?'class="panel refit-selected"':'class="panel refit-empty"'));
     if (selectedId!==item.id) assert.equal(buttons(html,'refit-dismantle').length,0);

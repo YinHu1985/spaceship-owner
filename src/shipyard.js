@@ -4,6 +4,7 @@ import { HULL_TYPES } from './hull-types.js';
 import { ABILITY_COSTS } from './hull-abilities.js';
 import { log, good, bad } from './state-events.js';
 import { dockRestriction, repairShip } from './fleet.js';
+import { countHullParts, spendHullParts } from './special-storage.js';
 
 export function repair(state) {
   return repairShip(state,state.ship.id);
@@ -33,7 +34,7 @@ export function upgradeCost(state,key) {
   if(key==='ability')return {level,max:def.max,scrap:ABILITY_COSTS[level]??0,ownedScrap:state.scrap,credits:0,parts:0};
   return {
     credits:def.baseCredits*(level+1),
-    parts:1+Math.floor(level/2),ownedParts:state.fleet.parts[state.ship.hullType],
+    parts:1+Math.floor(level/2),ownedParts:countHullParts(state,state.ship.hullType),
     level,max:def.max,
   };
 }
@@ -93,8 +94,7 @@ export function upgrade(state,key,selection) {
   }
   if(state.credits<cost.credits)return bad(`需要 ${cost.credits} 信用点。`);
   const type=state.ship.hullType;
-  if(cost.ownedParts<cost.parts)return bad(`${HULL_TYPES[type].name}回收零件不足，需要 ${cost.parts} 个。`);
-  state.fleet.parts[type]-=cost.parts;
+  if(!spendHullParts(state,type,cost.parts))return bad(`${HULL_TYPES[type].name}回收零件不足，需要 ${cost.parts} 个。`);
   state.credits-=cost.credits;
   state.ship.upgrades[key]++;
   if(key==='hull')state.hull+=35;

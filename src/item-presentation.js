@@ -21,6 +21,15 @@ const definition=item=>item?.name&&item?.stats?item:resolveItem(item);
 const precise=value=>Number((Number(value)||0).toFixed(2)).toLocaleString('zh-CN');
 const pct=value=>Math.round(value*100);
 
+// Compact physical tiles must not round inventory up to a unit the fleet
+// does not have. The item name, tooltip and quantity editor retain all digits.
+export function shortQuantity(n) {
+  if(n<1000)return String(n);
+  const [scale,unit]=n>=1e12?[1e12,'兆']:n>=1e8?[1e8,'亿']:n>=1e4?[1e4,'万']:[1000,'千'];
+  const precision=n<10*scale?10:1;
+  return Math.floor(n/(scale/precision))/precision+unit;
+}
+
 export function starterWeapons(hullType) {
   const counts=new Map();
   for(const [type] of starterLayout(hullType)) {
@@ -32,7 +41,7 @@ export function starterWeapons(hullType) {
 export function itemDisplayName(item,{includeEnhancements=true}={}) {
   const d=definition(item);if(!d)return '未知物品';
   if(item?.shipment)return '封存 · '+d.name;
-  if(d.material && d.quantity>1)return d.name+' ×'+d.quantity;
+  if(d.storageGroup && d.quantity>1)return d.name+' ×'+d.quantity;
   const name=d.name+(d.upgradeLevel>0?' +'+d.upgradeLevel:'');
   if(!includeEnhancements)return name;
   const legacy=d.enhancementLevel?' · 改造 '+d.enhancementLevel:'';
@@ -89,7 +98,7 @@ export function affixPoolText(item,{limits=false}={}) {
 /** Plain text only: callers escape this when inserting it into HTML. */
 export function equipmentEffect(item) {
   const d=definition(item);if(!d)return '';
-  if(d.hullPart)return '舰型零件 · 直接入账，不占货仓';
+  if(d.hullPart)return '舰型零件 · 可专用收纳 · 不可出售';
   if(d.cargoOnly)return d.category==='material'?'改造材料 · 单格存储 · 同类堆叠':'贸易货物 · 货仓专用';
   if(d.weaponModifier)return attachmentEffect(d);
   const w=d.weapon;

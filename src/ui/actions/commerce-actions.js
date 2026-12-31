@@ -4,6 +4,8 @@ import { localContact } from '../locations.js';
 import { getRefitInfo, rerollAffix, promoteItem, overlimitAffix, dismantleItem, canDismantle, getBatchDismantleInfo, dismantleItems } from '../../refit.js';
 import { renderBatchReview, renderOverlimitReview } from '../../refit-ui.js';
 import { renderMarketReport } from '../views/market-report.js';
+import { tradeSelection } from '../views/trade-offer.js';
+import { emptyOffer } from '../model.js';
 
 /** Docking, exchanges and workshop commands share no pointer or battle runtime state. */
 export function createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop}) {
@@ -49,7 +51,7 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       if(!comparing||!ui.tradeInspection){
         ui.tradeInspection={shipId:state.ship.id,pinned:null,origin:rememberPage()};
       }
-      ui.npcId=npc.id;ui.buy=[];ui.sell=[];G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
+      Object.assign(ui,{npcId:npc.id,...emptyOffer()});G.getShop(state,npc.id);persist();host.close();ui.page='trade';render();
       if(!comparing)scrollTop();
     },
     'trade-inspect'(button) {
@@ -74,9 +76,11 @@ export function createCommerceActions({getState,getUI,dialogs,host,act,persist,r
       else ui.refitSelected=moduleId;
       render();
     },
-    'clear-trade'() { const ui=getUI();ui.buy=[];ui.sell=[];render(); },
+    'clear-trade'() { Object.assign(getUI(),emptyOffer());render(); },
     'confirm-trade'() {
-      const ui=getUI();if(act(G.transact(getState(),{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId}),{showIncome:false})){ui.buy=[];ui.sell=[];}render();
+      const ui=getUI();
+      if(act(G.transact(getState(),tradeSelection(ui)),{showIncome:false}))Object.assign(ui,emptyOffer());
+      render();
     },
     'refit-open'(button) { getUI().refitSelected=button.dataset.moduleId;navigate('refit'); },
     'refit-select'(button) {

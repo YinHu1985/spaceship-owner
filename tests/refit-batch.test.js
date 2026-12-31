@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/domain.js';
 import { createOwnedItem } from '../src/item-instances.js';
+import { getStoredMaterials, storeSpecialItem } from '../src/special-storage.js';
+import { MAX_MATERIAL_QUANTITY } from '../src/material-stacks.js';
 import { canDismantle, dismantleItem, dismantleItems, getBatchDismantleInfo } from '../src/refit.js';
 
 function fixture(...types){
   const state=G.createGame(42);
   const items=types.map(type=>createOwnedItem(state,type));
   state.items.push(...items);
-  assert.ok(G.autoArrangeCargo(state).ok);
+  assert.ok(G.autoArrangeCargo(state,items.map(item=>item.id)).ok);
   return {state,items,ids:items.map(item=>item.id)};
 }
 
@@ -22,7 +24,7 @@ function rejected(state,ids){
   assert.deepEqual(state,before);
 }
 
-test('batch preview sums the original instance rolls and commits one cargo stack per material',()=>{
+test('batch preview sums original instance rolls and commits one special stack per material',()=>{
   const {state,items,ids}=fixture('beam_red','beam_red','magnetic','scanner');
   items[0].enhancements={power:3};
   items[2].affixes={power:1,pierce:.5};
@@ -46,20 +48,19 @@ test('batch preview sums the original instance rolls and commits one cargo stack
   assert.deepEqual(result.yields,info.yields);
   assert.deepEqual(state.pendingLoot,[]);
   assert.deepEqual(result.materials.map(({type,quantity})=>({type,count:quantity})),info.yields);
-  assert.ok(result.materials.every(item=>state.items.includes(item)));
+  assert.deepEqual(getStoredMaterials(state),result.materials);
   assert.equal(state.nextId,before.nextId+expected.size);
   assert.equal(state.log.length,before.log.length+1);
-  assert.deepEqual(state.items.filter(item=>!result.materials.includes(item)),before.items.filter(item=>!ids.includes(item.id)));
+  assert.deepEqual(state.items,before.items.filter(item=>!ids.includes(item.id)));
   assert.ok(G.validateState(structuredClone(state)));
   rejected(state,ids);
 });
 
-test('batch recovery stacks on existing cargo before allocating any IDs, even with free space',()=>{
+test('batch recovery merges existing special stacks without using any new IDs',()=>{
   const {state,ids}=fixture('beam_red','beam_red','magnetic');
   const expected=getBatchDismantleInfo(state,ids).yields;
   const stacks=expected.map(({type})=>createOwnedItem(state,type,null,null,0,{quantity:7}));
-  state.items.push(...stacks);
-  assert.ok(G.autoArrangeCargo(state).ok);
+  for(const stack of stacks)assert.ok(storeSpecialItem(state,stack).ok);
   state.nextId=Number.MAX_SAFE_INTEGER;
   const before=structuredClone(state);
   const info=getBatchDismantleInfo(state,ids);
@@ -71,8 +72,8 @@ test('batch recovery stacks on existing cargo before allocating any IDs, even wi
   assert.deepEqual(result.yields,expected);
   assert.equal(result.materials.length,stacks.length);
   for(const stack of stacks){
-    assert.ok(state.items.includes(stack)&&result.materials.includes(stack));
-    const original=before.items.find(item=>item.id===stack.id);
+    assert.ok(getStoredMaterials(state).includes(stack)&&result.materials.includes(stack));
+    const original=getStoredMaterials(before).find(item=>item.id===stack.id);
     const recovered=expected.find(row=>row.type===stack.type).count;
     assert.deepEqual(stack,{...original,quantity:7+recovered});
   }
@@ -81,7 +82,7 @@ test('batch recovery stacks on existing cargo before allocating any IDs, even wi
   assert.ok(G.validateState(state));
 });
 
-test('batch dismantling reuses the cells of two small modules in a full hold',()=>{
+test('batch dismantling frees both cells in a full hold',()=>{
   const {state,ids,items}=fixture('ai_basic','ai_basic');
   const used=G.getCargoItems(state).reduce((sum,item)=>sum+G.getShape(item.type).length,0);
   for(let i=used;i<G.FLEET_CARGO.usable;i++)state.items.push(createOwnedItem(state,'prism'));
@@ -95,8 +96,23 @@ test('batch dismantling reuses the cells of two small modules in a full hold',()
   const result=dismantleItems(state,ids);
   assert.ok(result.ok);
   assert.deepEqual(result.materials.map(({type,quantity})=>({type,count:quantity})),info.yields);
-  assert.equal(state.items.length,before.items.length-ids.length+info.yields.length);
+  assert.deepEqual(state.items,before.items.filter(item=>!ids.includes(item.id)));
+  assert.deepEqual(getStoredMaterials(state),result.materials);
   assert.deepEqual(state.pendingLoot,[]);
+  assert.ok(G.validateState(state));
+});
+
+test('storage overflow in the final material blocks the entire batch before any earlier deposits',()=>{
+  const {state,ids}=fixture('beam_red','beam_red','magnetic');
+  const {yields}=getBatchDismantleInfo(state,ids);
+  assert.ok(yields.length>1);
+  const last=yields.at(-1);
+  const stack=createOwnedItem(state,last.type,null,null,0,{quantity:MAX_MATERIAL_QUANTITY-last.count+1});
+  assert.ok(storeSpecialItem(state,stack).ok);
+  rejected(state,ids);
+  stack.quantity--;
+  assert.ok(dismantleItems(state,ids).ok);
+  assert.equal(stack.quantity,MAX_MATERIAL_QUANTITY);
   assert.ok(G.validateState(state));
 });
 

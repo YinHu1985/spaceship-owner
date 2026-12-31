@@ -202,6 +202,8 @@
   .page-trade .player-panel .exchange-grid-wrap { max-height:none; }
 }
 .page-trade .player-panel .slot-grid-scroll { padding-block:13px; }
+.page-trade .trade-cargo-deck .special-storage { margin-top:0; }
+.page-trade .storage-slot.exchange-item { touch-action:pan-x pan-y; }
 .page-trade .player-panel .trade-bay-heading {
   background:linear-gradient(100deg,#2e302a,#1b2429);
   gap:6px;
@@ -227,3 +229,60 @@
 .page-trade .trade-installed-item .slot-item-cell { cursor:pointer; }
 .page-trade .trade-installed-item[aria-pressed="true"] .slot-item-cell { outline:2px solid #f0cf89;outline-offset:-2px; }
 .page-trade .trade-installed-item:focus-visible { outline:2px solid #f0cf89;outline-offset:1px; }
+
+/* Each staged stack is edited in place. The native range and number controls
+   share one value; changing either leaves both cargo manifests alone. */
+.sale-stack {
+  display:grid;gap:5px;min-width:0;padding:9px 10px;
+  background:linear-gradient(135deg,#1b363d,#142931);
+  border:1px solid #436262;border-left:3px solid #93d7ca;border-radius:2px;
+  font-size:var(--type-label);font-variant-numeric:tabular-nums;line-height:1.4;
+}
+.sale-stack+.sale-stack { margin-top:8px; }
+.sale-head { display:flex;gap:8px;align-items:center; }
+.sale-head .offer-art { width:34px;height:34px;border:1px solid #405761;background:#101d28; }
+.sale-head strong { font-size:var(--type-name);font-weight:500; }
+.sale-head small { display:block;color:#b4c8d0;font-size:var(--type-label); }
+.sale-price-short { display:none; }
+.sale-remove {
+  background:none;color:#b4c8d0;flex:none;width:32px;height:32px;
+  margin:-4px -5px 0 auto;padding:0;align-self:start;
+}
+.sale-units,.sale-subtotal {
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;
+  gap:2px 4px;color:#b4c8d0;overflow-wrap:anywhere;
+}
+.sale-units { padding-top:7px;border-top:1px solid #405761;margin-top:2px; }
+.sale-units label { color:var(--text); }
+.sale-stepper { display:grid;grid-template-columns:34px minmax(0,1fr) 34px minmax(46px,.65fr);gap:4px; }
+.sale-stepper>* {
+  min-width:0;height:34px;padding:0;border:1px solid #49606f;border-radius:2px;
+  color:#e2ecee;background:#132434;font-size:20px;line-height:1;
+}
+.sale-stepper input {
+  text-align:center;appearance:textfield;background:#101d28;
+  font-size:max(16px,var(--type-value));font-variant-numeric:tabular-nums;
+}
+.sale-stepper input::-webkit-inner-spin-button,.sale-stepper input::-webkit-outer-spin-button { appearance:none;margin:0; }
+.sale-stepper button:last-child { color:#f2ce8e;font-size:var(--type-ui);border-color:#a59370; }
+.sale-stack button:enabled:hover { background:#2c414f;color:#ffe09e;border-color:#93d7ca; }
+.sale-stack input:focus-visible { outline:2px solid #e7c584;outline-offset:1px; }
+.sale-warning { color:#f1b89a; }
+.sale-stack input[type=range] {
+  display:block;width:100%;min-width:0;height:29px;padding:0;margin:0;
+  accent-color:#93d7ca;cursor:pointer;touch-action:pan-y;
+}
+.sale-subtotal b { color:#a7dac2;font-size:var(--type-value);font-weight:550; }
+.sale-stack.large-stack .sale-stepper { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.sale-stack.large-stack .sale-stepper input { grid-column:1/-1;grid-row:1; }
+.page-trade .panel-heading .offer-label { min-width:0;flex-wrap:wrap;row-gap:2px; }
+.page-trade .offer-label span,.page-trade .trade-summary :is(b,strong) { min-width:0;overflow-wrap:anywhere; }
+.page-trade .offer-panel .panel-heading :is(h2,button) { flex:none; }
+@media (pointer:coarse) {
+  .sale-stepper { grid-template-columns:44px minmax(0,1fr) 44px 50px; }
+  .sale-stepper>*,.sale-stack input[type=range] { height:44px; }
+  .sale-remove { width:44px;height:44px; }
+}
+@media (max-width:650px) and (orientation:portrait) {
+  .page-trade .trade-layout .offer-drop { height:214px; }
+}

@@ -1,8 +1,9 @@
 import { weaponKey } from '../../weapon-controls.js';
 import { createEventScope } from '../lifecycle.js';
+import { editSaleQuantity } from './trade-quantity.js';
 
 /** Browser input routing only. Feature actions and runtime state remain with their owners. */
-export function createInputController({getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify}) {
+export function createInputController({getState,getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify}) {
   const events=createEventScope();let mounted=false;
   // A second thumb may never generate a click while the pilot is dragging.
   // Dispatch the weapon on contact and consume only that touch's follow-up click.
@@ -24,12 +25,22 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(inventory.hasDrag()&&action?.dataset.action!=='rotate-drag'){event.preventDefault();return;}
     const module=action?null:event.target.closest('[data-item]');
     if(module&&!battle.isActive())return inventory.clickModule(module,event);
+    if(control?.dataset?.saleAdjust)return editSaleQuantity(getState(),getUI(),control);
     const trade=event.target.closest('[data-trade-id]');
     if(trade){
       if(trade.getAttribute('aria-disabled')==='true')return notify('特殊物品不可出售。',true);
       const ui=getUI(),side=trade.dataset.side,id=trade.dataset.tradeId;
-      if(!['buy','sell'].includes(side))return;
-      ui[side]=ui[side].includes(id)?ui[side].filter(value=>value!==id):[...ui[side],id];render();return;
+      if(ui.page!=='trade'||ui.modal||!['buy','sell'].includes(side))return;
+      const adding=!ui[side].includes(id);
+      ui[side]=adding?[...ui[side],id]:ui[side].filter(value=>value!==id);
+      ui.storageSelection=null;
+      if(side==='sell')delete ui.sellQuantities?.[id];
+      render();
+      if(adding&&side==='sell'){
+        const offers=document.getElementById('offer-drop');
+        if(offers)offers.scrollTop=0;
+      }
+      return;
     }
     if(action&&!action.disabled)router.dispatch(action.dataset.action,action,event);
   }
@@ -39,6 +50,9 @@ export function createInputController({getUI,document,window,inventory,battle,ma
     if(battle.isActive()&&ui.screen==='game'&&!ui.modal){const key=weaponKey(event);if(key){event.preventDefault();event.stopPropagation();battle.fireBoundWeapon(key);return;}}
     if(event.repeat&&(event.key==='Enter'||event.key===' ')&&event.target.closest('[data-action="fire-weapon"]')){event.preventDefault();return;}
     if(host.trapFocus(event))return;
+    if(event.target.dataset?.saleQuantity!==undefined&&['Enter','Escape'].includes(event.key)){
+      event.preventDefault();event.target.blur();return;
+    }
     if(!ui.modal && ui.screen==='game' && event.key==='Escape' && !inventory.hasDrag() && !event.target.matches('input,textarea,select')){
       // The chart handles its own popovers before leaving the preview.
       if(ui.page==='map' && (ui.mapMenu==='expanded'||document.querySelector('.map-display-menu[open]')))return;
@@ -65,6 +79,12 @@ export function createInputController({getUI,document,window,inventory,battle,ma
       events.listen(document,'pointerdown',touchFire,{passive:false});
       events.listen(document,'keydown',event=>{void audio.unlock();if(map.isActive()){map.cancel();event.preventDefault();event.stopImmediatePropagation();}},{capture:true});
       events.listen(document,'click',click);events.listen(document,'keydown',keydown);
+      events.listen(document,'input',({target})=>{
+        if(target.dataset?.saleQuantity!==undefined)editSaleQuantity(getState(),getUI(),target);
+      });
+      events.listen(document,'focusout',({target})=>{
+        if(target.dataset?.saleQuantity!==undefined&&!target.validity.valid)editSaleQuantity(getState(),getUI(),target,true);
+      });
       events.listen(document,'change',event=>{
         if(event.target.matches?.('select[data-ship-picker]')&&!inventory.hasDrag()){
           router.dispatch('select-ship',event.target,event);

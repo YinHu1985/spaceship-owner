@@ -54,21 +54,23 @@ test('a stocked fleet part and a stack of supplies can be bought together, then 
   assert.equal(lot.quantity,3);
   const stack=createOwnedItem(state,lot.type,null,null,0,{quantity:2});
   state.items.push(stack);
-  assert.ok(autoArrangeCargo(state).ok);
+  assert.ok(autoArrangeCargo(state,[stack.id]).ok);
   const nextId=state.nextId,proposal={npcId:npc.id,buyIds:[lot.id,part.id]};
   state.credits=part.price+lot.price+3800;
   const snapshot=structuredClone(state),quote=quoteTrade(state,proposal);
   assert.deepEqual(state,snapshot);
   assert.deepEqual(quote.hullParts,{spinal:1});
-  assert.deepEqual(quote.cargoPlacements,[{id:lot.id,mergeInto:stack.id}]);
+  assert.deepEqual(quote.cargoPlacements,[]);
   assert.equal(quote.buyTotal,part.price+lot.price);
   const purchase=transact(state,proposal);
   assert.ok(purchase.ok);
   assert.deepEqual(purchase.hullParts,{spinal:1});
-  assert.deepEqual(purchase.bought,[stack]);
-  assert.equal(stack.quantity,5);
+  assert.deepEqual(purchase.bought,state.storedMaterials);
+  assert.equal(purchase.bought[0].type,lot.type);
+  assert.equal(purchase.bought[0].quantity,3);
+  assert.equal(stack.quantity,2);
   assert.equal(state.fleet.parts.spinal,3);
-  assert.equal(state.nextId,nextId);
+  assert.equal(state.nextId,nextId+1);
   assert.equal(state.credits,3800);
   assert.equal(getNpcRecord(state,npc.id).credits,npc.credits+quote.buyTotal);
   const loaded=JSON.parse(JSON.stringify(state));
@@ -95,7 +97,8 @@ test('part-only purchases need neither a cargo cell nor an instance ID, and all 
     assert.match(result.message,pattern);
     assert.deepEqual(state,before);
   };
-  refused([part.id,lot.id],/货仓/);
+  state.credits=part.price+lot.price;
+  refused([part.id,lot.id],/物品实例/);
   refused([part.id,part.id],/重复/);
   state.credits=part.price-1;
   refused([part.id],/信用点不足/);
@@ -190,7 +193,7 @@ test('every merchant keeps player-sold cores available for buyback across saves 
   }
 });
 
-test('buying back both core grades after saving merges only matching stacks',()=>{
+test('buying back both core grades after saving leaves ordinary cargo stacks in place',()=>{
   const state=createGame(31),types=Object.keys(corePrices);
   const add=(type,quantity)=>createOwnedItem(state,type,null,null,0,{quantity});
   const sold=types.map((type,i)=>add(type,i+1));
@@ -200,15 +203,17 @@ test('buying back both core grades after saving merges only matching stacks',()=
   const sale=transact(state,{sellIds:ids});
   assert.ok(sale.ok);
   assert.equal(sale.sellTotal,450);
-  state.items.push(...types.map(type=>add(type,3)));
-  assert.ok(autoArrangeCargo(state).ok);
+  const cargo=types.map(type=>add(type,3));
+  state.items.push(...cargo);
+  assert.ok(autoArrangeCargo(state,cargo.map(item=>item.id)).ok);
   const loaded=JSON.parse(JSON.stringify(state)),nextId=loaded.nextId;
   assert.ok(validateState(loaded));
   const result=transact(loaded,{buyIds:ids});
   assert.ok(result.ok);
   assert.equal(result.buyTotal,750);
-  assert.equal(loaded.nextId,nextId);
-  assert.deepEqual(Object.fromEntries(result.bought.map(item=>[item.type,item.quantity])),{refit_core:4,refit_singularity:5});
+  assert.equal(loaded.nextId,nextId+2);
+  assert.deepEqual(Object.fromEntries(result.bought.map(item=>[item.type,item.quantity])),{refit_core:1,refit_singularity:2});
+  assert.deepEqual(loaded.items.filter(item=>types.includes(item.type)).map(item=>item.quantity),[3,3]);
   assert.equal(CATALOG.refit_core.rarity,'purple');
   assert.equal(CATALOG.refit_singularity.rarity,'orange');
   assert.ok(validateState(loaded));

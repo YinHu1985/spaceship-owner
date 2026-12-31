@@ -8,6 +8,7 @@ import { renderCargoGrid } from './cargo-ui.js';
 import { getShipLoadout } from './ship-management.js';
 import { renderShipSelector } from './ui/views/ship-selector.js';
 import { canDismantle, getRefitInfo, materialCounts } from './refit.js';
+import { countHullParts } from './special-storage.js';
 import { button, esc } from './ui/view-helpers.js';
 
 const number=value=>Number((Number(value)||0).toFixed(4)).toLocaleString('zh-CN',{maximumFractionDigits:4});
@@ -20,7 +21,7 @@ function materialLedger(counts){
       <span>${esc(material.name)}</span><b>${number(count)}</b>
     </div>`;
   });
-  return `<section class="refit-material-ledger" aria-label="改造材料">
+  return `<section class="refit-material-ledger" aria-label="改造材料总量" data-hint="合计专用收纳和普通货仓中的原料，改造时优先消耗专用收纳。">
     <h3>改造材料</h3><div class="refit-material-list">${rows.join('')}</div>
   </section>`;
 }
@@ -99,7 +100,7 @@ function dismantleAction({instance,dismantle}){
     ${dismantle.ok?'':'disabled aria-describedby="refit-dismantle-reason"'}>${icon('scrap',16)}拆解装备</button>`;
 }
 
-function selectionDetail(info,counts){
+function selectionDetail(state,info,counts){
   const item=info.item;
   if(!item)return `<section class="panel refit-empty"><span class="refit-empty-icon">${icon('upgrade',44)}</span><h2>选择改造对象</h2><p>从货仓选择一件装备</p><span>也可在下方「已装备」中卸下模块进行改造</span></section>`;
   const rarity=itemRarity(item),cargoOnly=item.cargoOnly;
@@ -113,8 +114,9 @@ function selectionDetail(info,counts){
     ${cargoOnly?'':dismantleAction(info)}
   </header>`;
   if(cargoOnly){
-    const material=item.category==='material';
-    return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${material?`<div class="refit-material-quantity"><span>货仓持有</span><strong>${number(counts[item.type])} 件</strong><span>强化仅扣除配方所需数量</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
+    const held=item.hullPart?countHullParts(state,item.hullPart):counts[item.type];
+    const purpose=item.hullPart?'购舰和舰体升级':'改造';
+    return `<section class="panel refit-selected">${heading}<div class="refit-cargo-info"><h3>${item.hullPart?'舰船零件':item.material?'改造材料':'贸易货物'}</h3><p>${esc(item.description||'')}</p>${held!==undefined?`<div class="refit-material-quantity"><span>舰队持有</span><strong>${number(held)} 件</strong><span>${purpose}时优先消耗专用收纳</span></div>`:'<span class="refit-blocked">贸易货物不参与装备改造</span>'}</div></section>`;
   }
   const dismantleReason=info.dismantle.ok?'':`<p class="refit-blocked" id="refit-dismantle-reason">${esc(info.dismantle.reason)}</p>`;
   return `<section class="panel refit-selected">${heading}${dismantleReason}${renderEquipmentStats(item,{compact:true,showAffixes:false})}
@@ -173,7 +175,7 @@ export function renderBatchReview({items,yields}){
     ${batchList(items,false)}
     <h3>回收材料 · ${number(units)} 件</h3>
     ${units?`<ul class="refit-batch-yields">${yields.map(({type,count})=>`<li>${moduleArt(type)}<span>${esc(CATALOG[type].name)}</span><b>×${number(count)}</b></li>`).join('')}</ul>`:''}
-    <p>${units?'材料将自动放入货仓，优先合并同类材料。':'本次拆解不会回收任何材料。'}装备拆解后无法找回。</p>
+    <p>${units?'材料将自动放入专用收纳，合并同类材料。':'本次拆解不会回收任何材料。'}装备拆解后无法找回。</p>
     <div class="modal-actions">${button('close-modal','继续选择','','subtle')}${button('refit-batch-confirm','确认拆解','scrap','danger')}</div>`;
 }
 
@@ -217,6 +219,6 @@ export function renderRefit(state,{selectedId=null,shipId=null,batch=null}={}){
       </div>
       <button type="button" class="btn text-button refit-cargo-link" data-action="refit-hangar">${icon('cargo',15)}前往舱室整理</button>
     </aside>
-    ${selectionDetail(getRefitInfo(state,selected?.id||null),counts)}
+    ${selectionDetail(state,getRefitInfo(state,selected?.id||null),counts)}
   </div>`;
 }

@@ -4,12 +4,13 @@ import { HULL_TYPES } from '../../hull-types.js';
 import { renderCapacityCard } from './bay-expansion.js';
 import { renderTrainingCard } from './ability-training.js';
 import { resolveItem } from '../../equipment.js';
-import { countUnits } from '../../material-stacks.js';
+import { countUnits, itemQuantity } from '../../material-stacks.js';
 import { CATALOG } from '../../catalog.js';
 import { COMMODITY_CATEGORIES } from '../../location-profiles.js';
 import { getCargoItems, getCargoSize } from '../../cargo.js';
 import { getUpgradeInfo } from '../../shipyard.js';
-import { getTradePrice, getTradeView } from '../../commerce.js';
+import { getTradeUnitPrice } from '../../commerce.js';
+import { countHullParts } from '../../special-storage.js';
 import { icon, moduleArt, npcPortrait } from '../../art.js';
 import { esc, fmt, precise, currentNode, pageHead, panelHead, button, contextHelp, rarityStyle } from '../view-helpers.js';
 import { renderAffixSummary } from './equipment-stats.js';
@@ -18,6 +19,8 @@ import { closeButton, serviceReturn } from '../../docking-ui.js';
 import { contactsAt, tradeReturn } from '../locations.js';
 import { renderCommercialPage } from './port.js';
 import { renderTradeLoadout } from './trade-loadout.js';
+import { renderSpecialStorage } from './special-storage.js';
+import { tradeNumber, tradeOffer, renderOfferCounts, renderSaleQuantity, renderTradeSummary } from './trade-offer.js';
 import { marketButton } from './market-report.js';
 import { renderRefit } from '../../refit-ui.js';
 import { renderShipWindow } from './ship-overview.js';
@@ -36,14 +39,18 @@ function renderTradeFooter({side,credits,note,refreshInSteps}){
  return `<footer class="trade-panel-footer"><div class="trade-cargo-status"><span>${icon('cargo',15)} ${note}</span>${refreshInSteps===undefined?'':`<small>距补货 ${refreshInSteps} 周</small>`}</div><div class="trade-funds" data-party="${side}"><span>${side==='player'?'我方':'对方'}资金</span><span class="trade-funds-amount">${icon('credits',15)}<b>${fmt(credits)}</b></span></div></footer>`;
 }
 
-function renderOfferItem(state, item, side, price) {
+function renderOfferItem(state, item) {
+  if(item.side==='sell'&&item.available>1)return renderSaleQuantity(item);
+  const {side,price}=item;
   const purchase = side === 'buy';
   const direction = purchase ? '购入' : '出售';
   const name = itemName(item);
   const definition = CATALOG[item.type];
-  const held = definition.hullPart ? state.fleet.parts[definition.hullPart] : 0;
+  const held = definition.hullPart ? countHullParts(state,definition.hullPart) : 0;
   const note = definition.hullPart
-    ? `舰队零件 ${fmt(held)} → ${fmt(held+1)} · 不占货仓`
+    ? `舰队零件 ${fmt(held)} → ${fmt(held+itemQuantity(item))} · 不占货仓`
+    : definition.material
+    ? (purchase?'购入后存入专用收纳':item.stored?'专用收纳':'普通货仓')
     : definition.category === 'commodity'
     ? COMMODITY_CATEGORIES[definition.commodityCategory].name + ' · ' + definition.shape.length + ' 格'
     : equipmentEffect(resolveItem(item));
@@ -69,46 +76,30 @@ function renderMerchantActions(state, ui, npc) {
     `data-npc="${esc(next.id)}" data-hint="${esc(hint)}" aria-label="${esc(label)}，${esc(hint)}" ${pending ? 'disabled' : ''}`);
 }
 
-function renderExchange(state, ui, quote, staged, sellPrices) {
-  const canConfirm = staged.length && quote.ok && quote.net <= state.credits;
-  const items = staged.map(item => renderOfferItem(state, item, item.side,
-    item.side === 'buy' ? item.price : sellPrices[item.id])).join('');
-  const discarded = countUnits(staged.filter(item=>quote.discardedByShop?.includes(item.id)));
+function renderExchange(state, quote, staged) {
+  const items = staged.map(item => renderOfferItem(state,item)).join('');
   return `<section class="panel offer-panel">
     <header class="panel-heading">
       <h2>交换区</h2>
-      <div class="offer-label"><span class="amber-text">购入 ${countUnits(staged.filter(i=>i.side==='buy'))}</span><span class="teal-text">出售 ${countUnits(staged.filter(i=>i.side==='sell'))}</span></div>
+      <div class="offer-label">${renderOfferCounts(staged)}</div>
       ${button('clear-trade','清空','','text-button',`aria-label="清空交换区" ${staged.length?'':'disabled'}`)}
     </header>
     <div class="offer-drop" id="offer-drop">
       ${items || `<div class="offer-empty">${icon('trade',32)}<h3>未选择物品</h3>${contextHelp('trade','交易说明')}</div>`}
     </div>
-    <div class="trade-summary">
-      <div><span>购入合计</span><b>${fmt(quote.buyTotal)}</b></div>
-      <div><span>出售抵扣</span><b class="teal-text">− ${fmt(quote.sellTotal)}</b></div>
-      <div class="trade-total"><span>${quote.net>=0?'需要支付':'预计收入'}</span>
-        <strong class="${quote.net<0?'teal-text':''}">${icon('credits',18)} ${fmt(Math.abs(quote.net))}</strong>
-      </div>
-      <div class="trade-feedback" role="status">
-        ${canConfirm ? `<p>交易后余额 <b>${fmt(state.credits - quote.net)}</b></p>` : ''}
-        ${!quote.ok ? `<p class="trade-capacity-error">${esc(quote.message)}</p>` :
-          discarded ? `<p class="trade-capacity-note">商店将回收处理 ${discarded} 件物品，不再陈列。</p>` : ''}
-      </div>
-      ${button('confirm-trade','确认交易','check','primary wide',canConfirm?'':'disabled')}
-    </div>
+    <div class="trade-summary">${renderTradeSummary(state,quote,staged)}</div>
   </section>`;
 }
 
 export function renderTradePage({state,ui,stats}){
- const {npc,shop,own,quote,cargoSize,shopCargoSize}=getTradeView(state,{buyIds:ui.buy,sellIds:ui.sell,npcId:ui.npcId});
+ const {npc,shop,own,quote,staged,cargoSize,shopCargoSize}=tradeOffer(state,ui);
  if(!npc)return renderCommercialPage({state,ui});
- const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradePrice(state, item, 'sell', npc.id)]));
- const staged=[...own.filter(i=>ui.sell.includes(i.id)).map(i=>({...i,side:'sell'})),...shop.filter(i=>ui.buy.includes(i.id)).map(i=>({...i,side:'buy'}))];
+ const sellPrices = Object.fromEntries(own.map(item => [item.id, getTradeUnitPrice(state, item, 'sell', npc.id)]));
  const market=shop.concat(own).some(item=>CATALOG[item.type].category==='commodity'&&!item.shipment)?marketButton():'';
  return `<header class="trade-partner panel" style="--npc-accent:${npc.accent}">
    <span class="trade-partner-portrait">${npcPortrait(npc)}</span>
    <div class="trade-identity"><strong>与${esc(npc.name)}交易 <small>${esc(npc.role)} · 友好</small></strong>
-     <p>${esc(currentNode(state).name)} · ${countUnits(shop)} 件库存</p></div>
+     <p>${esc(currentNode(state).name)} · ${tradeNumber(countUnits(shop),'件')} 件库存</p></div>
    <div class="trade-controls">
      ${button('npc-talk','再聊聊','scan','text-button',`data-npc="${npc.id}" aria-label="再聊聊"`)}
      ${market}${contextHelp('trade')}${closeButton('leave-trade',tradeReturn(ui.facility))}
@@ -120,12 +111,15 @@ export function renderTradePage({state,ui,stats}){
        <h2>${icon('cargo',16)}我的货仓</h2><span>主仓在下方 ↓</span>
        ${button('cargo-arrange','整理','','subtle','aria-label="整理货仓"')}
      </header>
-     ${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}
+     <div class="trade-cargo-deck">
+       ${renderCargoGrid({id:'own-trade-grid',items:own,...cargoSize,interaction:'trade',side:'sell',selectedTradeIds:ui.sell,label:'我的交易货仓',prices:sellPrices})}
+       ${renderSpecialStorage(state,ui,'trade')}
+     </div>
      ${renderTradeLoadout({state,stats,ui})}
    </div>
-   ${renderTradeFooter({side:'player',credits:state.credits,note:`出售待选 · ${countUnits(own)} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
+   ${renderTradeFooter({side:'player',credits:state.credits,note:`出售待选 · ${tradeNumber(countUnits(own),'件')} 件物品 · ${cargoSize.width} × ${cargoSize.height}`})}
  </section>
- ${renderExchange(state,ui,quote,staged,sellPrices)}
+ ${renderExchange(state,quote,staged)}
  <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockLabel,renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
 }
 

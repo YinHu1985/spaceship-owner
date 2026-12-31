@@ -4,6 +4,8 @@ import * as G from '../src/game.js';
 import {normalizeItemInstance,rollAffixes} from '../src/equipment.js';
 import {rng} from '../src/random.js';
 import {MAX_MATERIAL_QUANTITY} from '../src/material-stacks.js';
+import {createOwnedItem} from '../src/item-instances.js';
+import {getStoredMaterials,storeSpecialItem} from '../src/special-storage.js';
 import {getRefitInfo,getBatchDismantleInfo,rerollAffix,promoteItem,overlimitAffix,dismantleItem,materialCounts,MATERIAL_TYPES} from '../src/refit.js';
 
 function addItem(state,type,enhancements={}){
@@ -12,14 +14,13 @@ function addItem(state,type,enhancements={}){
 }
 function fixture(type='beam',seed=42,affixes={}){
   const state=G.createGame(seed);state.items=[];state.weaponBindings={q:null,e:null,r:null,t:null};
-  const item=addItem(state,type);item.affixes=affixes;assert.ok(G.autoArrangeCargo(state).ok);return {state,item};
+  const item=addItem(state,type);item.affixes=affixes;assert.ok(G.autoArrangeCargo(state,[item.id]).ok);return {state,item};
 }
 function supply(state,costs){
   for(const {type,count} of costs){
     if(type==='credits')state[type]=count;
-    else addItem(state,type).quantity=count;
+    else assert.ok(storeSpecialItem(state,createOwnedItem(state,type,null,null,0,{quantity:count})).ok);
   }
-  assert.ok(G.autoArrangeCargo(state).ok);
 }
 const requirements=option=>Object.fromEntries(option.costs.map(({type,count})=>[type,count]));
 const rerollPrices={green:50,blue:150,purple:450,orange:1000};
@@ -32,7 +33,7 @@ function rejected(state,action){
 function fillCargo(state){
   const used=G.getCargoItems(state).reduce((sum,item)=>sum+G.getShape(item.type).length,0);
   for(let i=used;i<G.FLEET_CARGO.usable;i++)addItem(state,'ai_basic');
-  assert.ok(G.autoArrangeCargo(state).ok);
+  assert.ok(G.autoArrangeCargo(state,state.items.filter(i=>G.CATALOG[i.type].material).map(i=>i.id)).ok);
 }
 
 test('refit costs cover every affix-bearing family, including utility modules and mounts',()=>{
@@ -154,9 +155,10 @@ test('promotion raises only the quality cap by one grade and can be purchased ju
     assert.deepEqual(requirements(promotion),{refit_optics:primary,...(core?{[core]:1}:{})});
     assert.equal(promotion.ok,false);
     supply(state,promotion.costs);
-    const extra=addItem(state,'refit_weave');G.autoArrangeCargo(state);
+    const extra=createOwnedItem(state,'refit_weave');
+    assert.ok(storeSpecialItem(state,extra).ok);
     state.scrap=0;
-    const optics=state.items.find(i=>i.type==='refit_optics');
+    const optics=getStoredMaterials(state).find(i=>i.type==='refit_optics');
     optics.quantity--;
     rejected(state,()=>promoteItem(state,item.id));
     optics.quantity++;
@@ -164,7 +166,8 @@ test('promotion raises only the quality cap by one grade and can be purchased ju
     assert.ok(result.ok);
     assert.deepEqual(result.after,promotion.after);
     assert.equal(result.consumed.length,primary+(core?1:0));
-    assert.deepEqual(state.items,[item,extra]);
+    assert.deepEqual(state.items,[item]);
+    assert.deepEqual(getStoredMaterials(state),[extra]);
     assert.equal(state.scrap,0);
     assert.equal(result.after.rarity,target);
     assert.equal(result.after.affixCap,cap);
@@ -206,7 +209,7 @@ test('both dismantling paths use the promoted grade and can recover at most one 
       assert.equal(coreDrop(getBatchDismantleInfo(state,[item.id]).yields),undefined);
       assert.equal(requirements(before.promotion)[core],1);
       supply(state,before.promotion.costs);
-      const stack=state.items.find(i=>i.type===core);
+      const stack=getStoredMaterials(state).find(i=>i.type===core);
       stack.type=other;
       rejected(state,()=>promoteItem(state,item.id));
       stack.type=core;
@@ -251,7 +254,7 @@ test('overlimit breaks the total cap once, changes the installed weapon, and sti
   assert.deepEqual(requirements(choice),{credits:1500,refit_optics:8,refit_conductor:4,refit_singularity:4});
   supply(state,choice.costs);
   rejected(state,()=>overlimitAffix(state,item.id,'efficiency'));
-  const core=state.items.find(i=>i.type==='refit_singularity');
+  const core=getStoredMaterials(state).find(i=>i.type==='refit_singularity');
   core.quantity--;
   rejected(state,()=>overlimitAffix(state,item.id,'power'));
   core.quantity++;
@@ -313,14 +316,43 @@ test('defense and propulsion refinements alter the intended instance stats and p
   }
 });
 
-test('single dismantling deposits the exact seeded yield directly in cargo, including zero recovery',()=>{
+test('overlimit combines both stocks, spends dedicated storage first and refuses an incomplete recipe atomically',()=>{
+  const {state,item}=fixture('beam',42,{power:1,rate:.5});
+  const store=(type,quantity)=>{
+    const stack=createOwnedItem(state,type,null,null,0,{quantity});
+    assert.ok(storeSpecialItem(state,stack).ok);
+    return stack;
+  };
+  const optics=store('refit_optics',5),conductor=store('refit_conductor',6);
+  const extra=addItem(state,'refit_optics'),spare=addItem(state,'refit_conductor');
+  extra.quantity=4;
+  assert.ok(G.autoArrangeCargo(state,[extra.id,spare.id]).ok);
+  state.credits=1500;
+  assert.equal(materialCounts(state).refit_optics,9);
+  assert.equal(materialCounts(state).refit_conductor,7);
+  rejected(state,()=>overlimitAffix(state,item.id,'power'));
+  const core=store('refit_core',4);
+  const result=overlimitAffix(state,item.id,'power');
+  assert.ok(result.ok,result.message);
+  assert.equal(state.credits,0);
+  assert.deepEqual(getStoredMaterials(state),[conductor]);
+  assert.equal(conductor.quantity,2);
+  assert.ok(state.items.includes(extra)&&state.items.includes(spare));
+  assert.equal(extra.quantity,1);
+  assert.equal(spare.quantity,undefined);
+  assert.deepEqual(result.consumed,[...Array(5).fill(optics.id),...Array(3).fill(extra.id),...Array(4).fill(conductor.id),...Array(4).fill(core.id)]);
+  assert.ok(G.validateState(state));
+});
+
+test('single dismantling deposits the exact seeded yield in dedicated storage, including zero recovery',()=>{
   let zero=false,full=false;
   for(let seed=0;seed<60&&(!zero||!full);seed++){
     const {state,item}=fixture('beam',seed),copy=structuredClone(state),possible=getRefitInfo(state,item.id).dismantle.yields;
     const a=dismantleItem(state,item.id),b=dismantleItem(copy,item.id);
     assert.deepEqual(a,b);assert.ok(a.ok);assert.equal(a.receipt,undefined);
     assert.deepEqual(state.pendingLoot,[]);
-    assert.deepEqual(G.getCargoItems(state),a.materials);
+    assert.deepEqual(G.getCargoItems(state),[]);
+    assert.deepEqual(getStoredMaterials(state),a.materials);
     assert.deepEqual(a.materials.map(({type,quantity})=>({type,count:quantity})),a.yields);
     const counts=materialCounts(state);
     for(const row of a.yields){
@@ -329,13 +361,13 @@ test('single dismantling deposits the exact seeded yield directly in cargo, incl
       assert.equal(counts[row.type],row.count);
     }
     if(!a.materials.length){zero=true;assert.match(a.message,/未回收/);}
-    else{full=true;assert.match(a.message,/已自动放入货仓/);}
+    else{full=true;assert.match(a.message,/已自动放入专用收纳/);}
     assert.equal(G.validateState(state),true);assert.equal(dismantleItem(state,item.id).ok,false);
   }
   assert.ok(zero);assert.ok(full);
 });
 
-test('a full hold reuses the dismantled module footprint without moving other cargo',()=>{
+test('a full hold frees the dismantled module footprint without moving other cargo',()=>{
   const {state,item}=fixture('beam_red');
   fillCargo(state);
   const others=structuredClone(state.items.filter(i=>i!==item));
@@ -343,7 +375,8 @@ test('a full hold reuses the dismantled module footprint without moving other ca
   assert.ok(result.ok);
   assert.equal(result.materials.length,2);
   assert.ok(result.materials.every(i=>['refit_optics','refit_conductor'].includes(i.type)));
-  assert.deepEqual(state.items.filter(i=>!result.materials.includes(i)),others);
+  assert.deepEqual(state.items,others);
+  assert.deepEqual(getStoredMaterials(state),result.materials);
   assert.deepEqual(state.pendingLoot,[]);
   assert.ok(G.validateState(state));
 });
@@ -362,14 +395,14 @@ test('compact modules prioritize cores then primary material and preserve the pr
     const result=dismantleItem(state,item.id);
     assert.ok(result.ok);
     assert.deepEqual(result.yields,preview.yields);
-    const cells=G.getShape(item.type,item.rotation).map(([x,y])=>[item.cargoX+x,item.cargoY+y]);
-    for(const material of result.materials)assert.ok(cells.some(([x,y])=>x===material.cargoX&&y===material.cargoY));
+    assert.deepEqual(getStoredMaterials(state),result.materials);
+    for(const material of result.materials)assert.deepEqual([material.cargoX,material.cargoY],[null,null]);
     assert.deepEqual(state.pendingLoot,[]);
     assert.ok(G.validateState(state));
   }
 });
 
-test('single dismantling prefers compatible stacks and preserves protected or full stacks',()=>{
+test('single dismantling leaves regular cargo stacks untouched including protected and full stacks',()=>{
   for(const props of [{},{protected:true},{quantity:MAX_MATERIAL_QUANTITY}]){
     const {state,item}=fixture('scanner',42,{scanDamage:.4});
     const stack=Object.assign(addItem(state,'refit_conductor'),props);
@@ -378,36 +411,32 @@ test('single dismantling prefers compatible stacks and preserves protected or fu
     const result=dismantleItem(state,item.id);
     assert.ok(result.ok);
     assert.deepEqual(result.yields,[{type:'refit_conductor',count:3},{type:'refit_optics',count:1}]);
-    const compatible=!props.protected&&props.quantity!==MAX_MATERIAL_QUANTITY;
-    assert.equal(result.materials.includes(stack),compatible);
-    assert.deepEqual(stack,compatible?{...original,quantity:4}:original);
-    assert.equal(state.nextId,nextId+(compatible?1:2));
+    assert.ok(!result.materials.includes(stack));
+    assert.deepEqual(stack,original);
+    assert.deepEqual(getStoredMaterials(state),result.materials);
+    assert.equal(state.nextId,nextId+2);
     assert.deepEqual(state.pendingLoot,[]);
     assert.ok(G.validateState(state));
   }
 });
 
-test('partial merges fill a near-limit stack and allocate only the remainder, atomically',()=>{
+test('single dismantling reserves only new dedicated stacks and rejects overflow without consuming the module',()=>{
   const {state,item}=fixture('scanner',42,{scanDamage:.4});
-  const stack=addItem(state,'refit_conductor');
-  stack.quantity=MAX_MATERIAL_QUANTITY-1;
+  const stack=createOwnedItem(state,'refit_conductor',null,null,0,{quantity:MAX_MATERIAL_QUANTITY-1});
+  assert.ok(storeSpecialItem(state,stack).ok);
   fillCargo(state);
-  const nextId=state.nextId;
-  state.nextId=Number.MAX_SAFE_INTEGER-1;
-  const before=structuredClone(state);
-  assert.equal(dismantleItem(state,item.id).ok,false);
-  assert.deepEqual(state,before);
-
-  state.nextId=nextId;
+  rejected(state,()=>dismantleItem(state,item.id));
+  stack.quantity=MAX_MATERIAL_QUANTITY-3;
+  state.nextId=Number.MAX_SAFE_INTEGER;
+  rejected(state,()=>dismantleItem(state,item.id));
+  state.nextId--;
   const result=dismantleItem(state,item.id);
   assert.ok(result.ok);
   assert.equal(stack.quantity,MAX_MATERIAL_QUANTITY);
-  assert.equal(state.nextId,nextId+2);
+  assert.equal(state.nextId,Number.MAX_SAFE_INTEGER);
   assert.equal(result.yields.find(row=>row.type===stack.type).count,3);
   assert.ok(result.materials.includes(stack));
-  const overflow=result.materials.find(i=>i!==stack&&i.type===stack.type);
-  assert.equal(overflow.quantity,2);
-  assert.ok(state.items.includes(overflow));
+  assert.deepEqual(getStoredMaterials(state),result.materials);
   assert.deepEqual(state.pendingLoot,[]);
   assert.ok(G.validateState(state));
 });

@@ -10,6 +10,7 @@ import { renderRouteDetails, renderTravelStatus } from '../views/navigation-stat
 import { getOccupationInfo } from '../../campaign-pressure.js';
 import { isReadonlyChart } from '../chart-mode.js';
 import { isDocked } from '../../location-access.js';
+import { emptyOffer } from '../model.js';
 
 /** Owns map camera and one navigation run. Models are supplied by the application. */
 export function createMapController({
@@ -48,7 +49,7 @@ export function createMapController({
         state.encounter.routeDestination=travel.destinationId;
       }
       act(result,{quiet:true});
-      const ui=getUI();ui.buy=[];ui.sell=[];
+      Object.assign(getUI(),emptyOffer());
       return result;
     },
     onChange: snapshot => {

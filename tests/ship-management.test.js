@@ -143,6 +143,30 @@ test('two ships of one class share salvage but keep independent guns, upgrades a
   checkSave(state);
 });
 
+test('reserve upgrades use the fleet ledger before cargo and remove exhausted stacks from the campaign',()=>{
+  const {state,reserve,run}=setup();
+  const parts=createOwnedItem(state,'hull_part_phase',null,null,0,{quantity:3});
+  state.pendingLoot.push(parts);
+  assert.ok(G.collectLoot(state,parts.id,{destination:'cargo'}).ok);
+  state.fleet.parts.phase=1;
+  const otherItems=structuredClone(state.items.filter(item=>item!==parts));
+  const info=()=>G.getUpgradeInfo(G.getShipLoadout(state,reserve),'hull');
+  assert.equal(info().ownedParts,4);
+  assert.ok(run(reserve,G.upgrade,'hull').ok);
+  assert.equal(state.fleet.parts.phase,0);
+  assert.equal(parts.quantity,3);
+  assert.ok(run(reserve,G.upgrade,'hull').ok);
+  assert.equal(parts.quantity,2);
+  assert.equal(info().parts,2);
+  assert.ok(run(reserve,G.upgrade,'hull').ok);
+  assert.equal(info().ownedParts,0);
+  assert.deepEqual(state.items,otherItems);
+  const after=structuredClone(state);
+  assert.equal(run(reserve,G.upgrade,'hull').ok,false);
+  assert.deepEqual(state,after);
+  checkSave(state);
+});
+
 test('a sale, dismantling or loot buffer discard clears the gun shortcut on its original ship',()=>{
   for(const action of ['buffer','sell','dismantle']){
     const {state,wing,record,run}=setup();

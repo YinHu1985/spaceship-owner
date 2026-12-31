@@ -76,6 +76,12 @@
   .game-shell.page-trade .merchant-panel .panel-heading > div { min-width:0;padding-left:4px; }
   .game-shell.page-trade .merchant-panel .trade-next { margin-left:auto; }
   .game-shell.page-trade .player-panel .slot-grid-scroll { padding-block:1px; }
+  /* The drawer follows the bottom of the visible cargo area, then leaves
+     with it as the player scrolls down to inspect installed gear. */
+  .page-trade .trade-cargo-deck .special-storage {
+    position:sticky;bottom:0;z-index:6;box-shadow:0 -5px 14px #03070c8c;
+    max-height:max(80px,100dvh - 182px);overflow:auto;
+  }
   .game-shell.page-trade .trade-loadout .ship-picker { margin-block:3px; }
   .game-shell.page-trade .trade-layout .exchange-grid-wrap {
     min-height:0;
@@ -100,7 +106,7 @@
 
   /* Only the item list scrolls. Keep the quote and action at the bottom. */
   .game-shell.page-trade .panel-heading .offer-label { flex:1;gap:3px;justify-content:space-evenly; }
-  .game-shell.page-trade .offer-label span { white-space:nowrap; }
+  .game-shell.page-trade .offer-label span { white-space:normal; }
   .game-shell.page-trade .trade-layout .offer-drop {
     flex:1;
     height:auto;
@@ -146,7 +152,7 @@
   }
   .game-shell.page-trade .trade-summary > div { margin:0;line-height:15px; }
   .game-shell.page-trade .trade-summary .trade-total {
-    flex-wrap:nowrap;
+    flex-wrap:wrap;
     min-height:23px;
     gap:2px;
     margin:0;
@@ -186,5 +192,18 @@
     .game-shell.page-trade .trade-summary { gap:2px;padding-block:3px; }
     .game-shell.page-trade .trade-summary .trade-feedback { max-height:30px; }
     .game-shell.page-trade .trade-summary .trade-total { min-height:18px;padding:0; }
+  }
+  .page-trade .sale-stack { gap:2px;padding:3px 4px;border-left-width:2px;line-height:1.25; }
+  .page-trade .sale-stack+.sale-stack { margin-top:4px; }
+  .page-trade .sale-head { gap:4px; }
+  .page-trade .sale-head small>span:first-child { display:none; }
+  .page-trade .sale-price-short { display:inline;white-space:nowrap; }
+  .page-trade .sale-head .offer-art { width:22px;height:26px; }
+  .page-trade .sale-remove { width:28px;height:32px;margin:0 0 0 auto; }
+  .page-trade .sale-units { margin:0;padding-top:2px; }
+  .page-trade .sale-stepper { grid-template-columns:minmax(26px,.72fr) minmax(36px,1fr) minmax(26px,.72fr) minmax(34px,.95fr);gap:2px; }
+  .page-trade .sale-stepper>*,.page-trade .sale-stack input[type=range] { height:32px; }
+  @media(max-height:420px) {
+    .game-shell.page-trade .offer-panel:has(.sale-stack) .trade-summary > div:not(.trade-total,.trade-feedback) { display:none; }
   }
 }

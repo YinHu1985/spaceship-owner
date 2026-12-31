@@ -1,7 +1,7 @@
 import { FLEET_CARGO } from './ship-config.js';
 import { resolveItem } from './equipment.js';
 import { cargoShape as getShape } from './cargo.js';
-import { affixText, itemDisplayName as itemName, itemRarity as rarity, itemRarityStyle, itemStorageLabel } from './item-presentation.js';
+import { affixText, itemDisplayName as itemName, itemRarity as rarity, itemRarityStyle, itemStorageLabel, shortQuantity } from './item-presentation.js';
 import { icon, moduleArt } from './art.js';
 import { renderSlotGrid, renderSlotItem } from './slot-grid.js';
 import { renderAffixSummary } from './ui/views/equipment-stats.js';
@@ -29,9 +29,9 @@ export function renderCargoGrid({
   const modules=visible.map(({item,def})=>{
     const disabled=selectable!==null&&!selectable.has(item.id);
     const pressed=picked ? !disabled&&picked.has(item.id) : selectedId===item.id;
-    const unsellable=trade&&side==='sell'&&def.untradeable;
+    const unsellable=trade&&side==='sell'&&(def.untradeable||def.hullPart);
     const affixes=affixText(def),name=itemName(item.shipment?item:def),grade=rarity(def).label;
-    const shape=getShape(item.type,item.rotation),storage=def.hullPart?'直接计入舰队，不占货仓':shape.length+' 格';
+    const shape=getShape(item.type,item.rotation),storage=trade&&side==='buy'&&(def.hullPart||def.material)?'存入专用收纳，不占货仓':shape.length+' 格';
     const shapeBounds=bounds(shape),solidSelection=selection&&shape.length===shapeBounds.width*shapeBounds.height;
     const amount=trade?priceFor(prices,item):null,price=Number.isFinite(amount)?Math.round(amount).toLocaleString('zh-CN'):null;
     const [px,py]=lowerRight(shape);
@@ -39,17 +39,19 @@ export function renderCargoGrid({
     const cornerStyle=`grid-column:${cornerX+1};grid-row:${cornerY+1}`;
     const seal=item.shipment?`<small class="shipment-seal" style="${cornerStyle}" aria-hidden="true">${icon('cargo',12)}</small>`:'';
     const check=picked&&pressed?`<span class="cargo-batch-check" style="${cornerStyle}" aria-hidden="true">${icon('check',12)}</span>`:'';
-    const quantity=item.quantity>1?`<small class="cargo-quantity" aria-hidden="true">×${esc(item.quantity)}</small>`:'';
+    const quantity=item.quantity>1?`<small class="cargo-quantity${item.quantity>=1000?' compact-count':''}" aria-hidden="true">${item.quantity<1000?'×':''}${esc(shortQuantity(item.quantity))}</small>`:'';
+    const tilePrice=def.storageGroup&&price!==null&&amount>=10000?shortQuantity(amount):price;
+    const priceLabel=unsellable?(def.hullPart?'禁售':'禁止出售'):tilePrice;
     const action=selection ? {'data-action':selectAction,'data-module-id':item.id,'aria-pressed':pressed}
       : trade ? {'data-trade-id':item.id,'data-side':side==='buy'?'buy':'sell'}
       : {'data-item':item.id,'data-inventory':'cargo'};
     return renderSlotItem({item:def,rotation:item.rotation,x:item.cargoX,y:item.cargoY,shape,className:`cargo-grid-item ${trade?'exchange-item':'grid-item'} ${unsellable?'untradeable':''} ${solidSelection?'cargo-selection-solid':''} rarity-surface`,tag:trade||selection?'button':'div',selected:pressed,
       attributes:{...action,'data-grid-id':id,...(disabled?{disabled:'',tabindex:-1}:{}),...(unsellable||disabled?{'aria-disabled':'true'}:{})},
-      label:`${name}，${grade}，${unsellable?'不可出售':trade?(side==='buy'?'购入':'出售'):'货仓'}${price!==null?'，'+price+' 信用点':''}，${storage}${affixes?'，词条加成，'+affixes:''}`,
-      before:seal+quantity+check,after:unsellable?`<small class="cargo-price unsellable" style="grid-column:${px+1};grid-row:${py+1}">禁止出售</small>`:price!==null?`<small class="cargo-price" style="grid-column:${px+1};grid-row:${py+1}">${price}</small>`:''});
+      label:`${name}，${grade}，${unsellable?'不可出售':trade?(side==='buy'?'购入':def.material?'出售单价':'出售'):'货仓'}${price!==null&&!unsellable?'，'+price+' 信用点':''}，${storage}${affixes?'，词条加成，'+affixes:''}`,
+      before:seal+quantity+check,after:priceLabel!==null?`<small class="cargo-price${unsellable?' unsellable':tilePrice!==price?' compact-count':''}" style="grid-column:${px+1};grid-row:${py+1}">${priceLabel}</small>`:''});
   }).join('');
   const selected=rotate&&!trade&&!selection?visible.find(row=>row.item.id===selectedId)?.item:null;
-  const corner=selected&&!resolveItem(selected).material?upperRight(getShape(selected.type,selected.rotation)):null;
+  const corner=selected&&!resolveItem(selected).storageGroup?upperRight(getShape(selected.type,selected.rotation)):null;
   const control=corner?`<button type="button" class="component-rotate cargo-rotate" data-action="rotate" data-module-id="${esc(selected.id)}" data-grid-id="${esc(id)}" style="grid-column:${selected.cargoX+corner[0]+1};grid-row:${selected.cargoY+corner[1]+1}" aria-label="旋转${esc(itemName(selected))}" data-hint="旋转 90°">${icon('rotate',17)}</button>`:'';
   return renderSlotGrid({id,columns,rows,label,className:`cargo-grid${trade?' cargo-trade-grid':selectable?' cargo-batch-grid':''}`,kind:trade?'trade':selection?'selection':'cargo',cellClass:'cargo-cell',cellTag:trade||selection?'span':'button',cellLabel:label,attributes:trade?{'data-side':side==='buy'?'buy':'sell'}:{},items:modules,overlays:control});
 }

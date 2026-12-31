@@ -1,5 +1,6 @@
 import * as G from '../../domain.js';
 import { readShop } from '../../commerce.js';
+import { getStoredMaterials } from '../../special-storage.js';
 import { previewLoadout } from '../../loadout-preview.js';
 import { isLoadoutLocked } from '../../encounter-state.js';
 import { icon, moduleArt } from '../../art.js';
@@ -34,6 +35,9 @@ export function createInventoryController({
   const escapeSelector = value => window.CSS.escape(value);
   const inventoryItem = id => getState().items.find(item => item.id === id) || (getState().pendingLoot || []).find(item => item.id === id);
   const selectedItem = () => inventoryItem(getUI().lootSelected || getUI().selected);
+  const tradeItem = (state,id,side) => side==='buy'
+    ? readShop(state,getUI().npcId).find(item=>item.id===id)
+    : inventoryItem(id)||getStoredMaterials(state).find(item=>item.id===id);
   const isLootItem = item => (getState().pendingLoot || []).some(candidate => candidate.id === item?.id);
   const inventoryOpen = () => getUI().modal === 'loot-modal' || (getUI().screen === 'game' && !getUI().modal && getUI().page === 'hangar');
 
@@ -119,6 +123,7 @@ export function createInventoryController({
   }
   function selectModule(item,grab,{allowReplace=true}={}){
    const ui=getUI();
+   ui.storageSelection=null;
    const rotation=item.rotation||0;
    // Auto-selection after unloading is for inspection. Only an explicit cargo
    // pick or a click swap should let the next click displace an installed item.
@@ -209,8 +214,7 @@ export function createInventoryController({
     item=JSON.parse(gearPreview);
    }else{
     if(ui.modal&&ui.modal!=='loot-modal')return;
-    item=ui.page==='trade'&&target.dataset.side==='buy'
-      ?readShop(state,ui.npcId).find(i=>i.id===id):inventoryItem(id);
+    item=ui.page==='trade'?tradeItem(state,id,target.dataset.side):inventoryItem(id);
     if(!item||ui.selected===id||ui.lootSelected===id)return;
    }
    const comparison=ui.page==='trade'&&target.dataset.side==='buy'
@@ -239,6 +243,11 @@ export function createInventoryController({
   }
 
   function insideRect(x,y,r){return r&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;}
+  function storageAt(d,x,y){
+   if(!G.isSpecialType(d.item.type))return null;
+   const pane=$(getUI().modal==='loot-modal'?'.loot-modal .special-storage':'.cargo-deck .special-storage');
+   return pane&&insideRect(x,y,pane.getBoundingClientRect())?pane:null;
+  }
   function bufferAt(d,x,y){
    if(getUI().modal!=='loot-modal'||d.pending||d.item.shipment)return null;
    const pane=$('[data-loot-buffer]');
@@ -285,9 +294,10 @@ export function createInventoryController({
     ghost.style.width=`${w*m.cellWidth+(w-1)*m.columnGap}px`;ghost.style.height=`${h*m.cellHeight+(h-1)*m.rowGap}px`;ghost.style.setProperty('--slot-gap',`${m.columnGap}px`);
     ghost.style.left=`${x}px`;ghost.style.top=`${y}px`;
     ghost.classList.remove('placement-valid','placement-invalid');
-    const destination=gridAtPoint(d.clientX,d.clientY);
+    const storage=storageAt(d,d.clientX,d.clientY);
+    const destination=!storage&&gridAtPoint(d.clientX,d.clientY);
     if(destination){const p=dragPlacement(m,d.clientX,d.clientY,d.grab),good=paintPlacement(d.item,p.x,p.y,d.rotation,destination);ghost.classList.add(good?'placement-valid':'placement-invalid');}
-    else bufferAt(d,d.clientX,d.clientY)?.classList.add('drag-over');
+    else (storage||bufferAt(d,d.clientX,d.clientY))?.classList.add('drag-over');
     const rotate=ghost.querySelector('.drag-rotate');
     if(rotate){rotate.style.right='auto';rotate.style.top=`${Math.max(8-y,Math.min(ghost.offsetHeight+8,window.innerHeight-52-y))}px`;rotate.style.left=`${Math.max(8-x,Math.min(ghost.offsetWidth-44,window.innerWidth-52-x))}px`;}
    }else{
@@ -375,7 +385,7 @@ export function createInventoryController({
      if(action?.dataset.action==='rotate-drag'&&pointerDrag?.started&&e.pointerId!==pointerDrag.pointerId){e.preventDefault();rotationPressPointer=e.pointerId;rotateActiveDrag();return;}
      if(e.button!==0||isCombatActive()||(ui.modal&&ui.modal!=='loot-modal')||pointerDrag)return;
      if(ui.page==='trade'&&!ui.modal&&e.pointerType==='touch'){
-      const target=e.target.closest('.exchange-item,.offer-item,.trade-installed-item');
+      const target=e.target.closest('.exchange-item,.offer-item,.trade-installed-item,.trade-figure');
       if(target)startTradeHold(target,e);
      }
      const rotate=action?.dataset.action==='rotate'&&action.dataset.moduleId,lootAction=action?.dataset.action==='loot-select';
@@ -388,7 +398,7 @@ export function createInventoryController({
       const touchAction=window.getComputedStyle?.(target)?.touchAction;
       if(touchAction?.includes('pan-x') && touchAction.includes('pan-y'))return;
      }
-     const id=target.dataset.item||target.dataset.lootItem||target.dataset.tradeId,side=target.dataset.side,item=inventoryItem(id)||(side==='buy'?readShop(state,ui.npcId).find(i=>i.id===id):null);
+     const id=target.dataset.item||target.dataset.lootItem||target.dataset.tradeId,side=target.dataset.side,item=side?tradeItem(state,id,side):inventoryItem(id);
      if(!item||target.getAttribute('aria-disabled')==='true')return;
      const pending=isLootItem(item),inventory=inventoryOpen(),rotation=pending&&ui.lootSelected===id?ui.rotation:item.rotation||0;
      const grab=inventory?itemGrab(item,target,e.clientX,e.clientY,rotation):null;if(inventory&&!grab)return;
@@ -424,7 +434,10 @@ export function createInventoryController({
      e.preventDefault();ignoreClickUntil=now()+300;suppressedPointer=e.pointerId;clearDragVisuals();
      if(d.inventory){
       restoreDragSelection(d);const grid=gridAtPoint(e.clientX,e.clientY);
-      if(grid){
+      if(storageAt(d,e.clientX,e.clientY)){
+       const result=d.pending?G.collectLoot(getCampaign(),d.id,{destination:'special'}):G.depositSpecial(getCampaign(),d.id);
+       if(act(result,{quiet:true}))Object.assign(ui,{selected:null,lootSelected:null,grab:null,hangarInspect:null,storageSelection:null});
+      }else if(grid){
        const p=dragPlacement(readGridMetrics(grid),e.clientX,e.clientY,d.grab);
        const result=placeSelection(d.item,grid,p.x,p.y,d.rotation,true);
        if(act(result,{quiet:true})){
@@ -434,7 +447,12 @@ export function createInventoryController({
       }else if(bufferAt(d,e.clientX,e.clientY))moveToBuffer(d.id);
       refreshInventory();
      }else{
-      const drop=$('#offer-drop');if(drop&&insideRect(e.clientX,e.clientY,drop.getBoundingClientRect())&&d.side&&!ui[d.side].includes(d.id))ui[d.side].push(d.id);
+      const drop=$('#offer-drop');
+      if(drop&&insideRect(e.clientX,e.clientY,drop.getBoundingClientRect())&&d.side&&!ui[d.side].includes(d.id)){
+        ui[d.side].push(d.id);
+        ui.storageSelection=null;
+        if(d.side==='sell'){delete ui.sellQuantities?.[d.id];drop.scrollTop=0;}
+      }
       render();
      }
     }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buyShip, createGame, getShipOffer, getUpgradeInfo, HULL_TYPES,
+  buyShip, createGame, getShipOffer, getUpgradeInfo, HULL_TYPES, withdrawSpecial,
   placeCargoItem, getCargoItems, pilotShip, toggleEscort, upgrade, computeStats,
 } from '../src/domain.js';
 import { HULL_BAYS,hullRows,canExpandCell } from '../src/ship-config.js';
@@ -134,6 +134,17 @@ test('buying and upgrading display the selected type’s parts separately and re
   state.map.currentId=state.map.nodes.find(n=>n.type!=='station').id;
   assert.match(control(selected(),'fleet-buy'),/disabled/);
   assert.match(selected(),/停靠空间站/);
+});
+
+test('fleet, purchase and upgrade panels all count parts moved to regular cargo',()=>{
+  const state=funded('carrier');
+  assert.ok(withdrawSpecial(state,'hull_part_carrier',19).ok);
+  assert.equal(state.fleet.parts.carrier,1);
+  assert.match(page(state),/舰载机母舰零件 <b>20<\/b>/);
+  const shop=page(state,{fleetOffer:'carrier'});
+  assert.match(shop,/舰载机母舰零件<\/small><b>20 \/ 3<\/b>/);
+  assert.doesNotMatch(control(shop,'fleet-buy'),/disabled/);
+  assert.match(renderUpgrade({state,key:'scanner'}),/舰载机母舰零件<\/small>[^]*20 \/ 1/);
 });
 
 test('duplicate models retain their own formation seats, equipment and repair controls',()=>{

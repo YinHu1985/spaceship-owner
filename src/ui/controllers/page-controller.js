@@ -1,14 +1,16 @@
 import { getCargoItems } from '../../cargo.js';
+import { getStoredMaterials } from '../../special-storage.js';
 import { itemQuantity } from '../../material-stacks.js';
 import { readShop } from '../../commerce.js';
 import { canVisit, isDocked, setDocked } from '../../location-access.js';
-import { returnToShipPosition } from '../model.js';
+import { emptyOffer, returnToShipPosition } from '../model.js';
 import { isPage } from '../views/pages.js';
 import { isShipPage, windowName } from '../tool-windows.js';
 import { isReadonlyChart } from '../chart-mode.js';
 import { inShipyard } from '../ship-context.js';
 
 const shipTool = page => isShipPage(page) || page==='fleet' || page==='refit';
+const tradeInventory = state => getCargoItems(state).concat(getStoredMaterials(state));
 
 /** Full-screen tools remember the scene beneath them. A shortcut within
  * a tool replaces it, while the top-bar catalog can cover any scene. */
@@ -23,7 +25,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     if(inShipyard(ui))origin.shipId=ui.shipId;
     if(page==='trade'){
       const staged=new Set(getUI().sell);
-      origin.sellUnits=new Map(getCargoItems(getState()).filter(item=>staged.has(item.id)).map(item=>[item.id,itemQuantity(item)]));
+      origin.sellUnits=new Map(tradeInventory(getState()).filter(item=>staged.has(item.id)).map(item=>[item.id,itemQuantity(item)]));
     }
     return origin;
   }
@@ -36,8 +38,9 @@ export function createPageController({getState,getUI,window,act,map,battle,event
     if(inShipyard(ui))ui.shipId=origin.shipId;
     if(ui.page==='trade'){
       // A merge can keep the selected ID but change how many units would be sold.
-      const cargo=getCargoItems(getState()), stock=readShop(getState(),ui.npcId);
+      const cargo=tradeInventory(getState()), stock=readShop(getState(),ui.npcId);
       ui.sell=ui.sell.filter(id=>cargo.some(item=>item.id===id&&itemQuantity(item)===origin.sellUnits?.get(id)));
+      for(const id of Object.keys(ui.sellQuantities||{}))if(!ui.sell.includes(id))delete ui.sellQuantities[id];
       ui.buy=ui.buy.filter(id=>stock.some(item=>item.id===id));
     }
     render(origin);
@@ -134,7 +137,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
       (ui.page!=='commercial'||ui.facility!==facility);
     const docking=page==='commercial'&&facility!=='gate'&&!isDocked(state);
     if(docking&&!act(setDocked(state,true),{quiet:true}))return;
-    Object.assign(ui,{page,serviceOrigin:null,shipId:null,facility,npcId:null,tradeInspection:null,buy:[],sell:[],
+    Object.assign(ui,{page,serviceOrigin:null,shipId:null,facility,npcId:null,tradeInspection:null,...emptyOffer(),
       contractPort:null,fleetOffer:null,selected:null,grab:null,hangarInspect:null});
     if(page==='map'&&destinationId)Object.assign(ui,{mapView:'local',node:destinationId,mapMenu:'expanded'});
     render();
@@ -150,7 +153,7 @@ export function createPageController({getState,getUI,window,act,map,battle,event
         const ui=getUI();
         if(ui.page!=='trade'||ui.modal)return;
         const origin=ui.tradeInspection.origin;
-        Object.assign(ui,{npcId:null,tradeInspection:null,buy:[],sell:[]});
+        Object.assign(ui,{npcId:null,tradeInspection:null,...emptyOffer()});
         restorePage(origin);
       },
       nav(button,event){

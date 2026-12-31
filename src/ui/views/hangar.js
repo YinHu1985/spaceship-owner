@@ -14,6 +14,7 @@ import { esc, fmt, precise, currentNode, installed, button, contextHelp, rarityS
 import { itemDisplayName as itemName, refitHistory, itemStorageLabel, itemRarity, itemCategoryLabel, ITEM_STAT_LABELS as statNames, statValue, weaponVolleyText, weaponPatternText } from '../../item-presentation.js';
 import { renderEquipmentStats } from './equipment-stats.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
+import { renderSpecialStorage } from './special-storage.js';
 import { renderInstalledGrid } from './installed-grid.js';
 import { renderWeaponBindings } from '../../weapon-controls.js';
 import { isWeaponDefinition } from '../../weapon-profiles.js';
@@ -36,8 +37,9 @@ function deckToolbar(state, stats, selected) {
  const links = stats.synergies;
  const summary = links.length ? new Set(links.flatMap(link => link.ids)).size+' 件模块已连通' : '无生效连接';
  let controls = '';
- if (selected) {
-   const definition = resolveItem(selected), id = `data-module-id="${esc(selected.id)}"`;
+ const definition = selected && resolveItem(selected);
+ if (selected && !definition.storageGroup) {
+   const id = `data-module-id="${esc(selected.id)}"`;
    const transfer = installed(selected) ? button('store','收入货仓','cargo','subtle',id) :
      !state.encounter && !definition.cargoOnly ? button('refit-open','前往改造','upgrade','subtle',id) : '';
    controls = `<div class="deck-actions" role="group" aria-label="${esc(itemName(selected))}">
@@ -71,7 +73,7 @@ export function renderHangar({state,campaign=state,ui,stats:st}){
    </section>
    <section class="bay-deck cargo-deck">
      ${deckHeading('货仓','cargo',cargoUsed,cargoSize.width*cargoSize.height,cancelSwap+expansionButton(state,'cargo'))}
-     <div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...cargoSize,selectedId:ui.selected})}</div>
+     <div class="cargo-grid-wrap" id="cargo-drop">${renderCargoGrid({items:cargo,...cargoSize,selectedId:ui.selected})}${renderSpecialStorage(state,ui)}</div>
      <div class="cargo-deck-controls">
        <label class="hangar-pan" hidden><input type="checkbox" aria-label="平移两仓格盘"><span>平移</span></label>
        ${button('cargo-arrange','整理货仓','cargo','subtle')}${ui.contractPort===state.map.currentId&&!preparing?button('contracts','返回委托','trade','primary'):''}${contextHelp('cargo','货仓说明')}
@@ -181,7 +183,8 @@ export function renderItemDetail({state,ui,item,stats=computeStats(state)}){
  ${d.cargoOnly?'':renderEquipmentStats(d,{state:installed(item)?state:null})}
  ${d.cargoOnly?'':renderModuleModeControls(item)}${renderWeaponBindings(state,item)}
  ${d.cargoOnly?'':'<p class="gear-design">基础特性 · '+esc(d.description)+'</p>'}
- ${item.shipment?renderShipment(state):d.cargoOnly?`<div class="cargo-only-note">${d.category==='material'?'改造材料 · 单格存储 · 同类堆叠':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price*(d.quantity??1))}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}<small class="detail-serial">序列号 ${esc(item.id)}${esc(refitHistory(d))}</small><div class="detail-meta"><span>${d.cargoOnly?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
+ ${item.shipment?renderShipment(state):d.hullPart?'<div class="cargo-only-note">舰船零件 · 可专用收纳 · 不可出售</div>':d.cargoOnly?`<div class="cargo-only-note">${d.storageGroup?esc(d.storageGroup)+' · 可专用收纳 · 同类堆叠':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price*(d.quantity??1))}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}
+ <small class="detail-serial">序列号 ${esc(item.id)}${esc(refitHistory(d))}</small><div class="detail-meta"><span>${d.cargoOnly&&!d.storageGroup?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
 
 export function renderModuleModeControls(item){
  const d=resolveItem(item),modes=isWeaponDefinition(d)?['off','auto','manual']:['off','on'];

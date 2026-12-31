@@ -29,7 +29,7 @@ const coreModules = new Set([
   'domain.js', 'catalog.js', 'weapon-models.js', 'system-models.js', 'equipment-migration.js', 'affixes.js', 'neighbor-affixes.js', 'combat-ballistics.js', 'combat-pulses.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'test-grants.js', 'ship-config.js', 'starter-layout.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
-  'random.js', 'state-events.js', 'inventory.js', 'material-stacks.js', 'equipment-swap.js', 'shipyard.js', 'refit.js',
+  'random.js', 'state-events.js', 'inventory.js', 'material-stacks.js', 'special-storage.js', 'equipment-swap.js', 'shipyard.js', 'refit.js',
   'npcs.js', 'commerce.js', 'campaign.js', 'world.js', 'celestial-data.js', 'location-profiles.js', 'campaign-pressure.js', 'campaign-operations.js', 'loot-rules.js',
   'events.js', 'event-catalog.js', 'visit-events.js', 'location-access.js',
   'voyage.js', 'investigation.js', 'save-state.js', 'combat-simulation.js', 'combat-damage.js', 'encounter-plan.js', 'encounter-state.js',

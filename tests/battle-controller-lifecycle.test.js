@@ -749,7 +749,8 @@ test('actual formation victory records the names, recovered parts and both escor
     assert.ok(ui.lastBattleReport.weapons.some(w=>w.name.startsWith(ship.name+'号 · ')));
   }
   for(const [key,count] of Object.entries(runtime.snapshot().hullParts)){
-    assert.equal(state.fleet.parts[key],parts[key]+count);
+    assert.equal(state.fleet.parts[key],parts[key]);
+    assert.equal(state.pendingLoot.find(item=>item.type==='hull_part_'+key)?.quantity,count);
   }
   assert.ok(validateState(structuredClone(state)));
 });

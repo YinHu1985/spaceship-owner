@@ -56,13 +56,19 @@ export function runShipCommand(state,shipId,command,...args) {
     if(!state.fleet.wingIds.includes(shipId))return bad('战前只能整备旗舰和出战僚舰。');
   }
   // Sorting can consolidate material stacks and remove their old IDs.
-  if(command===autoArrangeCargo)return autoArrangeCargo(state);
+  if(command===autoArrangeCargo)return autoArrangeCargo(state,...args);
   const view=loadoutView(state,record);
   const result=command(view,...args);
   if(!result.ok)return result;
   if(record!==state){
     if(transfers.has(command))commitTransfer(state,record,view,args[0]);
     if(result.replacedId)commitTransfer(state,record,view,result.replacedId);
+    // A reserve's projection shares stack objects but has its own items array.
+    // Propagate removal of cargo stacks exhausted by a hull upgrade.
+    if(command===upgrade){
+      const retained=new Set(view.items);
+      state.items=state.items.filter(item=>item.x!==null||retained.has(item));
+    }
     record.hull=view.hull;
     record.weaponBindings=view.weaponBindings;
     state.credits=view.credits;
