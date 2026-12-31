@@ -49,8 +49,8 @@ export function renderMainMenu(state = null, { battlePaused = false, invalidSave
     ['context-help', '游戏说明', 'help'],
   ];
   actions.splice(state?0:2,0,resume);
-  const menuButtons = actions.map(([action, label, glyph],index) => {
-    const primary = index===0;
+  const menuButtons = actions.map(([action, label, glyph]) => {
+    const primary = action==='continue-game' && !!state;
     const attrs = action === 'context-help' ? ' data-topic="campaign"' : '';
     const disabled = action === 'continue-game' && !state ? ' disabled' : '';
     return `<button class="${primary ? 'title-primary' : ''}" data-action="${action}"${attrs}${disabled}>${icon(glyph,20)}<span>${label}</span></button>`;

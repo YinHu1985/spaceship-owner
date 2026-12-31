@@ -1,10 +1,12 @@
 /* One global reading surface. The toolbar and section buttons stay put
    while long records and mission histories scroll inside the dialog. */
+.modal-backdrop:has(> .journal-modal) { grid-template-rows:minmax(0,1fr); }
 .modal.contract-modal.journal-modal {
   display:flex;
   flex-direction:column;
   width:min(840px,100%);
-  max-height:min(88dvh,820px);
+  height:min(88dvh,820px);
+  max-height:100%;
   padding:22px 24px;
   text-align:left;
   overflow:hidden;
@@ -46,6 +48,7 @@
 .captain-tabs b { margin-left:6px; font-family:var(--mono); }
 .captain-tabs button:hover,.journal-jobs button:hover { background-color:#3854604d; color:#e4edef; }
 .journal-body {
+  flex:1;
   min-height:0;
   overflow:auto;
   scrollbar-width:thin;
@@ -124,7 +127,7 @@
 .facility-marker.marker-board:has(>button+button) { display:grid; gap:3px; }
 .facility-marker.marker-board:has(>button+button)>button { min-height:36px; padding-block:6px; }
 @media(max-width:700px),(max-height:540px) {
-  .modal.contract-modal.journal-modal { max-height:95dvh; padding:13px; }
+  .modal.contract-modal.journal-modal { height:95dvh; padding:13px; }
   .journal-head h2 { font-size:17px; }
   .captain-tabs { margin:7px 0; gap:0; }
   .captain-tabs button { padding:7px; font-size:12px; }

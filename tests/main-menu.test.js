@@ -5,14 +5,18 @@ import { renderMainMenu,renderNewGame,renderDifficultyPreview,campaignSummary,ca
 import { renderSectorMap } from '../src/sector-map.js';
 import { renderStarMap } from '../src/star-map.js';
 
-test('the first menu action alone is highlighted, with both new game modes and load always available',()=>{
+test('both modes use ordinary buttons and only an available Continue is highlighted',()=>{
   const empty=['new-invasion','new-open','continue-game','load-game','context-help'];
   const saved=['continue-game','new-invasion','new-open','load-game','context-help'];
-  for(const [menu,expected] of [[renderMainMenu(),empty],[renderMainMenu(null,{invalidSave:true}),empty],[renderMainMenu(createGame(66,{ruleset:'open'})),saved]]){
+  for(const [menu,expected,highlighted] of [
+    [renderMainMenu(),empty,[]],
+    [renderMainMenu(null,{invalidSave:true}),empty,[]],
+    [renderMainMenu(createGame(66,{ruleset:'open'})),saved,['continue-game']],
+  ]){
     const nav=menu.match(/<nav class="title-actions"[^>]*>([^]*?)<\/nav>/)[1];
     assert.deepEqual(Array.from(nav.matchAll(/data-action="([^"]+)"/g),match=>match[1]),expected);
     const primary=Array.from(menu.matchAll(/class="title-primary" data-action="([^"]+)"/g),match=>match[1]);
-    assert.deepEqual(primary,[expected[0]]);
+    assert.deepEqual(primary,highlighted);
     assert.match(menu,/data-action="new-invasion"[^]*?<span>逃亡模式<\/span>/);
     assert.match(menu,/data-action="new-open"[^]*?<span>开放世界<\/span>/);
     assert.match(menu,/data-action="load-game">[^]*?<span>读取存档<\/span>/);
