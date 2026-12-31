@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ENEMY_MODELS,ENEMY_RANKS,getEnemyModel,getEnemyRank} from '../src/enemy-types.js';
+import {ENEMY_MODELS,WILD_MODELS,ENEMY_RANKS,getEnemyModel,getEnemyRank} from '../src/enemy-types.js';
 import {renderEnemyGuide} from '../src/enemy-guide.js';
 
 test('six patrol and six command hulls retain roles alongside supply, ground defense and major bosses',()=>{
@@ -21,7 +21,7 @@ test('six patrol and six command hulls retain roles alongside supply, ground def
 
 test('embedded encyclopedia separates ground defense and includes collapsible tactical information',()=>{
   const guide=renderEnemyGuide(2,{embedded:true});
-  assert.equal((guide.match(/<article /g)||[]).length,23);
+  assert.equal((guide.match(/<article /g)||[]).length,23+Object.keys(WILD_MODELS).length);
   assert.match(guide,/data-enemy-model="courier"/);assert.match(guide,/data-enemy-model="siege"/);assert.match(guide,/data-enemy-model="warden"/);assert.match(guide,/最终 Boss/);
   assert.match(guide,/<summary>掉落规则<\/summary>/);assert.match(guide,/战斗胜利/);
   assert.match(guide,/<summary>攻击阶段<\/summary>/);assert.match(guide,/锁定航道/);assert.match(guide,/冷却/);

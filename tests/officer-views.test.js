@@ -123,7 +123,7 @@ test('campaign advances and the final encounter and settlement use the current f
   const state = createGame(27, {mode:'single',sectorCount:1,sectorSize:50}, {hullType:'carrier'});
   const {graceSteps, intervalSteps, restSteps, maxWaves} = getCampaignPressureInfo(state);
   for (const [wave, cue] of [[1,'warning'],[Math.ceil(maxWaves / 2),'advance'],[maxWaves,'core']]) {
-    state.npcs.steps = graceSteps + (wave - 1) * intervalSteps + Math.floor((wave-1)/3)*restSteps;
+    state.day=1+graceSteps + (wave - 1) * intervalSteps + Math.floor((wave-1)/3)*restSteps;
     const notice = campaignTravelNotice(state);
     assert.ok(notice);
     const html = renderCampaignNotice(notice, state);

@@ -27,6 +27,7 @@ import { renderShipWindow } from './ship-overview.js';
 import { renderCargoGrid } from '../../cargo-ui.js';
 import { isDocked } from '../../location-access.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
+import { isServiceOpen } from '../../factions.js';
 
 export { renderCommercialPage, renderSpecialtyPanel } from './port.js';
 
@@ -123,20 +124,20 @@ export function renderTradePage({state,ui,stats}){
  <section class="panel trader-panel merchant-panel">${panelHead(npc.name,npc.stockLabel,renderMerchantActions(state,ui,npc))}<div class="exchange-grid-wrap">${renderCargoGrid({id:'shop-trade-grid',items:shop,label:'对方交易货仓',...shopCargoSize,interaction:'trade',side:'buy',selectedTradeIds:ui.buy})}</div>${renderTradeFooter({side:'npc',credits:npc.credits,note:`${shopCargoSize.width} × ${shopCargoSize.height} · ${npc.kind==='standard'?'满仓仍可回收':'满仓停止收购'}`,refreshInSteps:npc.refreshInSteps})}</section></div>`;
 }
 
-function renderUpgradeCard(state, station, key,glyph,title,effect) {
+function renderUpgradeCard(state, blocked, key,glyph,title,effect) {
  const info = getUpgradeInfo(state,key);
  const shortCredits = state.credits < info.credits;
  const shortParts = info.ownedParts < info.parts;
  const affordable = !shortCredits && !shortParts;
- const enabled = station && !info.maxed && affordable;
- const label = info.maxed ? '已达上限' : !station ? '需港口服务' : affordable ? '升级' : '资源不足';
+ const enabled = !blocked && !info.maxed && affordable;
+ const label = info.maxed ? '已达上限' : blocked || (affordable ? '升级' : '资源不足');
  const cost = info.maxed ? '' : `<div class="upgrade-cost" data-cost="${key}">
    <span class="${shortCredits?'cost-short':''}">${icon('credits',16)} ${fmt(info.credits)} <small>信用点</small></span>
    <span class="upgrade-parts ${shortParts?'cost-short':''}">${icon('upgrade',16)} <small>${HULL_TYPES[state.ship.hullType].name}回收零件</small> ${fmt(info.ownedParts)} / ${fmt(info.parts)}</span>
  </div>`;
  return `<section class="panel upgrade-card">
    <div class="upgrade-icon">${icon(glyph,28)}</div><span class="tag">${info.level} / ${info.max} 级</span>
-   <h2>${title}</h2><p class="upgrade-effect">${effect}</p>
+   <h2>${title}</h2><p class="upgrade-effect">${esc(effect??info.description)}</p>
    <div class="upgrade-levels" aria-hidden="true">${Array.from({length:info.max},(_,i)=>`<i class="${i<info.level?'filled':''}"></i>`).join('')}</div>
    ${cost}${button('upgrade',label,'plus','subtle wide',`data-key="${key}" ${enabled?'':'disabled'}`)}
  </section>`;
@@ -148,15 +149,18 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  const main=shipBaySize(state.ship),cargo=getCargoSize(state);
  const localPort = node.type === 'station';
  const station = isDocked(state);
- const status = station ? '维修服务就绪' : localPort && !isLocationServiceAvailable(state) ? '港口服务封锁' : '需进入星港';
+ const repairOpen = station && isServiceOpen(node,'repair');
+ const yardBlocked = !station ? '需港口服务' : isServiceOpen(node,'yard') ? '' : '船坞暂停服务';
+ const status = repairOpen ? '维修服务就绪' : station ? '维修服务暂停' :
+   localPort && !isLocationServiceAvailable(state) ? '港口服务封锁' : '需进入星港';
  const missing = Math.max(0,st.maxHull-state.hull);
  const cost = Math.ceil(missing*1.3);
- const canRepair = station && missing > 0 && state.credits >= cost;
- const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : state.credits < cost ? '信用点不足' : '维修船体';
+ const canRepair = repairOpen && missing > 0 && state.credits >= cost;
+ const repairLabel = !missing ? '船体完好' : !station ? '需港口服务' : !repairOpen ? '暂停维修' : state.credits < cost ? '信用点不足' : '维修船体';
  const hull=`<section class="hull-services">
  <div class="panel hull-maintenance">
    <div class="maintenance-info">
-     <h2>${icon('upgrade',20)}舰体维修</h2><span class="tag ${station?'teal':''}">${status}</span>
+     <h2>${icon('upgrade',20)}舰体维修</h2><span class="tag ${repairOpen?'teal':''}">${status}</span>
      <div class="dock-ship-stats">
        <span>仓型 <b>${esc(HULL_BAYS[hullType].name)}</b></span>
        <span>主格仓 <b>${main.usable} 格</b></span>
@@ -171,9 +175,9 @@ export function renderUpgradePage({state,campaign=state,ui,stats:st}){
  </div>
  ${renderTrainingCard(state)}
  <div class="upgrade-cards">
-   ${renderUpgradeCard(state,station,'hull','shield','结构加固','船体上限 +35')}
+   ${renderUpgradeCard(state,yardBlocked,'hull','shield','结构加固','船体上限 +35')}
    ${renderCapacityCard(state)}
-   ${renderUpgradeCard(state,station,'scanner','scan','导航阵列','逃离概率 +4%')}
+   ${renderUpgradeCard(state,yardBlocked,'scanner','scan','导航阵列')}
  </div></section>`;
  return renderShipWindow({state,campaign,ui,stats:st},hull);
 }

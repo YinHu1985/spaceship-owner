@@ -1,4 +1,4 @@
-import { ENEMY_MODELS } from './enemy-types.js';
+import { ENEMY_MODELS, WILD_MODELS } from './enemy-types.js';
 import { rng } from './random.js';
 
 /** Encounter roles are independent of regional numerical difficulty. */
@@ -18,6 +18,15 @@ export function getEncounterPlan(encounter = {}) {
   if (encounter.finalBoss === true) {
     return { battleType: 'balanced', label: '最终决战', summary: '航道防卫中枢：蓄力主炮与复合防护。',
       bosses: [{ modelId: 'warden', defenseType: ENEMY_MODELS.warden.defenseType }] };
+  }
+  if (!encounter.occupation && ['beasts','crystal'].includes(encounter.template)) {
+    const family = encounter.template, beasts = family === 'beasts';
+    const modelId = beasts ? 'leviathan' : 'geode';
+    const summary = beasts
+      ? '掠影鳐交错扑击。橙色虚线锁定后横向躲避，巨兽扑空后短暂暴露弱点。'
+      : '游离晶簇发射扇形晶刺。紫色虚线标记两路折射光束，远离交点后反击。';
+    return {battleType:'balanced',family,label:beasts?'兽群围猎':'晶核折射',summary,
+      bosses:Array.from({length:Number(encounter.bossCount)>=2?2:1},()=>({modelId,defenseType:WILD_MODELS[modelId].defenseType}))};
   }
   const battleType = validType(encounter.battleType) ? encounter.battleType : 'balanced';
   const seed = encounterSeed(encounter), featureSeed = (seed ^ 0x5bd1e995) >>> 0;

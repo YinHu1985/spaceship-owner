@@ -1,7 +1,9 @@
+import { worldSteps } from '../src/world-clock.js';
+import { advanceWorldTime } from '../src/campaign-operations.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as G from '../src/game.js';
-import {getCommercialNpcs,getNpc,getNpcDialogue,getNpcActions,getNpcInteractionPolicy,ensureNpcState,advanceNpcTravel,getNpcRecord,NPC_REFRESH_STEPS,npcStockKey} from '../src/npcs.js';
+import {getCommercialNpcs,getNpc,getNpcDialogue,getNpcActions,getNpcInteractionPolicy,ensureNpcState,getNpcRecord,NPC_REFRESH_STEPS,npcStockKey} from '../src/npcs.js';
 
 const peacefulGame=seed=>G.createGame(seed,{pressure:{preset:'off'}});
 const stationState=()=>{const s={campaign:{config:{pressure:{preset:'off'}}},seed:42,sector:1,day:1,encounter:null,shops:{},map:{currentId:'n0',nodes:[{id:'n0',name:'泊湾空间站',type:'station'},{id:'n4',name:'白塔中继站',type:'station'},{id:'n2',name:'灰烬航道',type:'combat'}]}};ensureNpcState(s);return s;};
@@ -28,7 +30,7 @@ test('commercial roster deterministically exposes two specialized merchants and 
   assert.notEqual(getCommercialNpcs(state)[0].name,'changed','returned objects cannot mutate the canonical roster');
 });
 
-test('station owners persist, visiting travellers rotate by travel steps and UI reads do not reroll',()=>{
+test('station owners persist, visiting travellers rotate by world week and UI reads do not reroll',()=>{
   const state=stationState(),first=getCommercialNpcs(state),visitorSets=new Set();
   for(let i=0;i<20;i++){
     const roster=getCommercialNpcs(state),snapshot=JSON.stringify(state);
@@ -37,10 +39,15 @@ test('station owners persist, visiting travellers rotate by travel steps and UI 
     }
     assert.deepEqual(getCommercialNpcs(state),roster);assert.equal(JSON.stringify(state),snapshot);
     visitorSets.add(roster.filter(n=>n.kind==='traveler').map(n=>n.id).join(':'));
-    state.day++;advanceNpcTravel(state);
+    advanceWorldTime(state);
   }
   assert.ok(visitorSets.size>8);
-  const before=getCommercialNpcs(state);state.day+=10;assert.deepEqual(getCommercialNpcs(state).map(n=>n.id),before.map(n=>n.id),'elapsed days alone do not move visitors');
+  const before=getCommercialNpcs(state), sequential=structuredClone(state);
+  advanceWorldTime(state,10);
+  for(let i=0;i<10;i++)advanceWorldTime(sequential);
+  assert.notDeepEqual(getCommercialNpcs(state).map(n=>n.id),before.map(n=>n.id));
+  assert.deepEqual(getCommercialNpcs(state),getCommercialNpcs(sequential));
+  assert.deepEqual(state,sequential);
 });
 
 test('every peaceful location can meet persistent NPCs, while encounters block all access',()=>{
@@ -50,7 +57,7 @@ test('every peaceful location can meet persistent NPCs, while encounters block a
   assert.equal(getCommercialNpcs(state).length,6);assert.ok(getCommercialNpcs(state).every(n=>n.locationId==='n4'));
   state.map.currentId='n0';state.encounter={danger:1};assert.deepEqual(getCommercialNpcs(state),[]);
   state.encounter=null;state.map.currentId='n2';const counts=new Set();
-  for(let i=0;i<80;i++){const roster=getCommercialNpcs(state);counts.add(roster.length);assert.ok(roster.every(n=>n.kind==='traveler'&&n.scene==='wild'));state.day++;advanceNpcTravel(state);}
+  for(let i=0;i<80;i++){const roster=getCommercialNpcs(state);counts.add(roster.length);assert.ok(roster.every(n=>n.kind==='traveler'&&n.scene==='wild'));advanceWorldTime(state);}
   assert.deepEqual([...counts].sort(),[0,1,2]);state.map.currentId='missing';assert.deepEqual(getCommercialNpcs(state),[]);
 });
 
@@ -100,7 +107,7 @@ test('purchases, funds, sold-out inventories and relationships persist across tr
   assert.deepEqual(G.getShop(s),stock);assert.equal(getNpc(s,supplier.id).credits,funds);
   const restored=structuredClone(s);assert.equal(G.validateState(restored),true);assert.deepEqual(G.getShop(restored),stock);assert.equal(getNpc(restored,supplier.id).credits,funds);
   for(let i=2;i<NPC_REFRESH_STEPS;i++)step(s);
-  assert.equal(s.npcs.steps,12);assert.equal(getNpc(s,supplier.id).refreshInSteps,12);assert.equal(record.credits,initialFunds);
+  assert.equal(worldSteps(s),12);assert.equal(getNpc(s,supplier.id).refreshInSteps,12);assert.equal(record.credits,initialFunds);
   assert.ok(G.getShop(s).some(i=>i.type===offer.type));assert.ok(G.getShop(s).every(i=>!stock.some(old=>old.id===i.id)));
   assert.equal(getNpc(s,supplier.id).relationship,'friendly');assert.equal('level' in getNpc(s,supplier.id),false);
 });
@@ -108,8 +115,8 @@ test('purchases, funds, sold-out inventories and relationships persist across tr
 test('unsuccessful movement, dormant fuel and UI reads never grant extra refresh turns',()=>{
   const s=peacefulGame(4),npc=getCommercialNpcs(s)[0];getNpcRecord(s,npc.id).credits=0;
   for(let i=0;i<30;i++){assert.equal(G.moveTo(s,s.map.currentId).ok,false);getCommercialNpcs(s);G.getShop(s);}
-  assert.equal(s.npcs.steps,0);assert.equal(getNpc(s,npc.id).credits,0);
-  s.fuel=0;step(s);assert.equal(s.day,2);assert.equal(s.npcs.steps,1);
+  assert.equal(worldSteps(s),0);assert.equal(getNpc(s,npc.id).credits,0);
+  s.fuel=0;step(s);assert.equal(s.day,2);assert.equal(worldSteps(s),1);
 });
 
 test('cash-poor NPCs refuse unaffordable sales atomically but can use proceeds from a simultaneous swap',()=>{
@@ -136,7 +143,7 @@ test('NPC level biases appearances and equipment quality without hard-locking tr
   for(let i=0;i<400;i++){
     for(const n of getCommercialNpcs(low).filter(n=>n.kind==='traveler')){const level=getNpcRecord(low,n.id).level;lowTotal+=level;if(level>=8)farAtLow++;}
     for(const n of getCommercialNpcs(high).filter(n=>n.kind==='traveler'))highTotal+=getNpcRecord(high,n.id).level;
-    low.day++;advanceNpcTravel(low);high.day++;advanceNpcTravel(high);
+    advanceWorldTime(low);advanceWorldTime(high);
   }
   assert.ok(highTotal>lowTotal*2);assert.ok(farAtLow>0);
   const lowOwner=getCommercialNpcs(low)[0],highOwner=getCommercialNpcs(high)[0];assert.ok(highOwner.credits>lowOwner.credits);
@@ -149,5 +156,5 @@ test('NPC level biases appearances and equipment quality without hard-locking tr
 
 test('malformed persistent funds or clocks and obsolete pre-NPC saves fail validation',()=>{
   const old=peacefulGame(8);delete old.npcs;assert.equal(G.validateState(old),false);
-  for(const change of [s=>s.npcs.steps=-1,s=>s.npcs.steps=s.day,s=>Object.values(s.npcs.records)[0].credits=-1,s=>Object.values(s.npcs.records)[0].lastRefreshStep=1,s=>Object.values(s.npcs.records)[0].level=11]){const invalid=peacefulGame(8);change(invalid);assert.equal(G.validateState(invalid),false);}
+  for(const change of [s=>s.campaign.legacyRescueWeeks=-1,s=>s.campaign.legacyRescueWeeks=s.day,s=>Object.values(s.npcs.records)[0].credits=-1,s=>Object.values(s.npcs.records)[0].lastRefreshStep=1,s=>Object.values(s.npcs.records)[0].level=11]){const invalid=peacefulGame(8);change(invalid);assert.equal(G.validateState(invalid),false);}
 });

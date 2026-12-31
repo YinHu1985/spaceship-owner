@@ -112,7 +112,7 @@ test('one-time salvage cannot be paid twice even after the patrol comes back',()
 test('a beacon ambush and an occupation battle neither consume nor reset an ordinary patrol',()=>{
   for(const occupied of [false,true]){
     const state=createGame(42,{pressure:{preset:occupied?'custom':'off',graceSteps:1,intervalSteps:1}});
-    if(occupied){state.npcs.steps=100;state.day=101;}
+    if(occupied){state.day=101;}
     const node=state.map.nodes.find(n=>n.id==='n3');
     node.patrolMode='once';
     arrive(state,node.id);

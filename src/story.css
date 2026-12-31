@@ -25,11 +25,14 @@
 }
 .story-frame button:focus-visible:not(.story-box) { outline:2px solid #ffedb1;outline-offset:3px; }
 .story-portrait {
-  position:absolute;pointer-events:none;z-index:-1;top:7%;left:63%;transform:translateX(-50%);
-  object-fit:contain;object-position:50% 0;width:min(66vw,65dvh);height:97.5%;
-  mask-image:linear-gradient(#000 64%,transparent 88%);
+  position:absolute;pointer-events:none;z-index:-1;left:63%;transform:translateX(-50%);
+  bottom:calc(var(--bottom) + var(--box) - 9dvh);
+  width:min(32%,55dvh);height:auto;max-height:calc(100% - var(--bottom) - var(--box));
+  object-fit:contain;object-position:50% 100%;
+  mask-image:linear-gradient(#000 78%,transparent 100%);
   filter:drop-shadow(0 9px 26px #0208178c);
 }
+.story-frame:has(.story-choices,.story-illustration) .story-portrait { left:74%; }
 .story-illustration {
   position:absolute;top:41%;left:10%;transform:translateY(-50%);
   width:min(36vw,610px);height:auto;border:1px solid #e9c688b0;
@@ -153,7 +156,10 @@
 }
 @media(max-aspect-ratio:1/1) {
   .story-frame { --box:clamp(175px,24dvh,245px);--bottom:max(2.6dvh,env(safe-area-inset-bottom)); }
-  .story-portrait { left:50%;top:11%;width:min(96vw,61dvh);height:91.5%; }
+  .story-portrait { left:50%;bottom:calc(var(--box) + var(--bottom) - 3dvh); }
+  .story-frame:has(.story-choices,.story-illustration) .story-portrait {
+    top:12%;bottom:auto;left:50%;max-height:34dvh;object-position:center top;
+  }
   .story-channel { flex-direction:column;align-items:flex-start;gap:5px; }
   .story-channel span { font-size:12px;max-width:100%; }
   .story-channel span+strong { border:0;padding:0; }
@@ -180,7 +186,6 @@
   .story-choices button { font-size:15px;min-height:43px; }
 }
 @media(orientation:portrait) and (max-height:640px) {
-  .story-portrait { top:10%;width:91vw; }
   .story-choices { gap:6px; }
   .story-choices button { min-height:38px;padding-block:6px; }
 }
@@ -193,7 +198,7 @@
   .story-controls button { min-height:33px; }
   .story-box { padding-block:21px 19px; }
   .story-text { line-height:1.55; }
-  .story-portrait { top:4%;height:96%;width:64dvh;left:65%; }
+  .story-portrait { left:62%; }
   .story-choices { left:32%;top:36%;max-height:calc(64dvh - 64px);gap:6px;width:min(45vw,380px); }
   .story-choices button { min-height:36px;padding:5px 9px;font-size:14px; }
   .story-speaker { padding:3px 22px 3px 10px;min-height:32px;left:10px;gap:10px; }

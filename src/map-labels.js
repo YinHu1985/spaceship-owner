@@ -11,7 +11,7 @@ function settings(options={}) {
 function candidates(item,options) {
   const focus=!!(item.focused||item.selected||item.current),important=!!item.important;
   return {
-    label:options.names!=='none'&&(focus||(options.names==='all'&&options.zoom>=(important?.65:.95))),
+    label:options.names!=='none'&&(focus||(options.names==='all'&&(item.exploration||options.zoom>=(important?.65:.95)))),
     marker:options.markers&&(focus||options.zoom>=(important?.45:.85)),
     difficulty:options.difficulty&&(focus||options.zoom>=(important?.85:1.1)),
     secondary:focus&&options.names!=='none'&&options.zoom>=1,
@@ -38,6 +38,11 @@ export function planMapLabels(items=[],options={}) {
   const prefs=settings(options),ordered=[...items].sort((a,b)=>priority(b)-priority(a)||compareIds(a,b));
   const occupied=[],plans=new Map();
   const bodies=items.map(item=>({id:item.id,box:box(item.bodyBox,{x:finite(item.x)-6,y:finite(item.y)-6,width:12,height:12})}));
+  // In exploration mode a name should yield to a nearby scan, even if that
+  // star's name would have been laid out first.
+  if(prefs.markers)for(const item of items){
+    if(item.exploration)for(const rect of item.signalBoxes||[])if(rect)bodies.push({id:item.id,box:rect});
+  }
   for(const item of ordered){
     const x=finite(item.x),y=finite(item.y),allowed=candidates(item,prefs),focus=!!(item.focused||item.selected||item.current);
     const labelBox=box(item.labelBox,{x:x+20,y:y-10,width:100,height:allowed.secondary?35:20});
@@ -50,8 +55,8 @@ export function planMapLabels(items=[],options={}) {
     if(item.signalBoxes){
       // Each signal competes only with other nodes. Never discard the whole
       // set because one small survey marker collides with a neighbour.
-      const visible=item.signalBoxes.map(rect=>!!(prefs.markers&&rect&&
-        (focus||!occupied.some(other=>overlaps(rect,other,1)))));
+      const visible=item.signalBoxes.map((rect,index)=>!!(prefs.markers&&rect&&
+        (focus||item.pinnedSignals?.[index]||!occupied.some(other=>overlaps(rect,other,1)))));
       plan.signals=visible;
       plan.marker=visible.some(Boolean);
       occupied.push(...item.signalBoxes.filter((_,i)=>visible[i]));
@@ -105,6 +110,7 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
   const listeners=[];
   const identify=target=>target?.closest?.(NODE_SELECTOR)?.dataset.node??target?.closest?.(NODE_SELECTOR)?.dataset.sectorSelect??null;
   const flags=record=>({id:record.id,
+    exploration:record.node.dataset.explored!==undefined,priority:record.node.dataset.explored==='true'?30:0,
     focused:record.id===hovered||record.id===focused,selected:record.node.classList.contains('selected'),current:record.node.classList.contains('current'),important:kind==='sectors'?record.node.classList.contains('visited'):['station','gate','final-boss','investigation-site'].some(name=>record.node.classList.contains(name))});
   const refresh=({zoom}={})=>{
     if(destroyed)return;
@@ -112,7 +118,7 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
     lastZoom=finite(zoom,finite(computed?.getPropertyValue('--map-zoom'),lastZoom))||1;
     const prefs=settings({kind,zoom:lastZoom,names:stage.dataset.mapNames,markers:stage.dataset.mapMarkers!=='false',difficulty:stage.dataset.mapDifficulty==='true',regions:stage.dataset.mapRegions==='true'});
     const subjects=records.map(record=>({...record,...flags(record)}));
-    // Secondary text affects label height; settle it before the single measurement pass.
+    // Sector captions change height. System subtitles sit outside the name box.
     for(const subject of subjects){
       writeFlag(subject.node,'mapHovered',subject.id===hovered);
       writeFlag(subject.node,'mapSecondaryVisible',candidates(subject,prefs).secondary);
@@ -121,13 +127,18 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
     const chart=stage.getBoundingClientRect(),viewport=stage.closest('[data-map-viewport]')?.getBoundingClientRect();
     const items=subjects.map(subject=>{
       const rect=subject.node.getBoundingClientRect(),bodyRect=rectOf(subject.body),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
-      const width=Math.min(30,Math.max(10,(bodyRect?.width||12)*.55)),height=Math.min(30,Math.max(10,(bodyRect?.height||12)*.55));
+      const scale=subject.exploration ? .33 : .55;
+      const width=Math.min(30,Math.max(10,(bodyRect?.width||12)*scale)),height=Math.min(30,Math.max(10,(bodyRect?.height||12)*scale));
       const bodyBox={x:x-width/2,y:y-height/2,width,height};
       const signalBoxes=subject.signals?.map(rectOf),difficultyBox=rectOf(subject.difficulty);
+      const pinnedSignals=subject.signals?.map(el=>el.dataset.chartSignal==='target' ||
+        (subject.exploration && ['landmark','survey','resource','rift'].includes(el.dataset.chartSignal)));
       let labelBox=rectOf(subject.label),labelTranslate='0px 0px';
       if(labelBox){
         const inView=viewport&&x>=viewport.left&&x<=viewport.right&&y>=viewport.top&&y<=viewport.bottom;
-        const keepVisible=inView&&(subject.focused||subject.selected||subject.current);
+        // System names are chart-anchored, just like signal icons. Never push
+        // a name across its star just because it was selected near an edge.
+        const keepVisible=kind==='sectors'&&inView&&(subject.focused||subject.selected||subject.current);
         const left=Math.max(chart.left,keepVisible?viewport.left:chart.left)+4,top=Math.max(chart.top,keepVisible?viewport.top:chart.top)+4;
         const right=Math.min(chart.right,keepVisible?viewport.right:chart.right)-4,bottom=Math.min(chart.bottom,keepVisible?viewport.bottom:chart.bottom)-4;
         const obstacles=prefs.markers&&signalBoxes?[bodyBox,...signalBoxes,rectOf(subject.warning),difficultyBox].filter(Boolean):[];
@@ -135,7 +146,7 @@ export function createMapAnnotations(stage,{kind='local'}={}) {
         labelTranslate=`${placed.x-labelBox.x}px ${placed.y-labelBox.y}px`;labelBox=placed;
       }
       return {...subject,x,y,labelTranslate,hitBox:{x:rect.left-chart.left,y:rect.top-chart.top,width:rect.width,height:rect.height},
-        bodyBox,labelBox,markerBox:rectOf(subject.marker),signalBoxes,difficultyBox};
+        bodyBox,labelBox,markerBox:rectOf(subject.marker),signalBoxes,pinnedSignals,difficultyBox};
     });
     hitGeometry=items.map(({id,hitBox})=>({id,...hitBox}));
     const plan=planMapLabels(items,prefs);

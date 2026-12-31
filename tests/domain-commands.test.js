@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { investigate } from '../src/investigation.js';
@@ -40,7 +41,7 @@ test('headless domain commands replay identically after a JSON checkpoint', () =
   }
   assert.deepEqual(results[1], results[0]);
   assert.deepEqual(restored, original);
-  assert.equal(original.npcs.steps, 15, 'only successful navigation advances the shared NPC clock');
+  assert.equal(worldSteps(original), 15, 'all 15 successful hops advance the world by one week each');
   assert.equal(original.ship.upgrades.hull, 1);
   assert.equal(computeStats(original).maxHull, 155);
 });
@@ -90,7 +91,7 @@ test('exhausted IDs only block item-bearing investigations, never transit', () =
     } else {
       assert.equal(result.ok, true);
       assert.equal(state.map.currentId, 'n1');
-      assert.equal(state.npcs.steps, 1);
+      assert.equal(worldSteps(state), 1);
       assert.equal(state.nextId, Number.MAX_SAFE_INTEGER);
       checkedEmpty = true;
     }

@@ -1,10 +1,12 @@
-/** Persistent NPC identities, travel clock and scene-aware dialogue entry points. */
+/** Persistent NPC identities, periodic restocking and scene-aware dialogue entry points. */
+import { worldSteps } from './world-clock.js';
+import { restoreLocation, sectorFromMapId, sectorLocation } from './world-links.js';
 import {getLocationInfo} from './campaign.js';
 import {isLocationServiceAvailable} from './campaign-pressure.js';
 import {hash, rng as randomFor} from './random.js';
 
 export const NPC_REFRESH_STEPS=12;
-export const NPC_STATE_VERSION=1;
+export const NPC_STATE_VERSION=2;
 const EQUIPMENT_SUPPLIERS = [
   {id:'sera',name:'塞拉·温恩',portrait:'vendor',accent:'#8bbfd3',bio:'经营经过港口检验的常规舰装，定期接收运输船送来的补给。',
     greeting:'欢迎靠港，舰长。刚过检的那批货在左边，旧件也可以在我这里折价。',
@@ -79,16 +81,16 @@ export const npcStockKey=npc=>`npc:${typeof npc==='string'?npc:npc.id}`;
 export function npcBaseCredits(npc){return Math.round((npc.kind==='standard'?2000000:12000)*(1+(npc.level-1)*.6));}
 function supplierId(state,sector,nodeId,rule){return `npc-${npcSeed(state)}-s${sector}-${nodeId}${STATION_SHOPS[rule].suffix}`;}
 function createRecord(state,id,profile,kind,level,home=null,index=0){
-  return {id,profileId:profile.id,kind,level,relationship:'friendly',credits:npcBaseCredits({kind,level}),lastRefreshStep:state.npcs.steps,home,name:kind==='traveler'?`${profile.name}·${SURNAMES[Math.floor(index/ADVENTURERS.length)]}`:`${['艾琳','卡尔','莱娜','诺亚','赛拉','伊森','米娅','奥林','奈雅','罗恩','艾达','洛克','维拉','西恩','莉娅','尤恩'][hash(`${id}:name`)%16]}·${['温恩','凯','沃斯','雷恩','索尔','洛维','诺瓦','柯林','罗夏','伊利','沃德','森特','卡恩','菲恩','格雷','艾尔'][hash(`${id}:surname`)%16]}`};
+  return {id,profileId:profile.id,kind,level,relationship:'friendly',credits:npcBaseCredits({kind,level}),lastRefreshStep:worldSteps(state),home,name:kind==='traveler'?`${profile.name}·${SURNAMES[Math.floor(index/ADVENTURERS.length)]}`:`${['艾琳','卡尔','莱娜','诺亚','赛拉','伊森','米娅','奥林','奈雅','罗恩','艾达','洛克','维拉','西恩','莉娅','尤恩'][hash(`${id}:name`)%16]}·${['温恩','凯','沃斯','雷恩','索尔','洛维','诺瓦','柯林','罗夏','伊利','沃德','森特','卡恩','菲恩','格雷','艾尔'][hash(`${id}:surname`)%16]}`};
 }
 /** Called by game creation, migration and travel, never by dialogue rendering. */
 export function ensureNpcState(state){
-  if(!state.npcs)state.npcs={version:NPC_STATE_VERSION,steps:0,records:{}};
+  if(!state.npcs)state.npcs={version:NPC_STATE_VERSION,records:{}};
   for(let i=0;i<40;i++){
     const id=`npc-${npcSeed(state)}-t${i}`;
     if(!Object.hasOwn(state.npcs.records,id))state.npcs.records[id]=createRecord(state,id,ADVENTURERS[i%ADVENTURERS.length],'traveler',1+i%10,null,i);
   }
-  const maps={...(state.sectorMaps||{}),[state.sector]:state.map};
+  const maps=state.map.instanceId?state.sectorMaps:{...(state.sectorMaps||{}),[state.sector]:state.map};
   for(const [sector,map]of Object.entries(maps))for(const node of map.nodes||[]){
     if(node.type!=='station')continue;
     for(const stockRule of SHOP_RULES){
@@ -96,24 +98,24 @@ export function ensureNpcState(state){
       if(Object.hasOwn(state.npcs.records,id))continue;
       const {profiles,suffix}=STATION_SHOPS[stockRule];
       const profile=profiles[hash(`${state.seed}:${sector}:${node.id}:supplier${suffix}`)%profiles.length];
-      const level=getLocationInfo({...state,sector:Number(sector),map},node).difficulty;
-      const npc=createRecord(state,id,profile,'standard',level,{sector:Number(sector),nodeId:node.id});
+      const level=node.marketLevel??getLocationInfo({...state,sector:Number(sector),map},node).difficulty;
+      const npc=createRecord(state,id,profile,'standard',level,sectorLocation(Number(sector),node.id));
       state.npcs.records[id]={...npc,stockRule};
     }
   }
   return state.npcs;
 }
-/** Only successful navigation consumes a turn, including a star gate crossing. */
-export function advanceNpcTravel(state){
-  ensureNpcState(state);state.npcs.steps++;
-  for(const npc of Object.values(state.npcs.records))if(state.npcs.steps-npc.lastRefreshStep>=NPC_REFRESH_STEPS){
-    npc.lastRefreshStep=state.npcs.steps; npc.credits=npcBaseCredits(npc);
+/** Consumes the already committed world week. Reading a shop never advances time. */
+export function refreshNpcSupplies(state){
+  const step=worldSteps(state);
+  for(const npc of Object.values(state.npcs.records))if(step-npc.lastRefreshStep>=NPC_REFRESH_STEPS){
+    npc.lastRefreshStep=step; npc.credits=npcBaseCredits(npc);
     delete state.shops[npcStockKey(npc)];
   }
 }
 export function getNpcRecord(state,id){return state.npcs?.records?.[id]||null;}
 function currentLocation(state){
-  if(!state||!isLocationServiceAvailable(state)||!Number.isSafeInteger(state.day)||state.day<1||!Number.isSafeInteger(state.sector)||state.sector<1)return null;
+  if(!state||state.map?.instanceId||!isLocationServiceAvailable(state,'trade')||!Number.isSafeInteger(state.day)||state.day<1||!Number.isSafeInteger(state.sector)||state.sector<1)return null;
   return state.map?.nodes?.find(n=>n.id===state.map.currentId)||null;
 }
 function projectNpc(state,npc,node){
@@ -123,12 +125,12 @@ function projectNpc(state,npc,node){
   return {...profile,greeting,id:npc.id,name:npc.name,profileId:npc.profileId,kind:npc.kind,role:shop?.role||profile.role,
     stockRule:shop?npc.stockRule:'adventurer',stockLabel:shop?.stockLabel||ADVENTURER_STOCK[profile.id].label,
     scene:node.type==='station'?'station':'wild',locationId:node.id,locationName:node.name,availableDay:state.day,
-    credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(state.npcs.steps-npc.lastRefreshStep))};
+    credits:npc.credits,relationship:npc.relationship,refreshInSteps:Math.max(0,NPC_REFRESH_STEPS-(worldSteps(state)-npc.lastRefreshStep))};
 }
 /** Weighted sampling is deterministic per visit; reads never reroll or mutate NPCs. */
 export function getCommercialNpcs(state){
   const node=currentLocation(state);if(!node||!state.npcs)return [];
-  const random=randomFor(`${state.seed}:${state.sector}:${node.id}:${state.npcs.steps}:visitors`),difficulty=getLocationInfo(state,node).difficulty;
+  const random=randomFor(`${state.seed}:${state.sector}:${node.id}:${worldSteps(state)}:visitors`),difficulty=node.marketLevel??getLocationInfo(state,node).difficulty;
   const records=Object.values(state.npcs.records),visitors=records.filter(n=>n.kind==='traveler');
   const count=node.type==='station'?4:random()<.5?0:random()<.7?1:2;
   const chosen=[];
@@ -145,17 +147,19 @@ export function getNpc(state,npcId){
   if(typeof npcId!=='string')return null;
   return getCommercialNpcs(state).find(npc=>npc.id===npcId)||null;
 }
-/** Strict validation protects persistent funds and the travel-only refresh clock. */
+/** Strict validation protects persistent funds and the last supply date. */
 export function validNpcState(state){
   if(state.npcs===undefined)return false;
   const n=state.npcs;
-  if(!n||n.version!==NPC_STATE_VERSION||!Number.isSafeInteger(n.steps)||n.steps<0||n.steps>state.day-1||!n.records||typeof n.records!=='object'||Array.isArray(n.records)||Object.keys(n.records).length>1000)return false;
+  if(!n||n.version!==NPC_STATE_VERSION||!n.records||typeof n.records!=='object'||Array.isArray(n.records)||Object.keys(n.records).length>1000)return false;
   for(const [id,r]of Object.entries(n.records)){
-    if(!r||r.id!==id||!['standard','traveler'].includes(r.kind)||!Number.isInteger(r.level)||r.level<1||r.level>10||!Number.isSafeInteger(r.credits)||r.credits<0||r.credits>1e12||!Number.isSafeInteger(r.lastRefreshStep)||r.lastRefreshStep<0||r.lastRefreshStep>n.steps||typeof r.name!=='string'||r.name.length>80||r.relationship!=='friendly')return false;
+    if(!r||r.id!==id||!['standard','traveler'].includes(r.kind)||!Number.isInteger(r.level)||r.level<1||r.level>10||!Number.isSafeInteger(r.credits)||r.credits<0||r.credits>1e12||!Number.isSafeInteger(r.lastRefreshStep)||r.lastRefreshStep<0||r.lastRefreshStep>worldSteps(state)||typeof r.name!=='string'||r.name.length>80||r.relationship!=='friendly')return false;
     if(r.kind==='standard'){
       if(r.stockRule===undefined)r.stockRule='standard'; // Existing mixed shops become equipment shops.
       if(!SHOP_RULES.includes(r.stockRule)||!STATION_SHOPS[r.stockRule].profiles.some(p=>p.id===r.profileId))return false;
-      if(!r.home||!Number.isInteger(r.home.sector)||r.home.sector<1||!/^n\d+$/.test(r.home.nodeId)||id!==supplierId(state,r.home.sector,r.home.nodeId,r.stockRule))return false;
+      if(!restoreLocation(r.home)||!/^n\d+$/.test(r.home.nodeId))return false;
+      const homeSector=sectorFromMapId(r.home.mapId);
+      if(!homeSector||id!==supplierId(state,homeSector,r.home.nodeId,r.stockRule))return false;
     }else if(!ADVENTURERS.some(p=>p.id===r.profileId)||!new RegExp(`^npc-${npcSeed(state)}-t(?:[0-9]|[1-3][0-9])$`).test(id)||r.home!==null)return false;
   }
   ensureNpcState(state);return true;

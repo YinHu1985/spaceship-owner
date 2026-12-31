@@ -8,6 +8,12 @@ function show(trigger, ...choices) {
   });
 }
 
+test('collection and one-time investigations identify the action that opened the same event',()=>{
+  const event={trigger:'investigation',title:'失压货舱',description:'停靠在货舱旁。',choices:[]};
+  assert.match(renderEvent(event,null,{collecting:true}),/采集事件/);
+  assert.match(renderEvent(event),/调查事件/);
+});
+
 test('event choices distinguish costs from rewards and group repeated cargo without changing the payload', () => {
   const items = Object.freeze(['beam', 'capacitor', 'beam']);
   const html = show('investigation', Object.freeze({

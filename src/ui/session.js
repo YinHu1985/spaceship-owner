@@ -1,6 +1,9 @@
 /** Application state ownership and income bookkeeping, independent of DOM and storage globals. */
-export function createSession({ state: initialState, hasSave: initialHasSave = false, repository }) {
+export function createSession({ state: initialState, hasSave: initialHasSave = false, repository, library }) {
   let state = initialState, hasSave = initialHasSave;
+  // The active checkpoint belongs to the session, never to exported game data.
+  // Manual and legacy saves are snapshots. Only an autosave is updated in place.
+  let slot=null, unsaved=false;
   const snapshot = () => ({
     credits: state.credits, scrap: state.scrap,
     // Docking a module or changing flagship moves already-owned items between
@@ -12,7 +15,15 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   function persist() {
     hasSave = true;
     baseline = snapshot();
-    try { return repository.save(state) !== false; } catch { return false; }
+    try {
+      if(library) {
+        const id=slot?.kind==='auto'?slot.id:null;
+        const saved=library.write(state,{kind:'auto',id});
+        if(saved)slot=saved;
+        unsaved=!saved;
+      }else unsaved=repository.save(state)===false;
+    } catch { unsaved=true; }
+    return !unsaved;
   }
   function accept(result) {
     if (!result.ok) return { receipt: null, saved: null };
@@ -25,7 +36,14 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   }
   return {
     getState: () => state, hasSave: () => hasSave,
-    replace(next) { state = next; baseline = snapshot(); },
+    replace(next,source=null) {
+      state=next;slot=source;hasSave=true;unsaved=false;baseline=snapshot();
+    },
+    activeSlot:()=>slot,
+    unsaved:()=>unsaved,
+    detach(id) {
+      if(slot?.id===id)slot=null;
+    },
     persist, accept,
   };
 }

@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { findRoute, createRouteNavigator } from '../src/navigation.js';
@@ -157,7 +158,7 @@ test('a route crosses a port, a wreck and a signal without stopping or spending 
   const done=await navigator.start('n2').finished;
   assert.equal(done.reason,'encounter');
   assert.deepEqual(moves,['n1','n4','n3','n2']);
-  assert.equal(state.day,5);assert.equal(state.npcs.steps,4);assert.equal(state.fuel,0);
+  assert.equal(state.day,5);assert.equal(worldSteps(state),4);assert.equal(state.fuel,0);
   assert.equal(state.pendingLoot.length,0);assert.equal(state.credits,1240);
 });
 

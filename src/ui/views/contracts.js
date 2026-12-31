@@ -1,13 +1,18 @@
 import { CATALOG } from '../../catalog.js';
-import { getActiveContract, getContractBoard } from '../../contracts.js';
-import { getOccupationInfo, isLocationServiceAvailable } from '../../campaign-pressure.js';
+import { getActiveContract, getActiveContracts, getContractBoard } from '../../contracts.js';
+import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { findRoute } from '../../routes.js';
+import { resolveLocation, sectorMapId, gateToward } from '../../world-links.js';
+import { isKnownLocation } from '../../intel.js';
+import { FACTIONS } from '../../factions.js';
+import { renderJournalContent } from './voyage-log.js';
+import { gateLocatorLabel } from '../chart-mode.js';
 import { isDocked } from '../../location-access.js';
 import { icon, moduleArt, npcPortrait } from '../../art.js';
 import { button, currentNode, esc, fmt, typeNames } from '../view-helpers.js';
 
-const labels = { freight:'货物运输', escort:'人员护送', purchase:'高价急购' };
-const glyphs = { freight:'cargo', escort:'shield', purchase:'trade' };
+const labels = { freight:'货物运输', escort:'人员护送', purchase:'高价急购', mission:'基地勘探', liaison:'星区联络' };
+const glyphs = { freight:'cargo', escort:'shield', purchase:'trade', mission:'scan', liaison:'map' };
 const requests = {
   ore_iron_nickel: '铸造厂要赶制一批船肋，铁镍矿库存告急。',
   ore_titanium: '船坞正在更换龙骨，缺一批高纯度矿料。',
@@ -28,102 +33,164 @@ const requests = {
 };
 
 function subject(job) {
-  return job.kind === 'escort' ? '勘测员 · ' + job.passenger : CATALOG[job.type].name;
+  if (!job.type) return job.kind === 'escort' ? '勘测员 · ' + job.passenger : job.title;
+  return CATALOG[job.type].name;
 }
 
 function artwork(job) {
   if (job.kind === 'escort') return npcPortrait({ id:'surveyor-' + job.passenger, name:job.passenger, portrait:'scout', accent:'#a4bfcf' });
-  return moduleArt(job.type);
+  return job.type ? moduleArt(job.type) : icon(glyphs[job.kind],36);
+}
+
+function sourcePrice(state,job) {
+  const mapId = sectorMapId(job.originSector ?? job.sector);
+  const source = resolveLocation(state,{mapId,nodeId:job.source.id});
+  return source && isKnownLocation(state,source.node,source.map) ? fmt(job.sourcePrice) : null;
+}
+
+// Gate routes are public. The current chart supplies the next hop even if
+// the ship has never visited the gate or scanned its local traffic.
+export function contractRouteTarget(state,job) {
+  if (job.targetMapId === state.map.mapId) return job.target;
+  if (state.map.instanceId) return null;
+  return gateToward(state,job.sector);
 }
 
 function nextAction(job) {
   if (job.canDeliver) return '交付委托';
   if (job.canSurvey) return '开始勘测';
+  if (job.needsEntry) return '进入勘探基地';
   if (job.sourcing) return '采购' + subject(job);
   if (job.surveying) return '前往勘测点';
   if (job.kind === 'escort') return '护送' + job.passenger + '前往交付港';
-  return '送达' + subject(job);
+  return job.kind === 'mission' ? '交回勘测数据' : job.kind === 'liaison' ? job.title : '送达' + subject(job);
 }
 
-/** The board, chart and journal must agree on what can be done at this stop. */
-function localCommand(job, style='primary') {
-  const ref = `data-contract="${esc(job.id)}"`;
-  if (job.canSurvey) return button('survey-site','开始勘测','tasks',style,ref);
-  if (job.canDeliver) return button('deliver-contract','交付委托','check',style,ref);
-  if (job.sourcing && job.present) return button('dispatch-market','前往商店街','trade',style);
+const ref = job => `data-contract="${esc(job.id)}"`;
+
+function localCommand(state,job,style='primary') {
+  if (job.canSurvey) return button('survey-site','开始勘测','tasks',style,ref(job));
+  if (job.canDeliver) return button('deliver-contract','交付委托','check',style,ref(job));
+  if (job.sourcing && job.present && isLocationServiceAvailable(state,'trade'))
+    return button('dispatch-market','前往商店街','trade',style,ref(job));
   return '';
 }
 
-export function renderContractShortcut(state, job) {
-  if (!job || job.sector !== state.sector || state.pendingLoot?.length || !isLocationServiceAvailable(state)) return '';
-  if (job.surveying && job.destination.id === state.map.currentId) {
-    return button('track-contract','先去勘测','target','primary');
+export function renderContractShortcut(state,job) {
+  if (!job || state.pendingLoot?.length || !isLocationServiceAvailable(state)) return '';
+  if (!job.present && state.contracts.active.length>1) {
+    const local = getActiveContract(state);
+    if (local?.present) job = local;
   }
-  return localCommand(job);
+  if (job.targetMapId !== state.map.mapId) return '';
+  if (job.surveying && job.kind === 'escort' && job.destination.id === state.map.currentId)
+    return button('task-journal','先去勘测','target','primary',ref(job));
+  return localCommand(state,job);
 }
 
 export function renderDockDispatch(state) {
+  if (!isLocationServiceAvailable(state,'contracts')) return '';
   const active = getActiveContract(state);
-  if (active?.canDeliver) return localCommand(active,'port-dispatch ready');
-  if (active) return renderContractTracker(active, state);
-  if (currentNode(state).type !== 'station') return '';
+  const command = active ? localCommand(state,active,'port-dispatch ready') || renderContractTracker(active,state) : '';
+  if (currentNode(state).type !== 'station') return command;
   const { offers } = getContractBoard(state);
-  return `<button class="port-dispatch" data-action="contracts">${icon('catalog',16)}港口委托<span>${offers.length}</span>${icon('chevron',12)}</button>`;
+  return `<button class="port-dispatch" data-action="contracts">${icon('catalog',16)}港口委托<span>${offers.length}</span>${icon('chevron',12)}</button>${command}`;
 }
 
-export function renderContractTracker(job, state) {
+export function renderContractTracker(job,state) {
   const ready = job.canDeliver || job.canSurvey;
-  const location = (job.sector !== state.sector ? '第 ' + job.sector + ' 星区 · ' : '') + job.target.name;
-  return `<button class="contract-tracker${ready?' ready':''}" data-action="task-journal">
-    ${icon(ready?'check':glyphs[job.kind],16)}<span>委托</span>
+  const other = job.targetMapId !== state.map.mapId;
+  const location = (other ? '第 ' + job.sector + ' 星区 · ' : '') + job.target.name;
+  const count = state.contracts.active.length;
+  return `<button class="contract-tracker${ready?' ready':''}" data-action="task-journal" ${ref(job)}>
+    ${icon(ready?'check':glyphs[job.kind],16)}<span>委托${count>1?' × '+count:''}</span>
     <strong>${esc(nextAction(job))}</strong><span class="contract-place">${esc(location)}</span>${icon('chevron',14)}
   </button>`;
 }
 
-function routeText(job) {
+function deadline(state,job) {
+  if (job.deadline === null) return '长期有效';
+  const left = job.deadline - state.day;
+  return `主世界第 ${job.deadline} 周结束前 · ${left>0?'余 '+left+' 周':left===0?'本周截止':'已超时'}`;
+}
+
+function terms(state,job) {
+  const failure = ['放弃','目标丢失'];
+  if (job.deadline !== null) failure.push('超时');
+  if (job.kind === 'freight') failure.push('封存货物丢失');
+  if (job.kind === 'mission') failure.push('勘测前入口关闭');
+  return `<div class="journal-terms">
+    <span>${FACTIONS[job.factionId].name} · 交付声望 +${job.successBonus}</span><span class="${job.deadline!==null && job.deadline-state.day<=2?'journal-danger':''}">${deadline(state,job)}</span>
+    <span>${failure.join('、')}扣 ${job.failurePenalty} 声望</span></div>`;
+}
+
+function routeText(state,job) {
+  if (job.kind === 'mission') return '本港虫洞 → 基地勘测 → 返回本港';
+  if (job.kind === 'liaison') return '第 ' + job.destinationSector + ' 星区 · ' + job.destination.name;
   if (job.kind === 'freight') return '运至 ' + job.destination.name;
-  if (job.kind === 'purchase') return '货源 ' + job.source.name + ' · 购入 ' + fmt(job.sourcePrice) + ' · 交付本港';
+  if (job.kind === 'purchase') {
+    const price = sourcePrice(state,job);
+    return '货源 ' + job.source.name + (price ? ' · 购入 ' + price : ' · 进货价未知') + ' · 交付本港';
+  }
   return job.site.name + ' 勘测 → ' + job.destination.name + ' 交付';
 }
 
-function renderOffer(job) {
-  const terms = job.kind === 'freight' ? '港口提供封存货物，占货仓 ' + CATALOG[job.type].shape.length + ' 格。' :
-    job.kind === 'purchase' ? requests[job.type] : '在' + typeNames[job.site.type] + '采集数据，再将人员送抵目的港。';
-  const route = job.kind === 'purchase' && job.stocked ? '货仓已有 · 可直接交付' :
-    (job.kind === 'purchase' ? '往返 ' : '') + job.hops + ' 周 · 基础难度 ' + job.difficulty;
+function renderOffer(state,job) {
+  const mission = job.kind === 'mission', liaison = job.kind === 'liaison';
+  const detail = mission ? '接单后从本港出发，进入临时星区勘测。任务期间可重返。' :
+    liaison ? '携带航路情报，穿过星门送至指定港口。' :
+    job.kind === 'freight' ? '港口提供封存货物，占货仓 ' + CATALOG[job.type].shape.length + ' 格。' :
+    job.kind === 'purchase' ? requests[job.type] :
+    '在' + (isKnownLocation(state,job.site)?typeNames[job.site.type]:'目标星系') + '采集数据，再将人员送抵目的港。';
+  const route = mission ? '临时星区' : liaison ? '跨星区' : job.kind === 'purchase' && job.stocked ? '货仓已有 · 可直接交付' :
+    (job.kind === 'purchase' ? '往返 ' : '') + job.hops + ' 周' +
+      ([job.destination,job.site,job.source].filter(Boolean).every(node=>isKnownLocation(state,node)) ? ' · 基础难度 ' + job.difficulty : '');
   return `<article class="dispatch-order ${job.kind}">
     <div class="dispatch-art">${artwork(job)}</div>
     <div class="dispatch-info">
       <div class="dispatch-kind">${icon(glyphs[job.kind],14)}${labels[job.kind]}<small>${route}</small></div>
       <h3>${esc(subject(job))}${job.type?' × 1':''}</h3>
-      <strong>${esc(routeText(job))}</strong>
-      <p>${esc(terms)}</p>
+      <strong>${esc(routeText(state,job))}</strong>
+      <p>${esc(detail)}</p>${terms(state,job)}
     </div>
     <div class="dispatch-quote"><div><small>${job.kind==='purchase'?'收购总价':'报酬'}</small><b>${icon('credits',16)}${fmt(job.credits)}</b></div>
-      ${job.full?button('dispatch-bay','整理货仓','cargo','subtle'):button('accept-contract',job.kind==='freight'?'装船接单':'接受委托','','primary',`data-contract="${job.id}"`)}
+      ${job.full?button('dispatch-bay','整理货仓','cargo','subtle'):button('accept-contract',job.kind==='freight'?'装船接单':'接受委托','','primary',ref(job))}
       ${job.full?'<small class="dispatch-full">空间不足</small>':''}
     </div>
   </article>`;
 }
 
-function renderActive(state, job, readOnly) {
-  const local = job.sector === state.sector;
-  const steps = job.kind === 'freight' ? ['领取封存货物','目的港签收'] :
-    job.kind === 'escort' ? ['专员登舰','现场勘测','目的港交付'] : ['接单','备齐货物','委托港交付'];
-  const current = job.surveying || job.sourcing ? 1 : steps.length - 1;
-  const ref = `data-contract="${job.id}"`;
-  const route = local && !job.present ? findRoute(state.map, job.target.id) : null;
-  const distance = job.present ? '已抵达' : route ? '还有 ' + (route.length - 1) + ' 周' : '第 ' + job.sector + ' 星区';
-  const duty = job.canDeliver ? (job.kind==='escort' ? '勘测完成，人员与数据均已送达。' : '货物已备齐，可以交付。') :
-    job.sourcing ? '带回一件' + subject(job) + '。产地售价 ' + fmt(job.sourcePrice) + ' 信用点，也可以自行收集。' :
+const stages = {
+  freight:['领取封存货物','目的港签收'], escort:['专员登舰','现场勘测','目的港交付'],
+  purchase:['接单','备齐货物','委托港交付'], mission:['进入基地','遗迹勘测','本港交付'],
+  liaison:['领取情报','跨区交付'],
+};
+
+function renderActive(state,job,readOnly) {
+  const local = job.targetMapId === state.map.mapId;
+  const steps = stages[job.kind];
+  const current = job.needsEntry ? 0 : job.surveying || job.sourcing ? 1 : steps.length - 1;
+  const target = contractRouteTarget(state,job);
+  const route = target && findRoute(state.map,target.id);
+  const distance = job.present ? '已抵达' : route ?
+    (local?'还有 ':'距星门 ') + (route.length - 1) + ' 周' : state.map.instanceId ? '需先撤离' : '暂无航线';
+  const destination = job.destination.name;
+  const price = job.sourcing && sourcePrice(state,job);
+  const returnToChart = !local && state.map.instanceId;
+  const duty = job.canDeliver ? '已抵达交付地点，可以交付。' :
+    job.sourcing ? '带回一件' + subject(job) + '。' + (price ? '产地售价 ' + price + ' 信用点' : '进货价未知') + '，也可以自行收集。' :
+    job.needsEntry ? (job.present ? '' : '先返回委托港。') + (job.present && !isDocked(state) ? '' : '在星港点击「出港」，') +
+      '选择当前位置的「临时航路」进入「' + (state.instances.records[job.instanceId]?.name ?? '勘探基地') + '」。' :
     job.canSurvey ? '已抵达勘测点。点击「开始勘测」采集数据。' :
-    job.surveying ? '先到' + job.site.name + '完成委托勘测，再送往' + job.destination.name + '。' :
-    job.kind === 'escort' ? '勘测完成，护送' + job.passenger + '和数据前往' + job.destination.name + '交付。' :
-    job.kind === 'freight' ? '封存货物已装船，送至' + job.destination.name + '签收。' : '货物已备齐，返回委托港交付一件。';
-  const blocked = job.present && !getOccupationInfo(state,job.target).servicesAvailable;
-  const locate = isDocked(state) ? '标记出港目标' : local ? '在星图定位' : '定位返程星门';
-  const action = blocked ? '<span class="dispatch-full">当地服务已封锁</span>' :
-    localCommand(job) || button('track-contract',locate,'target','primary');
+    job.surveying ? '先到' + job.target.name + '完成勘测，再前往' + destination + '交付。' :
+    job.surveyed ? '勘测完成。' + (returnToChart?'在星图上方点击「撤离」，确认返航后':'') + '前往' + destination + '交付数据。' :
+    job.kind === 'liaison' ? '把商路情报送达第 ' + job.sector + ' 星区。' :
+    job.kind === 'freight' ? '封存货物已装船，送至' + destination + '签收。' : '货物已备齐，返回委托港交付一件。';
+  const blocked = job.present && !isLocationServiceAvailable(state,job.sourcing?'trade':'contracts');
+  const locate = returnToChart ? '返回星图撤离' : isDocked(state) ? '标记出港目标' : local ? '在星图定位' :
+    gateLocatorLabel(state,target);
+  const action = blocked ? '<span class="dispatch-full">当地服务未开放</span>' :
+    localCommand(state,job) || (target || returnToChart ? button('track-contract',locate,'target','primary',ref(job)) : '<small>当前星区没有可用的连接星门</small>');
   return `<article class="dispatch-active ${job.kind}">
     <div class="dispatch-overview"><div class="dispatch-art">${artwork(job)}</div>
       <div><small>${labels[job.kind]} · ${esc(job.origin.name)}</small><h3>${esc(subject(job))}</h3></div>
@@ -131,43 +198,65 @@ function renderActive(state, job, readOnly) {
     </div>
     <ol class="dispatch-steps">${steps.map((step,i)=>`<li class="${i===current?'now':i<current?'done':''}"${i===current?' aria-current="step"':''}>${i<current?icon('check',13):''}${step}</li>`).join('')}</ol>
     <p>${esc(duty)}</p>
-    <div class="dispatch-target current-target"><span>${job.sourcing?'建议货源':job.surveying?'勘测点':'交付地点'}</span><strong>${esc(job.target.name)}</strong><b>${distance}</b></div>
-    ${job.surveying||job.sourcing?`<div class="dispatch-target"><span>交付地点</span><strong>${esc(job.destination.name)}</strong></div>`:''}
-    <div class="dispatch-actions">${readOnly ? `<small>${esc(readOnly)}</small>` : button('cancel-contract','放弃委托','','text-button',ref) + action}</div>
+    <div class="dispatch-target current-target"><span>${job.needsEntry?'虫洞入口':job.sourcing?'建议货源':job.surveying?'勘测点':'交付地点'}</span><strong>${local?'':'第 '+job.sector+' 星区 · '}${esc(job.target.name)}</strong><b>${distance}</b></div>
+    ${!local && target?`<div class="dispatch-target"><span>本区星门</span><strong>${esc(target.name)} → 第 ${target.targetSector} 星区</strong></div>`:''}
+    ${job.surveying||job.sourcing?`<div class="dispatch-target"><span>交付地点</span><strong>${esc(destination)}</strong></div>`:''}
+    ${terms(state,job)}
+    <div class="dispatch-actions">${readOnly ? `<small>${esc(readOnly)}</small>` : button('cancel-contract','放弃委托','','text-button',ref(job)) + action}</div>
   </article>`;
 }
 
+function renderHistory(state) {
+  const rows = state.contracts?.history ?? [];
+  return rows.map(row=>`<article class="journal-card">
+    <h3>${row.status==='completed'?'已交付':'失败'} · ${esc(row.title)}</h3>
+    <p>第 ${row.day} 周 · ${esc(row.reason || '获得 '+fmt(row.credits)+' 信用点')} · ${FACTIONS[row.factionId].name}声望 ${row.delta>0?'+':''}${row.delta}</p>
+  </article>`).join('') || '<p class="journal-empty">暂无已结算任务</p>';
+}
+
 const sections = [
-  {id:'contracts',title:'委托',glyph:'tasks',empty:'暂无进行中的委托'},
-  {id:'story',title:'主线',glyph:'target',empty:'暂无主线任务'},
-  {id:'rumors',title:'传闻',glyph:'scan',empty:'暂无传闻'},
+  ['records','航行记录'],['contracts','任务'],['story','主线'],['history','任务历史'],
+  ['factions','阵营关系'],['rumors','情报与传闻'],['instances','临时星区'],
 ];
 
-export function renderTaskJournal(state, sectionId, {pendingTrade=false}={}) {
-  const job = getActiveContract(state);
-  const section = sections.find(entry=>entry.id===sectionId) || sections[0];
+export function renderTaskJournal(state,sectionId,{pendingTrade=false,selectedId}={}) {
+  const jobs = getActiveContracts(state);
+  const section = sections.find(([id])=>id===sectionId)?.[0] || 'contracts';
   const readOnly = pendingTrade ? '请先确认交易或清空交换区。' :
     state.encounter ? '请先处理当前遭遇。' : state.pendingLoot?.length ? '请先整理战利品。' : '';
-  const tabs = sections.map(tab => `<button type="button" data-action="task-journal" data-section="${tab.id}" aria-pressed="${section===tab}">
-    ${icon(tab.glyph,16)}${tab.title}${tab.id==='contracts'?'<b>'+(job?1:0)+'</b>':''}</button>`).join('');
-  const contracts = section.id === 'contracts';
-  const board = contracts && !job && !readOnly && currentNode(state).type==='station' && isLocationServiceAvailable(state);
-  const content = contracts && job ? renderActive(state,job,readOnly) :
-    `<div class="journal-empty">${icon(section.glyph,32)}<span>${section.empty}</span>
-      ${board ? button('contracts','查看港口委托','catalog','subtle') : ''}</div>`;
-  return `<h2>任务追踪</h2><div class="journal-tabs" role="group" aria-label="任务分类">${tabs}</div>${content}`;
+  const tabs = sections.map(([id,title])=>`<button type="button" data-action="task-journal" data-section="${id}" aria-pressed="${section===id}">
+    ${title}${id==='contracts'?'<b>'+jobs.length+'</b>':''}</button>`).join('');
+  const selected = jobs.find(job=>job.id===selectedId) ?? jobs.find(job=>job.canSurvey || job.canDeliver) ?? jobs[0];
+  const board = section === 'contracts' && !readOnly && currentNode(state).type==='station' && !state.map.instanceId && isLocationServiceAvailable(state,'contracts');
+  let content;
+  if (section === 'contracts') {
+    const list = jobs.length > 1 ? `<nav class="journal-jobs" aria-label="进行中的委托">${jobs.map(job=>
+      `<button data-action="task-journal" data-section="contracts" ${ref(job)} aria-pressed="${job===selected}">
+        <strong>${esc(job.title)}</strong><small>${esc(nextAction(job))} · ${esc(job.target.name)}<br>${deadline(state,job)}</small></button>`).join('')}</nav>` : '';
+    content = `<div class="journal-line"><strong>委托追踪 · ${jobs.length}</strong>
+      ${board ? button('contracts','查看港口委托','catalog','subtle') : ''}</div>
+      <div class="journal-assignments">${list}${selected?renderActive(state,selected,readOnly):'<p class="journal-empty">暂无进行中的委托</p>'}</div>`;
+  } else if (section==='history') content = renderHistory(state);
+  else content = renderJournalContent(state,section,readOnly);
+  return `<div class="journal-head"><h2>航行日志</h2><span>第 ${state.day} 周</span></div>
+    <nav class="captain-tabs" aria-label="日志栏目">${tabs}</nav><div class="journal-body">${content}</div>`;
 }
 
 export function renderContractBoard(state) {
-  if (state.contracts?.active) return renderTaskJournal(state);
   const { offers, refreshIn } = getContractBoard(state);
-  return `<h2>港口委托</h2><div class="dispatch-subhead"><strong>${esc(currentNode(state).name)}</strong><span>${refreshIn} 周后换单 · 可接 1 单</span></div>
-    <div class="dispatch-list">${offers.map(renderOffer).join('')||'<p>本批委托已领完，可到其他空港查看。</p>'}</div>`;
+  const count = state.contracts?.active.length ?? 0;
+  return `<h2>港口委托</h2><div class="dispatch-subhead"><strong>${esc(currentNode(state).name)}</strong><span>${refreshIn} 周后换单 · 可接 ${offers.length} 单</span></div>
+    <div class="dispatch-list">
+      ${count?button('task-journal','追踪进行中的委托 · '+count,'tasks','subtle'):''}
+      ${offers.map(job=>renderOffer(state,job)).join('')||'<p>本批暂无可接委托，可到其他空港查看。</p>'}
+    </div>`;
 }
 
 export function renderCancellation(job) {
-  const consequence = job.kind === 'freight' ? '港务处会收回封存货物。' : job.kind === 'purchase' ? '已购入的货物归你所有。' : '勘测队将另行安排接驳。';
-  return `<h2>放弃${labels[job.kind]}？</h2><p>${esc(subject(job))} · ${esc(job.destination.name)}</p>
-    <p>${consequence}这份委托无法重复领取。</p>
-    <div class="modal-actions">${button('contracts','保留委托','','subtle')}${button('confirm-cancel-contract','确认放弃','','danger',`data-contract="${job.id}"`)}</div>`;
+  const consequence = job.kind === 'freight' ? '港务处会收回这份委托的封存货物。' :
+    job.kind === 'mission' ? '勘探基地将关闭，已经取得的战利品保留。' :
+    job.kind === 'purchase' ? '已购入的货物归你所有。' : '委托方会另行安排接驳。';
+  return `<h2>放弃${labels[job.kind]}？</h2><p>${esc(subject(job))}</p>
+    <p>${consequence}这份委托无法重复领取。${FACTIONS[job.factionId].name}声望将下降 ${job.failurePenalty} 点。</p>
+    <div class="modal-actions">${button('task-journal','保留委托','','subtle',ref(job))}${button('confirm-cancel-contract','确认放弃','','danger',ref(job))}</div>`;
 }

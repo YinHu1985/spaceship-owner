@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMapPreferences, MAP_VIEW_STORAGE_KEY, DEFAULT_MAP_PREFERENCES, MAP_DISPLAY_PRESETS, normalizeMapPreferences, renderMapControls, setupMapViewport, nearestMapNode } from '../src/map-view.js';
+import { createMapPreferences, MAP_VIEW_STORAGE_KEY, DEFAULT_MAP_PREFERENCES, DEFAULT_SECTOR_PREFERENCES, MAP_DISPLAY_PRESETS, normalizeMapPreferences, renderMapControls, setupMapViewport, nearestMapNode } from '../src/map-view.js';
+import { createMapController } from '../src/ui/controllers/map-controller.js';
 
 function storage(value){const values=new Map(value===undefined?[]:[[MAP_VIEW_STORAGE_KEY,value]]);return {values,getItem:key=>values.get(key),setItem:(key,next)=>values.set(key,next)};}
 function cameraHarness({width=600,height=400,chartWidth=1000,chartHeight=700,zoom=1,autoFit=false,nodes=[],onSelectNode,onSelectSpace,kind,measureAnnotations=false}={}){
@@ -123,12 +124,94 @@ test('map display and zoom preferences are bounded and persist separately for bo
   assert.deepEqual(preferences.get('local'),DEFAULT_MAP_PREFERENCES);
   preferences.update('local',{zoom:8,autoFit:false,...MAP_DISPLAY_PRESETS.clean});
   assert.equal(preferences.get('local').zoom,2.4);assert.equal(preferences.get('local').autoFit,false);
-  assert.deepEqual(preferences.get('sectors'),DEFAULT_MAP_PREFERENCES);
+  assert.deepEqual(preferences.get('sectors'),DEFAULT_SECTOR_PREFERENCES);
   preferences.update('sectors',{zoom:-2,names:'all'});
   assert.equal(preferences.get('sectors').zoom,.15);
   const read=preferences.get('local');read.markers=true;assert.equal(preferences.get('local').markers,false);
   assert.deepEqual(createMapPreferences(source).get('local'),preferences.get('local'));
   assert.equal(source.values.get('frontier-drifter-save'),'keep voyage');
+});
+
+test('both maps upgrade legacy defaults and persist individual layer switches across presets',()=>{
+  const old=JSON.stringify({instance:{names:'none',zoom:1.4,resources:false},local:{names:'focus'},sectors:{resources:false}});
+  const source=storage(old),prefs=createMapPreferences(source);
+  assert.equal(source.getItem(MAP_VIEW_STORAGE_KEY),old);
+  assert.equal(prefs.get('instance').resources,false);
+  assert.equal(prefs.get('instance').names,'none');
+  assert.equal(prefs.get('local').names,'all');
+  for(const kind of ['local','instance']){
+    for(const key of ['ports','gates','surveys','resources','rifts']){
+      const before=prefs.get(kind);
+      assert.deepEqual(prefs.update(kind,{[key]:false}),{...before,[key]:false});
+      for(const preset of Object.values(MAP_DISPLAY_PRESETS))prefs.update(kind,preset);
+      prefs.update(kind,{zoom:.5,autoFit:false,names:'focus'});
+      assert.equal(prefs.get(kind)[key],false);
+      assert.deepEqual(createMapPreferences(source).get(kind),prefs.get(kind));
+    }
+  }
+  assert.deepEqual(prefs.update('sectors',{resources:true}),DEFAULT_SECTOR_PREFERENCES);
+  assert.equal(createMapPreferences(storage('{"instance":{"resources":"false"}}')).get('instance').resources,true);
+});
+
+test('the resource key updates the live stage without moving the flight or read-only camera',()=>{
+  const prefs=createMapPreferences(null);
+  prefs.update('local',{zoom:1.4,autoFit:false,routes:false});
+  const state={campaign:{config:{ruleset:'open'}},map:{currentId:'n0'},day:10};
+  const ui={page:'map',mapView:'local',node:'n3',serviceOrigin:{page:'map',viewerZoom:{local:{zoom:.85,autoFit:false}}}};
+  const button=Object.assign(new EventTarget(),{dataset:{mapAction:'resources'},setAttribute(key,value){this[key]=value;}});
+  const h=cameraHarness({kind:'local',measureAnnotations:true});
+  h.controller.destroy();
+  h.stage.setAttribute=(key,value)=>{h.stage[key]=value;};
+  h.view.closest=()=>null;
+  h.view.querySelector=selector=>({'[data-map-stage]':h.stage,'[data-map-surface]':h.surface}[selector]);
+  const elements={'[data-map-viewport="local"]':h.view,'[data-map-action="resources"]':button};
+  const controller=createMapController({
+    getState:()=>state,getUI:()=>ui,preferences:prefs,
+    document:{querySelector:key=>elements[key],querySelectorAll:key=>key==='[data-map-action]'?[button]:[]},
+    render:()=>assert.fail('the resource toggle must preserve the mounted chart'),
+  });
+  try {
+    const before=structuredClone({state,ui});
+    controller.bind();
+    assert.equal(button['aria-pressed'],'true');
+    h.view.scrollLeft=85;h.view.scrollTop=75;
+    h.annotationReads.length=0;
+    button.dispatchEvent(new Event('click'));
+    assert.equal(button['aria-pressed'],'false');
+    assert.equal(h.stage['data-map-resources'],'false');
+    assert.deepEqual(h.annotationReads,[{left:85,top:75,transform:'scale(0.85)'}]);
+    assert.deepEqual({state,ui},before);
+    assert.equal(prefs.get('local').zoom,1.4);
+    assert.equal(prefs.get('local').routes,false);
+    ui.serviceOrigin=null;
+    controller.bind();
+    assert.equal(h.stage['data-map-resources'],'false');
+    button.dispatchEvent(new Event('click'));
+    assert.equal(h.stage['data-map-resources'],'true');
+    assert.equal(button['aria-pressed'],'true');
+    assert.equal(h.stage.style.transform,'scale(1.4)');
+    // A different campaign uses the same legend and display settings.
+    state.campaign.config={ruleset:'invasion',fogOfWar:true};
+    controller.bind();
+    assert.equal(h.stage.style.transform,'scale(1.4)');
+    assert.equal(h.stage['data-map-routes'],'false');
+    button.dispatchEvent(new Event('click'));
+    assert.equal(h.stage['data-map-resources'],'false');
+    assert.equal(prefs.get('local').resources,false);
+    assert.equal(prefs.get('instance').resources,true);
+    // An obsolete control cannot change preferences on an unrelated chart.
+    for(const type of ['sectors','instance']){
+      ui.mapView=type==='sectors'?'sectors':'local';
+      state.map=type==='instance'?{instanceId:'instance:1'}:{};
+      state.campaign.config.ruleset='open';
+      delete h.stage['data-map-resources'];
+      controller.bind();
+      button.dispatchEvent(new Event('click'));
+      assert.equal(h.stage['data-map-resources'],undefined);
+      assert.equal(prefs.get('instance').resources,true);
+      assert.equal(prefs.get('local').resources,false);
+    }
+  } finally {controller.destroy();}
 });
 
 test('invalid or unavailable settings retain safe display defaults without writing during reads',()=>{

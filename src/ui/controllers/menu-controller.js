@@ -3,19 +3,23 @@ import { validateState } from '../../save-state.js';
 import { computeStats } from '../../ship-stats.js';
 import { hullDimensions } from '../../ship-config.js';
 import { SHIP_COLORS, normalizeShipIdentity, randomShipName } from '../../ship-identity.js';
-import { CAMPAIGN_STARTS, DEFAULT_CAMPAIGN_CONFIG, normalizeCampaignConfig } from '../../campaign.js';
+import { CAMPAIGN_STARTS, CHART_SHAPES, DEFAULT_CAMPAIGN_CONFIG, OPEN_CHART_SIZES, canChooseChartShape, normalizeCampaignConfig } from '../../campaign.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { renderHullPreview } from '../views/hull-selector.js';
-import { campaignSummary, renderCampaignStarts, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
+import { campaignSummary, renderCampaignStarts, renderChartShapeField, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
 import { campaignIntro } from '../views/officer.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
+import { createSlotActions } from './save-slots.js';
 
 /** Title/new-game/settings/file workflows. Host services are injected and replaceable. */
-export function createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro,persist,render,notify}) {
+export function createMenuController({session,library,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro,persist,render,notify}) {
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
+  let pendingVoyage=null;
+  const worldChoices = new Map();
+  const invasionLayouts = new Map();
   function suggestLandscape() {
     // Only the initial menu can open this hint. Rotation during play never opens a modal.
     const portrait = window.matchMedia?.('(orientation: portrait) and (max-width: 620px) and (pointer: coarse)');
@@ -35,23 +39,67 @@ export function createMenuController({session,getUI,document,window,files,audio,
     document.querySelectorAll('[data-action="new-ship-color"]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.color===ship.color)));
   }
   function returnToMenu() {
-    map.stop('menu');battle.pause();if(session.hasSave())persist();host.close();getUI().screen='menu';render();window.scrollTo(0,0);
+    const ui=getUI();
+    map.stop('menu');battle.pause();
+    if(ui.screen==='game'&&session.hasSave()&&(!library||battle.isActive()||session.unsaved()))persist();
+    host.close();ui.screen='menu';render();window.scrollTo(0,0);
+  }
+  function configure(ruleset) {
+    const ui=getUI(),previous=ui.newConfig.ruleset||'invasion';
+    worldChoices.set(previous,ui.newConfig);
+    ui.newConfig=worldChoices.get(ruleset)||normalizeCampaignConfig({ruleset});
+    importRevision++;
+    map.stop('menu');battle.pause?.();host.close();ui.screen='new';render();window.scrollTo(0,0);
+  }
+  // Re-read the library when the title is shown or Continue is pressed.
+  // A deleted record must never come back from the last in-memory session.
+  function resumeInfo() {
+    if(!library||session.unsaved())return {state:session.hasSave()?session.getState():null,battlePaused:battle.isActive()};
+    const slots=library.list(),slot=slots.find(s=>s.status==='loaded');
+    const active=session.activeSlot();
+    const battlePaused=battle.isActive()&&!!slot&&active?.id===slot.id&&active.savedAt===slot.savedAt;
+    return {slot,state:slot?.state??null,battlePaused,invalidSave:!slot&&slots.length>0};
+  }
+  function load(state,slot) {
+    importRevision++;
+    map.stop('load');battle.destroy();host.close();
+    session.replace(state,slot);
+    const ui=getUI();
+    resetGameSelection(ui,state);
+    ui.autoPreferred=true;ui.battleSpeed=1;
+    if(!slot)persist();
+    render();window.scrollTo?.(0,0);
   }
   function continueGame() {
-    if(!session.hasSave())return;
+    const {slot,state,battlePaused}=resumeInfo();
+    if(!state)return render();
+    if(slot&&!battlePaused)return load(state,slot);
     host.close();getUI().screen='game';
-    if(battle.isActive()){
+    if(battlePaused){
       $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=false;
       battle.refreshAfterMenu();return;
     }
     returnToShipPosition(getUI(), session.getState());
     persist();render();
   }
+  function setTutorials(enabled) {
+    getUI().tutorials=enabled;
+    files?.writeTutorials?.(enabled);
+  }
+  function confirmingVoyage() {
+    const ui=getUI();
+    return pendingVoyage&&ui.screen==='new'&&ui.modal==='new-game-confirm';
+  }
   function newGame() {
-    const ui=getUI(),config=normalizeCampaignConfig(ui.newConfig);if(!config)return;
+    if(!confirmingVoyage())return;
+    const ui=getUI();
+    const {config,ship,tutorials}=pendingVoyage;
+    pendingVoyage=null;
+    const state=createGame(undefined,config,ship);
     importRevision++;
     map.stop('new-game');battle.destroy();
-    const state=createGame(undefined,config,ui.newShip);session.replace(state);host.close();resetGameSelection(ui,state);
+    setTutorials(tutorials);
+    session.replace(state);host.close();resetGameSelection(ui,state);
     ui.autoPreferred=true;ui.battleSpeed=1;persist();render();window.scrollTo(0,0);
     playIntro(campaignIntro(state));
   }
@@ -59,18 +107,35 @@ export function createMenuController({session,getUI,document,window,files,audio,
     const current=getUI().newConfig.pressure,preset=$('#voyage-pressure-preset')?.value??current?.preset??'standard';
     return preset==='custom'?{preset,graceSteps:Number($('#voyage-pressure-grace')?.value??current?.graceSteps),intervalSteps:Number($('#voyage-pressure-interval')?.value??current?.intervalSteps),restSteps:Number($('#voyage-pressure-rest')?.value??current?.restSteps??3)}:{preset};
   }
+  function readChartConfig() {
+    const draft=getUI().newConfig;
+    const noFog=$('#voyage-no-fog');
+    return {...draft,
+      fullExploration:$('#voyage-full-exploration')?.checked??draft.fullExploration,
+      fogOfWar:noFog?!noFog.checked:draft.fogOfWar};
+  }
+  function readWorldConfig() {
+    const draft=readChartConfig();
+    const sectorSize=Number($('#voyage-size')?.value??draft.sectorSize);
+    if(!canChooseChartShape({ruleset:draft.ruleset,mode:draft.mode,sectorSize}))delete draft.chartShape;
+    if(draft.ruleset==='open')return OPEN_CHART_SIZES.includes(sectorSize)
+      ? normalizeCampaignConfig({...draft,sectorSize}) : null;
+    return normalizeCampaignConfig({...draft,pressure:readPressureConfig(),sectorSize,
+      sectorCount:draft.mode==='single'?1:Number($('#voyage-count')?.value??draft.sectorCount)});
+  }
   function beginNewGame() {
     const ui=getUI(),count=$('#voyage-count');if(count&&!count.reportValidity())return;
     if(['#voyage-pressure-grace','#voyage-pressure-interval','#voyage-pressure-rest'].some(selector=>{const input=$(selector);return input&&!input.reportValidity();}))return;
-    const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value??ui.newConfig.sectorCount),sectorSize:Number($('#voyage-size')?.value??ui.newConfig.sectorSize)});
+    const config=readWorldConfig();
     if(!config)return notify('请选择有效的地图规模、星区数量与主线推进频率。',true);
     ui.newConfig=config;ui.newShip=normalizeShipIdentity({...ui.newShip,name:$('#voyage-ship-name-input')?.value??ui.newShip.name});
-    if(session.hasSave())return host.show(renderNewGameConfirm({ui,config}),'new-game-confirm');
-    newGame();
+    pendingVoyage={config,ship:ui.newShip,tutorials:ui.tutorials};
+    host.show(renderNewGameConfirm(pendingVoyage),'new-game-confirm');
   }
   function settings() {
     battle.pause();
-    host.show(renderSettings({ui:getUI(),audioSettings:audio.getSettings(),testAutopilot:flightSettings.getSettings().testAutopilot,battleActive:battle.isActive(),hasSave:session.hasSave()}),'settings-modal');
+    const ui=getUI(),hasSave=ui.screen==='game'||(library?!!resumeInfo().state:session.hasSave());
+    host.show(renderSettings({ui,audioSettings:audio.getSettings(),testAutopilot:flightSettings.getSettings().testAutopilot,battleActive:battle.isActive()&&ui.screen==='game',hasSave}),'settings-modal');
   }
   function showToggle(button,enabled) {
     button.setAttribute('aria-pressed',String(enabled));
@@ -78,16 +143,26 @@ export function createMenuController({session,getUI,document,window,files,audio,
   }
   function input(event) {
     const ui=getUI(),target=event.target;
+    if(target.id==='voyage-full-exploration'||target.id==='voyage-no-fog'){
+      ui.newConfig=normalizeCampaignConfig(readChartConfig());
+      return;
+    }
     if(target.id==='voyage-ship-name-input'){
       if(event.isComposing)return;
       const limited=Array.from(target.value).slice(0,16).join('');if(limited!==target.value)target.value=limited;
       ui.newShip.name=limited;refreshShipPreview();return;
     }
     if(['voyage-count','voyage-size','voyage-pressure-preset','voyage-pressure-grace','voyage-pressure-interval','voyage-pressure-rest'].includes(target.id)){
-      const count=$('#voyage-count'),size=$('#voyage-size');
-      const config=normalizeCampaignConfig({...ui.newConfig,pressure:readPressureConfig(),sectorCount:ui.newConfig.mode==='single'?1:Number(count?.value),sectorSize:Number(size?.value)});
-      if(config){ui.newConfig=config;$('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
+      const config=readWorldConfig();
+      if(config){
+        if(config.sectorSize!==ui.newConfig.sectorSize){
+          const shapes=$('#voyage-multi-shape');
+          if(shapes)shapes.innerHTML=renderChartShapeField(config);
+        }
+        ui.newConfig=config;
         $('.voyage-starts').outerHTML=renderCampaignStarts(config);
+        if(config.ruleset==='open')return;
+        $('#voyage-difficulty-preview').innerHTML=renderDifficultyPreview(config);$('#voyage-summary').textContent=campaignSummary(config);
         if(!['voyage-pressure-grace','voyage-pressure-interval','voyage-pressure-rest'].includes(target.id)) {
           const restoreFocus = target.id === 'voyage-pressure-preset' && document.activeElement === target;
           $('#voyage-pressure-config').outerHTML = renderPressureSettings(config);
@@ -103,22 +178,26 @@ export function createMenuController({session,getUI,document,window,files,audio,
     const target=event.target;
     if(target.id==='voyage-pressure-preset'||target.id==='voyage-size')input(event);
     if(target.dataset.audioSetting==='effects')audio.play('confirm');
-    if(!['save-import','menu-save-import'].includes(target.id)||!target.files?.[0])return;
+    if(target.id!=='save-import'||!target.files?.[0])return;
     const revision=++importRevision;
     try {
-      const imported=await files.readSave(target.files[0]);
-      if(disposed||revision!==importRevision)return;
+      const file=target.files[0];
+      target.value='';
+      const imported=await files.readSave(file);
+      if(disposed||revision!==importRevision||target.isConnected===false)return;
       if(!validateState(imported))throw new Error('无效存档');
       computeStats(imported);
-      map.stop('import');battle.destroy();session.replace(imported);host.close();resetGameSelection(getUI(),imported);
-      persist();render();notify('存档已恢复');
+      load(imported);
+      if(!session.unsaved?.())notify('存档已恢复');
     } catch {
-      if(!disposed&&revision===importRevision)notify('导入失败：请使用本游戏导出的有效 JSON 存档。',true);
+      if(!disposed&&revision===importRevision)notify('导入失败，文件无法读取、存档损坏或版本不兼容。请尝试其他 JSON 存档。',true);
     }
   }
   const actions={
+    ...createSlotActions({library,session,getUI,document,host,battle,notify,load}),
     'main-menu':returnToMenu,'continue-game':continueGame,
-    'new-game'(){map.stop('menu');battle.pause();host.close();getUI().screen='new';render();window.scrollTo(0,0);},
+    'new-open':()=>configure('open'),
+    'new-invasion':()=>configure('invasion'),
     'campaign-start'(button){
       const ui=getUI(),start=button.dataset.start;
       if(ui.screen!=='new'||!Object.hasOwn(CAMPAIGN_STARTS,start))return;
@@ -127,19 +206,36 @@ export function createMenuController({session,getUI,document,window,files,audio,
       $(`[data-action="campaign-start"][data-start="${start}"]`)?.focus({preventScroll:true});
     },
     'campaign-mode'(button){
-      const ui=getUI(),{start,pressure}=ui.newConfig;
-      const world=button.dataset.mode==='single'?{mode:'single',sectorCount:1,sectorSize:80}:DEFAULT_CAMPAIGN_CONFIG;
-      ui.newConfig=normalizeCampaignConfig({...world,start,pressure});render();
+      const ui=getUI(),next=button.dataset.mode;
+      if(ui.newConfig.ruleset==='open'||ui.newConfig.mode===next||!['single','sectors'].includes(next))return;
+      const {mode,sectorCount,sectorSize,chartShape,start,pressure,fullExploration,fogOfWar}=ui.newConfig;
+      invasionLayouts.set(mode,{mode,sectorCount,sectorSize,chartShape});
+      const world=invasionLayouts.get(next)??(next==='single'?{mode:'single'}:DEFAULT_CAMPAIGN_CONFIG);
+      ui.newConfig=normalizeCampaignConfig({...world,start,pressure,fullExploration,fogOfWar});render();
+    },
+    'campaign-shape'(button){
+      const ui=getUI(),chartShape=button.dataset.shape;
+      if(ui.screen!=='new'||!canChooseChartShape(ui.newConfig)||!Object.hasOwn(CHART_SHAPES,chartShape))return;
+      ui.newConfig=normalizeCampaignConfig({...ui.newConfig,chartShape});
+      document.querySelectorAll('[data-action="campaign-shape"]').forEach(choice=>{
+        choice.setAttribute('aria-pressed',String(choice.dataset.shape===chartShape));
+      });
     },
     'new-ship-hull'(button){if(Object.hasOwn(HULL_TYPES,button.dataset.hullType)){getUI().newShip.hullType=button.dataset.hullType;refreshShipPreview();}},
     'new-ship-color'(button){if(Object.hasOwn(SHIP_COLORS,button.dataset.color)){getUI().newShip.color=button.dataset.color;refreshShipPreview();}},
     'random-ship-name'(){const ui=getUI();ui.newShip.name=randomShipName(Math.random,normalizeShipIdentity(ui.newShip).name);$('#voyage-ship-name-input').value=ui.newShip.name;refreshShipPreview();},
-    'start-new-game':beginNewGame,'confirm-new-game':newGame,settings,
+    'start-new-game':beginNewGame,
+    'toggle-new-tutorials'(button){
+      if(!confirmingVoyage())return;
+      pendingVoyage.tutorials=!pendingVoyage.tutorials;
+      showToggle(button,pendingVoyage.tutorials);
+    },
+    'confirm-new-game':newGame,
+    settings,
     'toggle-tutorials'(button){
       const ui=getUI();
       if(ui.modal!=='settings-modal')return;
-      ui.tutorials=!ui.tutorials;
-      files.writeTutorials?.(ui.tutorials);
+      setTutorials(!ui.tutorials);
       showToggle(button,ui.tutorials);
     },
     'test-mode'(button){
@@ -164,11 +260,15 @@ export function createMenuController({session,getUI,document,window,files,audio,
         choice.classList.toggle('subtle', !selected);
       }
     },
-    export(){files.exportSave(session.getState());notify('存档已导出');},
-    import(){($('#modal-root #save-import')||$('#menu-save-import'))?.click();},
+    export(){
+      const state=getUI().screen==='game'?session.getState():resumeInfo().state;
+      if(!state)return notify('没有可导出的存档。',true);
+      files.exportSave(state);notify('存档已导出');
+    },
+    import(){$('#modal-root #save-import')?.click();},
   };
   return {
-    actions,settings,
+    actions,settings,resumeInfo,
     mount(){
       if(mounted)return;
       mounted=true;disposed=false;

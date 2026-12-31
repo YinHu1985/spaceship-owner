@@ -22,7 +22,8 @@ import { SURVIVAL_TICKS, updateSurvival } from './combat-survival.js';
 import { planAutopilot, autopilotDecisionTicks, beamClearance } from './autopilot.js';
 import { resolveHit } from './combat-damage.js';
 import { getSectorInfo, getDifficultyInfo } from './campaign.js';
-import { ENEMY_MODELS, getEnemyRank } from './enemy-types.js';
+import { ENEMY_MODELS, getEnemyModel, getEnemyRank } from './enemy-types.js';
+import { spawnWild, updateWild, wildHazards, distanceToLane } from './combat-wildlife.js';
 import { createBattleEnvironment, getSurfacePatches, getSurfacePatch } from './battle-environment-data.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import {
@@ -68,11 +69,12 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   const enemyRank = getEnemyRank(sector, danger, difficulty).index;
   const finalEncounter=encounter.finalBoss===true;
   const encounterPlan=getEncounterPlan(encounter),battleType=encounterPlan.battleType;
+  const family=encounterPlan.family;
   const swarm=!finalEncounter&&battleType==='swarm',fortified=!finalEncounter&&battleType==='fortified';
   const environment = createBattleEnvironment(encounter);
   let finalBossDefeated=false;
   let survivalActive=false;
-  const escort=finalEncounter?null:escortPlan(encounter.seed,environment.surface);
+  const escort=finalEncounter||family?null:escortPlan(encounter.seed,environment.surface);
   // Regional difficulty changes encounter pressure as well as durability.
   // Weapon roles and readable charge windows remain intact at every level.
   const pressure = (difficulty - 1) / 9;
@@ -240,7 +242,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   function snapshot() {
     const boss = enemies.find(e => e.boss && !e.dead);
     const progress=finalEncounter?(finalBossDefeated ? .99 : boss?.final ? .2+.79*(1-(Math.max(0,boss.hp)+boss.shield)/(boss.maxHp+boss.maxShield)):Math.min(.18,world.elapsed/8*.18)):Math.min(.99,world.elapsed/duration);
-    return { escorts:pilots.map(p=>p.view()),hullParts:{...hullParts},ability:chassis.status(weaponStates,abilityBlock()),hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: recoveryStartedAt !== null ? '回收战场' : finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):world.elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : world.elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId,hullType:boss.hullType,energy:boss.energy,maxEnergy:boss.maxEnergy,equipment:fittings.get(boss)?.inspect(), parts: boss.parts.map(p=>({...p})), dashPhase:boss.dashPhase, survivalPhase:boss.survivalPhase, survivalTicks:boss.survivalTicks, remainingSeconds:boss.survival?Math.ceil(Math.min(boss.survivalTicks, SURVIVAL_TICKS*boss.hp/boss.maxHp)*STEP-1e-8):undefined, rank: boss.rank, role: ENEMY_MODELS[boss.modelId].role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.attackPhase||null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, armorBeamReduction:boss.armorBeamReduction, shieldReduction: boss.shieldReduction, shieldKineticReduction:boss.shieldKineticReduction, antiAirReduction: boss.antiAirReduction } : null,
+    return { escorts:pilots.map(p=>p.view()),hullParts:{...hullParts},ability:chassis.status(weaponStates,abilityBlock()),hull: Math.max(0, player.hull), shield: player.shield, energy: player.energy, progress: done && player.hull > 0 ? 1 : progress, wave: recoveryStartedAt !== null ? '回收战场' : finalEncounter?(boss?'最终防卫系统 · '+(boss.combatPhase===2?'过载阶段':'归零者'):finalBossDefeated?'回收战场':'接近核心控制站'):family?(boss?boss.name:encounterPlan.label):world.elapsed < 16 ? '清理外围' : boss ? (boss.major?'重型旗舰交战':'精英交战') : world.elapsed < duration ? '穿越封锁' : '清理战场', kills, bosses, elapsed, paused, autopilot: autoEnabled, aiLevel, speedMultiplier, aiDecision, simTick, player: { x: player.x, y: player.y }, boss: boss ? { name: boss.name, modelId: boss.modelId,hullType:boss.hullType,energy:boss.energy,maxEnergy:boss.maxEnergy,equipment:fittings.get(boss)?.inspect(), parts: boss.parts.map(p=>({...p})), dashPhase:boss.dashPhase, survivalPhase:boss.survivalPhase, survivalTicks:boss.survivalTicks, remainingSeconds:boss.survival?Math.ceil(Math.min(boss.survivalTicks, SURVIVAL_TICKS*boss.hp/boss.maxHp)*STEP-1e-8):undefined, rank: boss.rank, role: getEnemyModel(boss.modelId).role, major:!!boss.major, final:!!boss.final, combatPhase:boss.combatPhase||1, attackPhase:boss.attackPhase||null, x: boss.x, y: boss.y, hull: Math.max(0, boss.hp), maxHull: boss.maxHp, shield: boss.shield, maxShield: boss.maxShield, armorReduction: boss.armorReduction, armorBeamReduction:boss.armorBeamReduction, shieldReduction: boss.shieldReduction, shieldKineticReduction:boss.shieldKineticReduction, antiAirReduction: boss.antiAirReduction } : null,
       sector, difficulty, enemyScale, battleType, battleLabel:encounterPlan.label, finalEncounter, finalBossDefeated, testAutopilot, scene:{id:environment.id,name:environment.name,stellarType:environment.stellarType,surface:environment.surface}, enemyActivity:{waves:waveIndex,spawned:patrolSpawned,departed:patrolDeparted,surfaceSpawned,shots:hostileShotsFired}, recoveredDrops:[...recoveredDrops], pickups:pickups.filter(p=>p.life>0).map(p=>({...p})), hazards:visibleHazards(), enemies: enemies.filter(e=>!e.dead).map(e=>({id:e.id,formation:e.formation??null,formationId:e.formationId??null,maneuver:e.flight?.maneuver??null,flightPhase:e.flightPhase??null,heading:e.heading||0,volleys:e.volleyCount||0,modelId:e.modelId,hullType:e.hullType,surface:!!e.surface,patchIndex:e.patchIndex??null,localX:e.localX??null,localY:e.localY??null,rank:e.rank,type:e.type,defenseType:e.defenseType,special:!!e.special,boss:!!e.boss,hp:e.hp,maxHp:e.maxHp,shield:e.shield,maxShield:e.maxShield,shieldReduction:e.shieldReduction,armorReduction:e.armorReduction,armorBeamReduction:e.armorBeamReduction,shieldKineticReduction:e.shieldKineticReduction,antiAirReduction:e.antiAirReduction,x:e.x,y:e.y,shots:e.shots||0,charge:e.charge||0,major:!!e.major,final:!!e.final,combatPhase:e.combatPhase||1,supply:!!e.supply,attackPhase:e.attackPhase||null,beamX:e.beamX??null,phaseUntil:e.phaseUntil??null})), shotsFired: weaponStates.map(w => ({ id: w.id, shots: w.shots })), projectiles: { friendly: projectileCounts.friendly, hostile: projectileCounts.hostile }, incomingHits, incomingDamage, intercepted,
       drones:wing.snapshot(), maxHull, maxShield, maxEnergy, loadoutVersion, powerPriority:power.priority(), report:telemetry.snapshot(recoveryStartedAt ?? elapsed), liveStats: { ...Object.fromEntries(Object.entries(stats).filter(([, value]) => typeof value === 'number')), maxHull, shield: maxShield, energy: maxEnergy, aiLevel },
       ...tacticalReadout(), manualEscortPolicy,
@@ -617,6 +619,19 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     const activePatrols=enemies.filter(e => !e.dead&&!e.boss&&!e.supply&&!e.surface).length;
     if ((finalEncounter&&bossesSpawned>0)||elapsed > duration - 4 || activePatrols >= patrolLimit) return;
     waveIndex++;
+    if(family){
+      const count=Math.min(patrolLimit-activePatrols, 2+Math.floor((waveExtra+danger)/3));
+      const beasts=family==='beasts';
+      const hp=(beasts?28:36)*patrolHull*enemyScale;
+      patrolSpawned+=count;
+      formationGap=beasts?1.05:1.3;
+      for(let i=0;i<count;i++) {
+        const x=70+(W-140)*(i+.25+random()*.5)/count;
+        enemies.push(spawnWild({id:nextEnemyId++,modelId:beasts?'skate':'shard',rank:enemyRank,
+          hp,defense:enemyDefense(null,0,0),x,y:155+random()*185,delay:i*.46,angle:random()*Math.PI*2}));
+      }
+      return;
+    }
     if(waveIndex===2&&escort)launch(escort.modelId,escort.x,-45);
     const count = Math.min(patrolLimit-activePatrols,density.waveLimit,Math.max(1,Math.min(5, 2 + Math.floor(danger / 2) + (waveIndex % 3))+waveExtra+(swarm?2:fortified?-1:0)));
     patrolSpawned+=count;
@@ -709,7 +724,16 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     // here so locking intelligence does not shift existing final-boss phases.
     random();
     const {modelId,defenseType}=encounterPlan.bosses[bossesSpawned];
-    const model=ENEMY_MODELS[modelId],type=model.attackType;
+    const model=getEnemyModel(modelId),type=model.attackType;
+    if(family){
+      const hp=(620+danger*95+bossesSpawned*120)*enemyScale*(1+pressure*.7);
+      enemies.push(spawnWild({id:nextEnemyId++,modelId,rank:enemyRank,hp,
+        defense:enemyDefense(defenseType,2+danger*.35,88+danger*22),
+        x:W/2,y:196,angle:random()*Math.PI*2}));
+      bossesSpawned++;
+      notice('boss-arrival',{spawned:bossesSpawned,count:bossCount,modelId,attackType:type});
+      return;
+    }
     // Increase attrition chiefly through hull and shield pools. Fixed
     // reductions grow more slowly so rapid-fire builds can still contribute.
     const strength=model.final?1:model.survival?0:pressure*(danger-1)/4;
@@ -827,17 +851,17 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     const recovery=rollHullParts(encounter.seed,e,cause);
     if(recovery)hullParts[recovery.type]=(hullParts[recovery.type]||0)+recovery.count;
     e.dead=true;
-    if(!ENEMY_MODELS[e.modelId].object)kills++;
+    if(!getEnemyModel(e.modelId).object)kills++;
     if(e.boss){
       const itemType=recoverPart(e.parts);
       for(const part of e.parts)part.dead=true;
       if(itemType)pickups.push({x:clamp(e.x+28,20,W-20),y:Math.max(25,e.y),type:'equipment',itemType,life:15});
       if(e.survival)for(const b of bullets)if(!b.friendly)b.dead=true;
     }
-    if(e.boss){bosses++;if(e.final)finalBossDefeated=true;notice('boss-destroyed', { final: !!e.final, major: !!e.major });}
+    if(e.boss){bosses++;if(e.final)finalBossDefeated=true;notice('boss-destroyed', { final: !!e.final, major: !!e.major, ...(e.family?{family:e.family}:{}) });}
     sound({type:'explosion',boss:!!e.boss,modelId:e.modelId,cause});
-    emit({ type: 'enemy-destroyed', x: e.x, y: e.y, boss: !!e.boss, surface: !!e.surface, patchIndex: e.patchIndex, localX: e.localX, localY: e.localY });
-    if(ENEMY_MODELS[e.modelId].object){
+    emit({ type: 'enemy-destroyed', x: e.x, y: e.y, boss: !!e.boss, ...(e.family?{family:e.family}:{}), surface: !!e.surface, patchIndex: e.patchIndex, localX: e.localX, localY: e.localY });
+    if(getEnemyModel(e.modelId).object){
       if(e.modelId==='tank'&&cause!=='emp'){
         const near=p=>Math.hypot(e.x-p.x,e.y-p.y)<155;
         for(const b of bullets)if(!b.friendly&&!b.dead&&near(b)){b.dead=true;telemetry.recordClear();}
@@ -865,7 +889,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       hit.hullDamage=e.hp-hit.hull;
     }
     if(hit.evaded)return;
-    if(attack.weaponId)telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0&&!parent&&(dueling||!ENEMY_MODELS[e.modelId].object)});
+    if(attack.weaponId)telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0&&!parent&&(dueling||!getEnemyModel(e.modelId).object)});
     e.hp = hit.hull;
     if(e.shield>0&&hit.shield<=0)fittings.get(e)?.advancePower();
     e.shield = hit.shield;
@@ -884,7 +908,15 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       }
     }
   }
-  function visibleHazards(){return enemies.filter(e=>e.boss&&!e.dead&&['charging','locked','firing'].includes(e.attackPhase)).map(e=>({x:e.beamX,y:e.y+45,width:e.beamWidth,phase:e.attackPhase,timeToFire:e.attackPhase==='firing'?0:Math.max(0,e.phaseUntil-world.elapsed)+(e.attackPhase==='charging'?1:0)}));}
+  function burnSplit(lanes,damage) {
+    // Branches share a pulse. A pilot touching the junction takes one hit.
+    const touches=(p,r)=>p.hull>0&&lanes.some(line=>distanceToLane(p,line)<line.width/2+r);
+    if(touches(player,chassis.radius(12)))damagePlayer({x:player.x,y:player.y,type:'beam',damage});
+    for(const p of pilots)if(touches(p.player,p.radius(12)))p.receive({x:p.player.x,y:p.player.y,type:'beam',damage});
+  }
+  function visibleHazards(){
+    if(family)return enemies.flatMap(wildHazards);
+    return enemies.filter(e=>e.boss&&!e.dead&&['charging','locked','firing'].includes(e.attackPhase)).map(e=>({x:e.beamX,y:e.y+45,width:e.beamWidth,phase:e.attackPhase,timeToFire:e.attackPhase==='firing'?0:Math.max(0,e.phaseUntil-world.elapsed)+(e.attackPhase==='charging'?1:0)}));}
   // Escort version: one short, stationary lane. Breaking a relay or firing
   // an EMP cancels the shot through the same part interrupt as the flagship.
   function burnLane(e,damage){
@@ -1166,7 +1198,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
         // clamp a fast ship could resume target alignment and cross back into
         // the beam between the planner's observations.
         for(const hazard of hazards){
-          if(!['locked','firing'].includes(hazard.phase)||player.y<hazard.y-25)continue;
+          if(hazard.kind||!['locked','firing'].includes(hazard.phase)||player.y<hazard.y-25)continue;
           const left=hazard.x-beamClearance(hazard),right=hazard.x+beamClearance(hazard);
           const safeX=player.x<=left&&aiPlan.x>left?left:player.x>=right&&aiPlan.x<right?right:null;
           if(safeX!==null){aiPlan={...aiPlan,x:safeX,path:[{x:safeX,y:aiPlan.y}],decision:'保持轴炮安全航道'};}
@@ -1215,11 +1247,11 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   }
   function updateEncounter(dt) {
     const {elapsed}=world;
-    if(supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
+    if(!family&&supplyRun&&!supplySpawned&&elapsed>=7)spawnCourier();
     if(!survivalActive){
       const flagship=enemies.some(e=>e.major&&!e.dead);
       if(elapsed>=spawnAt){spawnWave();spawnAt=elapsed+waveInterval*formationGap*(flagship?2:1);}
-      if(!flagship)spawnSurfaceDefenders();
+      if(!family&&!flagship)spawnSurfaceDefenders();
     }
     if (bossesSpawned === 0 && elapsed >= (finalEncounter?8:16)) spawnBoss();
     if (bossCount === 2 && bossesSpawned === 1 && elapsed >= 39 && !enemies.some(e => e.boss && !e.dead)) spawnBoss();
@@ -1228,13 +1260,23 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       if (e.dead) continue;
       e.age += dt;
       advanceSuppression(e,elapsed,dt);
-      const model=ENEMY_MODELS[e.modelId];
+      const model=getEnemyModel(e.modelId);
       const chargeTime=e.modelId==='lance'?.6:0;
       if(!e.suppressed&&chargeTime&&e.age>=e.shotAt-chargeTime&&e.age<e.shotAt) {
         if(e.aimAngle==null)e.aimAngle=aimEnemy(e,e.boss?1.3:.8);
         e.charge=clamp(1-(e.shotAt-e.age)/chargeTime,0,1);
       }
-      if (e.surface) updateSurfaceEnemy(e);
+      if(e.family){
+        const shots=e.shots;
+        updateWild(e,{mark:targetFor(e),danger,difficulty,attackScale,bullet,burn:burnSplit});
+        if(done||!alive)return;
+        if(e.dead){patrolDeparted++;continue;}
+        if(e.shots>shots)sound({type:'weapon',attackType:e.attackPhase==='splitBeam'?'beam':'kinetic'});
+        // Only the advertised pounce inflicts contact damage. The retreat
+        // and exposed recovery pass safely through the flight plane.
+        if(e.family==='beasts'&&e.attackPhase!=='pounce')continue;
+      }
+      else if (e.surface) updateSurfaceEnemy(e);
       else if(e.boss){updateBoss(e);if(done||!alive)return;}
       else if(e.auxiliary){
         if(e.modelId==='warhead')trails.sample(e,simTick);
@@ -1251,15 +1293,18 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       for(const p of pilots){
         if(e.dead||e.surface||p.player.hull<=0||p.immune({source:'collision'})||
           simTick*STEP<(e.escortContacts?.[p.id]||0)||Math.hypot(e.x-p.player.x,e.y-p.player.y)>=e.r+15)continue;
-        (e.escortContacts??={})[p.id]=simTick*STEP+.6;
+        (e.escortContacts??={})[p.id]=simTick*STEP+(e.family?1.5:.6);
         p.receive({x:p.player.x,y:p.player.y,type:'kinetic',source:'collision',damage:(e.boss?23:13)*enemyScale});
-        if(!e.boss){if(e.supply)destroyEnemy(e,'collision');else e.dead=true;}
+        if(!e.boss){
+          if(e.supply)destroyEnemy(e,'collision');
+          else{e.dead=true;if(e.family)emit({type:'enemy-destroyed',x:e.x,y:e.y,boss:false,family:e.family});}
+        }
       }
       if (!e.dead && !e.surface && !chassis.immune({source:'collision'}) && simTick*STEP >= e.contactAt && Math.hypot(e.x - player.x, e.y - player.y) < e.r + 15) {
-        e.contactAt = simTick*STEP + .6;
+        e.contactAt = simTick*STEP + (e.family?1.5:.6);
         damagePlayer({ x: player.x, y: player.y, type: 'kinetic', source:'collision', damage: (e.boss ? 23 : 13) * enemyScale });
         if (done || !alive) return;
-        if (!e.boss) { if(e.supply)destroyEnemy(e,'collision');else{e.dead = true; sound({ type: 'explosion', boss: false, modelId: e.modelId, cause: 'collision' }); emit({ type: 'collision', x: e.x, y: e.y });} }
+        if (!e.boss) { if(e.supply)destroyEnemy(e,'collision');else{e.dead = true; sound({ type: 'explosion', boss: false, modelId: e.modelId, cause: 'collision' }); emit(e.family?{type:'enemy-destroyed',x:e.x,y:e.y,boss:false,family:e.family}:{type:'collision',x:e.x,y:e.y});} }
       }
     }
   }

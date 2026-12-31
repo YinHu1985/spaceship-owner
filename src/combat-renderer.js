@@ -2,7 +2,8 @@ import { drawFlightSignals, drawBarrage, drawHitPoint } from './ui/views/combat-
 import { drawArenaCourt, drawArenaRival, drawArenaHitArea } from './ui/views/arena-field.js';
 import { drawEscortMark, drawFlagshipMark } from './ui/views/formation-field.js';
 import { PART_NAMES } from './boss-parts.js';
-import { ENEMY_MODELS, ENEMY_RANKS } from './enemy-types.js';
+import { drawWildBurst, drawCrystalSpike, drawWildHazard } from './wildlife-art.js';
+import { getEnemyModel, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import {
   drawPilot, drawPilotDrone, drawCommanderWake, drawCommanderReactor,
@@ -95,7 +96,12 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     switch (event.name) {
       case 'start': set(event.sceneName, event.autopilot ? `AI ${event.aiLevel} / 自动驾驶` : '手动驾驶', 3.5); break;
       case 'boss-arrival': {
-        const model = ENEMY_MODELS[event.modelId];
+        const model = getEnemyModel(event.modelId);
+        if(model.family){
+          set(model.name+' · '+event.spawned+'/'+event.count,
+            model.family==='beasts'?'横向避开扑击 · 趁背甲舒张反击':'避开紫色分叉 · 远离折射点',2.4);
+          break;
+        }
         if(model.survival){set('星轨阵列舰 · 生存战','阵列自损 25 秒 · 机心亮点判定',1.5);break;}
         set(event.final ? '归零者 · 航道防卫中枢' : `侦测到${event.major ? '重型旗舰' : '精英舰船'} · ${event.spawned}/${event.count}`,
           event.final?'沿绿色缺口移动 · 优先避开锁定航道':
@@ -104,6 +110,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       }
       case 'boss-destroyed':
         shake = 3.5;
+        if(event.family){set(event.family==='beasts'?'巨兽退散':'晶核崩解','留意周围动向',1.8);break;}
         set(event.final ? '归零者已停止运转' : event.major ? '重型旗舰已击毁' : '精英舰船已击毁', event.final ? '航道封锁解除' : '继续突破封锁', 2.5);
         break;
       case 'part-destroyed':
@@ -132,11 +139,11 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         break;
       case 'enemy-destroyed': {
         if (event.surface && surfaceWrecks.length < 6) surfaceWrecks.push({ patchIndex: event.patchIndex, x: event.localX, y: event.localY });
-        const duration = event.boss ? .76 : .35;
+        const duration = event.boss ? .76 : event.family ? .52 : .35;
         if (event.boss || explosions.length < (quality ? 12 : 4)) {
-          explosions.push({ x: event.x, y: event.y, boss: event.boss, duration, life: duration });
+          explosions.push({ x: event.x, y: event.y, boss: event.boss, family:event.family, duration, life: duration });
         }
-        burst(event.x, event.y, event.boss ? '#ffc977' : '#ecad78', event.boss ? 32 : 10, event.boss ? 1.8 : 1);
+        burst(event.x, event.y, event.family==='crystal'?'#caa7ff':event.family==='beasts'?'#8dfbd4':event.boss ? '#ffc977' : '#ecad78', event.boss ? 32 : 10, event.boss ? 1.8 : 1);
         break;
       }
       case 'enemy-hit':
@@ -280,7 +287,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
       ctx.fillStyle = '#03091138';
       for (const e of enemies) if (!e.surface && !e.dead) {
         if(stage && frame.arena)stage.friendlyShadow(ctx,{player:e,drones:frame.arena.drones},frame.arena.ship,true);
-        else if(stage)stage.enemyShadow(ctx,e);
+        else if(stage&&!e.family)stage.enemyShadow(ctx,e);
         else {ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();}
       }
       if(stage)stage.friendlyShadow(ctx,frame,appearance);
@@ -314,6 +321,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     }
     drawFlightSignals(ctx,enemies);
     for(const hazard of hazards){
+      if(hazard.kind){drawWildHazard(ctx,hazard);continue;}
       const firing=hazard.phase==='firing',locked=hazard.phase==='locked';
       ctx.fillStyle=firing?'#ff947c80':locked?'#ef846726':'#e9c97812';ctx.fillRect(hazard.x-hazard.width/2,hazard.y,hazard.width,H-hazard.y);
       ctx.strokeStyle=firing?'#ffe5ca':locked?'#ffad89':'#d4c18a';ctx.lineWidth=firing?3:1.5;ctx.setLineDash(firing?[]:[9,8]);
@@ -328,7 +336,10 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
         if(defenses.has(e.id))drawDefensePulse(ctx,defenses.get(e.id),e,quality);
       }else drawEnemy(e, elapsed);
     }
-    for (const effect of explosions) drawExplosion(ctx, effect, quality);
+    for (const effect of explosions) {
+      if(effect.family)drawWildBurst(ctx,effect,quality);
+      else drawExplosion(ctx,effect,quality);
+    }
     if(escorts.length){
       ctx.globalAlpha=.46;
       for(const escort of escorts)if(!escort.disabled)drawSustainedFire(escort,simTick);
@@ -418,7 +429,8 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed } = {})
     // Draw threats last so friendly fire, ship wings and explosions cannot hide them.
     ctx.lineCap = 'round';
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.mined)drawMine(b,elapsed);
+      if(b.crystalSpike)drawCrystalSpike(ctx,b,viewport.ink);
+      else if(b.mined)drawMine(b,elapsed);
       else if(b.projectilePattern==='ripple'){
         const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance,initialWidth:0});
         ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);

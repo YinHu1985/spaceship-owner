@@ -25,7 +25,8 @@ const coreModules = new Set([
   'fleet.js', 'fleet-rules.js', 'fleet-formation.js', 'combat-fleet.js', 'combat-tactics.js', 'fleet-save.js', 'ship-management.js',
   'hull-types.js', 'hull-abilities.js', 'combat-hulls.js', 'combat-projections.js', 'combat-attachments.js', 'enemy-loadouts.js', 'combat-volley.js', 'combat-power.js', 'combat-point-defense.js',
   'arena.js', 'arena-roster.js', 'arena-combat.js',
-  'contracts.js', 'routes.js',
+  'contracts.js', 'routes.js', 'world-clock.js', 'world-links.js', 'system-names.js', 'chart-layout.js', 'difficulty.js',
+  'factions.js', 'troops.js', 'contacts.js', 'instances.js', 'intel.js', 'chart-rules.js', 'inn.js', 'combat-wildlife.js',
   'domain.js', 'catalog.js', 'weapon-models.js', 'system-models.js', 'equipment-migration.js', 'affixes.js', 'neighbor-affixes.js', 'combat-ballistics.js', 'combat-pulses.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'test-grants.js', 'ship-config.js', 'starter-layout.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',
@@ -50,7 +51,7 @@ test('game rules depend only on platform-independent domain modules', () => {
 });
 
 const viewHelpers = new Set([
-  'port-art.js', 'port-interior-art.js', 'npc-portrait.js', 'officers.js', 'ui/locations.js',
+  'wildlife-art.js', 'port-art.js', 'port-interior-art.js', 'npc-portrait.js', 'officers.js', 'ui/locations.js',
   'art.js', 'audio-ui.js', 'battle-bay.js', 'cargo-ui.js', 'celestial-art.js',
   'docking-ui.js', 'enemy-art.js', 'enemy-guide.js', 'galaxy-layout.js',
   'item-presentation.js', 'loadout-preview.js', 'main-menu.js', 'navigation.js',

@@ -3,6 +3,7 @@ import { createHullInspector } from './controllers/hull-inspector.js';
 import { computeStats } from '../ship-stats.js';
 import { canVisit, localContact } from './locations.js';
 import { isDocked } from '../location-access.js';
+import { localPreferenceKey } from './map-display.js';
 import { getCargoItems } from '../cargo.js';
 import { renderMainMenu, renderNewGame } from '../main-menu.js';
 import { createSession } from './session.js';
@@ -27,6 +28,7 @@ import { createFormationController } from './actions/formation-actions.js';
 import { selectedLoadout } from './ship-context.js';
 import { createCommerceActions } from './actions/commerce-actions.js';
 import { createContractActions } from './actions/contract-actions.js';
+import { createInnActions } from './actions/inn-actions.js';
 import { createMapActions } from './actions/map-actions.js';
 import { createBattleActions } from './actions/battle-actions.js';
 import { createTestActions } from './actions/test-actions.js';
@@ -37,8 +39,8 @@ import { officerDialogue } from './views/officer.js';
 import { currentNode } from './view-helpers.js';
 
 /** Composition root. Feature internals are private; only host services cross this boundary. */
-export function createGameApplication({document,window,state,hasSave,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
-  const session=createSession({state,hasSave,repository}),getState=session.getState;
+export function createGameApplication({document,window,state,hasSave,library,repository,files,audio,flightSettings,mapPreferences,eventCatalog}) {
+  const session=createSession({state,hasSave,library,repository}),getState=session.getState;
   const ui=createUIState(state,files.readQuality(),files.readTestMode?.(),files.readTutorials?.()),getUI=()=>ui,$=selector=>document.querySelector(selector);
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
@@ -53,7 +55,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const dialogs=createDialogController({events,getState,getUI,document,host,inventory,audio,battle,flightSettings,notify,render});
   const story=createStoryController({document,window,getUI,map,battle,inventory,audio});
   const tutorials=createTutorialController({getState,getUI,story,map,battle,persist});
-  const menu=createMenuController({session,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro:tutorials.playIntro,persist,render,notify});
+  const menu=createMenuController({session,library,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro:tutorials.playIntro,persist,render,notify});
   const catalog=createCatalogController({getState,getUI,document,dialogs,render});
   const inspector=createHullInspector({document,window});
   const {navigate,rememberPage,actions:pageActions}=createPageController({getState,getUI,window,act,map,battle,events,render,notify,readScroll});
@@ -61,6 +63,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const router=createActionRouter(
     menu.actions,catalog.actions,events.actions,pageActions,formation.actions,
     createTestActions({getState,getUI,act,render}),
+    createInnActions({getState,getUI,act,host,render,notify}),
     createContractActions({getState,getUI,host,act,render,navigate}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createShipActions({getState,getUI,dialogs,host,act,render,navigate,document,story}),
@@ -83,8 +86,8 @@ export function createGameApplication({document,window,state,hasSave,repository,
   const input=createInputController({getState,getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify});
 
   function saveFeedback(saved) {
-    if(saved!==false)return;
-    if(saveNotice)notify('浏览器存储不可用，请在设置中导出存档。',true);
+    if(saved!==false){if(saved===true)saveNotice=true;return;}
+    if(saveNotice)notify('自动保存失败，请在设置中导出存档或清理本地空间。',true);
     saveNotice=false;
   }
   function persist() { const saved=session.persist();saveFeedback(saved);return saved; }
@@ -150,7 +153,11 @@ export function createGameApplication({document,window,state,hasSave,repository,
       $('#app').hidden=true;$('#app').inert=true;title.hidden=false;
       const setupPanels=['.voyage-world-setup','.voyage-ship-setup'];
       const setupScroll=setupPanels.map(selector=>$(selector)?.scrollTop);
-      title.innerHTML=ui.screen==='new'?renderNewGame(ui.newConfig,ui.newShip):renderMainMenu(session.hasSave()?state:null,{battlePaused:battle.isActive()});
+      if(ui.screen==='new')title.innerHTML=renderNewGame(ui.newConfig,ui.newShip);
+      else {
+        const resume=menu.resumeInfo();
+        title.innerHTML=renderMainMenu(resume.state,resume);
+      }
       if(switched)reveal(title.firstElementChild,window,210);
       if(ui.screen==='new')setupPanels.forEach((selector,i)=>{if(setupScroll[i])$(selector).scrollTop=setupScroll[i];});
       audio.setScene('ambient');audio.setPaused(false);return;
@@ -175,7 +182,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
     // match takes precedence even though the campaign ship stays docked.
     audio.setScene(inBattle?'battle':isDocked(state)?'port':'ambient');
     if(!inBattle)audio.setPaused(false);
-    const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get('local'),sectors:mapPreferences.get('sectors')}});
+    const content=renderPage({state:inspected,campaign:state,ui,stats,travelState:map.getTravel(),mapPreferences:{local:mapPreferences.get(localPreferenceKey(state)),sectors:mapPreferences.get('sectors')}});
     presentScene($('#app'),renderShell({state,ui,content}),window,entering);
     if(ui.page==='map')map.bind();
     if(ui.page==='fleet')formation.bind();
@@ -209,7 +216,7 @@ export function createGameApplication({document,window,state,hasSave,repository,
         host.show(renderCampaignNotice(notice,state),'campaign-notice-modal');
       }
       else if(state.encounter&&ui.page!=='battle'&&!ui.preparingEncounter)dialogs.openEncounter();
-      else if(state.pendingLoot?.length)dialogs.openLootDialog();
+      else if(!state.encounter&&state.pendingLoot?.length)dialogs.openLootDialog();
     }
     tutorials.schedule();
   }

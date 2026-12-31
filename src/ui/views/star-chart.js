@@ -1,37 +1,21 @@
+import { hasAreaDifficulty } from '../chart-mode.js';
+import { legendLayers } from '../map-display.js';
+import { getInstances } from '../../instances.js';
 /** Stellar chart markup. Browser centering and animation live in star-map.js. */
 import { chartSignals, invasionWarning } from './chart-signals.js';
 export { renderMapLegend } from './chart-signals.js';
 import { getLocationInfo } from '../../campaign.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { getStationProfile, getLootProfile } from '../../location-profiles.js';
-import { getCampaignPressureInfo, getOccupationInfo } from '../../campaign-pressure.js';
+import { getArrivalInfo } from '../../contacts.js';
 import { chartDistances } from '../../routes.js';
-import { getInvestigationInfo, getPatrolInfo } from '../../investigation.js';
-import { renderOccupationFront } from './occupation-front.js';
+import { getIntelSource, isLiveSource, isKnownLocation, isFogEnabled, publicLandmark } from '../../intel.js';
+import { getChartActivity } from '../../investigation.js';
+import { renderOccupationFront, renderScanRange, renderTerritories } from './occupation-front.js';
+import { factionName, interceptionAlert, enemyMarkerText } from './contact-intel.js';
 
-const LABELS={station:'贸易空间站',combat:'巡逻区',salvage:'残骸打捞',anomaly:'异常信号',gate:'跨区跃迁'};
+const LABELS={station:'贸易空间站',combat:'巡逻区',salvage:'残骸打捞',anomaly:'异常信号'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const overlaps=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
-
-/** Pick label sides by available space, instead of stacking every name underneath. */
-function labelSides(nodes,currentId,selectedId,width,height) {
-  const boxes=[],result=new Map();
-  const order=[...nodes].sort((a,b)=>(b.id===currentId?5:b.id===selectedId?4:b.type==='station'?3:0)-(a.id===currentId?5:a.id===selectedId?4:a.type==='station'?3:0));
-  for(const n of order) {
-    const x=n.x*width/100,y=n.y*height/100,w=110,h=34,offset=32;
-    const preferred=n.x<27?'right':n.x>73?'left':n.y<27?'bottom':'top';
-    const candidates={right:{x:x+offset,y:y-h/2,w,h},left:{x:x-offset-w,y:y-h/2,w,h},bottom:{x:x-w/2,y:y+offset,w,h},top:{x:x-w/2,y:y-offset-h,w,h}};
-    let best=preferred,score=Infinity;
-    for(const [side,box]of Object.entries(candidates)) {
-      let cost=(side===preferred?0:20)+(box.x<7||box.x+box.w>width-7||box.y<18||box.y+box.h>height-20?9000:0);
-      for(const placed of boxes)cost+=overlaps(box,placed)*3;
-      for(const other of nodes)if(other!==n)cost+=overlaps(box,{x:other.x*width/100-offset,y:other.y*height/100-offset,w:offset*2,h:offset*2})*5;
-      if(cost<score){best=side;score=cost;}
-    }
-    result.set(n.id,best);boxes.push(candidates[best]);
-  }
-  return result;
-}
 function stars(seed) {
   let value=0;for(const c of String(seed))value=(value*31+c.charCodeAt(0))>>>0;
   const rand=()=>{value=(Math.imul(value,1664525)+1013904223)>>>0;return value/4294967296;};
@@ -56,33 +40,30 @@ function interstellarBackground(seed){
     <g fill="url(#${id}-dust)"><ellipse cx="180" cy="493" rx="210" ry="32" transform="rotate(-29 180 493)"/><ellipse cx="390" cy="425" rx="168" ry="29" transform="rotate(-12 390 425)"/><ellipse cx="588" cy="327" rx="197" ry="40" transform="rotate(-31 588 327)"/><ellipse cx="795" cy="231" rx="178" ry="28" transform="rotate(-36 795 231)"/><ellipse cx="289" cy="536" rx="165" ry="40" transform="rotate(-57 289 536)" opacity=".55"/></g>
   </svg>`;
 }
-function investigationMarker(state,node) {
-  const info = getInvestigationInfo(state,node);
-  if (!info.eligible || info.exhausted) return null;
-  const status = info.blocked ? 'blocked' : info.ready ? 'ready' : 'cooldown';
-  const label = info.blocked ? '调查点被封锁' : info.ready ? '可调查' : `${info.remainingDays} 周后可再次调查`;
-  return { status, label };
-}
-
 export function renderStarBackdrop(state) {
   return `<div class="starmap-backdrop" aria-hidden="true"><div class="starmap-nebula nebula-teal"></div><div class="starmap-nebula nebula-violet"></div><div class="starmap-dust"></div>${interstellarBackground(`${state.seed}:${state.sector}`)}</div>`;
 }
 
 /** Functional overlays are independent of the astronomical appearance and remain optional. */
 export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
-  const {routeIds=[],travel=null,names='focus',markers=true,difficulty=false,routes:showRoutes=true,regions=false}=options;
+  const {routeIds=[],travel=null,names='all',markers=true,difficulty=false,routes:showRoutes=true,regions=false}=options;
+  const layers=legendLayers(state.map.instanceId).map(key=>`data-map-${key}="${options[key]!==false}"`).join(' ');
   const map=state.map,currentId=map.currentId,selected=map.nodes.some(n=>n.id===selectedId)?selectedId:currentId;
   const expanded=map.nodes.length>16,chartWidth=Math.max(950,Math.ceil(Math.sqrt(map.nodes.length)*135)),chartHeight=Math.round(chartWidth*.72);
   const chartLabel=options.readOnly?'只读星图，可查看航线和地点情报，无法航行':'自由航行星图，所有航道均可双向往返';
   const neighbors=new Set(map.edges.flatMap(([a,b])=>a===currentId?[b]:b===currentId?[a]:[]));
-  const byId=new Map(map.nodes.map(n=>[n.id,n])),sides=labelSides(map.nodes,currentId,selected,chartWidth,chartHeight);
+  const distances=chartDistances(map,currentId);
+  const sources=new Map(map.nodes.map(n=>[n.id,getIntelSource(state,n,map,distances)]));
+  const byId=new Map(map.nodes.map(n=>[n.id,n]));
+  const visible=map.nodes.filter(node=>isLiveSource(sources.get(node.id)));
   const regionLabels=(map.regions||[]).filter(r=>r.id!=='inner');
-  const occupations = new Map(map.nodes.map(n => [n.id, getOccupationInfo(state, n)]));
-  // A pass can expire en route. Only mark stars the fleet can reach in time.
-  const {passageRemaining}=getCampaignPressureInfo(state);
-  const distances=passageRemaining?chartDistances(map,currentId):null;
-  const occupied = new Set(map.nodes.filter(n => occupations.get(n.id).occupied).map(n => n.id));
+  const locations = new Map(visible.map(n => [n.id, getArrivalInfo(state, n)]));
+  // Backgrounds show today's control. Signals forecast the shortest arrival,
+  // including a pass expiring or a patrol returning before the fleet arrives.
+  const occupied = new Set(visible.filter(n => locations.get(n.id).occupation.occupied).map(n => n.id));
   const planned=new Set(routeIds.slice(1).map((id,index)=>[routeIds[index],id].sort().join('\0')));
+  const entrances=new Set(getInstances(state).filter(r=>r.entry.mapId===map.mapId).map(r=>r.entry.nodeId));
+  const areaLevels=hasAreaDifficulty(state);
   const routes=map.edges.map(([a,b])=>{
     const start=byId.get(a),end=byId.get(b);if(!start||!end)return '';
     const active=a===currentId||b===currentId,chosen=planned.size?planned.has([a,b].sort().join('\0')):active&&(a===selected||b===selected)&&selected!==currentId,visited=start.visited&&end.visited;
@@ -90,38 +71,64 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
   }).join('');
   return `<div class="starmap-frame">
     ${options.contactsHtml||''}
-    <div class="starmap-viewport${expanded?' expanded-map':''}" data-map-viewport="local" aria-label="星系地图视窗">
-    ${renderOccupationFront(map.nodes, occupied)}
-    <div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'focus'}" data-map-markers="${!!markers}" data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="${chartLabel}">
+    <div class="starmap-viewport${expanded?' expanded-map':''}${map.nodes.length>120?' large-chart':''}" data-map-viewport="local" aria-label="星系地图视窗">
+    ${isFogEnabled(state)?renderScanRange(map.nodes,new Set(visible.map(n=>n.id)),map.chartShape):''}
+    ${renderTerritories(map.nodes,new Map([...locations].filter(([id])=>isKnownLocation(state,byId.get(id)))),map.chartShape)}
+    ${renderOccupationFront(map.nodes,occupied,map.chartShape)}
+    <div class="map-surface" data-map-surface><div class="star-map-stage${expanded?' dense-map':''}${travel?' is-traveling':''}" id="galaxy" data-map-stage data-map-width="${chartWidth}" data-map-height="${chartHeight}" data-map-names="${['focus','all','none'].includes(names)?names:'all'}" data-map-markers="${!!markers}" ${layers} data-map-difficulty="${!!difficulty}" data-map-routes="${!!showRoutes}" data-map-regions="${!!regions}" style="width:${chartWidth}px;height:${chartHeight}px" role="group" aria-label="${chartLabel}">
     ${regionLabels.map(r=>`<span class="starmap-region" style="left:${r.x}%;top:${r.y}%">${escape(r.name)}</span>`).join('')}
     <svg class="starmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${routes}</svg>
     ${map.nodes.map(n=>{
-      const level=getLocationInfo(state,n).difficulty,body=getCelestialBody(state,n);
-      const station=getStationProfile(n),loot=getLootProfile(n),occupation=occupations.get(n.id);
+      const intel=sources.get(n.id);
+      const known=isKnownLocation(state,n),live=isLiveSource(intel);
       const current=n.id===currentId,reachable=neighbors.has(n.id),active=n.id===selected;
-      const objective = options.contractTarget === n.id;
-      const site = investigationMarker(state,n);
-      const patrol=getPatrolInfo(state,n);
-      const engaged=current&&state.encounter?.nodeId===n.id;
-      const passage=occupation.protectedPassage&&(current||distances?.get(n.id)<=passageRemaining);
-      const hostile=engaged||(n.finalBoss?!state.campaign?.finalBossDefeated:occupation.occupied?!occupation.clearedVisit&&!passage:patrol.ready);
-      const kind=n.finalBoss?'最终目标':n.type==='combat'&&hostile?'敌对巡逻':LABELS[n.type];
-      const warning=passage?'，已沦陷，可安全通行':occupation.occupied?`，已沦陷，守军难度 ${occupation.difficulty}`:
-        occupation.imminent?'，下周失守':occupation.warning?`，${occupation.remainingSteps} 周后失守`:'';
-      const label=`${n.name}，${objective?'委托目标，':''}${body.name}，${kind}，难度 ${level}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${hostile?'，有敌舰':''}${site?'，'+site.label:''}${warning}`;
-      return `<button class="starmap-node ${n.type}${n.finalBoss?' final-boss':''}${site?' investigation-site':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;--node-difficulty:${level};--body-color:${body.color}" data-node="${escape(n.id)}" data-occupation="${occupation.status}" data-hostile="${hostile}" data-celestial-type="${body.type}" data-label="${sides.get(n.id)}" data-mobile-label="${sides.get(n.id)}" aria-pressed="${active}" aria-label="${escape(label)}">
-        <span class="starmap-body">${renderCelestialBody(state,n,{instance:`map-${n.id}`})}</span><span class="map-node-hud"><span class="starmap-selection" aria-hidden="true"></span>
-        ${chartSignals(n,{hostile,site,current:current&&!travel})}
+      const objective=options.contractTarget===n.id;
+      const marked=enemyMarkerText(state,n);
+      const body=getCelestialBody(state,n);
+      const station=known&&getStationProfile(n),loot=known&&getLootProfile(n);
+      const site=getChartActivity(state,n,{known,live});
+      const hops=distances.get(n.id),now=locations.get(n.id);
+      const arrival=live&&hops?getArrivalInfo(state,n,{day:(state.day??1)+hops}):now;
+      const threat=current&&state.encounter?.nodeId===n.id ? state.encounter : arrival?.threat;
+      const level=threat?.difficulty??(known&&live&&areaLevels?getLocationInfo(state,n).difficulty:null);
+      const occupation=now?.occupation;
+      const passage=occupation?.occupied&&arrival.occupation.protectedPassage;
+      const hostile=!!threat;
+      const fleet=threat || arrival?.troops.find(t=>t.present);
+      const controller=known&&now?.territory.controllerId;
+      const control=controller?`，${factionName(controller)}控制`:'';
+      const alert=live?interceptionAlert(arrival):'';
+      const contact=alert?`，${alert}`:fleet?`，${factionName(fleet.factionId)}${fleet.name||''}`:'';
+      const signal=marked?`${contact}，标记敌军 · ${marked}`:contact;
+      const landmark=publicLandmark(n);
+      const beacon=n.type==='gate'?`星门 · 通往第 ${n.targetSector} 星区`:landmark;
+      const kind=!known?(beacon?beacon+'，':'')+'未探明星系':n.type==='gate'?beacon:n.finalBoss?'最终目标':n.type==='combat'&&hostile?'敌对巡逻':LABELS[n.type];
+      const warning=passage?'，已沦陷，可安全通行':occupation?.occupied?`，已沦陷，守军难度 ${occupation.difficulty}`:
+        occupation?.imminent?'，下周失守':occupation?.warning?`，${occupation.remainingSteps} 周后失守`:'';
+      const rift=known && entrances.has(n.id);
+      const risk=!live ? (known?'，扫描范围外，敌情未知':'，风险未知') :
+        !known ? (intel==='scan'?'，扫描范围内':'') : level===null?'':`，难度 ${level}`;
+      const label=`${n.name}，${rift?'临时航路，':''}${objective?'委托目标，':''}${body.name}，${kind}${risk}${current?'，当前位置':reachable?'，可直接抵达':''}${station?`，${station.name}`:loot?`，${loot.name}`:''}${hostile?'，有敌舰':''}${site?'，'+site.label:''}${warning}${control}${signal}`;
+      const status=live?`data-occupation="${occupation.status}" data-hostile="${hostile}"`:'';
+      const subtitle=known&&n.type!=='gate'?station?.name||loot?.name||body.name:beacon||'未探索';
+      const nodeClass=known?n.type:landmark?'uncharted '+n.type:'uncharted';
+      return `<button class="starmap-node ${nodeClass}${known&&n.finalBoss?' final-boss':''}${site?.kind==='survey'?' investigation-site':''}${current?' current':''}${active?' selected':''}${reachable?' reachable':''}${n.visited?' visited':''}" style="left:${n.x}%;top:${n.y}%;${level!==null?'--node-difficulty:'+level+';':''}--body-color:${body.color}" data-node="${escape(n.id)}" data-intel="${intel}" data-explored="${known}" ${status} data-celestial-type="${body.type}" data-label="bottom" data-mobile-label="bottom" aria-pressed="${active}" aria-label="${escape(label)}">
+        <span class="starmap-body">${renderCelestialBody(state,n,{instance:`map-${n.id}`})}</span><span class="map-node-hud">${SELECTION_FRAME}
+        ${chartSignals(n,{known,rift,hostile,site,marked,current:current&&!travel,factionId:fleet?.factionId,recovering:arrival?.recovering})}
         ${objective?'<span class="contract-pin" aria-hidden="true"></span>':''}
         ${warning?`<span class="starmap-occupation ${occupation.status}${occupation.imminent?' imminent':passage?' passage':''}" aria-hidden="true">${passage?'✓':occupation.occupied?occupation.difficulty:invasionWarning(occupation.imminent)}</span>`:''}
-        <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(station?.name||loot?.name||body.name)}</small></span>
-        <span class="starmap-level" aria-hidden="true">${level}</span></span>
+        <span class="starmap-label"><strong>${escape(n.name)}</strong><small>${escape(subtitle)}</small></span>
+        ${level!==null?`<span class="starmap-level" aria-hidden="true">${level}</span>`:''}</span>
       </button>`;
     }).join('')}
     ${travel?travelerMarkup(map,travel):''}
     <span class="starmap-coordinate">NAV / ${String(state.sector||1).padStart(2,'0')} · ${String(state.seed>>>0).slice(-6).padStart(6,'0')}</span>
   </div></div></div></div>`;
 }
+
+const SELECTION_FRAME=`<svg class="starmap-selection" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor">
+  <path vector-effect="non-scaling-stroke" d="M2 8V5L5 2H8 M16 2H19L22 5V8 M22 16V19L19 22H16 M8 22H5L2 19V16"/>
+</svg>`;
 
 const TRAVELER_ART='<svg viewBox="0 0 32 40" aria-hidden="true"><path class="map-ship-exhaust" d="M12 28h8l-4 12z"/><path class="map-ship-hull" d="M16 2 23 20l7 10-10-3-4 5-4-5-10 3 7-10z"/><path class="map-ship-cockpit" d="m16 9 3 11h-6z"/></svg>';
 

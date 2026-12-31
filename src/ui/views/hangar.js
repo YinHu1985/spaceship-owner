@@ -19,7 +19,8 @@ import { renderInstalledGrid } from './installed-grid.js';
 import { renderWeaponBindings } from '../../weapon-controls.js';
 import { isWeaponDefinition } from '../../weapon-profiles.js';
 import { previewLoadout, suggestedPlacement } from '../../loadout-preview.js';
-import { getActiveContract } from '../../contracts.js';
+import { getActiveContracts } from '../../contracts.js';
+import { isKnownLocation, isLiveLocation } from '../../intel.js';
 import { renderContractTracker } from './contracts.js';
 import { createSynergyView, renderSynergyDetails } from '../../synergy-view.js';
 
@@ -139,8 +140,8 @@ export function renderInitialPreview({state,ui,item}){
  if(installed(item))return renderLoadoutPreview(previewLoadout(state,item.id,{remove:true}),'卸载效果预览');
  const definition=resolveItem(item);
  if(item.shipment){
-   const job=getActiveContract(state);
-   return job?`<h3>运输单</h3><div class="commodity-reference"><span>目的港</span><b>${esc(job.destination.name)}</b></div>
+   const job=getActiveContracts(state).find(job=>job.parcelId===item.id);
+   return job?`<h3>运输单</h3><div class="commodity-reference"><span>目的港</span><b>${esc(job.target.name)}</b></div>
      <div class="commodity-reference"><span>签收报酬</span><b>${fmt(job.credits)}</b></div>`:'';
  }
  if(definition.category==='commodity'&&!state.encounter&&!definition.untradeable)return renderMarkets(state,item);
@@ -150,21 +151,20 @@ export function renderInitialPreview({state,ui,item}){
 }
 
 function renderMarkets(state,item) {
- const job=getActiveContract(state);
- const tracking=job?.kind==='purchase'&&job.type===item.type;
- const markets=getCommodityMarkets(state,item).filter(m=>m.hops>0).slice(0,3);
+ const tracking=getActiveContracts(state).find(job=>job.kind==='purchase'&&job.type===item.type);
+ const markets=getCommodityMarkets(state,item).filter(m=>m.hops>0 && isKnownLocation(state,m.node)).slice(0,3);
  const rows=markets.map(({node,hops,price})=>`
    <button class="cargo-quote" data-action="locate-market" data-node-id="${esc(node.id)}">
-     <span>${esc(node.name)}<small>${hops} 周</small></span>
+     <span>${esc(node.name)}<small>${hops} 周${isLiveLocation(state,node)?'':' · 视野外'}</small></span>
      <b>${fmt(price)}</b>${icon('chevron',13)}
    </button>`).join('');
  return `<h3>本区其他港口 · 回收单价</h3>
-   ${tracking?renderContractTracker(job,state):''}
+   ${tracking?renderContractTracker(tracking,state):''}
    ${rows||'<p>暂无其他港口报价</p>'}`;
 }
 
-function renderShipment(state) {
- const job=getActiveContract(state);
+function renderShipment(state,item) {
+ const job=getActiveContracts(state).find(job=>job.parcelId===item.id);
  if(!job)return '';
  return `<div class="cargo-only-note">港口封存 · 委托货物</div>
    ${state.encounter?'':renderContractTracker(job,state)}`;
@@ -183,7 +183,7 @@ export function renderItemDetail({state,ui,item,stats=computeStats(state)}){
  ${d.cargoOnly?'':renderEquipmentStats(d,{state:installed(item)?state:null})}
  ${d.cargoOnly?'':renderModuleModeControls(item)}${renderWeaponBindings(state,item)}
  ${d.cargoOnly?'':'<p class="gear-design">基础特性 · '+esc(d.description)+'</p>'}
- ${item.shipment?renderShipment(state):d.hullPart?'<div class="cargo-only-note">舰船零件 · 可专用收纳 · 不可出售</div>':d.cargoOnly?`<div class="cargo-only-note">${d.storageGroup?esc(d.storageGroup)+' · 可专用收纳 · 同类堆叠':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price*(d.quantity??1))}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}
+ ${item.shipment?renderShipment(state,item):d.hullPart?'<div class="cargo-only-note">舰船零件 · 可专用收纳 · 不可出售</div>':d.cargoOnly?`<div class="cargo-only-note">${d.storageGroup?esc(d.storageGroup)+' · 可专用收纳 · 同类堆叠':esc(COMMODITY_CATEGORIES[d.commodityCategory].name)+' · '+d.shape.length+' 格'}</div><div class="commodity-reference"><span>标准货值</span><b>${fmt(d.price*(d.quantity??1))}</b></div>${currentNode(state).type==='station'?`<div class="commodity-reference"><span>本港回收价</span><b>${fmt(getTradePrice(state,item,'sell'))}</b></div>`:''}`:renderSynergyDetails(createSynergyView(state,stats,item.id),item.id)}
  <small class="detail-serial">序列号 ${esc(item.id)}${esc(refitHistory(d))}</small><div class="detail-meta"><span>${d.cargoOnly&&!d.storageGroup?'货仓专用':getShape(item.type).length+' 格占用'}</span><span>${installed(item)?'已安装':'备用货仓'}${d.cargoOnly?'':' · '+ui.rotation*90+'°'}</span></div>${d.untradeable?'<span class="special-item-tag">特殊物品 · 不可出售</span>':''}</section>`;}
 
 export function renderModuleModeControls(item){

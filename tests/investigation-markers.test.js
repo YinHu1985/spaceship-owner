@@ -10,7 +10,7 @@ function chartButtons(state, options) {
     .map(([button, id]) => [id, button]));
 }
 
-test('only eligible destinations have a survey lens and each category has its own anchor', () => {
+test('one-off surveys and renewable resources have different icons and each category has its own anchor', () => {
   const state = createGame(92, {mode:'single', sectorSize:80, pressure:{preset:'off'}});
   const before = structuredClone(state);
   const buttons = chartButtons(state);
@@ -23,7 +23,11 @@ test('only eligible destinations have a survey lens and each category has its ow
     assert.equal(anchors.length,new Set(anchors).size);
     assert.equal(anchors.includes('fleet'),node.id===state.map.currentId);
     assert.equal(anchors.includes('landmark'),['station','gate'].includes(node.type));
-    if (locations.includes(node)) {
+    if (getInvestigationInfo(state,node).mode==='repeat') {
+      assert.match(button,/data-chart-signal="resource"/);
+      assert.match(button,/aria-label="[^"]*可采集/);
+      assert.doesNotMatch(button,/signal-survey/);
+    } else if (locations.includes(node)) {
       assert.match(button, /investigation-site/);
       assert.match(button, /data-chart-signal="survey" data-investigation="ready"/);
       assert.match(button, /aria-label="[^"]*可调查/);
@@ -31,28 +35,26 @@ test('only eligible destinations have a survey lens and each category has its ow
       assert.doesNotMatch(button, /调查|investigation-site|data-investigation=/);
     }
   }
-  assert.match(renderMapLegend(), /调查点/);
+  assert.match(renderMapLegend(), /待调查[^]*可采集/);
   assert.deepEqual(state, before);
 });
 
-test('a surveyed location shows its remaining wait until the investigation is available again', () => {
+test('a harvested location loses its resource marker until ready again', () => {
   const state = createGame(92, {pressure:{preset:'off'}});
-  const site = state.map.nodes.find(node => getInvestigationInfo(state,node).eligible);
+  const site = state.map.nodes.find(node => node.investigationMode==='repeat');
   site.lastInvestigationDay = state.day;
   const {remainingDays} = getInvestigationInfo(state,site);
   const button = chartButtons(state).get(site.id);
-  assert.match(button, /data-investigation="cooldown"/);
-  assert.ok(button.includes(`${remainingDays} 周后可再次调查`));
+  assert.doesNotMatch(button,/可采集|signal-resource|signal-survey/);
   state.day += remainingDays;
-  assert.match(chartButtons(state).get(site.id), /data-investigation="ready"/);
+  assert.match(chartButtons(state).get(site.id), /data-chart-signal="resource"/);
 });
 
 test('a survey site keeps the ship, contract and occupation indicators on separate layers', () => {
   const state = createGame(92, {mode:'single', sectorSize:80, pressure:{preset:'custom', graceSteps:1, intervalSteps:1}});
-  const site = state.map.nodes.find(node => getInvestigationInfo(state,node).eligible);
+  const site = state.map.nodes.find(node => node.investigationMode==='once');
   state.map.currentId = site.id;
   state.day = 51;
-  state.npcs.steps = 50;
   const button = chartButtons(state, {contractTarget:site.id}).get(site.id);
   assert.match(button, /class="starmap-player-pip" data-chart-signal="fleet"/);
   assert.match(button, /class="contract-pin"/);
@@ -89,11 +91,11 @@ test('friendly and enemy fleets can share a star with a survey or a blockaded po
   const mixed=state.map.nodes.find(n=>n.patrolMode==='once'&&n.investigationMode==='repeat');
   state.map.currentId=mixed.id;
   const layers=id=>[...chartButtons(state).get(id).matchAll(/data-chart-signal="(\w+)"/g)].map(m=>m[1]).sort();
-  assert.deepEqual(layers(mixed.id),['fleet','hostile','survey']);
+  assert.deepEqual(layers(mixed.id),['fleet','hostile','resource']);
   const flight=chartButtons(state,{travel:{fromId:mixed.id,toId:home}});
   assert.doesNotMatch(flight.get(mixed.id),/signal-fleet/);
-  assert.match(flight.get(mixed.id),/signal-enemy[^]*signal-survey/);
-  state.map.currentId=home;state.day=41;state.npcs.steps=40;
+  assert.match(flight.get(mixed.id),/signal-enemy[^]*signal-resource/);
+  state.map.currentId=home;state.day=41;
   assert.deepEqual(layers(home),['fleet','hostile','landmark']);
-  assert.match(renderMapLegend(),/我方舰队.*敌方舰队/s);
+  assert.doesNotMatch(renderMapLegend(),/我方舰队|敌方舰队/);
 });

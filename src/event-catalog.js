@@ -1,6 +1,47 @@
 /** Investigation choices are rebuilt from the site's seeded rewards before settlement. */
 export const EVENT_CATALOG = [
   {
+    id:'impounded_ship', ruleset:'open', trigger:'location-enter', facility:'shop',
+    controller:'federation', issuer:'federation', minStanding:-24, chance:.45,
+    title:'封条下的星图',
+    description:'联邦巡查员扣下了商会的勘探船。船长说，一道忽然张开的虫洞吞掉了另一艘测绘艇。她需要人担保，才能取回舱内的星图。',
+    choices:({mission})=>[
+      {id:'search',label:'协助核对航行记录',standing:{federation:4,guild:-3},outcome:'巡查员截获了一份走私清单。商会也记住了你。'},
+      {id:'bond',label:'支付担保金',cost:{credits:60},standing:{guild:6},outcome:'封条拆下，勘探船得以继续航行。'},
+      ...(mission?[{id:'survey',label:'接下失踪测绘艇的勘探委托',contractId:mission.id}]:[]),
+      {id:'leave',label:'不介入',outcome:'你从隔离带外绕开了争执。'},
+    ],
+  },
+  {
+    id:'supply_depot',ruleset:'open',trigger:'location-enter',facility:'market',controller:'guild',chance:.4,
+    title:'货柜里的回声',
+    description:'一批救生舱被错报成了空货柜。商会要按原单装船，附近联邦前哨的医护艇却正在等这批物资。',
+    choices:()=>[
+      {id:'redirect',label:'优先送往前哨',standing:{federation:5,guild:-2},outcome:'医护艇很快发回了收货确认。'},
+      {id:'document',label:'帮商会补办手续',standing:{guild:4},outcome:'装卸员加开一条通道，将货柜转移到医疗泊位。'},
+      {id:'ignore',label:'交给港务处处理',outcome:'港务处接手了这批货物。'},
+    ],
+  },
+  {
+    id:'reconciliation',ruleset:'open',trigger:'location-enter',nodeType:'station',facility:'yard',
+    title:'修理台旁的名册',description:'船坞在替两支救援队征集志愿者。受援的船员来自各方，这里也接待与当地关系紧张的舰长。',
+    choices:()=>[
+      {id:'aid',label:'捐助联邦救援队',cost:{credits:45},standing:{federation:6},outcome:'前哨收到了你的救援物资。'},
+      {id:'relay',label:'替商会修复联络器',cost:{credits:45},standing:{guild:6},outcome:'失联的商船重新接入了港口网络。'},
+      {id:'help',label:'共享航道记录',standing:{federation:1,guild:1},outcome:'两支救援队都更新了航路。'},
+      {id:'leave',label:'以后再说',outcome:'你把名册交还给值班员。'},
+    ],
+  },
+  {
+    id:'frontier_dispatch',ruleset:'open',trigger:'npc-dialogue',nodeType:'station',npcKind:'traveler',chance:.22,
+    title:'交错的呼号',description:'一位远行者截获了一段海盗使用的呼号。最早得知消息的船队可以抢先绕开埋伏。',
+    choices:()=>[
+      {id:'both',label:'向所有民船广播',standing:{federation:2,guild:2},outcome:'各港口开始转发预警。'},
+      {id:'exclusive',label:'出售给商会',credits:85,standing:{guild:2,federation:-3},outcome:'商会护卫队调整了行程。'},
+      {id:'leave',label:'请对方自行处理',outcome:'通讯结束。'},
+    ],
+  },
+  {
     id: 'depressurized_hold', trigger: 'investigation', nodeType: 'salvage',
     title: '失压货舱',
     description: '一艘货船的备用电源仍在工作。剩余电量只够开启一道舱门。',

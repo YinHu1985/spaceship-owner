@@ -6,11 +6,18 @@ import { canAllocateItems, createOwnedItem } from './item-instances.js';
 import { isLootType, rollLoot, rollLootAffixes } from './loot-rules.js';
 import { rng } from './random.js';
 import { computeStats } from './ship-stats.js';
+import { FACTIONS, changeFactionStanding, getFactionStanding } from './factions.js';
+import { acceptContract, CONTRACT_TERMS } from './contracts.js';
 import { bad, good, log, queueLoot, operationLogGain } from './state-events.js';
 
 function selectEvent(source, catalog) {
   const { trigger, node, facility, npc, key } = source;
   const pool = catalog.filter(def => def.trigger === trigger &&
+    (!def.ruleset || def.ruleset===source.ruleset) &&
+    (!def.controller || def.controller===source.controller) &&
+    (!def.issuer || (Object.hasOwn(FACTIONS,def.issuer) &&
+      source.standing?.[def.issuer]>=(def.minStanding??-100) && source.standing[def.issuer]<=(def.maxStanding??100))) &&
+    (def.chance===undefined || rng(key+':opportunity:'+def.id)()<def.chance) &&
     (!def.nodeType || def.nodeType === node.type) &&
     (!def.stationType || def.stationType === node.stationType) &&
     (!def.facility || def.facility === facility) &&
@@ -23,6 +30,22 @@ function selectEvent(source, catalog) {
 function quote(state, option, source) {
   const { cost = {}, items = [], credits = 0, scrap = 0 } = option;
   const choice = { ...option };
+  if(option.standing) {
+    choice.standing={};
+    for(const [id,amount] of Object.entries(option.standing)){
+      const current=getFactionStanding(state,id);
+      if(current===null||FACTIONS[id].permanentEnemy||!Number.isSafeInteger(amount))choice.disabledReason='无法变更声望';
+      else choice.standing[id]=Math.max(-100,Math.min(100,current+amount))-current;
+    }
+  }
+  if(option.contractId){
+    const mission=source.mission;
+    if(!mission||option.contractId!==mission.id)choice.disabledReason='该委托已失效';
+    else {
+      const {bonus,penalty}=CONTRACT_TERMS[mission.kind];
+      choice.contractTerms=`第 ${mission.deadline} 周结束前勘测并交付 · ${mission.credits} 信用点 · ${FACTIONS[mission.factionId].name}声望 +${bonus}，失败 −${penalty}`;
+    }
+  }
   if (scrap) choice.scrap = operationLogGain(state, scrap);
   if (option.repair) choice.repair = Math.max(0, Math.min(option.repair, computeStats(state).maxHull - state.hull));
   if (option.battle && !source.startBattle) choice.disabledReason = '此处无法迎战';
@@ -49,6 +72,7 @@ function describeResources({credits, scrap, items = []}) {
 
 function settle(state, source, title, option) {
   if (option.disabledReason) return bad(option.disabledReason);
+  if (option.contractId) return acceptContract(state,option.contractId);
   const { cost = {}, itemRolls = [], credits = 0, scrap = 0, repair = 0, outcome = '' } = option;
   const location = `${source.node.name} · ${option.label || title}`;
   if (option.battle) {
@@ -64,6 +88,10 @@ function settle(state, source, title, option) {
   state.hull += repair;
   const paid = describeResources({credits:cost.credits}), gained = describeResources(option);
   const changes = [paid && `消耗 ${paid}`, repair && `修复舰体 ${Number(repair.toFixed(2))} 点`].filter(Boolean);
+  for(const [id,amount] of Object.entries(option.standing??{})) {
+    const {delta}=changeFactionStanding(state,id,amount);
+    changes.push(`${FACTIONS[id].name}声望 ${delta>0?'+':''}${delta}`);
+  }
   const summary = changes.length ? changes.join('，') + '。' : '';
   const message = `${location}。${outcome}${summary}${gained ? '获得 ' + gained + '。' : ''}`;
   log(state,message);
@@ -86,7 +114,7 @@ export function runEvent(state, source, selection = null, catalog = EVENT_CATALO
   const random = rng(key + ':loot');
   const loot = () => rollLoot(random, {source:'salvage', difficulty:source.difficulty, profile:source.node.lootProfile, equipmentOnly:true});
   const {node, npc, facility, difficulty, credits, scrap} = source;
-  const choices = def.choices({node, npc, facility, difficulty, credits, scrap, loot})
+  const choices = def.choices({node, npc, facility, difficulty, credits, scrap, loot,mission:source.mission})
     .map(option => quote(state,option,source));
   if (selection === null) {
     return {ok:true, event:{id:def.id, key, trigger:source.trigger, title:def.title, description:def.description, choices}};

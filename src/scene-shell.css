@@ -170,7 +170,7 @@
   height:auto;min-height:0;background:transparent;
 }
 .game-shell.page-map .sector-map-stage { background:transparent; }
-.game-shell.page-map .galaxy-panel :is(.starmap-legend,.sector-map-legend) {
+.game-shell.page-map .galaxy-panel .starmap-legend {
   border:var(--hud-edge);border-radius:6px;background:#081525b5;box-shadow:var(--hud-shadow);
 }
 .game-shell.page-map .galaxy-panel>.contract-tracker {

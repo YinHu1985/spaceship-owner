@@ -10,6 +10,7 @@ import { log, good, bad, queueLoot } from './state-events.js';
 import { canStackMaterial, countUnits, isSpecialType, itemQuantity, planMaterialStacks } from './material-stacks.js';
 import { planSpecialDeposits, storeSpecialItem } from './special-storage.js';
 import { isLoadoutLocked } from './encounter-state.js';
+import { rememberInvestigationSignals } from './intel.js';
 export { queueLoot, hasPendingLoot } from './state-events.js';
 
 export const getShape=cargoShape;
@@ -18,8 +19,10 @@ export const getShape=cargoShape;
  * cannot repair damage. Reinstalling a stored plate can refill the hull. */
 export function commitEquipmentPlacement(state,item,x,y,rotation,replacement=null) {
   const previousMax=computeStats(state).maxHull;
+  if(replacement?.old.type==='scanner')rememberInvestigationSignals(state);
   if(replacement)Object.assign(replacement.old,replacement.position);
   Object.assign(item,{x,y,rotation:((rotation%4)+4)%4,cargoX:null,cargoY:null});
+  if(item.type==='scanner')rememberInvestigationSignals(state);
   const nextMax=computeStats(state).maxHull;
   state.hull=nextMax>previousMax?nextMax:Math.min(state.hull,nextMax);
 }
@@ -55,6 +58,7 @@ export function placeCargoItem(state,id,x,y,rotation=0) {
     state.items=state.items.filter(i=>i.id!==id);
     return mergeMaterial(stack,item);
   }
+  if(item.type==='scanner'&&item.x!==null)rememberInvestigationSignals(state);
   item.x=null;item.y=null;item.cargoX=x;item.cargoY=y;item.rotation=rotation;
   state.hull=Math.min(state.hull,computeStats(state).maxHull);
   return good(`${CATALOG[item.type].name}已放入货仓。`);
@@ -153,7 +157,9 @@ export function setItemMode(state,id,mode) {
   if(CATALOG[item.type]?.cargoOnly)return bad('货物、改造原料和舰船零件没有运行模式。');
   if(!isItemModeAllowed(item.type,mode))return bad('这件模块不支持该运行模式。');
   if(isLoadoutLocked(state)&&(!Number.isInteger(item.x)||!Number.isInteger(item.y)))return bad('战斗期间只能切换已经安装的模块，无法操作备用货仓。');
+  if(item.type==='scanner'&&mode==='off')rememberInvestigationSignals(state);
   item.mode=mode;
+  if(item.type==='scanner'&&mode!=='off')rememberInvestigationSignals(state);
   state.hull=Math.min(state.hull,computeStats(state).maxHull);
   const label={off:'关闭',on:'开启',auto:'自动开火',manual:'手动开火'}[mode];
   return good(`${CATALOG[item.type].name}已设为${label}。`,{id,mode});

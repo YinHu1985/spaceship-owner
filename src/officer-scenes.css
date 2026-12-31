@@ -91,7 +91,9 @@
 .transmission-art img { display:block;position:absolute;user-select:none; }
 .transmission-plate { top:0;left:0;width:100%;height:84%;object-fit:cover;object-position:28% 45%; }
 .transmission-person {
-  top:2%;right:1.5%;height:97%;width:46%;object-fit:contain;object-position:50% 0;
+  bottom:16%;right:5%;width:32%;height:auto;max-height:81%;
+  object-fit:contain;object-position:center bottom;
+  mask-image:linear-gradient(#000 80%,transparent);
   filter:drop-shadow(-7px 6px 16px #060d2040);
 }
 .transmission-header {
@@ -187,7 +189,7 @@
 @media(orientation:landscape) and (max-height:500px) {
   .transmission-desk { padding-block:8px;grid-template-columns:minmax(0,1fr) 22%;max-height:55%; }
   .transmission-desk:has(.event-choices) { grid-template-columns:minmax(0,1fr) 43%; }
-  .transmission-person { height:81%;right:3%; }
+  .transmission-person { right:4%; }
   .transmission-plate { height:75%; }
   .transmission-header>span { font-size:11px; }
   .transmission-speaker strong { font-size:17px; }
@@ -200,7 +202,7 @@
 }
 @media(max-aspect-ratio:6/5) {
   .modal-backdrop .modal:has(>.transmission) { height:min(90dvh,1050px); }
-  .transmission-person { top:5%;right:-4%;width:63%; }
+  .transmission-person { top:13%;bottom:auto;right:7%; }
   .transmission-plate { height:78%;object-position:26% center; }
   .transmission-desk,.transmission-desk:has(.event-choices) {
     min-height:29%;max-height:56%;grid-template-columns:100%;
@@ -210,7 +212,7 @@
 }
 @media(orientation:portrait) and (max-width:540px) {
   .modal-backdrop .modal:has(>.transmission) { height:min(224vw,calc(100dvh - 2 * var(--gutter))); }
-  .transmission-person { top:12%;width:95%;right:-5%; }
+  .transmission-person { top:16%;max-height:29%; }
   .transmission-header { max-width:80%;margin-top:18px; }
   .transmission-plate { object-position:20% 45%; }
   .transmission-desk { min-height:34%;max-height:58%;padding:13px; }

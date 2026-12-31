@@ -5,6 +5,7 @@ import { ABILITY_COSTS } from './hull-abilities.js';
 import { log, good, bad } from './state-events.js';
 import { dockRestriction, repairShip } from './fleet.js';
 import { countHullParts, spendHullParts } from './special-storage.js';
+import { isFogEnabled, rememberInvestigationSignals } from './intel.js';
 
 export function repair(state) {
   return repairShip(state,state.ship.id);
@@ -41,6 +42,8 @@ export function upgradeCost(state,key) {
 
 export function getUpgradeInfo(state,key) {
   const cost=upgradeCost(state,key);
+  if (key==='scanner' && isFogEnabled(state))
+    return {...cost,maxed:cost.level>=cost.max,description:UPGRADES.scanner.description+'，每两级星图扫描范围 +1 跳'};
   return cost?{...cost,maxed:cost.level>=cost.max,description:cost.description??UPGRADES[key].description}:null;
 }
 
@@ -97,6 +100,7 @@ export function upgrade(state,key,selection) {
   if(!spendHullParts(state,type,cost.parts))return bad(`${HULL_TYPES[type].name}回收零件不足，需要 ${cost.parts} 个。`);
   state.credits-=cost.credits;
   state.ship.upgrades[key]++;
+  if(key==='scanner')rememberInvestigationSignals(state);
   if(key==='hull')state.hull+=35;
   const message=`${UPGRADES[key].name}升至 ${state.ship.upgrades[key]} 级。`;
   log(state,message);

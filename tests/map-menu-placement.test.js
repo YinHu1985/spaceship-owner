@@ -27,6 +27,22 @@ test('narrow viewports use vertical placement and clamp the arrow along the hori
   assert.deepEqual(place(50,180,{width:220}), {x:10,y:212,side:'bottom',offset:40});
 });
 
+test('the menu and arrow clear a fixed star name even on a narrow screen',()=>{
+  const label={x:155,y:105,width:50,height:38};
+  const options={width:360,height:520,menu:{width:252,height:210},gap:40,label};
+  const below=place(180,90,options);
+  assert.equal(below.side,'bottom');
+  assert.ok(below.y>=label.y+label.height+9);
+  assert.ok(below.y+options.menu.height<=options.height-10);
+  const above=place(180,430,{...options,label:{...label,y:377}});
+  assert.equal(above.side,'top');
+  assert.ok(above.y+options.menu.height<=377-9);
+  const right=place(400,250,{label:{x:430,y:241,width:68,height:18}});
+  assert.equal(right.side,'right');
+  assert.ok(right.x>=498+9);
+  assert.equal(place(400,250).x,432,'hidden labels reserve no space');
+});
+
 test('low viewports preserve padding and shrink the gap only when required', () => {
   assert.deepEqual(place(300,65,{height:120}), {x:332,y:10,side:'right',offset:55});
   assert.deepEqual(place(150,130,{width:300,height:245}), {x:60,y:10,side:'top',offset:90});

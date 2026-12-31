@@ -1,8 +1,9 @@
+import { advanceWorldTime } from '../src/campaign-operations.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, HULL_TYPES, createGame, autoArrangeCargo, buyShip, validateState } from '../src/game.js';
 import { getShop, getShopCargoSize, readShop, quoteTrade, transact } from '../src/commerce.js';
-import { getCommercialNpcs, getNpcRecord, advanceNpcTravel, npcStockKey, NPC_REFRESH_STEPS } from '../src/npcs.js';
+import { getCommercialNpcs, getNpcRecord, npcStockKey, NPC_REFRESH_STEPS } from '../src/npcs.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { isLootType } from '../src/loot-rules.js';
 
@@ -129,10 +130,10 @@ test('a traveler keeps unsold supplements through reload and sold slots remain e
   assert.deepEqual(readShop(loaded,npc.id),offers.filter(item=>item.id!==part.id));
   const key=npcStockKey(npc);
   for(let step=1;step<NPC_REFRESH_STEPS;step++){
-    loaded.day++;advanceNpcTravel(loaded);
+    advanceWorldTime(loaded);
     assert.ok(!loaded.shops[key].some(isPart));
   }
-  loaded.day++;advanceNpcTravel(loaded);
+  advanceWorldTime(loaded);
   assert.equal(loaded.shops[key],undefined);
 });
 
@@ -186,7 +187,7 @@ test('every merchant keeps player-sold cores available for buyback across saves 
     assert.equal(repurchase.bought[0].quantity,2);
     assert.ok(!getShop(loaded,npcId).some(item=>Object.hasOwn(corePrices,item.type)));
     for(let step=0;step<NPC_REFRESH_STEPS;step++){
-      state.day++;advanceNpcTravel(state);
+      advanceWorldTime(state);
     }
     assert.equal(state.shops[npcStockKey(record)],undefined);
     assert.ok(!readShop(state,npcId).some(item=>Object.hasOwn(corePrices,item.type)));

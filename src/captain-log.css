@@ -1,0 +1,106 @@
+/* One global reading surface. The toolbar and section buttons stay put
+   while long records and mission histories scroll inside the dialog. */
+.modal.contract-modal.journal-modal {
+  display:flex;
+  flex-direction:column;
+  width:min(840px,100%);
+  max-height:min(88dvh,820px);
+  padding:22px 24px;
+  text-align:left;
+  overflow:hidden;
+}
+.journal-head,.journal-line {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+}
+.journal-head { padding-right:40px; }
+.journal-head h2 { margin:0; font-size:22px; }
+.journal-head span,.journal-line { font-size:13px; color:#a3bfca; }
+.journal-line { margin:0 0 12px; }
+.journal-line strong { color:#bfd8d8; font-weight:550; }
+.captain-tabs {
+  display:flex;
+  flex-wrap:wrap;
+  flex:none;
+  border-bottom:1px solid #39545d;
+  gap:3px;
+  margin:12px 0 14px;
+}
+.captain-tabs button,.journal-jobs button {
+  background:transparent;
+  color:#afc5ce;
+  font-size:13px;
+  font-weight:500;
+  border:0;
+  padding:10px 12px;
+  cursor:pointer;
+}
+.captain-tabs button { border-bottom:2px solid transparent; }
+.captain-tabs button[aria-pressed="true"] {
+  color:#f1d69f;
+  border-bottom-color:#d7b371;
+  background:linear-gradient(0deg,#ad803224,transparent);
+}
+.captain-tabs b { margin-left:6px; font-family:var(--mono); }
+.captain-tabs button:hover,.journal-jobs button:hover { background-color:#3854604d; color:#e4edef; }
+.journal-body {
+  min-height:0;
+  overflow:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#577883 #11202a;
+  overscroll-behavior:contain;
+}
+.journal-body .voyage-log-heading { padding:0 0 12px; }
+.journal-body .voyage-log-heading .eyebrow { display:none; }
+.journal-body .voyage-log-scroll { overflow:visible; }
+.journal-modal .journal-empty { min-height:68px; margin:0; color:#9eb6c2; font-size:14px; }
+.journal-card {
+  padding:14px 16px;
+  background:linear-gradient(110deg,#1b303b,#101d26);
+  border:1px solid #344f5a;
+  border-left:3px solid #648d9a;
+  margin:0 0 9px;
+  overflow-wrap:anywhere;
+}
+.journal-card:last-child { margin-bottom:0; }
+.journal-modal .journal-card h3 { font-size:15px; margin:0; }
+.journal-modal .journal-card p { color:#acc4c8; font-size:13px; margin:5px 0 0; line-height:1.65; }
+.journal-assignments { display:flex; gap:12px; align-items:flex-start; }
+.journal-modal .journal-assignments .dispatch-active {
+  flex:1;
+  min-width:0;
+  margin:0;
+  display:block;
+  max-height:none;
+  overflow:visible;
+}
+.journal-jobs { flex:0 1 220px; min-width:144px; display:grid; gap:5px; }
+.journal-jobs button { display:grid; gap:5px; text-align:left; border:1px solid #354d59; }
+.journal-jobs button[aria-pressed="true"] { background:#2c3e45; border-color:#b69866; color:#f5deb0; }
+.journal-jobs small { font-size:12px; line-height:1.5; color:#a8bfc3; }
+.journal-jobs strong { font-weight:550; }
+.journal-terms { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:9px; font-size:12px; color:#b9d5cb; }
+.journal-terms span:last-child { flex-basis:100%; color:#ddb397; }
+.journal-danger { color:#ffa28a; }
+.journal-body .dispatch-target { flex-wrap:wrap; }
+.journal-body .dispatch-actions { flex-wrap:wrap; }
+.dispatch-order.mission,.dispatch-active.mission { --order-color:#c9abef; }
+.dispatch-order.liaison,.dispatch-active.liaison { --order-color:#75d7dd; }
+.contract-modal .dispatch-art > svg { margin:auto; color:var(--order-color); }
+.facility-marker.marker-board:has(>button+button) { display:grid; gap:3px; }
+.facility-marker.marker-board:has(>button+button)>button { min-height:36px; padding-block:6px; }
+@media(max-width:700px),(max-height:540px) {
+  .modal.contract-modal.journal-modal { max-height:95dvh; padding:13px; }
+  .journal-head h2 { font-size:17px; }
+  .captain-tabs { margin:7px 0; gap:0; }
+  .captain-tabs button { padding:7px; font-size:12px; }
+  .journal-jobs { flex:none; grid-auto-flow:column; grid-auto-columns:minmax(150px,1fr); overflow:auto; width:100%; }
+  .journal-jobs button { padding:7px; gap:2px; }
+  .journal-jobs small { font-size:11px; }
+  .journal-assignments { flex-direction:column; align-items:stretch; }
+  .journal-line { margin-bottom:7px; }
+  .journal-body .dispatch-steps { margin:9px 0; }
+  .journal-body .dispatch-actions { margin-top:9px; padding-top:9px; }
+}

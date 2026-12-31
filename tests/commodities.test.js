@@ -1,8 +1,9 @@
+import { advanceWorldTime } from '../src/campaign-operations.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { investigate } from '../src/investigation.js';
 import {CATALOG,COMMODITY_TYPES,createGame,getStationSpecialties,getTradePrice,getShop,transact,canPlace,placeItem,computeStats,moveTo,completeBattle,validateState,autoArrangeCargo,discardPendingLoot} from '../src/game.js';
-import {getCommercialNpcs,getNpcRecord,npcStockKey,advanceNpcTravel,NPC_REFRESH_STEPS} from '../src/npcs.js';
+import {getCommercialNpcs,getNpcRecord,npcStockKey,NPC_REFRESH_STEPS} from '../src/npcs.js';
 import {validCargoLayout,SHOP_CARGO} from '../src/cargo.js';
 import {getCommodityPrice,getCommodityMarketRelation} from '../src/location-profiles.js';
 
@@ -96,9 +97,9 @@ test('batch purchases and exchange proceeds persist per shop until its next trav
   assert.equal(getNpcRecord(saved,equipment.id).credits,equipment.credits);
   assert.deepEqual(getShop(saved,equipment.id),initial);
   assert.equal(getShop(saved,merchant.id).length,initialCount-batch.length);
-  for(let i=1;i<NPC_REFRESH_STEPS;i++){saved.day++;advanceNpcTravel(saved);}
+  for(let i=1;i<NPC_REFRESH_STEPS;i++){advanceWorldTime(saved);}
   assert.equal(getShop(saved,merchant.id).length,initialCount-batch.length);
-  saved.day++;advanceNpcTravel(saved);
+  advanceWorldTime(saved);
   assert.ok(getShop(saved,merchant.id).filter(item=>item.type==='helium3').length>=5);
   assert.equal(getNpcRecord(saved,merchant.id).credits,merchant.credits);
 });
@@ -117,7 +118,7 @@ test('legacy mixed stores retain sold-out equipment, funds and refresh clocks wh
   }
   const record=getNpcRecord(state,owner.id);
   record.credits=1234567;
-  state.npcs.steps=5;state.day=6;state.shopCatalogVersion=5;
+  state.day=6;state.shopCatalogVersion=5;
   assert.ok(validateState(state));
   const [restored,goods]=getCommercialNpcs(state);
   assert.equal(restored.id,owner.id);

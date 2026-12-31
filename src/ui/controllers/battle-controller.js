@@ -365,6 +365,8 @@ export function createBattleController({
     audio.play(result.victory?'victory':'defeat');
     lastResultMarkup=renderBattleOutcome({state,result:{...result,report},settlement,before});
     showModal(lastResultMarkup,'result-modal');
+    // A rescue can cross a front deadline. Show the alert after the result closes.
+    if(settlement.campaignNotice)ui.campaignNotice=settlement.campaignNotice;
     afterBattle('battleAfter',{victory:result.victory});
     return settlement;
   }

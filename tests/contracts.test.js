@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -9,7 +10,7 @@ import { findRoute } from '../src/routes.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { dismantleItem } from '../src/refit.js';
 import { NPC_REFRESH_STEPS } from '../src/npcs.js';
-import { renderContractBoard, renderDockDispatch } from '../src/ui/views/contracts.js';
+import { renderContractBoard, renderDockDispatch, renderTaskJournal } from '../src/ui/views/contracts.js';
 import { renderNodeMenu } from '../src/ui/views/map-menu.js';
 import { renderInitialPreview } from '../src/ui/views/hangar.js';
 import { grantVisitAccess } from '../src/campaign-operations.js';
@@ -72,7 +73,9 @@ test('freight keeps a protected physical parcel across saves and removes only th
   assert.equal(dismantleItem(state, id).ok, false);
   assert.equal(transact(state, { sellIds:[id] }).ok, false);
   assert.equal(deliverContract(state, job.id).ok, false);
-  assert.equal(acceptContract(state, offer(state, 'escort').id).ok, false);
+  const parallel = offer(state,'escort');
+  ok(acceptContract(state,parallel.id));
+  assert.equal(acceptContract(state,parallel.id).ok,false);
   ok(autoArrangeCargo(state));
   state = reload(state);
   assert.equal(getActiveContract(state).cargoId, id);
@@ -85,6 +88,8 @@ test('freight keeps a protected physical parcel across saves and removes only th
   assert.equal(deliverContract(state, job.id).ok, false);
   assert.equal(state.credits, credits + job.credits);
   assert.deepEqual(state.items.filter(i => i.type === job.type).map(i => i.id), [purchase.bought[0].id]);
+  assert.equal(getActiveContract(reload(state)).id,parallel.id);
+  ok(cancelContract(state,parallel.id));
   assert.equal(getActiveContract(reload(state)), null);
 });
 
@@ -179,11 +184,23 @@ test('a detour into another sector keeps the original destination, fee and parce
   ok(newSector(state));
   state = reload(state);
   assert.equal(getActiveContract(state).sector, 1);
-  assert.match(renderContractBoard(state), /定位返程星门/);
+  assert.match(renderTaskJournal(state), /定位返程星门/);
   assert.equal(deliverContract(state, job.id).ok, false);
   ok(newSector(state));
   travel(state, job.destination);
   assert.equal(deliverContract(state, job.id).income.credits, job.credits);
+});
+
+test('locating a job in a higher sector points inward after a detour to the outer rim',()=>{
+  const state=createGame(306,{pressure:{preset:'off'}});
+  travel(state,state.map.nodes.find(n=>n.targetSector===2));
+  ok(newSector(state));
+  travel(state,state.map.nodes.find(n=>n.type==='station'));
+  ok(acceptContract(state,offer(state,'freight').id));
+  travel(state,state.map.nodes.find(n=>n.targetSector===1));
+  ok(newSector(state));
+  assert.equal(getActiveContract(state).sector,2);
+  assert.match(renderTaskJournal(state),/定位内圈星门/);
 });
 
 test('occupation cannot reroll, upgrade or reprice any contract, including after the next board refresh', () => {
@@ -191,7 +208,6 @@ test('occupation cannot reroll, upgrade or reprice any contract, including after
   const normal = structuredClone(state);
   normal.campaign.config.pressure.preset = 'off';
   for (const steps of [3, NPC_REFRESH_STEPS, 2 * NPC_REFRESH_STEPS]) {
-    state.npcs.steps = normal.npcs.steps = steps;
     state.day = normal.day = steps + 1;
     assert.equal(getContractBoard(state).offers.length, 0);
     grantVisitAccess(state);
@@ -218,7 +234,7 @@ test('a new blockade requires victory and loot handling but does not change an a
   // Use both protected hops before entering the now blockaded destination.
   ok(moveTo(state,route[0]));
   ok(moveTo(state,midway.id));
-  assert.equal(state.campaign.invasion.passageUntil,state.npcs.steps);
+  assert.equal(state.campaign.invasion.passageUntil,worldSteps(state));
   ok(moveTo(state, job.destination.id));
   assert.equal(state.encounter.occupation, true);
   assert.equal(deliverContract(state, job.id).ok, false);
@@ -252,7 +268,7 @@ test('imports reject orphaned, duplicate or unprotected parcels and inconsistent
   ok(acceptContract(state, offer(state, 'freight').id));
   const edits = [
     s => { delete s.contracts; },
-    s => { s.contracts.active.parcelId = 'bogus'; },
+    s => { s.contracts.active[0].parcelId = 'bogus'; },
     s => { s.contracts.taken.push(s.contracts.taken[0]); },
     s => { s.contracts.taken.push('1:n900:0:escort'); },
     s => { s.contracts.taken.push('1:n0:2:purchase'); },

@@ -1,4 +1,5 @@
 import { CATALOG } from '../../catalog.js';
+import { FACTIONS } from '../../factions.js';
 import { gearPreview, renderAffixSummary } from './equipment-stats.js';
 import { icon } from '../../art.js';
 import { officerScene, investigationScene } from './officer.js';
@@ -57,6 +58,9 @@ function renderChoice(choice) {
       <strong>${esc(choice.label)}</strong>
       ${summary('cost', '消耗', resources({credits:choice.cost?.credits}))}
       ${summary('gain', '收益', rewards(choice))}
+      ${summary('gain','声望',Object.entries(choice.standing??{}).map(([id,delta])=>
+        `<span class="${delta<0?'coral':''}">${esc(FACTIONS[id]?.name)} ${delta>0?'+':''}${delta}</span>`))}
+      ${choice.contractTerms?`<small>${esc(choice.contractTerms)}</small>`:''}
       ${choice.repair === 0 && choice.disabledReason !== '舰体耐久已满' ? '<small>舰体耐久已满</small>' : ''}
       ${choice.battle ? '<small class="event-battle">进入战前准备</small>' : ''}
       ${disabled ? `<small class="event-reason">${esc(choice.disabledReason)}</small>` : ''}
@@ -65,8 +69,8 @@ function renderChoice(choice) {
   </button>`;
 }
 
-export function renderEvent(event, flagship) {
-  const [glyph, source] = sources[event.trigger];
+export function renderEvent(event, flagship, {collecting=false}={}) {
+  const [glyph, source] = collecting ? ['scrap','采集事件'] : sources[event.trigger];
   if (flagship && event.trigger === 'investigation') {
     return officerScene({
       hullType:flagship.hullType, scene:investigationScene(event.id),

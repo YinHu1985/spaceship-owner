@@ -1,18 +1,56 @@
+import { FACTIONS } from '../../factions.js';
+
 /** The invasion can leave safe pockets and disconnected fronts. Sample the
  * influence of nearby systems in chart space, independent of camera zoom.
  * A strong inverse-distance weight keeps each star on its own side. */
-const WIDTH = 1000, HEIGHT = 720, STEP = 10;
-// Wide screens and zooming out expose space beyond the outermost systems.
-// Sample these margins more sparsely as we get farther from the chart.
-const margin = [10, 25, 45, 75, 120, 200, 350, 600, 1000, 2000, 4000, 8000];
-const samples = size => [
-  ...margin.map(offset => -offset).reverse(),
-  ...Array.from({length: size / STEP + 1}, (_, i) => i * STEP),
-  ...margin.map(offset => size + offset),
-];
+const WIDTH = 1000, HEIGHT = 720, STEP = 10, RIM = 50;
+const margin = RIM + STEP;
+const samples = size => Array.from({length:(size + 2 * margin) / STEP + 1}, (_, i) => i * STEP - margin);
 const xs = samples(WIDTH), ys = samples(HEIGHT);
 
-function influence(systems, x, y) {
+// Approximate a rounded, padded convex hull by projecting the complete chart
+// onto evenly spaced axes. The rim stays put as control or visibility changes.
+const directions = Array.from({length:32}, (_, i) => {
+  const angle = (Math.PI * 2 * i) / 32;
+  return {dx:Math.cos(angle), dy:Math.sin(angle)};
+});
+function chartRim(systems) {
+  const bounds = directions.map(({dx, dy}) => ({
+    dx, dy, limit: RIM + Math.max(...systems.map(s => s.x * dx + s.y * dy)),
+  }));
+  return (x, y) => {
+    let distance = STEP;
+    for (const {dx, dy, limit} of bounds) {
+      distance = Math.min(distance, limit - x * dx - y * dy);
+      if (distance <= -STEP) return -1;
+    }
+    return distance / STEP;
+  };
+}
+
+// A convex rim alone fills the core of a ring and the gaps between arms.
+// Use the same inverse-distance weights to fade the terrain in empty space.
+// Spacing is measured on the complete chart so scanning a new star, or
+// switching owners, never changes the shape of the terrain.
+function densityFloor(systems, shape) {
+  if (shape !== 'ring' && !shape?.startsWith('spiral')) return 0;
+  const spacing = systems.map(star => {
+    let first = Infinity, second = Infinity;
+    for (const other of systems) {
+      if (star === other) continue;
+      const d2 = (star.x - other.x) ** 2 + (star.y - other.y) ** 2;
+      if (d2 < first) { second = first; first = d2; }
+      else if (d2 < second) second = d2;
+    }
+    return Math.sqrt(second);
+  }).sort((a,b) => a-b);
+  // A narrow arm needs less padding than the broad belt of a ring.
+  const padding = spacing[Math.floor(spacing.length / 2)] * (shape === 'ring' ? .9 : .75);
+  const radius = Math.max(RIM * .65, Math.min(RIM * 1.6, padding));
+  return 1 / radius ** 6;
+}
+
+function influence(systems, x, y, floor) {
   let total = 0, balance = 0;
   for (const star of systems) {
     const d2 = (star.x - x) ** 2 + (star.y - y) ** 2 + 1;
@@ -20,7 +58,7 @@ function influence(systems, x, y) {
     balance += star.sign * weight;
     total += weight;
   }
-  return balance / total;
+  return floor ? Math.min(balance / total, total / floor - 1) : balance / total;
 }
 
 function crossing(a, b) {
@@ -42,22 +80,23 @@ function traceLoop(start) {
   return d + 'Z';
 }
 
-/** Marching squares. Adjacent cells share each crossing by reference. A ring
- * outside the viewport closes edge contours without drawing a frame. */
-export function occupationPath(nodes, occupied) {
-  if (!occupied.size) return '';
-  if (occupied.size === nodes.length) return `M${xs[0]} ${ys[0]}H${xs.at(-1)}V${ys.at(-1)}H${xs[0]}Z`;
+/** Marching squares. Adjacent cells share each crossing by reference.
+ * Intersecting the influence field with the rim closes even a full front. */
+export function occupationPath(nodes, occupied, shape) {
+  if (!occupied.size || !nodes.length) return '';
   const systems = nodes.map(n => ({
     x: n.x * WIDTH / 100, y: n.y * HEIGHT / 100, sign: occupied.has(n.id) ? 1 : -1,
   }));
+  const rim = chartRim(systems), floor = densityFloor(systems, shape);
+  const full = !floor && systems.every(s => s.sign > 0);
   const crossings = [];
   let previous = [];
   for (const y of ys) {
     const row = [];
     for (const x of xs) {
-      const outer = x === xs[0] || x === xs.at(-1) || y === ys[0] || y === ys.at(-1);
+      const edge = rim(x, y);
       const i = row.length, left = row[i - 1], above = previous[i];
-      const p = {x, y, value: outer ? -1 : influence(systems, x, y)};
+      const p = {x, y, value: full || edge <= -1 ? edge : Math.min(edge, influence(systems, x, y, floor))};
       row.push(p);
       if (left) p.horizontal = crossing(left, p);
       if (above) p.vertical = crossing(above, p);
@@ -78,10 +117,31 @@ export function occupationPath(nodes, occupied) {
   return crossings.map(p => p.traced ? '' : traceLoop(p)).join('');
 }
 
-export function renderOccupationFront(nodes, occupied) {
-  if (!occupied.size) return '';
-  const d = occupationPath(nodes, occupied);
-  return `<div class="occupation-field" aria-hidden="true"><svg class="occupation-front" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none">
+function renderField(nodes, systems, className, shape) {
+  if (!systems.size) return '';
+  const d = occupationPath(nodes, systems, shape);
+  return `<div class="occupation-field" aria-hidden="true"><svg class="${className}" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none">
     <path d="${d}" fill-rule="evenodd" vector-effect="non-scaling-stroke"/>
   </svg></div>`;
+}
+
+export const renderOccupationFront = (nodes,occupied,shape) => renderField(nodes,occupied,'occupation-front',shape);
+export const renderScanRange = (nodes,scanned,shape) => renderField(nodes,scanned,'scan-range',shape);
+
+/** Current control, independent of future interception or temporary passes.
+ * Active blockades keep their own high-contrast front above this overlay. */
+export function renderTerritories(nodes, locations, shape) {
+  const regions = new Map();
+  for (const node of nodes) {
+    if (!locations.has(node.id)) continue;
+    const {occupation,territory} = locations.get(node.id);
+    const id = territory.controllerId;
+    if (occupation.occupied || !FACTIONS[id]) continue;
+    if (!regions.has(id)) regions.set(id,new Set());
+    regions.get(id).add(node.id);
+  }
+  if (!regions.size) return '';
+  const paths = [...regions].map(([id,systems]) =>
+    `<path data-territory="${id}" d="${occupationPath(nodes,systems,shape)}" fill-rule="evenodd" vector-effect="non-scaling-stroke" fill="${FACTIONS[id].color}" stroke="${FACTIONS[id].color}"/>`);
+  return `<div class="occupation-field" aria-hidden="true"><svg class="territory-front" viewBox="0 0 ${WIDTH} ${HEIGHT}" preserveAspectRatio="none">${paths.join('')}</svg></div>`;
 }

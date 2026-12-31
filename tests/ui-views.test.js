@@ -239,7 +239,8 @@ test('flight and read-only charts share scene actions and one separate camera co
     ui.mapView=kind;
     const html=renderMapPage(input);
     const [header,body]=html.split('<div class="map-layout ');
-    assert.match(header,/class="scene-tools"[^]*data-action="voyage-log"[^]*data-action="context-help"/);
+    assert.match(header,/class="scene-tools"[^]*data-action="context-help"/);
+    assert.doesNotMatch(header,/data-action="voyage-log"/);
     assert.ok(header.includes(`data-topic="${kind==='local'?'map':'sectors'}"`));
     assert.equal(header.includes('data-action="service-return"'),docked);
     assert.doesNotMatch(header,/data-map-controls|data-action="map-(center|view)"/);
@@ -316,7 +317,7 @@ test('historical log messages omit dormant travel notices without modifying the 
     {message:'舰体修复至 55%，燃料已补满。'},
   ];
   const map=renderMapPage(freeze(input));
-  assert.ok(map.includes('data-action="voyage-log"'));
+  assert.ok(!map.includes('data-action="voyage-log"'));
   assert.ok(!map.includes('抵达旧港'));
   const html=renderVoyageLog(input.state);
   assert.ok(!/燃料|帆航/.test(html));

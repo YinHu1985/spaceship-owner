@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -24,12 +25,12 @@ test('unmarked, remote, locked and recovering sites cannot issue investigation r
   }
   state.map.currentId='n0';
   assert.ok(moveTo(state,'n1').ok);
-  const {day,npcs:{steps}}=state;
+  const {day}=state,steps=worldSteps(state);
   const reward=investigate(state);
   assert.equal(reward.loot.length,1);
   assert.ok(reward.income.credits>0&&reward.income.scrap>0);
   assert.equal(state.day,day);
-  assert.equal(state.npcs.steps,steps);
+  assert.equal(worldSteps(state),steps);
   assert.match(investigate(state).message,/入仓/);
   assert.equal(reload(state).pendingLoot[0].id,reward.loot[0].id);
   discardPendingLoot(state);
@@ -69,7 +70,7 @@ test('choice events are stable across reloads, allow either option, and settle e
 
 test('occupation, investigation ambush and retreat retain independent access and cooldown across saves',()=>{
   let state=createGame(42,{pressure:{preset:'custom',graceSteps:1,intervalSteps:1}});
-  state.npcs.steps=100;state.day=101;
+  state.day=101;
   moveTo(state,'n3');
   assert.ok(state.encounter.occupation);
   assert.equal(investigate(state).ok,false);

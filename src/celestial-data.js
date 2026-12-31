@@ -19,7 +19,7 @@ const totalWeight=CELESTIAL_TYPES.reduce((sum,type)=>sum+type.weight,0);
 
 /** No new save fields: a saved star retains its portrait when reloaded or inspected elsewhere. */
 export function getCelestialBody(state={},node={}) {
-  const seed=hash(`${state.seed??0}:${state.sector??1}:${node.id??'n0'}:stellar-body`);
+  const seed=hash(`${state.seed??0}:${node.instanceId??state.sector??1}:${node.id??'n0'}:stellar-body`);
   let roll=seed%totalWeight,type=CELESTIAL_TYPES.at(-1);
   for(const candidate of CELESTIAL_TYPES){roll-=candidate.weight;if(roll<0){type=candidate;break;}}
   return {...type,type:type.id,variant:(seed>>>8)%7,rotation:((seed>>>16)%71)-35};

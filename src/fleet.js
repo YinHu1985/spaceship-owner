@@ -11,16 +11,19 @@ import { countHullParts, spendHullParts } from './special-storage.js';
 import { createOwnedItem, canAllocateItems } from './item-instances.js';
 import { hasPendingLoot, good, bad, log } from './state-events.js';
 import { isDocked } from './location-access.js';
+import { isLocationServiceAvailable } from './campaign-pressure.js';
 import { MAX_ESCORTS, partSources } from './fleet-rules.js';
 import { getBattleFormation } from './fleet-formation.js';
+import { rememberInvestigationSignals } from './intel.js';
 import { rng } from './random.js';
 export { MAX_ESCORTS } from './fleet-rules.js';
 
-export function dockRestriction(state, action) {
+export function dockRestriction(state, action, service='yard') {
   if(state.encounter)return '遭遇期间无法'+action+'，请先完成战斗或逃离。';
   if(!isDocked(state))
     return '请先停靠空间站，再'+action+'。';
   if(hasPendingLoot(state))return '请先处理待收取物品，再'+action+'。';
+  if(!isLocationServiceAvailable(state,service))return service==='repair'?'本港暂停维修服务。':'本港暂停船坞服务。';
   return '';
 }
 
@@ -90,10 +93,12 @@ export function pilotShip(state,id) {
   const index=ships.findIndex(entry=>entry.ship.id===id);
   const target=ships[index],cargo=getCargoItems(state);
   const slot=wingIds.indexOf(id);
+  rememberInvestigationSignals(state);
   if(slot!==-1)wingIds[slot]=state.ship.id;
   ships[index]=activeRecord(state);
   state.ship=target.ship;state.hull=target.hull;
   state.items=[...target.items,...cargo];
+  rememberInvestigationSignals(state);
   state.weaponBindings=target.weaponBindings;
   for(const key of Object.keys(state.weaponBindings)){
     if(!state.items.some(i=>i.id===state.weaponBindings[key]))state.weaponBindings[key]=null;
@@ -143,7 +148,7 @@ function repairQuote(state,targets) {
   });
   const cost=ships.reduce((sum,entry)=>sum+entry.cost,0);
   const count=ships.filter(entry=>entry.cost>0).length;
-  const blocked=dockRestriction(state,'维修舰船');
+  const blocked=dockRestriction(state,'维修舰船','repair');
   const reason=blocked||(!count?'舰体状态完好，无需维修。':cost>state.credits?'信用点不足。':'');
   return {ships,count,cost,blocked,reason,ok:!reason};
 }

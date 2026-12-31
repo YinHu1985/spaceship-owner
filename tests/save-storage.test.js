@@ -63,10 +63,15 @@ test('hosts can isolate multiple save slots using the same storage port', () => 
 test('invalid serialized saves and missing records return null without throwing', () => {
   const storage = memoryStorage(), repository = createSaveRepository(storage);
   assert.equal(repository.load(), null);
-  for(const raw of ['{broken', 'null', '[]', '42', '{"version":1}']) {
+  assert.deepEqual(repository.loadWithStatus(), {state:null, status:'empty'});
+  for(const raw of ['', '{broken', 'null', '[]', '42', '{"version":1}', '{"version":999}']) {
     storage.setItem(SAVE_KEY, raw);
     assert.equal(repository.load(), null, raw);
+    assert.deepEqual(repository.loadWithStatus(), {state:null, status:'invalid'});
+    assert.equal(storage.getItem(SAVE_KEY), raw);
   }
+  repository.save(createGame(13));
+  assert.deepEqual(repository.loadWithStatus(), {state:repository.load(), status:'loaded'});
   const invalid = createGame(7);invalid.items[0].enhancements = {power: 6};
   storage.setItem(SAVE_KEY, JSON.stringify(invalid));assert.equal(repository.load(), null);
 });
@@ -76,6 +81,7 @@ test('storage failures and unserializable state remain false/null at the host bo
   assert.equal(unavailable.save(createGame(4)), false);assert.equal(unavailable.load(), null);
   const denied = createSaveRepository({getItem(){throw new Error('denied');},setItem(){throw new Error('quota');}});
   assert.equal(denied.save(createGame(4)), false);assert.equal(denied.load(), null);
+  assert.deepEqual(denied.loadWithStatus(), {state:null, status:'unavailable'});
   const storage = memoryStorage(), repository = createSaveRepository(storage), cyclic = {};
   cyclic.self = cyclic;
   assert.equal(repository.save(cyclic), false);assert.equal(storage.values.size, 0);

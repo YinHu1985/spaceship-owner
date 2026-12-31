@@ -1,4 +1,4 @@
-import { placeMapMenu } from '../map-menu-placement.js';
+import { menuGaps, placeMapMenu } from '../map-menu-placement.js';
 import { createEventScope } from '../lifecycle.js';
 
 /** The menu belongs to the panel, outside the scrolling/scaled camera. Measure
@@ -10,8 +10,8 @@ export function bindChartOverlay(view, window) {
   if (!menu || !anchor) return null;
   const events = createEventScope();
   const stage = view.querySelector('[data-map-stage]');
-  const shortcut = menu.classList.contains('chart-shortcut');
-  const label = shortcut && anchor.querySelector('.starmap-label');
+  const name = anchor.querySelector('.starmap-label');
+  const subtitle = menu.classList.contains('chart-shortcut') && name?.querySelector('small');
   const stars = [...stage.querySelectorAll('[data-node],[data-sector-select]')]
     .filter(node=>node!==anchor)
     .map(node=>({x:parseFloat(node.style.left)/100, y:parseFloat(node.style.top)/100}));
@@ -29,9 +29,20 @@ export function bindChartOverlay(view, window) {
       return;
     }
     const gap = Math.ceil(Math.max(target.height,target.width)/2)+13;
+    const box = name?.getBoundingClientRect();
+    const extra = subtitle && subtitle.getBoundingClientRect();
+    let label = null;
+    if (box?.width) {
+      // The subtitle sits outside the name's layout box. Keep both clear of
+      // an arrival shortcut without letting the subtitle reposition the name.
+      const other = extra?.width ? extra : box;
+      const x0 = Math.min(box.left,other.left), y0 = Math.min(box.top,other.top);
+      label = {x:x0-left,y:y0-top,width:Math.max(box.right,other.right)-x0,height:Math.max(box.bottom,other.bottom)-y0};
+    }
+    const gaps = menuGaps({x,y},label,gap);
     // A phone has room for a full card above or below most stars. Scroll
     // only its information area when neither side fits, keeping actions fixed.
-    const limit = width<620 ? Math.max(150,Math.max(y,height-y)-gap-10) : height-20;
+    const limit = width<620 ? Math.max(150,Math.max(y-gaps.top,height-y-gaps.bottom)-10) : height-20;
     menu.style.maxWidth = `${Math.max(0,width-20)}px`;
     menu.style.maxHeight = `${Math.max(0,Math.min(height-20,limit))}px`;
     const size = menu.getBoundingClientRect(), world = stage.getBoundingClientRect();
@@ -42,11 +53,7 @@ export function bindChartOverlay(view, window) {
       if (Math.abs(dx)<size.width+gap+22 && Math.abs(dy)<size.height+gap+22)
         obstacles.push({x:x+dx-20,y:y+dy-20,width:40,height:40});
     }
-    if (label) {
-      const box = label.getBoundingClientRect();
-      if (box.width) obstacles.push({x:box.left-left-4,y:box.top-top-3,width:box.width+8,height:box.height+6});
-    }
-    const position = placeMapMenu({width,height,anchor:{x,y},menu:size,obstacles,gap});
+    const position = placeMapMenu({width,height,anchor:{x,y},menu:size,obstacles,gap,label});
     if (!position) return;
     menu.style.left = `${Math.round(left-origin.left-panel.clientLeft+position.x)}px`;
     menu.style.top = `${Math.round(top-origin.top-panel.clientTop+position.y)}px`;
@@ -63,6 +70,8 @@ export function bindChartOverlay(view, window) {
   const observer = window.ResizeObserver && new window.ResizeObserver(requestUpdate);
   observer?.observe(view);
   observer?.observe(menu);
+  if (name) observer?.observe(name);
+  if (subtitle) observer?.observe(subtitle);
   update();
   return {update,requestUpdate,destroy(){
     events.clear();

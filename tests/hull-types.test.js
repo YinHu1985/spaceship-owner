@@ -62,7 +62,7 @@ test('blocked ports, pending rewards, open encounters and invalid identifiers ca
   for(const change of [
     s=>{s.map.currentId=s.map.nodes.find(n=>n.type!=='station').id;},
     s=>{s.campaign.emergencyShelter=true;},
-    s=>{s.npcs.steps=100000;},
+    s=>{s.day=100001;},
     s=>{s.pendingLoot=[{id:'pending',type:'emp'}];},
     s=>{s.encounter={phase:'preparation'};},
     s=>{s.encounter={phase:'combat'};},

@@ -58,11 +58,11 @@
 .game-shell .galaxy-panel .starmap-frame>.starmap-viewport {
   position:relative;inset:auto;width:auto;height:auto;flex:1;min-width:0;
 }
-.galaxy-panel>:is(.starmap-legend,.sector-map-legend,.map-route-status) {
+.galaxy-panel>:is(.starmap-legend,.map-route-status) {
   grid-area:3/1;align-self:center;justify-self:start;
   max-width:calc(100% - 10px);width:fit-content;
 }
-.galaxy-panel>:is(.starmap-legend,.sector-map-legend) { padding:7px 12px; }
+.galaxy-panel>.starmap-legend { padding:4px; }
 .galaxy-panel:has(.map-route-status)>.starmap-legend { display:none; }
 .chart-layout .map-route-status {
   width:min(400px,calc(100% - 10px));min-width:0;
@@ -85,7 +85,7 @@
 }
 .chart-tools .map-toolbar:has(.map-display-menu[open]) { z-index:20; }
 @container chart (max-width:1150px) {
-  .galaxy-panel>:is(.starmap-legend,.sector-map-legend) { gap:5px 10px;padding:5px 7px; }
+  .galaxy-panel>.starmap-legend { gap:3px;padding:3px; }
   .chart-tools>.btn { font-size:0;gap:0;width:36px;padding:0; }
 }
 @container chart (max-width:840px) {
@@ -94,7 +94,7 @@
   .chart-tools .map-display-menu>summary { font-size:0;gap:0; }
 }
 @container chart (max-width:700px) {
-  .galaxy-panel>:is(.starmap-legend,.sector-map-legend,.map-route-status) {
+  .galaxy-panel>:is(.starmap-legend,.map-route-status) {
     grid-area:3/1/4/-1;justify-self:center;max-width:100%;margin-bottom:5px;
   }
   .chart-tools { grid-area:4/1/5/-1;flex-wrap:wrap;max-width:100%; }
@@ -151,6 +151,16 @@
 .chart-fact span { white-space:nowrap; }
 .chart-fact b,.chart-intel .destination-stat b { color:#cfdfd9;text-align:right;font-weight:500; }
 .chart-intel .chart-fact:first-child b { color:#e0c592; }
+.chart-territory b::before,.chart-troop span::before {
+  content:"";display:inline-block;width:.8em;height:.65em;margin-right:.4em;background:var(--flag);
+  clip-path:polygon(0 0,100% 0,70% 50%,100% 100%,0 100%);
+}
+.chart-troop {
+  display:flex;justify-content:space-between;gap:2px 8px;flex-wrap:wrap;align-items:baseline;
+  padding:4px 0;line-height:1.5;font-size:var(--type-label);color:#b3c9cf;overflow-wrap:anywhere;
+}
+.chart-troop b { font-weight:500;color:#abc8ca; }
+.chart-troop.intercept b { color:#efab99; }
 .chart-intel .destination-occupation,.chart-intel .route-risk-summary {
   margin:3px 0 0;padding:3px 6px;border-width:0 0 0 2px;font-size:var(--type-label);line-height:1.5;
 }
@@ -173,7 +183,7 @@
   font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 .chart-neighbor:hover { border-color:#a89a70;color:#f1d395; }
-.chart-layout:has(.chart-menu[data-side]:not(.chart-shortcut)) .selected :is(.starmap-label,.sector-map-node-label) { visibility:hidden; }
+.chart-layout:has(.chart-menu[data-side]:not(.chart-shortcut)) .selected :is(.starmap-label small,.sector-map-node-label) { visibility:hidden; }
 .chart-menu.chart-shortcut { width:max-content;padding:3px;--chart-line:#bb9b65;background:#161e21; }
 .chart-menu.chart-shortcut:has(>.btn+.btn) { gap:4px; }
 .chart-shortcut::before { background:#161e21; }

@@ -5,6 +5,11 @@
  * Keep this trace paired with the texture when changing the overview artwork.
  */
 export const GALAXY_CORE=Object.freeze({x:52.2,y:50.4});
+/** A closed route around the core, with no privileged final sector. */
+export function galaxyRingPoint(progress) {
+  const angle=progress*2*Math.PI;
+  return {x:GALAXY_CORE.x+35*Math.sin(angle),y:GALAXY_CORE.y+34*Math.cos(angle)};
+}
 export const GALAXY_ARM_ANCHORS=Object.freeze([
   [43,88],[51,86],[59,82],[66,77],[72,71],[76,65],
   [79.5,59.5],[81.5,53],[81.5,47],[79,42.5],[74,38],

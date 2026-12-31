@@ -1,0 +1,21 @@
+/* The world selector stays above the two existing invasion chart options. */
+.voyage-setup .voyage-rules button { min-height:46px;justify-content:center;padding:8px; }
+.voyage-setup .voyage-rules button[aria-pressed=true] { box-shadow:inset 0 -2px #d5b472; }
+.voyage-world-setup .open-chart-copy { margin:8px 0;color:#b8cecd;font-size:var(--type-ui);line-height:1.75; }
+.inn-section {
+  margin:12px 0;padding:14px 16px;border:1px solid #39535e;border-left:3px solid #86b5af;
+  background:linear-gradient(100deg,#1b354187,#12202b77);text-align:left;line-height:1.7;
+}
+.inn-section h3 { margin:0;color:#ebd7aa;font-size:var(--type-heading); }
+.inn-section p { margin:7px 0;color:#becfce;font-size:var(--type-ui);overflow-wrap:anywhere; }
+.inn-section small { display:inline-block;margin:6px 8px 0 0;color:#9db7c1; }
+.inn-section>.btn { margin-right:12px; }
+.inn-duration { display:grid;grid-template-columns:repeat(4,1fr);gap:7px; }
+.inn-duration .btn { min-width:0;padding-inline:5px; }
+.inn-section.inn-signal { border-color:#8b6645;background:#35271970; }
+.modal .inn-warnings { padding:10px 16px 10px 25px;background:#44231980;color:#f4b799;line-height:1.7;text-align:left; }
+@media (max-width:450px) {
+  .inn-section { padding:10px; }
+  .inn-duration { grid-template-columns:repeat(2,1fr); }
+  .page-commercial .port-meta .scene-tools .btn:is([data-action=inn],[data-action=market-report]) svg { display:none; }
+}

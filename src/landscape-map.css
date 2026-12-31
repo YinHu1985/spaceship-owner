@@ -24,8 +24,8 @@
   .game-shell.page-map .map-display-menu>summary { font-size:0;gap:0; }
   .game-shell.page-map .map-zoom-controls .map-zoom-value { min-width:42px;font-size:12px; }
   .game-shell.page-map .map-zoom-controls .map-fit-control { min-width:36px;font-size:12px; }
-  .game-shell.page-map .galaxy-panel :is(.starmap-legend,.sector-map-legend) { gap:4px 9px;padding:4px; }
-  .game-shell.page-map :is(.starmap-legend,.sector-map-legend)>span { gap:3px;font-size:var(--type-meta); }
+  .game-shell.page-map .galaxy-panel .starmap-legend { gap:2px;padding:3px; }
+  .game-shell.page-map .starmap-legend>button { gap:3px;padding:4px;font-size:var(--type-meta); }
   .game-shell.page-map .map-display-popover {
     display:grid;grid-template-columns:1fr 1fr;column-gap:16px;width:278px;padding:6px 10px;
     max-height:calc(100dvh - 136px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
@@ -50,7 +50,7 @@
   .game-shell.page-map .chart-menu .destination-actions>:is(.btn,.chart-neighbor) {
     min-height:36px;padding:4px 6px;gap:3px;letter-spacing:0;
   }
-  .game-shell.page-map .chart-menu .destination-actions:has(> :nth-child(3)) svg { display:none; }
+  .game-shell.page-map .chart-menu .destination-actions:has(> :nth-child(3)) svg:not(.signal-rift) { display:none; }
   .game-shell.page-map .chart-menu.chart-shortcut>.btn { min-height:36px;padding:4px 10px; }
   .game-shell.page-map .chart-layout .map-route-status { min-height:40px;padding:3px 6px 3px 10px; }
   .game-shell.page-map .map-route-status .btn { min-height:33px;font-size:var(--type-ui); }
@@ -62,8 +62,5 @@
   }
   @container chart (max-width:510px) {
     .game-shell.page-map .chart-header .campaign-front-status { display:none; }
-  }
-  @media (max-height:360px) {
-    .game-shell.page-map :is(.starmap-legend,.sector-map-legend) { display:none; }
   }
 }

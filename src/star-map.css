@@ -15,12 +15,13 @@
   position:absolute;top:0;left:0;min-width:100%;min-height:100%;pointer-events:none;
   display:grid;place-content:center;overflow:hidden;
 }
-.occupation-front {
+.occupation-front,.territory-front,.scan-range {
   display:block;width:var(--chart-width);height:var(--chart-height);overflow:visible;
   fill:#de503f;fill-opacity:.17;stroke:#fa927c;stroke-opacity:.64;stroke-width:1.5;
 }
+.territory-front { fill-opacity:.075;stroke-opacity:.36;stroke-width:1;stroke-dasharray:5 4; }
+.scan-range { fill:#77d6fd;fill-opacity:.055;stroke:#96e1ff;stroke-opacity:.42;stroke-width:1; }
 .starmap-viewport:has([data-map-markers=false]) .occupation-field { display:none; }
-.starmap-legend .legend-occupation::before { content:"";width:14px;height:9px;background:#de503f40;border-right:2px solid #fa927caa; }
 .starmap-route { stroke:#6794964d;stroke-width:.7;vector-effect:non-scaling-stroke; }
 .starmap-route.travelled { stroke:#82adb073; }.starmap-route.reachable { stroke:#a9cbc79e;stroke-width:1; }
 .starmap-route.chosen { stroke:#dac994;stroke-width:1.5;stroke-dasharray:5 5; }
@@ -28,17 +29,30 @@
 .starmap-node { --node-color:#d8a08c;position:absolute;width:54px;height:54px;border:0;padding:0;background:none;transform:translate(-50%,-50%);z-index:3;color:var(--node-color);overflow:visible;isolation:isolate;cursor:pointer; }
 .starmap-node.station { --node-color:#99ccbb; }.starmap-node.salvage { --node-color:#d4bd8e; }.starmap-node.anomaly { --node-color:#b3a5d6; }.starmap-node.gate { --node-color:#91bdd7; }.starmap-node.final-boss { --node-color:#e89598; }
 .starmap-body { position:absolute;inset:-4px;pointer-events:none; }.starmap-body>.celestial-body { display:block;width:100%;height:100%; }
-.starmap-selection { position:absolute;inset:5px;border:1px solid transparent;border-radius:50%;pointer-events:none; }
-.starmap-node.selected .starmap-selection { border-color:#d9c89c;box-shadow:0 0 0 4px #dfc38a0a; }
+.starmap-selection {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:clamp(18px,calc(24px * var(--map-zoom,1)),44px);height:auto;
+  display:none;pointer-events:none;stroke-width:1.4;stroke-linecap:square;
+  color:#a3e5f4;filter:drop-shadow(0 0 2px #60dfff85);
+}
+.starmap-node:is([data-map-hovered=true],:focus-visible,.selected) .starmap-selection { display:block; }
+.starmap-node.selected .starmap-selection { color:#ffdf92;filter:drop-shadow(0 0 2px #ffb64199); }
+.starmap-node:focus-visible .starmap-selection { color:#fff3cd;stroke-width:2; }
 .starmap-node:hover,.starmap-node:focus-visible,.starmap-node.selected { z-index:5; }
-.starmap-node:hover .starmap-selection,.starmap-node:focus-visible .starmap-selection { border-color:#d6e9ed; }
 .star-map-stage .starmap-node:disabled { opacity:1;cursor:default; }
 .starmap-level { position:absolute;bottom:-1px;right:0;min-width:17px;padding:2px 3px;border-left:2px solid hsl(calc(150 - var(--node-difficulty)*14) 35% 60%);background:#09131ee8;color:#c5ced1;font:10px monospace;pointer-events:none; }
 .starmap-label { position:absolute;display:block;min-width:60px;width:max-content;max-width:140px;padding:4px 6px;pointer-events:none;text-shadow:0 1px 4px #030812,0 0 8px #030812;background:radial-gradient(ellipse,#050c14c7,transparent 78%); }
 .starmap-label strong { display:block;color:#c3d0d9;font-size:12px;font-weight:400;letter-spacing:.4px;white-space:nowrap; }
-.starmap-label small { display:none;color:#8298a7;font-size:9px;letter-spacing:1px;margin-top:5px;white-space:nowrap; }
+/* The secondary line never changes the size or center of the system name. */
+.starmap-label small {
+  display:none;position:absolute;top:100%;left:50%;transform:translateX(-50%);
+  color:#96afbf;font-size:9px;letter-spacing:1px;white-space:nowrap;
+}
+.starmap-node[data-label=top] .starmap-label small { top:auto;bottom:100%; }
+.starmap-node[data-label=right] .starmap-label small { left:6px;transform:none; }
+.starmap-node[data-label=left] .starmap-label small { left:auto;right:6px;transform:none; }
 .starmap-node.selected .starmap-label strong { color:#ead8aa; }.starmap-node.current .starmap-label strong { color:#c0e6d6; }
-.starmap-node:is(.selected,.current,:hover,:focus-visible) .starmap-label small { display:block; }
+.starmap-node[data-map-secondary-visible=true] .starmap-label small { display:block; }
 .starmap-node[data-label=right] .starmap-label { left:calc(100% + 4px);top:50%;transform:translateY(-50%);text-align:left; }
 .starmap-node[data-label=left] .starmap-label { right:calc(100% + 4px);top:50%;transform:translateY(-50%);text-align:right; }
 .starmap-node[data-label=top] .starmap-label { left:50%;bottom:calc(100% + 3px);transform:translateX(-50%);text-align:center; }
@@ -48,8 +62,7 @@
 .starmap-coordinate { position:absolute;bottom:20px;right:24px;color:#648494;font:9px monospace;letter-spacing:1px;pointer-events:none; }
 .starmap-traveler { position:absolute;z-index:8;width:25px;height:32px;pointer-events:none;transform:translate(-50%,-50%);filter:drop-shadow(0 0 5px #a0e3d780); }
 .starmap-traveler>svg { display:block;width:100%;height:100%;overflow:visible; }.map-ship-hull { fill:#b9d8d5;stroke:#f1f6dc;stroke-width:1.2;stroke-linejoin:round; }.map-ship-cockpit { fill:#254f62;stroke:#6babbd;stroke-width:.7; }.map-ship-exhaust { fill:#79d5c7;opacity:.75; }
-.starmap-legend { display:flex;flex:none;align-items:center;justify-content:center;gap:10px 18px;flex-wrap:wrap;padding:10px 12px;background:#0d1822;border-top:1px solid #2c3c47; }
-.starmap-legend>span { display:flex;align-items:center;gap:6px;font-size:var(--type-meta);color:#8fa6b4;white-space:nowrap; }.starmap-legend-route>b { width:16px;height:1px;background:#72909b; }
+.starmap-legend { display:flex;flex:none;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;padding:4px;background:#0d1822;border-top:1px solid #2c3c47; }
 .map-route-status { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:42px;padding:8px 12px;border-top:1px solid #42605c;background:#152a2c;color:#c6ddd4;font-size:var(--type-ui); }
 .map-route-status>span { min-width:0;line-height:1.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }.map-route-status small { display:block;color:#97b2ad; }.map-route-status .btn { flex:none;min-height:30px;padding:5px 12px;font-size:var(--type-ui); }
 .final-objective { display:flex;align-items:center;gap:8px;margin:15px 0;color:#edb4ab;font-size:13px; }.final-objective .context-help { margin-left:auto; }

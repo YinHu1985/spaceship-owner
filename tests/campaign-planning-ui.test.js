@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame, newSector, escapeEncounter } from '../src/voyage.js';
@@ -50,7 +51,7 @@ test('selecting a start preserves ship and world settings and manual clock edits
   ui.newShip={...ui.newShip,name:'拾光',hullType:'assault'};
   const controller=createMenuController({session:{hasSave:()=>true,replace:next=>{state=next;}},getUI:()=>ui,
     document:{querySelector:key=>fields[key]||null,addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},
-    window:{scrollTo(){}},battle:{destroy(){}},map:{stop(){}},host:{close(){},show:html=>{confirm=html;}},
+    window:{scrollTo(){}},battle:{destroy(){}},map:{stop(){}},host:{close(){},show(html,id){ui.modal=id;confirm=html;}},
     playIntro(){},persist(){},render(){},notify:message=>assert.fail(message),
   });
   controller.mount();
@@ -70,7 +71,16 @@ test('selecting a start preserves ship and world settings and manual clock edits
   assert.match(fields['.voyage-starts'].outerHTML,/自定义 · 6,200 信用点 · 入侵关闭/);
   assert.doesNotMatch(fields['.voyage-starts'].outerHTML,/aria-pressed="true"/);
   actions['start-new-game']();
-  assert.match(confirm,/自定义 · 6,200 信用点 · 入侵关闭/);
+  assert.equal(ui.modal,'new-game-confirm');
+  assert.match(confirm,/确认航程/);
+  assert.match(confirm,/逃亡模式/);
+  assert.match(confirm,/拾光/);
+  assert.match(confirm,/突击舰/);
+  assert.match(confirm,/6,200/);
+  assert.match(confirm,/信用点/);
+  assert.match(confirm.replace(/<[^>]*>/g,' '),/入侵(?:节奏)?\s*已?关闭/);
+  assert.match(confirm,/副官教程/);
+  assert.match(confirm,/data-action="confirm-new-game"/);
   assert.equal(state.credits,1240);
   actions['confirm-new-game']();
   assert.equal(state.credits,6200);
@@ -113,7 +123,7 @@ test('map supply and demand quotes match station types without reading or creati
 test('map and route preview flag a port that falls before arrival and keep departure outside the scrolling dossier',()=>{
   const state=createGame(42),ui=createUIState(state),node=state.map.nodes.find(n=>n.id==='n4');
   ui.page='map';ui.node=node.id;
-  state.npcs.steps=getOccupationInfo(state,node).fallAtStep-1;state.day=state.npcs.steps+1;
+  state.day=getOccupationInfo(state,node).fallAtStep;
   const before=JSON.stringify(state),preferences=createMapPreferences(null);
   const html=renderMapPage({state,ui,mapPreferences:{local:preferences.get('local'),sectors:preferences.get('sectors')},travelState:{active:false}});
   assert.match(html,/destination-occupation imminent[^]*下周失守/);assert.match(html,/预计抵达时已沦陷 · 5 级守军/);
@@ -125,10 +135,10 @@ test('map and route preview flag a port that falls before arrival and keep depar
 
 test('occupied and emergency docking hide commerce while preserving known supply intelligence',()=>{
   const state=createGame(32),ui=createUIState(state),node=state.map.nodes[0];
-  state.npcs.steps=getOccupationInfo(state,node).fallAtStep;state.day=state.npcs.steps+1;
+  state.day=getOccupationInfo(state,node).fallAtStep+1;
   let html=renderCommercialPage({state,ui});
   assert.match(html,/港口服务封锁/);assert.match(html,/高价收购/);assert.doesNotMatch(html,/data-action="npc-talk"/);
-  state.campaign.occupationClearance={sector:state.sector,nodeId:node.id,step:state.npcs.steps};
+  state.campaign.occupationClearance={mapId:state.map.mapId,nodeId:node.id,step:worldSteps(state)};
   html=renderCommercialPage({state,ui});assert.match(html,/本次停靠已取得通行许可/);
   assert.match(html,/data-facility="shop"/);assert.doesNotMatch(html,/data-action="npc-talk"/);
   ui.facility='shop';assert.match(renderCommercialPage({state,ui}),/data-action="npc-talk"/);
@@ -139,18 +149,38 @@ test('occupied and emergency docking hide commerce while preserving known supply
 test('unvisited sector forecasts are deterministic and need no new map or NPC records',()=>{
   const state=createGame(32),before=JSON.stringify(state),html=renderSectorOccupationIntel(state,3);
   assert.match(html,/首批地点/);assert.match(html,/尚未失守/);assert.equal(JSON.stringify(state),before);
-  state.npcs.steps=100000;assert.match(renderSectorOccupationIntel(state,3),/全区沦陷/);
+  state.day=100001;assert.match(renderSectorOccupationIntel(state,3),/全区沦陷/);
   state.campaign.finalBossDefeated=true;assert.equal(renderSectorOccupationIntel(state,3),'');
 });
 
-test('new-game controller commits the shown pressure settings and opens the story once',()=>{
-  let state=createGame(32);const ui=createUIState(state),stories=[],listeners=new Map();
+test('new-game controller commits the shown pressure settings and tutorial choice only once',()=>{
+  let state=createGame(32),confirmation;
+  const ui=createUIState(state),stories=[],listeners=new Map(),preferences=[];
   const fields=Object.fromEntries(Object.entries({'voyage-count':'5','voyage-size':'30','voyage-pressure-preset':'custom','voyage-pressure-grace':'23','voyage-pressure-interval':'4','voyage-pressure-rest':'7','voyage-ship-name-input':'测试舰'}).map(([id,value])=>[`#${id}`,{id,value,reportValidity:()=>true}]));
   const controller=createMenuController({session:{hasSave:()=>false,replace:next=>{state=next;}},getUI:()=>ui,
     document:{querySelector:key=>fields[key]||null,querySelectorAll:()=>[],addEventListener:(key,fn)=>listeners.set(key,fn),removeEventListener:key=>listeners.delete(key)},window:{scrollTo(){}},
-    audio:{},files:{},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},host:{close(){}},playIntro:script=>stories.push(script),persist(){},render(){},notify:message=>assert.fail(message),
+    audio:{},files:{writeTutorials:enabled=>preferences.push(enabled)},flightSettings:{},battle:{destroy(){},pause(){}},map:{stop(){}},
+    host:{close(){ui.modal=null;},show(html,id){ui.modal=id;confirmation=html;}},
+    playIntro:script=>stories.push(script),persist(){},render(){},notify:message=>assert.fail(message),
   });
+  controller.actions['new-invasion']();
   controller.actions['start-new-game']();
+  const summary=confirmation.replace(/<[^>]*>/g,' ');
+  assert.match(summary,/测试舰/);
+  assert.match(summary,/自定义/);
+  for(const weeks of [23,4,7])assert.match(summary,new RegExp(weeks+'\\s*周'));
+  const status={};
+  const toggle={setAttribute(key,value){this[key]=value;},querySelector:()=>status};
+  controller.actions['toggle-new-tutorials'](toggle);
+  assert.equal(toggle['aria-pressed'],'false');
+  assert.equal(status.textContent,'已关闭');
+  assert.equal(ui.tutorials,true);
+  assert.deepEqual(preferences,[]);
+  assert.equal(stories.length,0);
+  controller.actions['confirm-new-game']();
+  controller.actions['confirm-new-game']();
+  assert.deepEqual(preferences,[false]);
+  assert.equal(ui.tutorials,false);
   assert.equal(state.campaign.config.sectorCount,5);assert.equal(state.campaign.config.sectorSize,30);
   assert.deepEqual(state.campaign.config.pressure,{preset:'custom',graceSteps:23,intervalSteps:4,restSteps:7});
   assert.equal(stories.length,1);
@@ -164,7 +194,7 @@ test('new-game controller commits the shown pressure settings and opens the stor
 
 test('retreating across an occupied gate disables its jump action until this visit gains access again',()=>{
   const state=createGame(3,{pressure:{preset:'custom',graceSteps:1,intervalSteps:1}});
-  state.npcs.steps=100;state.day=101;state.map.currentId='n14';grantVisitAccess(state);
+  state.day=101;state.map.currentId='n14';grantVisitAccess(state);
   assert.equal(newSector(state).ok,true);assert.equal(state.encounter.occupation,true);
   assert.equal(escapeEncounter(state).escaped,true);assert.equal(state.sector,1);assert.equal(state.map.currentId,'n14');
   const ui=createUIState(state),preferences=createMapPreferences(null);

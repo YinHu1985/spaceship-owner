@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderSectorMap, renderSectorRegion } from '../src/sector-map.js';
 
-test('sector overview distinguishes the current sector, selection, and explored maps without offering remote travel', () => {
+test('sector overview distinguishes the current sector, selection, and visited sectors without offering remote travel', () => {
   const state = {seed:27,sector:3,sectorMaps:{1:{},2:{},3:{}}};
   const html = renderSectorMap(state,8);
   assert.equal((html.match(/data-sector-select=/g)||[]).length,10);
@@ -12,8 +12,8 @@ test('sector overview distinguishes the current sector, selection, and explored 
   assert.match(buttons[2][0], /aria-current="location"/);
   assert.match(buttons[2][0], /class="sector-map-node current visited"/);
   assert.match(buttons[7][0], /aria-pressed="true"/);
-  assert.match(buttons[7][0], /未探索/);
-  assert.match(buttons[0][0], /已探索/);
+  assert.match(buttons[7][0], /未抵达/);
+  assert.match(buttons[0][0], /已抵达/);
   assert.doesNotMatch(html, /data-action="(?:travel|sector|jump)"/);
   assert.match(html, /data-action="context-help" data-topic="sectors"/);
 });
@@ -31,7 +31,7 @@ test('sector layout follows the lower stellar arm counterclockwise into the phot
   assert.ok(turn < -Math.PI,'the image winds inward through bottom, right, top and left, not the opposite direction');
   assert.ok(points[4].x>78&&points[4].y>50,'middle outer sectors follow the right-hand dust lane');
   assert.ok(points[7].y<36&&points[8].x<48,'inner sectors pass over and around the left of the nucleus');
-  assert.match(html,/第 10 星区，银河核心，未探索，敌方强度 3.88 倍/);
+  assert.match(html,/第 10 星区，银河核心，未抵达，敌方强度 3.88 倍/);
   assert.equal(renderSectorMap(state,99),html);
 });
 
@@ -61,13 +61,13 @@ test('sector dossier and overview share seeded polygons and star patterns withou
   assert.match(renderSectorRegion(state,7,{instance:'"<script>'}),/data-region-instance="&quot;&lt;script&gt;"/);
 });
 
-test('all campaign sizes expose measured scaling surfaces and keep the legend outside the scaled viewport',()=>{
+test('all campaign sizes expose measured scaling surfaces without a redundant sector legend',()=>{
   for(const sectorCount of [2,5,10,20,30]){
     const state={seed:2,sector:1,config:{mode:'sectors',sectorCount,sectorSize:15}},html=renderSectorMap(state);
     const width=sectorCount>20?1440:sectorCount>12?1200:1000;
     assert.match(html,/class="sector-map-viewport" data-map-viewport="sectors"><div class="map-surface" data-map-surface>/);
     assert.match(html,new RegExp(`data-map-width="${width}" data-map-height="${width*.7}"`));
-    assert.match(html,/<\/div><\/div><\/div><div class="sector-map-legend">/);
+    assert.doesNotMatch(html,/sector-map-legend|sector-route-key|双向星门|沦陷区域/);
     assert.equal((html.match(/data-sector-select=/g)||[]).length,sectorCount);
     const nodes=[...html.matchAll(/style="left:([\d.]+)%;top:([\d.]+)%;--sector-color:/g)].map(([,x,y])=>[Number(x)*10,Number(y)*7]);
     const routes=[...html.matchAll(/class="sector-map-link[^>]*><path d="([^"]+)"/g)].map(([,d])=>[...d.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(([,x,y])=>[Number(x),Number(y)]));

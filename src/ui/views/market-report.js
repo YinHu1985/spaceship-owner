@@ -1,8 +1,11 @@
 /** Read-only route comparisons. Only the current seller's stock is queried. */
+import { getArrivalInfo } from '../../contacts.js';
+import { isServiceOpen } from '../../factions.js';
+import { isKnownLocation, isLiveLocation, isFullyExplored } from '../../intel.js';
+import { interceptionAlert } from './contact-intel.js';
 import { CATALOG } from '../../catalog.js';
 import { COMMODITY_CATEGORIES, getStationProfile } from '../../location-profiles.js';
 import { getCommodityMarkets, getTradePrice, readShop } from '../../commerce.js';
-import { getOccupationInfo } from '../../campaign-pressure.js';
 import { getCargoItems } from '../../cargo.js';
 import { icon, moduleArt } from '../../art.js';
 import { button, currentNode, esc, fmt, rarityStyle } from '../view-helpers.js';
@@ -25,15 +28,21 @@ function quoteRow(state, market, cost, cells, buying) {
   const delta = price - cost;
   const difference = delta > 0 ? '+' + fmt(delta) : fmt(delta);
   const rate = Number((delta / cost * 100).toFixed(1));
-  const arrival = getOccupationInfo(state,node,state.sector,{steps:state.npcs.steps + hops});
-  const status = arrival.protectedPassage ? '可安全通行' : arrival.occupied ? `抵达时有 ${arrival.difficulty} 级守军` : arrival.warning ? '失守预警' : '';
+  const status = isLiveLocation(state,node) ? marketStatus(state,node,hops) : '视野外，风险未知';
   return `<div class="route-quote">
-    <span class="quote-port">${esc(node.name)}<small>${esc(getStationProfile(node).name)} · ${hops} 周${status?`<em> · ${status}</em>`:''}</small></span>
+    <span class="quote-port">${esc(node.name)}<small>${esc(getStationProfile(node).name)} · ${hops} 周${status?`<em> · ${esc(status)}</em>`:''}</small></span>
     <span>回收 <b>${fmt(price)}</b></span>
     <span>${buying?'单件毛利':'回收差价'} <b class="${delta<0?'loss':'gain'}">${difference}</b></span>
     ${buying?`<span>回报率 <b>${rate}%</b></span>`:''}
     <span>每格${buying?'毛利':'差价'} <b>${fmt(delta / cells)}</b></span>
   </div>`;
+}
+
+function marketStatus(state,node,hops) {
+  const contact = getArrivalInfo(state,node,{day:state.day+hops});
+  const arrival = contact.occupation;
+  const risk = interceptionAlert(contact) || (arrival.protectedPassage ? '可安全通行' : arrival.occupied ? `抵达时有 ${arrival.difficulty} 级守军` : arrival.warning ? '失守预警' : '');
+  return [!isServiceOpen(node,'trade') && '暂停贸易',risk].filter(Boolean).join(' · ');
 }
 
 function marketGroup(state, items, {buying, expanded, selected}) {
@@ -45,14 +54,14 @@ function marketGroup(state, items, {buying, expanded, selected}) {
   return `<section class="market-group${buying?'':' owned'}"><h3>${title}</h3>${types.map((type,index) => {
     const item = CATALOG[type], cells = item.shape.length;
     const cost = getTradePrice(state,type,buying?'buy':'sell');
-    const destinations = getCommodityMarkets(state,type).filter(m=>m.hops>0);
+    const destinations = getCommodityMarkets(state,type).filter(m=>m.hops>0 && isKnownLocation(state,m.node));
     const quotes = destinations.map(m=>quoteRow(state,m,cost,cells,buying));
     return `<details class="market-stock" name="market-goods" style="${rarityStyle(type)}"${index===0&&expanded?' open':''}>
       <summary>${moduleArt(type)}<span>${esc(item.name)} × ${stock.get(type)}
         <small>${COMMODITY_CATEGORIES[item.commodityCategory].name} · 每件 ${cells} 格</small></span>
         <strong>${buying?'购入':'回收'} ${fmt(cost)}</strong>${icon('chevron',15)}
       </summary>
-      ${quotes.slice(0,3).join('')||'<p>本星区暂无其他港口</p>'}
+      ${quotes.slice(0,3).join('')||(isFullyExplored(state)?'<p>本星区暂无其他港口</p>':'<p>暂无其他港口的报价，到访后可查看。</p>')}
       ${quotes.length>3?`<details class="market-others"><summary>其余 ${quotes.length-3} 座星港</summary>${quotes.slice(3).join('')}</details>`:''}
     </details>`;
   }).join('')}</section>`;

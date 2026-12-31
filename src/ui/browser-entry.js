@@ -1,5 +1,5 @@
 import { createGame } from '../voyage.js';
-import { createSaveRepository } from '../platform/save-storage.js';
+import { createSaveLibrary } from '../platform/save-storage.js';
 import { createBrowserFiles } from '../platform/browser-files.js';
 import { createGameAudio } from '../audio.js';
 import { createFlightSettings } from '../flight-settings.js';
@@ -11,9 +11,8 @@ const applications=new WeakMap();
 export function mountBrowserGame({document,window}) {
   applications.get(document)?.destroy();
   let storage;try{storage=window.localStorage;}catch{storage=null;}
-  const repository=createSaveRepository(storage),loaded=repository.load();
   const application=createGameApplication({
-    document,window,state:loaded||createGame(),hasSave:!!loaded,repository,
+    document,window,state:createGame(),library:createSaveLibrary(storage),
     files:createBrowserFiles({document,window}),
     audio:createGameAudio({storage,document,timers:window}),
     flightSettings:createFlightSettings({storage}),mapPreferences:createMapPreferences(storage),

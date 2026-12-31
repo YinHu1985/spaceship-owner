@@ -1,3 +1,4 @@
+import { evadeWildHazards } from './combat-wildlife.js';
 import { COMBAT_WIDTH, COMBAT_HEIGHT } from './combat-world.js';
 import { ARENA_APPROACH_GAP } from './arena-combat.js';
 import { effectiveVolleyDamage } from './combat-damage.js';
@@ -220,7 +221,11 @@ export function planAutopilot({ level = 0, player, enemies = [], bullets = [], p
   const target = selectTarget(level, player, enemies, stats, width, height, station, focusId);
   // A locked beam lane is a visible warning, not knowledge of future spawns.
   // Every pilot can leave it; modules retain their richer bullet planning.
-  const lane=hazards.find(h=>['locked','firing'].includes(h.phase)&&player.y>=h.y-25&&Math.abs(player.x-h.x)<beamClearance(h));
+  if (hazards.some(h=>h.kind)) {
+    const escape = evadeWildHazards(player,hazards.filter(h=>h.kind),width,height);
+    if (escape) return {...escape,target:targetPoint(target)};
+  }
+  const lane=hazards.find(h=>!h.kind&&['locked','firing'].includes(h.phase)&&player.y>=h.y-25&&Math.abs(player.x-h.x)<beamClearance(h));
   if(lane){
     const left=lane.x-lane.width/2-48,right=lane.x+lane.width/2+48;
     const x=left<35?right:right>width-35?left:Math.abs(player.x-left)<=Math.abs(player.x-right)?left:right;

@@ -1,6 +1,6 @@
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H } from './combat-world.js';
 import { interruptBoss } from './boss-parts.js';
-import { ENEMY_MODELS } from './enemy-types.js';
+import { getEnemyModel } from './enemy-types.js';
 
 const visible=e=>!e.dead&&e.y+e.r>=0&&e.y-e.r<=H&&e.x+e.r>=0&&e.x-e.r<=W;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -82,7 +82,7 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
         hit(e,w);
         if(!w.model&&e.boss&&!e.dead)interrupt(e,enemyTime,2);
       }else{
-        telemetry.recordHit(w.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:!ENEMY_MODELS[e.modelId].object});
+        telemetry.recordHit(w.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:!getEnemyModel(e.modelId).object});
         destroyEnemy(e,'emp');
       }
     }

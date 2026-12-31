@@ -17,7 +17,7 @@ function renderTools(page, tracking) {
   return `<div class="header-actions" role="group" aria-label="辅助功能">
     <button class="icon-button" data-action="main-menu" aria-label="返回主菜单" data-hint="返回主菜单">${icon('home',19)}</button>
     <div class="reference-tools">
-      <button class="icon-button task-launcher${tracking?' tracking':''}" data-action="task-journal" aria-label="任务追踪" data-hint="任务追踪"${page==='battle'?' disabled':''}>${icon('tasks',18)}<span>任务</span></button>
+      <button class="icon-button task-launcher${tracking?' tracking':''}" data-action="voyage-log" aria-label="航行日志" data-hint="航行日志 · 任务与情报"${page==='battle'?' disabled':''}>${icon('tasks',18)}<span>航行日志</span></button>
       <button class="icon-button" data-action="nav" data-page="catalog" aria-label="图鉴" data-hint="图鉴"${page==='catalog'?' aria-current="page"':''}${page==='battle'?' disabled':''}>${icon('catalog',18)}<span>图鉴</span></button>
       <button class="icon-button" data-action="help" aria-label="游戏说明" data-hint="游戏说明">${icon('help',18)}<span>帮助</span></button>
     </div>
@@ -65,7 +65,7 @@ export function renderShell({state,ui,content}) {
       </div>
       <div class="captain"><span>第 <b>${state.day}</b> 周</span></div>
       ${scene==='map'?officerBadge(state.ship.hullType):''}
-      ${renderTools(ui.page,!!state.contracts?.active)}
+      ${renderTools(ui.page,!!state.contracts?.active?.length)}
     </header>
     ${tool||inBattle?'':renderLaunchers()}
     ${tool?`<section class="content tool-window" role="dialog" aria-label="${tool}">${content}</section>`

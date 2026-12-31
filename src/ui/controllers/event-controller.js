@@ -1,4 +1,4 @@
-import { investigate } from '../../investigation.js';
+import { investigate, isResourceActivity } from '../../investigation.js';
 import { visitEvent } from '../../visit-events.js';
 import { renderEvent } from '../views/events.js';
 
@@ -14,11 +14,11 @@ export function createEventController({getState,getUI,map,host,act,render,catalo
       : visitEvent(state, context, selection, catalog);
     if (result.event) {
       pending = {context, key:result.event.key};
-      host.show(renderEvent(result.event,state.ship),'event-modal');
+      host.show(renderEvent(result.event,state.ship,{collecting:survey && isResourceActivity(state)}),'event-modal');
       return true;
     }
     if (!survey && !selection) return false;
-    if (!act(result,{quiet:true})) return false;
+    if (!act(result,{quiet:!result.contractId})) return false;
     pending = null;
     if (selection) host.close();
     if (survey) ui.node = context.nodeId;

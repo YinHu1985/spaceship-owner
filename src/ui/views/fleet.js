@@ -56,12 +56,12 @@ function ownedDetails(state,entry) {
   const escort=getEscortInfo(state,ship.id);
   const damage=Math.max(0,stats.maxHull-hull), price=Math.ceil(damage*1.3);
   const blocked=dockRestriction(state,'管理舰队');
-  const repairable=!blocked&&state.credits>=price;
-  const reasons=blocked||[!flagship&&pilot.reason,!flagship&&escort.reason,damage&&state.credits<price&&'维修信用点不足。'].filter(Boolean).join(' ');
+  const repairBlocked=dockRestriction(state,'维修舰船','repair')||(state.credits<price?'维修信用点不足。':'');
+  const reasons=blocked||[!flagship&&pilot.reason,!flagship&&escort.reason,damage&&repairBlocked].filter(Boolean).join(' ');
   const main=shipBaySize(ship),cargo=getCargoSize(state);
   return `<header class="fleet-detail-title">
       <strong data-hint="${shipName(ship)}">${shipName(ship)}</strong><span>${rowRole(entry)}</span>
-      ${damage?button('fleet-repair','维修 '+fmt(price),'credits','subtle',id+` aria-label="维修${shipName(ship)}，${fmt(price)} 信用点" ${repairable?'':'disabled'}`):''}
+      ${damage?button('fleet-repair','维修 '+fmt(price),'credits','subtle',id+` aria-label="维修${shipName(ship)}，${fmt(price)} 信用点" ${repairBlocked?'disabled':''}`):''}
     </header>
     <div class="hull-preview">${renderHullPreview(ship,entry.items)}</div>
     <div class="fleet-support">

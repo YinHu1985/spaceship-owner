@@ -600,6 +600,19 @@ test('a failed battle adapter initialization returns to preparation without trap
   assert.equal(calls.notices.at(-1).bad,true);
 });
 
+test('rescue crossing the first occupation deadline queues the warning behind the result', () => {
+  const {state, ui, controller, calls} = fixture();
+  state.campaign.config.pressure = {preset:'custom', graceSteps:2, intervalSteps:1, restSteps:0};
+  controller.requestRescue();
+  assert.match(calls.dialogs.at(-1).body, /耗时 1 周/);
+  const result = controller.confirmRescue();
+  assert.equal(ui.modal, 'result-modal');
+  assert.equal(result.campaignNotice.key, 'aiAwakened');
+  assert.equal(ui.campaignNotice, result.campaignNotice);
+  assert.equal(calls.saves.at(-1).campaign.storyFlags.aiAwakened, true);
+  assert.ok(validateState(state));
+});
+
 test('rescue settles once, preserves equipment and prevents the abandoned runtime from advancing', () => {
   const { state, ui, calls, controller, runtime } = fixture();
   runtime.step(120);

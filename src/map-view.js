@@ -1,6 +1,6 @@
 import { createMapAnnotations } from './map-labels.js';
 import { MAP_VIEW_STORAGE_KEY, MAP_ZOOM_LIMITS, MAP_DISPLAY_PRESETS, MAP_KINDS, validMapKind, matchesMapPreset, clampMapZoom, normalizeMapPreferences } from './ui/map-display.js';
-export { MAP_VIEW_STORAGE_KEY, MAP_ZOOM_LIMITS, MAP_DISPLAY_PRESETS, DEFAULT_MAP_PREFERENCES, clampMapZoom, normalizeMapPreferences, renderMapControls } from './ui/map-display.js';
+export { MAP_VIEW_STORAGE_KEY, MAP_ZOOM_LIMITS, MAP_DISPLAY_PRESETS, DEFAULT_MAP_PREFERENCES, DEFAULT_SECTOR_PREFERENCES, clampMapZoom, normalizeMapPreferences, renderMapControls } from './ui/map-display.js';
 
 function browserStorage(){try{return globalThis.localStorage;}catch{return null;}}
 
@@ -9,11 +9,15 @@ export function createMapPreferences(storage=browserStorage()) {
   if(storage&&Object.hasOwn(storage,'storage'))storage=storage.storage;
   let saved;
   try{saved=JSON.parse(storage?.getItem(MAP_VIEW_STORAGE_KEY)||'null');}catch{}
-  const settings=Object.fromEntries(MAP_KINDS.map(kind=>[kind,normalizeMapPreferences(saved?.[kind])]));
+  // Permanent charts share settings across modes. Old invasion preferences
+  // auto-saved the previous "focus" default even on a simple camera resize.
+  if(saved?.local?.names==='focus' && saved.local.ports===undefined)saved.local.names='all';
+  const settings=Object.fromEntries([...MAP_KINDS,'instance'].map(kind=>[kind,normalizeMapPreferences(saved?.[kind],kind)]));
+  const key=kind=>kind==='instance'?'instance':validMapKind(kind);
   return {
-    get(kind){return {...settings[validMapKind(kind)]};},
+    get(kind){return {...settings[key(kind)]};},
     update(kind,patch={}){
-      kind=validMapKind(kind);settings[kind]=normalizeMapPreferences({...settings[kind],...patch});
+      kind=key(kind);settings[kind]=normalizeMapPreferences({...settings[kind],...patch},kind);
       try{storage?.setItem(MAP_VIEW_STORAGE_KEY,JSON.stringify(settings));}catch{}
       return {...settings[kind]};
     },
@@ -21,7 +25,7 @@ export function createMapPreferences(storage=browserStorage()) {
 }
 
 export function updateMapControls(root,kind,preferences) {
-  const prefs=normalizeMapPreferences(preferences),toolbar=root?.matches?.(`[data-map-controls="${validMapKind(kind)}"]`)?root:root?.querySelector?.(`[data-map-controls="${validMapKind(kind)}"]`);
+  const prefs=normalizeMapPreferences(preferences,kind),toolbar=root?.matches?.(`[data-map-controls="${validMapKind(kind)}"]`)?root:root?.querySelector?.(`[data-map-controls="${validMapKind(kind)}"]`);
   if(!toolbar)return;
   const output=toolbar.querySelector('[data-map-zoom-value]');if(output)output.textContent=`${Math.round(prefs.zoom*100)}%`;
   const minus=toolbar.querySelector('[data-map-action="zoom-out"]'),plus=toolbar.querySelector('[data-map-action="zoom-in"]');

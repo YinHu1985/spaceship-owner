@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,moveTo,setDocked,validateState} from '../src/domain.js';
@@ -234,24 +235,24 @@ test('automatic navigation stops before a later hop enters AI loss warnings and 
   state.campaign.config.pressure={preset:'custom',graceSteps:10,intervalSteps:1};
   const middle=state.map.nodes[1],destination=state.map.nodes[4];
   const initial=getOccupationInfo(state,destination).fallAtStep-4;
-  state.npcs.steps=initial;state.day=initial+1;
+  state.day=initial+1;
   ui.node=destination.id;
   const run=controller.begin(),result=await run.finished;
   assert.equal(result.reason,'occupation-warning');assert.equal(state.map.currentId,middle.id);
-  assert.equal(state.npcs.steps,initial+1);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
+  assert.equal(worldSteps(state),initial+1);assert.equal(calls.animations,1);assert.equal(calls.moves,1);
   assert.equal(ui.node,destination.id);assert.match(calls.notices.at(-1),/失守预警/);
   controller.destroy();
 });
 
 test('automatic travel can use both protected hops and stops before the third occupied system',async()=>{
   const {controller,state,ui,calls}=mapFixture();
-  state.npcs.steps=18;state.day=19;
+  state.day=19;
   state.campaign.storyFlags.aiAwakened=true;
   state.campaign.invasion={delays:{3:2},passageUntil:20};
   ui.node='n7'; // n0 → n2 → n14 → n7
   const result=await controller.begin().finished;
   assert.equal(result.reason,'occupation-warning');
-  assert.equal(state.npcs.steps,20);
+  assert.equal(worldSteps(state),20);
   assert.equal(state.map.currentId,'n14');
   assert.equal(state.encounter,null);
   assert.match(calls.notices.at(-1),/5 级守军/);

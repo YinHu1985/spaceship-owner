@@ -87,7 +87,7 @@ test('map markup exposes all destinations, selected route and escaped user-facin
   assert.ok(html.includes('aria-label="自由航行星图，所有航道均可双向往返"'));
   assert.ok(html.includes('&lt;script&gt;bad&lt;/script&gt;'));assert.ok(!html.includes('<script>'));
   assert.equal((html.match(/starmap-route reachable chosen/g)||[]).length,1);
-  assert.ok(renderMapLegend().includes('双向航道'));
+  assert.doesNotMatch(renderMapLegend(),/双向航道/);
   assert.doesNotThrow(()=>renderStarMap(state,'nonexistent'));
 });
 

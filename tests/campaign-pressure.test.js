@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCampaign,normalizeCampaignConfig,getCampaignConfig} from '../src/campaign.js';
@@ -7,7 +8,7 @@ import {getCampaignPressureConfig,getCampaignPressureInfo,getOccupationInfo,isLo
 
 function fixture(config={},seed=42) {
   const campaign=createCampaign(config),map=generateWorld(seed,1,campaign);
-  return {seed,sector:1,campaign,map,sectorMaps:{1:map},npcs:{steps:0},day:1,encounter:null};
+  return {seed,sector:1,campaign,map,sectorMaps:{1:map},day:1,encounter:null};
 }
 const custom={preset:'custom',graceSteps:6,intervalSteps:2,restSteps:3};
 
@@ -124,15 +125,15 @@ test('urgent pushes on steps 8–10, rests for three moves, then attacks the nex
   assert.equal(getOccupationInfo(state,state.map.nodes[0],1,{steps:7}).imminent,true);
 });
 
-test('occupation previews are stable, pure, and independent of visits, days, inventories and map generation time',()=>{
+test('occupation previews are stable, pure, and independent of visits, inventories and map generation time',()=>{
   const state=fixture({pressure:custom}),node=state.map.nodes.find(n=>n.id==='n0');
   const initial=getOccupationInfo(state,node),saved=JSON.stringify(state);
   assert.equal(getOccupationInfo(state,node,1,{steps:initial.fallAtStep-1}).status,'warning');
   assert.equal(getOccupationInfo(state,node,1,{steps:initial.fallAtStep}).status,'occupied');
   assert.equal(JSON.stringify(state),saved);
-  state.day=999;node.visited=true;node.cleared=true;state.credits=900000;state.items=[{type:'beam'}];
+  node.visited=true;node.cleared=true;state.credits=900000;state.items=[{type:'beam'}];
   assert.deepEqual(getOccupationInfo(state,node),initial);
-  state.npcs.steps=100;
+  state.day=101;
   const early=generateWorld(state.seed,8,state),late=generateWorld(state.seed,8,state);
   assert.deepEqual(early.nodes.map(n=>getOccupationInfo(state,n,8)),late.nodes.map(n=>getOccupationInfo(state,n,8)));
   assert.ok(late.nodes.every(n=>getOccupationInfo(state,n,8).occupied));
@@ -143,22 +144,22 @@ test('occupation previews are stable, pure, and independent of visits, days, inv
 test('service access requires a victory clearance for exactly the occupied current visit',()=>{
   const state=fixture({pressure:custom}),node=state.map.nodes.find(n=>n.id===state.map.currentId);
   assert.equal(isLocationServiceAvailable(state),true);
-  state.npcs.steps=getOccupationInfo(state,node).fallAtStep;
+  state.day=1+getOccupationInfo(state,node).fallAtStep;
   assert.equal(isLocationServiceAvailable(state),false);
-  state.campaign.occupationClearance={sector:1,nodeId:node.id,step:state.npcs.steps};
+  state.campaign.occupationClearance={mapId:state.map.mapId,nodeId:node.id,step:worldSteps(state)};
   assert.equal(isLocationServiceAvailable(state),true);
   state.encounter={occupation:true};assert.equal(isLocationServiceAvailable(state),false);state.encounter=null;
   state.campaign.emergencyShelter=true;assert.equal(isLocationServiceAvailable(state),false);delete state.campaign.emergencyShelter;
   const neighbor=state.map.nodes.find(n=>n.id!==node.id);state.map.currentId=neighbor.id;
   assert.equal(getOccupationInfo(state,node).clearedVisit,false,'a remote port never inherits the current visit permit');
-  state.map.currentId=node.id;state.npcs.steps++;assert.equal(isLocationServiceAvailable(state),false,'returning in a later step requires a new victory');
+  state.map.currentId=node.id;state.day++;assert.equal(isLocationServiceAvailable(state),false,'returning in a later step requires a new victory');
 });
 
 test('turning pressure off and defeating the final AI unlock occupied services without mutating stocks',()=>{
-  const off=fixture({pressure:{preset:'off'}});off.npcs.steps=999999;
+  const off=fixture({pressure:{preset:'off'}});off.day=1000000;
   assert.equal(getCampaignPressureInfo(off).enabled,false);assert.equal(getCampaignPressureInfo(off).nextWaveIn,null);
   assert.ok(off.map.nodes.every(n=>!getOccupationInfo(off,n).occupied));assert.equal(isLocationServiceAvailable(off),true);
-  const state=fixture({pressure:custom});state.npcs.steps=100;state.shops={example:[{id:'old-stock',type:'beam'}]};
+  const state=fixture({pressure:custom});state.day=101;state.shops={example:[{id:'old-stock',type:'beam'}]};
   assert.equal(isLocationServiceAvailable(state),false);
   const stocks=JSON.stringify(state.shops);state.campaign.finalBossDefeated=true;
   assert.equal(getCampaignPressureInfo(state).completed,true);assert.equal(getCampaignPressureInfo(state).enabled,false);
@@ -167,7 +168,7 @@ test('turning pressure off and defeating the final AI unlock occupied services w
 });
 
 test('the final objective remains its dedicated final battle instead of an ordinary occupation fight',()=>{
-  const state=fixture({mode:'single',sectorCount:1,sectorSize:50,pressure:custom});state.npcs.steps=10000;
+  const state=fixture({mode:'single',sectorCount:1,sectorSize:50,pressure:custom});state.day=10001;
   const final=state.map.nodes.find(n=>n.finalBoss),info=getOccupationInfo(state,final);
   assert.equal(info.occupied,false);assert.equal(info.warning,false);assert.equal(info.fallAtStep,null);
 });

@@ -1,4 +1,5 @@
 import { findRoute } from './routes.js';
+import { getCurrentInstance } from './instances.js';
 export { findRoute } from './routes.js';
 
 function wait(milliseconds,signal){
@@ -28,6 +29,7 @@ export function createRouteNavigator({getState,animateStep,moveStep,beforeStep=(
     if(state.encounter)return 'encounter';
     if(result?.campaignNotice)return 'campaign-notice';
     if(state.pendingLoot?.length||result?.loot?.length)return 'loot';
+    if(getCurrentInstance(state)?.closed)return 'instance-closed';
     if(Object.entries(result?.income||{}).some(([key,value])=>key!=='fuel'&&Number(value)>0))return 'income';
     return null;
   }
@@ -42,7 +44,8 @@ export function createRouteNavigator({getState,animateStep,moveStep,beforeStep=(
         if(!consistent(current)){stop(current,'state-changed');return;}
         if(current.cancelRequested){stop(current,current.cancelReason);return;}
         const state=getState();
-        if(state.encounter||state.pendingLoot?.length){stop(current,state.encounter?'encounter':'loot');return;}
+        const blocked=interruption(state);
+        if(blocked){stop(current,blocked);return;}
         const warning=beforeStep({state,fromId:current.fromId,toId:current.toId,step,routeIds:[...current.routeIds]});
         if(warning){stop(current,warning.reason||'warning',warning);return;}
         current.hopping=true;emit();
@@ -65,7 +68,8 @@ export function createRouteNavigator({getState,animateStep,moveStep,beforeStep=(
     if(destroyed)return {ok:false,reason:'destroyed'};
     if(run)return {ok:false,reason:'busy'};
     const state=getState();
-    if(state.encounter||state.pendingLoot?.length)return {ok:false,reason:state.encounter?'encounter':'loot'};
+    const blocked=interruption(state);
+    if(blocked)return {ok:false,reason:blocked};
     const routeIds=findRoute(state.map,destinationId);
     if(!routeIds)return {ok:false,reason:'unreachable'};
     if(routeIds.length<2)return {ok:false,reason:'current'};

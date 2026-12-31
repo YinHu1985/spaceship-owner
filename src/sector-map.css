@@ -43,6 +43,10 @@
 .sector-map-node:focus-visible { outline:1px solid #eed6a3;outline-offset:3px;border-radius:8px; }
 .sector-map-node-code { position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:2px 4px;background:#0c171dce;color:#d2dfdc;font:11px monospace;pointer-events:none; }
 .sector-map-node.current .sector-map-node-code { color:#def2dd; }
+.game-shell [data-map-stage] .sector-map-node.primary-sector { --map-node-width:138px;--map-node-height:106px; }
+.sector-map-node-code:has(.sector-map-size) { white-space:nowrap;text-align:center;line-height:1.3; }
+.sector-map-size { display:block;color:#a5c7cb;font:12px/1.4 var(--font); }
+.primary-sector .sector-map-size { color:#efcd92; }
 .sector-map-position { position:absolute;right:11%;top:6%;width:7px;height:7px;background:#b9edcb;border:1px solid #10261e;box-shadow:0 0 0 1px #a6d2b7;transform:rotate(45deg); }
 .sector-map-difficulty { position:absolute;right:6%;bottom:3%;padding:2px 3px;border:1px solid var(--sector-color);background:#101820;color:#e2ded2;font:10px monospace; }
 .sector-map-node-label { position:absolute;display:block;width:max-content;max-width:160px;padding:3px 5px;pointer-events:none;text-shadow:0 1px 5px #050c12,0 0 8px #050c12;background:radial-gradient(ellipse,#07121bbf,transparent 80%); }
@@ -63,14 +67,7 @@
 .sector-map-gradient { position:absolute;left:22px;bottom:20px;display:flex;align-items:center;gap:9px;color:#8fa1a8;font-size:9px;letter-spacing:1px;pointer-events:none; }
 .sector-map-gradient i { width:92px;height:4px;background:linear-gradient(90deg,#8ac9bf,#c7b780,#d57078);opacity:.75; }
 .sector-map-coordinate { position:absolute;right:22px;bottom:19px;color:#81949f;font:9px monospace;letter-spacing:1px;pointer-events:none; }
-.sector-map-legend { display:flex;flex:none;align-items:center;justify-content:center;flex-wrap:wrap;gap:10px 22px;padding:12px 15px;border-top:1px solid #394a53;background:#111c24; }
-.sector-map-legend>span { display:flex;align-items:center;gap:7px;font-size:var(--type-meta);color:#a7b9c2;white-space:nowrap; }
-.sector-map-legend i { width:8px;height:8px;border:1px solid #8c9da7;transform:rotate(15deg); }
-.sector-map-legend i.visited { background:#648e83; }
-.sector-map-legend i.occupied { background:#8e4038;border-color:#e38e79; }
-.sector-map-legend i.current { background:#b4dbc1;border-color:#b4dbc1;transform:rotate(45deg); }
-.sector-map-legend b { font-size:14px;line-height:8px;font-weight:400;color:#b8c3be; }
 .sector-region-art.detail { width:100%;max-width:230px;height:160px;margin:auto; }
 .sector-region-art.detail .sector-region-outline { stroke-width:.6; }
 @media(min-width:981px) { .game-shell .sector-map-viewport { flex:1;height:0; } }
-@media(max-width:720px) { .sector-map-viewport { height:465px; }.sector-map-legend { padding:11px 8px;gap:9px 13px; }.sector-map-legend>span { font-size:var(--type-meta);gap:6px; } }
+@media(max-width:720px) { .sector-map-viewport { height:465px; } }

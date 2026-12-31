@@ -64,6 +64,7 @@ export function createDialogController({ events, getState, getUI, document, host
   }
   function requestClose() {
     const ui = getUI();
+    if (ui.modal === 'contract-modal journal-modal') return host.close();
     if (ui.modal === 'formation-modal' && getState().encounter?.phase === 'preparation') return openEncounter();
     if (ui.modal === 'encounter-modal' && getState().encounter?.phase === 'preparation') return prepareLoadout();
     if (ui.modal === 'loot-modal') return finishLootCollection();

@@ -1,16 +1,21 @@
+import { getArrivalInfo } from '../../contacts.js';
+import { getCurrentInstance } from '../../instances.js';
+import { isLiveLocation, isFogEnabled } from '../../intel.js';
+import { legendLayers, localPreferenceKey } from '../map-display.js';
+import { chartDistances } from '../../routes.js';
 import { bindChartOverlay } from './chart-overlay.js';
 import { renderNodeIntel } from '../views/map-menu.js';
-import { renderVoyageLog } from '../views/voyage-log.js';
 import { moveTo } from '../../voyage.js';
 import { createRouteNavigator } from '../../navigation.js';
 import { animateMapHop, centerStarMapNode } from '../../star-map.js';
 import { setupMapViewport, updateMapControls, MAP_DISPLAY_PRESETS, MAP_ZOOM_LIMITS } from '../../map-view.js';
 import { createEventScope } from '../lifecycle.js';
 import { renderRouteDetails, renderTravelStatus } from '../views/navigation-status.js';
-import { getOccupationInfo } from '../../campaign-pressure.js';
 import { isReadonlyChart } from '../chart-mode.js';
 import { isDocked } from '../../location-access.js';
 import { emptyOffer } from '../model.js';
+
+const closedNotice='临时入口已关闭。请使用「撤离」返回原星区。';
 
 /** Owns map camera and one navigation run. Models are supplied by the application. */
 export function createMapController({
@@ -22,15 +27,36 @@ export function createMapController({
   const viewEvents = createEventScope();
   let camera = null, overlay = null, destroyed = false;
   let travel = { active:false, routeIds:[], hopping:false };
+  let unscanned = new Set();
+  // A longer-range scanner can reveal the next danger several hops before
+  // arrival. Stop when it comes into view, including on previously flown routes.
+  function scanAhead(state,routeIds,step) {
+    if (!unscanned.size) return null;
+    const {map}=state,distances=chartDistances(map,map.currentId);
+    for(let i=step;i<routeIds.length;i++) {
+      const id=routeIds[i];
+      if(!unscanned.has(id))continue;
+      const node=map.nodes.find(n=>n.id===id);
+      if(!isLiveLocation(state,node,map,distances))break;
+      unscanned.delete(id);
+      const {threat}=getArrivalInfo(state,node,{day:state.day+i-step+1});
+      if(threat) return {reason:'scan-warning',nodeId:id,
+        message:`扫描发现${node.name}有 ${threat.difficulty} 级敌军拦截。自动航行已暂停。`};
+    }
+    return null;
+  }
   const navigator = createRouteNavigator({
     getState,
-    beforeStep: ({state,toId,step}) => {
+    beforeStep: ({state,toId,step,routeIds}) => {
       if(isReadonlyChart(state,getUI()))return {reason:'state-changed'};
       // An explicit departure accepts the first hop. Later threatened hops pause
       // before animation so a long route cannot silently cross the AI front.
       if(step===1)return null;
-      const node=state.map.nodes.find(n=>n.id===toId),intel=getOccupationInfo(state,node,state.sector,{steps:(state.npcs?.steps||0)+1});
-      if(intel.protectedPassage||(!intel.occupied&&!intel.warning))return null;
+      // Ordinary intercepts enter preparation on arrival. AI warnings retain
+      // their earlier stop, before crossing the threatened route.
+      const node=state.map.nodes.find(n=>n.id===toId);
+      const {occupation:intel}=getArrivalInfo(state,node,{day:state.day+1});
+      if(intel.protectedPassage||(!intel.occupied&&!intel.warning))return scanAhead(state,routeIds,step);
       const alert=intel.occupied?`预计抵达时已沦陷，将遭遇 ${intel.difficulty} 级守军`:`已进入失守预警，抵达 ${intel.remainingSteps} 周后失守`;
       return {reason:'occupation-warning',nodeId:toId,message:`${node.name}${alert}。自动航行已暂停。`};
     },
@@ -45,7 +71,7 @@ export function createMapController({
       const result=moveTo(state,id);
       // The navigator stops at an encounter. Carry its destination in the
       // saved briefing, even if the player looks around the chart meanwhile.
-      if(result.ok&&state.encounter&&travel.destinationId!==id&&!travel.cancelRequested){
+      if(result.ok&&state.encounter&&travel.destinationId!==id&&!travel.cancelRequested&&!getCurrentInstance(state)?.closed){
         state.encounter.routeDestination=travel.destinationId;
       }
       act(result,{quiet:true});
@@ -65,7 +91,8 @@ export function createMapController({
     onStop: ({reason,result}) => {
       if(destroyed)return;
       if(reason==='cancelled')notify('自动航行已取消。');
-      else if(reason==='occupation-warning'){Object.assign(getUI(),{node:result.nodeId,mapMenu:'expanded'});render();center(result.nodeId);notify(result.message,true);}
+      else if(reason==='instance-closed')notify(closedNotice,true);
+      else if(reason==='occupation-warning'||reason==='scan-warning'){Object.assign(getUI(),{node:result.nodeId,mapMenu:'expanded'});render();center(result.nodeId);notify(result.message,true);}
       else if(['error','interrupted','state-changed'].includes(reason))notify('航行已中断，请重新选择目的地。',true);
       else if(result?.ok&&!getUI().modal)notify(result.message);
     },
@@ -108,13 +135,14 @@ export function createMapController({
     if(destroyed)return;
     disposeView();
     const ui=getUI(),kind=ui.mapView==='sectors'?'sectors':'local',view=$(`[data-map-viewport="${kind}"]`);
+    const preferenceKey=kind==='local'?localPreferenceKey(getState()):kind;
     // A second chart over the flight map can zoom independently. The
     // underlying scroll coordinates only make sense at their original scale.
     const viewerZoom=ui.serviceOrigin&&!isDocked(getState())?(ui.serviceOrigin.viewerZoom??={}):null;
-    const settings=()=>({...preferences.get(kind),...viewerZoom?.[kind]});
+    const settings=()=>({...preferences.get(preferenceKey),...viewerZoom?.[kind]});
     const prefs=settings();
     function changeDisplay(patch){
-      preferences.update(kind,patch);
+      preferences.update(preferenceKey,patch);
       const next=settings();
       applyDisplay(kind,next);
       updateMapControls(document,kind,{...next,zoom:camera.getZoom()});
@@ -124,7 +152,7 @@ export function createMapController({
       overlay?.requestUpdate();
       const patch={zoom,autoFit:!!autoFit};
       if(viewerZoom)viewerZoom[kind]=patch;
-      else preferences.update(kind,patch);
+      else preferences.update(preferenceKey,patch);
       updateMapControls(document,kind,settings());
     }});
     updateMapControls(document,kind,{...prefs,zoom:camera.getZoom()});
@@ -145,6 +173,8 @@ export function createMapController({
       else if(action==='zoom-reset')camera.setZoom(1);
       else if(action==='fit')camera.fit();
       else if(action==='preset')changeDisplay(MAP_DISPLAY_PRESETS[button.dataset.mapPreset]||{});
+      else if(kind==='local' && legendLayers(getState().map?.instanceId).includes(action))
+        changeDisplay({[action]:settings()[action]===false});
     }));
     document.querySelectorAll('[data-map-option]').forEach(input=>viewEvents.listen(input,'change',()=>{
       changeDisplay({[input.dataset.mapOption]:input.dataset.mapOption==='names'?input.value:input.checked});
@@ -153,8 +183,15 @@ export function createMapController({
   function applyDisplay(kind,prefs){
     const view=$(`[data-map-viewport="${kind}"]`),stage=view?.querySelector('[data-map-stage]');if(!stage)return;
     for(const key of ['names','markers','difficulty','routes','regions'])stage.setAttribute(`data-map-${key}`,String(prefs[key]));
-    const legend=view.closest('.galaxy-panel')?.querySelector('.starmap-legend,.sector-map-legend');
-    if(legend)legend.hidden=!prefs.markers&&!prefs.routes;
+    if(kind==='local'){
+      for(const key of legendLayers(getState().map?.instanceId)){
+        const enabled=String(prefs[key]!==false);
+        stage.setAttribute(`data-map-${key}`,enabled);
+        $(`[data-map-action="${key}"]`)?.setAttribute('aria-pressed',enabled);
+      }
+      const legend=view.closest('.galaxy-panel')?.querySelector('[data-map-legend]');
+      if(legend)legend.hidden=!prefs.markers;
+    }
     refreshAnnotations();
   }
   function refreshAnnotations(){camera?.refreshAnnotations();overlay?.update();}
@@ -174,6 +211,14 @@ export function createMapController({
   }
   function begin(){
     if(destroyed||getUI().modal||isBattleActive()||document.hidden||isReadonlyChart(getState(),getUI()))return;
+    if(!navigator.isActive()) {
+      const state=getState(), map=state.map;
+      unscanned=new Set();
+      if(isFogEnabled(state)) {
+        const distances=chartDistances(map,map.currentId);
+        for(const node of map.nodes)if(!isLiveLocation(state,node,map,distances))unscanned.add(node.id);
+      }
+    }
     const result=navigator.start(getUI().node);
     if(result.ok&&window.matchMedia('(max-width:650px)').matches){
       // A fully visible landscape chart already follows the first hop.
@@ -182,7 +227,7 @@ export function createMapController({
       if(window.innerWidth<=window.innerHeight||!bounds||bounds.top<0||bounds.bottom>window.innerHeight)
         $('#galaxy')?.scrollIntoView({block:'center',behavior:'auto'});
     }
-    if(!result.ok)notify({busy:'舰船已在航行中。',encounter:'请先处理当前遭遇。',loot:'请先整理待收取物品。',unreachable:'没有连通目的地的航路。',current:'已经抵达这个星系。'}[result.reason]||'当前无法启程。',true);
+    if(!result.ok)notify({busy:'舰船已在航行中。',encounter:'请先处理当前遭遇。',loot:'请先整理待收取物品。','instance-closed':closedNotice,unreachable:'没有连通目的地的航路。',current:'已经抵达这个星系。'}[result.reason]||'当前无法启程。',true);
     return result;
   }
   return {
@@ -192,7 +237,6 @@ export function createMapController({
     isActive:()=>navigator.isActive(),
     refreshAnnotations,dismissMenu,
     showNodeIntel:()=>showModal(renderNodeIntel({state:getState(),ui:getUI()}),'chart-intel-modal'),
-    showLog:()=>showModal(renderVoyageLog(getState()),'voyage-log-modal'),
     showRouteDetails(){
       const state=getState(),ui=getUI();
       if(isReadonlyChart(state,ui))return;

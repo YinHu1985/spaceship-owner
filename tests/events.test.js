@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, createGame, moveTo, getInvestigationInfo, investigate, visitEvent, validateState, completeBattle } from '../src/domain.js';
@@ -54,7 +55,7 @@ test('all survey stories are reachable, deterministic and have a free alternativ
         assert.equal(new Set(s.pendingLoot.map(item=>item.id)).size,s.pendingLoot.length);
         assert.equal(!!s.encounter,!!choice.battle);
         assert.equal(s.day,state.day);
-        assert.equal(s.npcs.steps,state.npcs.steps);
+        assert.equal(worldSteps(s),worldSteps(state));
         assert.equal(getInvestigationInfo(s).remainingDays,3);
         const saved = reload(s);
         unchanged(saved,()=>investigate(saved,site,selection));

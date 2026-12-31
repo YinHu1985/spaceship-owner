@@ -1,3 +1,4 @@
+import { drawWildlife, wildlifeSvg } from './wildlife-art.js';
 import { paintCanvas, shapeSvg } from './ui/views/fleet-paint.js';
 import { ENEMY_HULL_TYPES, ENEMY_RANKS, getEnemyModel } from './enemy-types.js';
 import { bossLayout } from './boss-parts.js';
@@ -104,7 +105,7 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
   const hullScale = e.special && !model.boss ? 1.12 : 1;
   if (hullScale !== 1) ctx.scale(hullScale, hullScale);
   const flame=quality?1+Math.sin(elapsed*23)*.12:1;
-  if(!stage)for(const [x,y,size]of hull.engines){
+  if(!stage&&!model.family)for(const [x,y,size]of hull.engines){
     ctx.beginPath();ctx.moveTo(x-size,y);ctx.lineTo(x,y-size*2.5*flame);ctx.lineTo(x+size,y);ctx.closePath();ctx.fillStyle=colors.color;ctx.fill();
     if(quality){ctx.beginPath();ctx.moveTo(x-size*.45,y);ctx.lineTo(x,y-size*1.65*flame);ctx.lineTo(x+size*.45,y);ctx.closePath();ctx.fillStyle=colors.engine;ctx.fill();}
   }
@@ -122,11 +123,12 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
     ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,length);ctx.stroke();ctx.setLineDash([]);
     ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose-muzzle,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
-  if(hull.rotor)drawArray(ctx,e,hull,colors,elapsed,stage);
-  if(stage)stage.enemy(ctx,e);
+  if(hull?.rotor)drawArray(ctx,e,hull,colors,elapsed,stage);
+  if(model.family)drawWildlife(ctx,e,model,colors,quality);
+  else if(stage)stage.enemy(ctx,e);
   else paintCanvas(ctx,hull.parts,colors);
   if(e.parts)for(const part of e.parts)drawFitting(ctx,e,part,colors,elapsed,quality,stage);
-  if(hull.turret){
+  if(hull?.turret){
     ctx.save();ctx.rotate(-(e.turretAngle??e.aimAngle??0));
     if(e.charge>0){
       const charge=Math.min(1,e.charge),nose=model.id==='turret'?30:17;
@@ -152,13 +154,13 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
 /** Recognition cards use exactly the same hull geometry and paint as combat. */
 export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true,turretAngle=0,parts}={}) {
   const model=getEnemyModel(modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(rank)],defense=defenseType??model.defenseType;
-  const body=texture('enemy-'+model.id+'-'+colors.index,hull.extent);
+  const body=model.family?wildlifeSvg(model,colors):texture('enemy-'+model.id+'-'+colors.index,hull.extent);
   const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${shieldWidth(model)}" ry="${shieldHeight(model)}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
   const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${badgeOffset(model).join(' ')})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
-  const extent=hull.extent, hullType=ENEMY_HULL_TYPES[model.id];
-  const rotor=hull.rotor?texture('orrery-rotor-'+colors.index,extent):'';
-  const fittings=model.boss?(parts??bossLayout(model.id)).map(p=>fittingSvg(p,colors)).join(''):'';
-  const turret=hull.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${texture(model.id+'-head-'+colors.index,extent)}</g>`:'';
+  const extent=hull?.extent??(model.boss?92:36), hullType=ENEMY_HULL_TYPES[model.id];
+  const rotor=hull?.rotor?texture('orrery-rotor-'+colors.index,extent):'';
+  const fittings=model.boss&&!model.family?(parts??bossLayout(model.id)).map(p=>fittingSvg(p,colors)).join(''):'';
+  const turret=hull?.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${texture(model.id+'-head-'+colors.index,extent)}</g>`:'';
   return `<svg class="enemy-hull-art" viewBox="${-extent} ${-extent} ${extent*2} ${extent*2}" role="img" aria-label="${escape(model.name)} · ${escape(colors.name)}涂装" data-enemy-model="${model.id}" data-enemy-rank="${rankIndex(rank)}"${hullType?` data-hull-model="${hullType}"`:''}>${rotor}${body}${fittings}${turret}${shield}${marker}</svg>`;
 }
 

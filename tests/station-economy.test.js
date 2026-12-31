@@ -1,3 +1,5 @@
+import { worldSteps } from '../src/world-clock.js';
+import { advanceWorldTime } from '../src/campaign-operations.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATALOG, COMMODITY_TYPES } from '../src/catalog.js';
@@ -5,7 +7,7 @@ import { createGame, moveTo, newSector, completeBattle } from '../src/voyage.js'
 import { validateState } from '../src/save-state.js';
 import { generateWorld } from '../src/world.js';
 import { getStationSpecialties, getStationDemandGoods, getTradePrice, transact } from '../src/commerce.js';
-import { getCommercialNpcs, getNpcRecord, npcBaseCredits, advanceNpcTravel, NPC_REFRESH_STEPS } from '../src/npcs.js';
+import { getCommercialNpcs, getNpcRecord, npcBaseCredits, NPC_REFRESH_STEPS } from '../src/npcs.js';
 import { STATION_TYPES, LOOT_PROFILES, COMMODITY_CATEGORIES, getCommodityPrice, commodityCategory, getCommodityMarketRelation, getStationProfile, getLootProfile } from '../src/location-profiles.js';
 import { createOwnedItem } from '../src/item-instances.js';
 import { autoArrangeCargo, discardPendingLoot } from '../src/inventory.js';
@@ -104,7 +106,7 @@ test('a low-level station owner pays for a full fleet hold of high-demand orange
   assert.equal(result.ok,true);assert.equal(result.sellTotal,cargo.length*getCommodityPrice(node,'quantum_processor','sell'));
   assert.equal(state.credits-before,result.sellTotal);
   assert.equal(record.credits,2000000-result.sellTotal);
-  for(let i=0;i<NPC_REFRESH_STEPS;i++){state.day++;advanceNpcTravel(state);}
+  for(let i=0;i<NPC_REFRESH_STEPS;i++){advanceWorldTime(state);}
   assert.equal(record.credits,2000000,'regular travel refresh replenishes the fixed station procurement budget');
   assert.equal(npcBaseCredits({kind:'traveler',level:1}),12000);
   assert.equal(npcBaseCredits({kind:'traveler',level:10}),76800);
@@ -127,16 +129,16 @@ test('wilderness recovery identities are deterministic and independent of encoun
 test('occupied ports deny every NPC and retain inventories and funds until this visit is secured',()=>{
   const state=createGame(79,{pressure:{preset:'custom',graceSteps:1,intervalSteps:1}}),owner=getCommercialNpcs(state)[0];
   const item=state.items.find(item=>item.type==='missile'),record=getNpcRecord(state,owner.id),funds=record.credits;
-  state.npcs.steps=3;state.day=4;
+  state.day=4;
   const before=JSON.stringify(state);
   assert.deepEqual(getCommercialNpcs(state),[]);
   const blocked=transact(state,{npcId:owner.id,sellIds:[item.id]});
   assert.equal(blocked.ok,false);assert.match(blocked.message,/AI 封锁/);assert.equal(JSON.stringify(state),before);
-  state.campaign.occupationClearance={sector:1,nodeId:state.map.currentId,step:state.npcs.steps};
+  state.campaign.occupationClearance={mapId:state.map.mapId,nodeId:state.map.currentId,step:worldSteps(state)};
   assert.equal(getCommercialNpcs(state).length,6);
   assert.equal(transact(state,{npcId:owner.id,sellIds:[item.id]}).ok,true);
   assert.equal(record.credits,funds-CATALOG.missile.price*.6);
-  state.npcs.steps++;state.day++;
+  state.day++;
   assert.deepEqual(getCommercialNpcs(state),[],'clearance only lasts for the secured visit');
   state.campaign.finalBossDefeated=true;
   assert.equal(getCommercialNpcs(state).length,6);
@@ -182,7 +184,7 @@ test('per-good station prices survive travel, restock and import and leave a saf
     const matching = initial.filter((_,i)=>ports[i].stationType===stationType);
     assert.ok(new Set(matching.map(row=>row.join(','))).size > 1);
   }
-  for(let i=0;i<NPC_REFRESH_STEPS;i++){state.day++;advanceNpcTravel(state);}
+  for(let i=0;i<NPC_REFRESH_STEPS;i++){advanceWorldTime(state);}
   assert.deepEqual(list(state.map),initial);
   const saved = JSON.parse(JSON.stringify(state));
   saved.map.nodes[0].marketSeed = -100;

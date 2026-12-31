@@ -1,6 +1,7 @@
 /** A place describes which entrances and contacts are visible at the ship's actual position. */
 import { getCommercialNpcs } from './npcs.js';
 import { isLocationServiceAvailable } from './campaign-pressure.js';
+import { isServiceOpen } from './factions.js';
 import { good, bad, hasPendingLoot } from './state-events.js';
 
 export const PORT_FACILITIES = Object.freeze({
@@ -10,16 +11,23 @@ export const PORT_FACILITIES = Object.freeze({
   arena:  { name:'竞技场', icon:'target', service:'模拟对战 · 奖金' },
 });
 
-export function locationAtShip(state) {
-  const node = state.map.nodes.find(n => n.id === state.map.currentId);
+function accessibleNode(state) {
   if (!isLocationServiceAvailable(state)) return null;
-  return node.type === 'station' ? 'port' : node.type === 'gate' ? 'gate' : null;
+  return state.map.nodes.find(n => n.id === state.map.currentId);
+}
+
+export function locationAtShip(state) {
+  const node = accessibleNode(state);
+  return node?.type === 'station' ? 'port' : node?.type === 'gate' ? 'gate' : null;
 }
 
 export function canVisit(state, facility) {
-  const place = locationAtShip(state);
-  if (place === 'port') return !facility || Object.hasOwn(PORT_FACILITIES, facility);
-  return place === 'gate' && facility === 'gate';
+  const node = accessibleNode(state);
+  if (node?.type === 'gate') return facility === 'gate' && isServiceOpen(node,'gate');
+  if (node?.type !== 'station') return false;
+  if (facility === 'shop' || facility === 'market') return isServiceOpen(node,'trade');
+  if (facility === 'yard') return isServiceOpen(node,'yard') || isServiceOpen(node,'repair');
+  return !facility || Object.hasOwn(PORT_FACILITIES, facility);
 }
 
 // Orbiting a station exposes its entrance, but does not put the fleet in port.

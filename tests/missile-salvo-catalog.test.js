@@ -109,13 +109,16 @@ test('normal and adventurer random inventories expose blue and purple versions o
 
 test('existing deterministic battle rewards include every attachment model and preserve physical loot', () => {
   // All attachments fit alongside the initial cargo.
-  const state = createGame(42);
+  const state = createGame(42,{pressure:{preset:'off'}});
   const initial=state.items.filter(i=>i.x===null).map(i=>i.id);
-  assert.equal(moveTo(state, 'n2').ok, true);
-  const encounter = { ...state.encounter, danger: 3 }, found = new Set();
+  const found = new Set();
   for (let seed = 0; seed < 4000 && found.size < modifierFamilies.length; seed++) {
-    state.encounter = { ...encounter, seed };
+    // Let the previous patrol recover before sampling another loot seed.
+    if (seed) for (const id of ['n0','n1','n0']) assert.ok(moveTo(state,id).ok);
+    assert.ok(moveTo(state,'n2').ok);
+    Object.assign(state.encounter, { danger:3, seed });
     const result = completeBattle(state, { victory: true, hull: 80, kills: 20, bosses: 1 });
+    assert.ok(result.ok,result.message);
     const controller = result.loot.find(item => CATALOG[item.type].weaponModifier && !found.has(item.type));
     if (controller) {
       assert.equal(state.pendingLoot.includes(controller), true);

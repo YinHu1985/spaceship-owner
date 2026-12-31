@@ -1,6 +1,7 @@
 import { DEFAULT_CAMPAIGN_CONFIG } from '../campaign.js';
 import { DEFAULT_SHIP_IDENTITY } from '../ship-identity.js';
 import { isDocked } from '../location-access.js';
+import { currentLocation, sectorMapId } from '../world-links.js';
 
 export const emptyOffer = () => ({ buy:[], sell:[], sellQuantities:{} });
 
@@ -24,7 +25,7 @@ export function createUIState(state, quality = 'high', testMode = false, tutoria
 export function resetGameSelection(ui, state) {
   returnToShipPosition(ui, state);
   Object.assign(ui, {
-    screen: 'game', arenaOpponentId: null, lootSelected: null, income: null, campaignNotice: null,
+    screen: 'game', arenaOpponentId: null, lootSelected: null, income: null, campaignNotice: null, trackedContract:null,
     battleSelected: null, lastBattleReport: null, rotation: 0, refitSelected: null, refitBatch: null,
   });
 }
@@ -42,6 +43,7 @@ export function returnToShipPosition(ui, state) {
 export function returnFromEncounter(ui,state,encounter) {
   returnToShipPosition(ui,state);
   const target=encounter?.routeDestination;
-  if(!target||isDocked(state)||state.encounter||encounter.sector!==state.sector||target===state.map.currentId)return;
+  const here=currentLocation(state);
+  if(!target||isDocked(state)||state.encounter||(encounter.mapId??sectorMapId(encounter.sector))!==here.mapId||target===here.nodeId)return;
   if(state.map.nodes.some(node=>node.id===target))Object.assign(ui,{node:target,mapMenu:'expanded'});
 }

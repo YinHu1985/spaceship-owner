@@ -8,6 +8,7 @@ let svgId = 0;
 
 export function icon(name, size = 20) {
   const paths = {
+    exit: '<path d="M10 3H4v18h6m5-14 5 5-5 5m5-5H8" stroke-width="2"/>',
     back: '<path d="M20 12H4m7-7-7 7 7 7"/>',
     cpu: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4"/><path d="M10 10h4v4h-4Z"/>',
     catalog: '<path d="M4 3h16v18H4Zm4 0v18M11 7h6m-6 5h6m-6 5h4"/>',

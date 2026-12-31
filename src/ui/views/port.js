@@ -4,11 +4,14 @@ import { moduleArt } from '../../art.js';
 import { canVisit, contactsAt } from '../locations.js';
 import { renderFacility, renderPortHeading, renderPortOverview } from '../../docking-ui.js';
 import { getStationProfile, stationDemandGoods } from '../../location-profiles.js';
+import { sectorSummary } from '../chart-mode.js';
 import { getSectorInfo, getGateAccess } from '../../campaign.js';
 import { getFleetRepairInfo } from '../../fleet.js';
+import { canVisitInn } from '../../inn.js';
 import { renderShipSelector } from './ship-selector.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
+import { gateExitAlert } from './contact-intel.js';
 import { renderDockDispatch } from './contracts.js';
 import { marketButton } from './market-report.js';
 import { renderArena } from './arena.js';
@@ -49,8 +52,8 @@ function yardPanel(state, ui) {
 function gatePanel(state,node) {
   const gate=getGateAccess(state,node),destination=getSectorInfo(gate.targetSector,state);
   return `<div class="gate-terminal panel">
-    <div><small>星区 ${String(destination.id).padStart(2,'0')} · 难度 ${destination.difficulty}</small><h3>${esc(destination.name)}</h3>
-    ${gate.open?'':`<p>${esc(gate.reason)}</p>`}</div>
+    <div><small>星区 ${String(destination.id).padStart(2,'0')} · ${sectorSummary(state,destination)}</small><h3>${esc(destination.name)}</h3>
+    ${gate.open?gateExitAlert(state,node):`<p>${esc(gate.reason)}</p>`}</div>
     ${button('sector',gate.open?'跃迁至目标星区':'星门未解锁','engine','primary',gate.open?'':'disabled')}
   </div>`;
 }
@@ -60,7 +63,8 @@ export function renderCommercialPage({state,ui,stats}) {
   const gate=node.type==='gate', place=gate?'gate':ui.facility;
   const facility=!!place && canVisit(state,place);
   const market=available && getStationProfile(node) && !['yard','arena'].includes(place) ? marketButton() : '';
-  const tools=sceneTools(place==='arena'?'arena':'trade',market);
+  const inn=!facility && canVisitInn(state) ? button('inn','旅店','home','subtle','aria-label="进入星港旅店"') : '';
+  const tools=sceneTools(place==='arena'?'arena':'trade',inn+market);
   if (facility) {
     const back=gate ? button('return-flight','返回航行地图','back','port-return') :
       button('nav','返回星港','back','port-return','data-page="commercial"');

@@ -1,3 +1,4 @@
+import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,moveTo} from '../src/voyage.js';
@@ -178,7 +179,7 @@ test('continuing in portrait unlocks the menu and later rotations leave other di
   click('close-modal');
   assert.equal(modal(),'');
   assert.equal(roots['title-root'].inert,false);
-  click('new-game');
+  click('new-invasion');
   assert.match(roots['title-root'].innerHTML,/data-action="start-new-game"/);
   assert.equal(modal(),'');
   click('settings');
@@ -227,7 +228,7 @@ test('application composition is inert before mount, mounts once, and routes men
   assert.deepEqual([browser.document.listenerCount(),browser.window.listenerCount()],listenerCounts);
   assert.equal(services.calls.scenes.length,initialScenes,'second mount does not rebuild the menu');
 
-  browser.click('new-game');
+  browser.click('new-invasion');
   assert.match(browser.roots['title-root'].innerHTML,/id="voyage-ship-name-input"/);
   assert.match(browser.roots['title-root'].innerHTML,/data-action="start-new-game"/);
   browser.click('settings');
@@ -242,13 +243,179 @@ test('application composition is inert before mount, mounts once, and routes men
   app.destroy();
 });
 
+function saveHost(initial=[]) {
+  const storage=new Map(initial);
+  const localStorage={
+    get length(){return storage.size;},
+    key:i=>[...storage.keys()][i]??null,
+    getItem:key=>storage.get(key)??null,
+    setItem:(key,value)=>storage.set(key,value),
+    removeItem:key=>storage.delete(key),
+  };
+  return {storage,localStorage};
+}
+
+test('an incompatible legacy save survives failed import and new voyages until explicitly deleted', async () => {
+  const {mountBrowserGame} = await import('../src/ui/browser-entry.js');
+  const {SAVE_KEY,createSaveLibrary} = await import('../src/platform/save-storage.js');
+  const browser = browserFixture(), {click, roots} = browser;
+  const original = '{"version":999}', {localStorage,storage} = saveHost([[SAVE_KEY,original]]);
+  browser.window.localStorage=localStorage;
+  const app = mountBrowserGame(browser);
+  assert.match(roots['title-root'].innerHTML, /版本不兼容/);
+  assert.match(roots['title-root'].innerHTML, /data-action="continue-game" disabled/);
+  click('load-game');
+  assert.match(roots['modal-root'].innerHTML,/不兼容/);
+  assert.match(roots['modal-root'].innerHTML,/data-action="load-slot"[^>]*disabled/);
+  const file = {size:original.length, text:async()=>original};
+  browser.document.emit('change',{target:{id:'save-import',dataset:{},files:[file]}});
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.match(roots['toast-root'].innerHTML, /导入失败.*版本不兼容/);
+  click('close-modal');click('new-invasion');click('start-new-game');click('toggle-new-tutorials');click('confirm-new-game');click('story-skip');
+  assert.equal(storage.get(SAVE_KEY),original);
+  const library=createSaveLibrary(localStorage);
+  assert.equal(library.list().length,2);
+  assert.equal(library.latest().kind,'auto');
+  click('main-menu');click('load-game');click('delete-slot',{slot:'legacy'});
+  assert.match(roots['modal-root'].innerHTML,/确认删除/);
+  click('cancel-slot');
+  assert.equal(storage.get(SAVE_KEY),original);
+  click('delete-slot',{slot:'legacy'});click('confirm-slot');
+  assert.equal(storage.has(SAVE_KEY),false);
+  assert.equal(library.list().length,1);
+  app.destroy();
+});
+
+test('the voyage summary stages tutorial changes until launch and continuing never asks again',async()=>{
+  const {createSaveLibrary}=await import('../src/platform/save-storage.js');
+  const {localStorage,storage}=saveHost(),library=createSaveLibrary(localStorage);
+  const browser=browserFixture(),{click,roots}=browser;
+  browser.window.localStorage=localStorage;
+  const files=createBrowserFiles(browser);
+  const app=createGameApplication({...browser,...serviceFixture(),files,state:createGame(42),library});
+  app.mount();
+  click('new-open');click('campaign-start',{start:'mobilize'});click('start-new-game');
+  const popup=()=>roots['modal-root'].innerHTML;
+  assert.match(popup(),/确认航程[^]*开放世界[^]*富裕[^]*6,200[^]*信用点[^]*主星区/);
+  assert.match(popup(),/aria-label="副官教程" aria-pressed="true"/);
+  assert.match(popup(),/返回修改[^]*data-action="confirm-new-game"[^]*开始航程/);
+  assert.doesNotMatch(popup(),/跳过教程|开启教程|入侵/);
+  assert.equal(click('toggle-new-tutorials')['aria-pressed'],'false');
+  assert.equal(storage.has('frontier-tutorials'),false);
+  assert.equal(library.list().length,0);
+  assert.equal(roots['story-root'].open,false);
+  click('close-modal');
+  click('confirm-new-game'); // A stale confirmation must have no effect.
+  assert.equal(storage.has('frontier-tutorials'),false);
+  assert.equal(library.list().length,0);
+  assert.match(roots['title-root'].innerHTML,/data-start="mobilize"\s+aria-pressed="true"/);
+  click('start-new-game');
+  assert.match(popup(),/aria-label="副官教程" aria-pressed="true"/);
+  click('toggle-new-tutorials');
+  click('confirm-new-game');
+  assert.equal(files.readTutorials(),false);
+  assert.ok(roots['story-root'].open);
+  const first=library.latest();
+  assert.equal(first.state.credits,6200);
+  assert.equal(first.state.campaign.storyFlags['tutorial:port'],undefined);
+  click('story-skip');click('main-menu');click('continue-game');
+  assert.equal(popup(),'');
+  click('main-menu');click('new-invasion');click('start-new-game');
+  assert.match(popup(),/aria-label="副官教程" aria-pressed="false"/);
+  assert.equal(click('toggle-new-tutorials')['aria-pressed'],'true');
+  assert.equal(files.readTutorials(),false);
+  click('confirm-new-game');
+  assert.equal(files.readTutorials(),true);
+  assert.equal(library.list().length,2);
+  assert.equal(library.latest().state.campaign.storyFlags['tutorial:port'],true);
+  assert.equal(library.read(first.id).state.campaign.storyFlags['tutorial:port'],undefined);
+  app.destroy();
+});
+
+test('two modes, manual saves and independent autosaves share a load screen across reloads',async()=>{
+  const {createSaveLibrary}=await import('../src/platform/save-storage.js');
+  const {localStorage}=saveHost(),library=createSaveLibrary(localStorage);
+  const start=()=>{
+    const browser=browserFixture(),services=serviceFixture();
+    const app=createGameApplication({...browser,...services,state:createGame(42),library,tutorials:false});
+    app.mount();
+    return {...browser,app,modal:()=>browser.roots['modal-root'].innerHTML};
+  };
+  const b=start(),{click,modal}=b;
+  click('new-open');click('start-new-game');click('toggle-new-tutorials');click('confirm-new-game');click('story-skip');
+  const first=library.latest();
+  assert.equal(first.ruleset,'open');
+  click('settings');
+  assert.match(modal(),/手动存档/);
+  click('save-game');
+  b.roots['save-name']={value:'返航前'};
+  click('create-slot');
+  const manual=library.latest();
+  assert.equal(manual.kind,'manual');
+  assert.equal(manual.name,'返航前');
+  assert.equal(library.list().length,2);
+  click('close-modal');click('main-menu');click('new-invasion');click('start-new-game');
+  assert.match(modal(),/确认航程[^]*副官教程/);
+  assert.doesNotMatch(modal(),/替换存档|覆盖原存档|开始新的航程/);
+  assert.equal(library.list().length,2);
+  click('toggle-new-tutorials');click('confirm-new-game');click('story-skip');
+  const second=library.latest();
+  assert.notEqual(first.id,second.id);
+  assert.equal(second.ruleset,'invasion');
+  assert.equal(library.list().length,3);
+  click('settings');click('load-game');
+  assert.match(modal(),/开放世界/);
+  assert.match(modal(),/逃亡模式/);
+  assert.match(modal(),/返航前/);
+  click('load-slot',{slot:manual.id});
+  assert.equal(modal(),'');
+  click('depart-port');
+  const branch=library.latest();
+  assert.equal(branch.ruleset,'open');
+  assert.equal(branch.kind,'auto');
+  assert.equal(branch.state.docked,false);
+  assert.equal(library.read(manual.id).state.docked,true);
+  assert.equal(library.read(first.id).state.docked,true);
+  assert.equal(library.list().length,4);
+  click('settings');click('save-game');click('overwrite-slot',{slot:manual.id});
+  assert.match(modal(),/确认覆盖/);
+  assert.equal(library.read(manual.id).state.docked,true);
+  click('confirm-slot');
+  assert.equal(library.latest().id,manual.id);
+  assert.equal(library.read(manual.id).state.docked,false);
+  assert.equal(library.list().length,4);
+  b.app.destroy();
+
+  const c=start();
+  assert.match(c.roots['title-root'].innerHTML,/开放世界/);
+  c.click('continue-game');
+  assert.match(c.roots.app.innerHTML,/星系地图视窗/);
+  c.click('main-menu');c.click('load-game');
+  for(const slot of [manual.id,branch.id]) {
+    c.click('delete-slot',{slot});c.click('confirm-slot');
+  }
+  c.click('close-modal');
+  assert.match(c.roots['title-root'].innerHTML,/逃亡模式/);
+  c.click('continue-game');
+  assert.match(c.roots.app.innerHTML,/星港全图/);
+  c.click('settings');c.click('load-game');c.click('delete-slot',{slot:second.id});c.click('confirm-slot');
+  c.click('close-modal');c.click('main-menu');
+  assert.equal(library.read(second.id),null);
+  assert.equal(library.latest().id,first.id);
+  c.click('load-game');c.click('delete-slot',{slot:first.id});c.click('confirm-slot');c.click('close-modal');
+  assert.equal(library.list().length,0);
+  assert.match(c.roots['title-root'].innerHTML,/data-action="continue-game" disabled/);
+  c.app.destroy();
+});
+
 test('music follows docking through tool windows, settings, the title and restored voyages',async()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42),{click}=browser;
   const app=createGameApplication({...browser,...services,state,hasSave:true});
   const scene=()=>services.calls.scenes.at(-1);
   app.mount();
   assert.equal(scene(),'ambient');
-  click('new-game');
+  click('new-invasion');
   assert.equal(scene(),'ambient');
   click('main-menu');click('continue-game');
   assert.equal(scene(),'port');
@@ -269,7 +436,7 @@ test('music follows docking through tool windows, settings, the title and restor
   click('main-menu');
   assert.equal(scene(),'ambient');
   services.files.readSave=async()=>createGame(43);
-  browser.document.emit('change',{target:{id:'menu-save-import',dataset:{},files:[{}]}});
+  browser.document.emit('change',{target:{id:'save-import',dataset:{},files:[{}]}});
   await Promise.resolve();
   assert.equal(scene(),'port','loading a docked save restores the port theme');
   app.destroy();
@@ -301,7 +468,9 @@ test('the tutorial setting persists independently of the voyage and never suppre
   const game=start(),{click}=game;
   click('settings');
   assert.match(game.roots['modal-root'].innerHTML,/aria-label="副官教程" aria-pressed="false"/);
-  click('close-modal');click('new-game');click('start-new-game');
+  click('close-modal');click('new-invasion');click('start-new-game');
+  assert.match(game.roots['modal-root'].innerHTML,/aria-label="副官教程" aria-pressed="false"/);
+  click('confirm-new-game');
   await Promise.resolve();
   assert.match(game.story.innerHTML,/航路接管警报/);
   click('story-skip');
@@ -317,7 +486,7 @@ test('the opening flows into the port guide and other first visits use the real 
   const b=browserFixture(),saves=[],{click}=b,story=b.roots['story-root'];
   const app=createGameApplication({...b,...serviceFixture(),state:createGame(42),hasSave:false,eventCatalog:[],
     repository:{save:state=>{saves.push(structuredClone(state));return true;}}});
-  app.mount();click('new-game');click('new-ship-hull',{hullType:'guardian'});click('start-new-game');
+  app.mount();click('new-invasion');click('new-ship-hull',{hullType:'guardian'});click('start-new-game');click('confirm-new-game');
   await Promise.resolve();
   assert.match(story.innerHTML,/主线通讯/);
   for(let i=0;i<8;i++)click('story-next');
@@ -342,7 +511,7 @@ test('the opening flows into the port guide and other first visits use the real 
   assert.ok(!next.roots['story-root'].open);
   next.click('visit-facility',{facility:'shop'});await Promise.resolve();
   assert.ok(!next.roots['story-root'].open,'no replay after save/load');
-  next.click('new-game');next.click('start-new-game');next.click('confirm-new-game');next.click('story-skip');
+  next.click('new-invasion');next.click('start-new-game');next.click('confirm-new-game');next.click('story-skip');
   next.click('visit-facility',{facility:'shop'});await Promise.resolve();
   assert.ok(next.roots['story-root'].open,'new voyage gets independent guides');
   resumed.destroy();
@@ -440,7 +609,9 @@ test('shop street allows a batch order and switches back to the equipment counte
   const batch=getShop(state,goods.id).slice(0,4);
   for(const item of batch)stageTrade(browser,item.id,'buy');
   assert.match(html(),/购入 4/);
-  browser.click('task-journal');
+  browser.click('voyage-log');
+  assert.match(browser.roots['modal-root'].innerHTML,/航行记录/);
+  browser.click('task-journal',{section:'contracts'});
   assert.doesNotMatch(browser.roots['modal-root'].innerHTML,/查看港口委托/);
   browser.click('close-modal');
   assert.match(html(),/购入 4/);
@@ -769,12 +940,13 @@ test('escort journal follows the survey and delivery stops with or without a nor
     const modal=()=>browser.roots['modal-root'].innerHTML,html=()=>browser.roots.app.innerHTML;
     const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
     app.mount();click('continue-game');
-    assert.match(html(),/aria-label="任务追踪"/);
-    click('task-journal');
+    assert.match(html(),/aria-label="航行日志"/);
+    click('voyage-log');
+    click('task-journal',{section:'contracts'});
     assert.match(modal(),/暂无进行中的委托/);
     click('contracts');click('accept-contract',ref);
     assert.ok(modal().includes(job.site.name)&&modal().includes(job.destination.name));
-    click('task-journal',{section:'story'});assert.match(modal(),/暂无主线任务/);
+    click('task-journal',{section:'story'});assert.match(modal(),/摧毁静默中枢/);
     click('task-journal',{section:'rumors'});assert.match(modal(),/暂无传闻/);
     click('task-journal',{section:'contracts'});assert.match(modal(),/还有 1 周/);
     assert.match(modal(),/标记出港目标/);
@@ -868,7 +1040,7 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   browser.click('map-center');
   assert.match(html(),/data-chart-menu[^]*进入星港/);
   browser.click('voyage-log');
-  assert.match(browser.roots['modal-root'].innerHTML,/voyage-log-modal/);
+  assert.match(browser.roots['modal-root'].innerHTML,/journal-modal/);
   app.destroy();
 });
 
@@ -1028,7 +1200,7 @@ test('a marked destination opens in preview and becomes navigable only after lea
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true,eventCatalog:[]});
   const html=()=>browser.roots.app.innerHTML;
   const destination=state.map.nodes.find(n=>n.type==='station'&&n.id!==state.map.currentId);
-  const {day,map:{currentId},npcs:{steps}}=state;
+  const {day,map:{currentId}}=state,steps=worldSteps(state);
   app.mount();click('continue-game');
   assert.match(html(),/已入港/);
   click('visit-facility',{facility:'shop'});
@@ -1059,7 +1231,7 @@ test('a marked destination opens in preview and becomes navigable only after lea
   assert.equal(state.docked,false);
   assert.equal(state.map.currentId,currentId);
   assert.equal(state.day,day);
-  assert.equal(state.npcs.steps,steps);
+  assert.equal(worldSteps(state),steps);
   click('nav',{page:'upgrade'});
   assert.match(html(),/需进入星港/);
   click('service-return');
@@ -1268,7 +1440,7 @@ test('officer calls leave previews and the current voyage in place, including an
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42,undefined,{hullType:'spinal'});
   const app=createGameApplication({...browser,...services,state,hasSave:true});
   const {roots,click}=browser,story=roots['story-root'];
-  app.mount();click('new-game');
+  app.mount();click('new-invasion');
   const setup=roots['title-root'].innerHTML;
   click('officer',{officer:'energy'});
   assert.ok(story.open);
@@ -1305,11 +1477,13 @@ test('registration keeps the chosen flagship and fleet browsing never replaces i
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
   const app=createGameApplication({...browser,...services,state,hasSave:true});
   const modal=()=>browser.roots['modal-root'].innerHTML,html=()=>browser.roots.app.innerHTML;
-  app.mount();browser.click('new-game');
+  app.mount();browser.click('new-invasion');
   browser.click('new-ship-hull',{hullType:'assault'});
   assert.doesNotMatch(browser.roots['title-root'].innerHTML,/构型|new-ship-configuration/);
   browser.click('start-new-game');
-  assert.match(modal(),/突击舰 · .*涂装/);
+  assert.match(modal(),/officers\/thumbs\/assault\.webp/);
+  assert.match(modal(),/确认航程[^]*副官教程/);
+  assert.match(modal(),/突击舰 · 青绿涂装/);
   assert.doesNotMatch(modal(),/构型/);
   browser.click('confirm-new-game');
   assert.equal(modal(),'');
@@ -1712,7 +1886,7 @@ test('only a deliberate local search opens choices, receipts or an ambush briefi
       assert.ok(modal().includes('income-modal'));
       assert.ok(modal().includes('运行日志'));
       browser.click('close-modal');
-      assert.ok(browser.roots.app.innerHTML.includes('3 周后可调查'));
+      assert.ok(browser.roots.app.innerHTML.includes('3 周后可采集'));
       assert.equal(modal(),'');
     }else{
       assert.ok(modal().includes('遭遇伏击'));

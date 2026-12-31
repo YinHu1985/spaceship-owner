@@ -169,7 +169,7 @@ export function renderShipWindow({state,campaign=state,ui,stats},content,details
       `<button type="button" data-action="nav" data-page="${page}" aria-pressed="${ui.page===page}">${label}</button>`).join('')}
   </div>`;
   return `${pageHead(ui,'','舰船','',serviceReturn(ui),tabs+renderShipSelector(campaign,state.ship))}
-    ${preparing?renderEncounterIntel(state.encounter,{compact:true}):''}
+    ${preparing?renderEncounterIntel(state.encounter,{compact:true,state}):''}
     <div class="hangar-layout">
       <aside class="ship-inspector">${renderShipOverview({state,ui,stats})}${details}</aside>
       ${content}

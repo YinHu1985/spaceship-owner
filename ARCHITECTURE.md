@@ -2,6 +2,8 @@
 
 游戏规则可以在没有网页、Canvas、声音或浏览器存储的环境中运行。状态用普通对象表达，模块按业务职责划分；浏览器负责输入、显示、计时和持久化。当前保留原生 ES modules，不增加框架或运行时依赖。
 
+本文描述当前实现。AI 入侵模式的适配情况、开放世界规则和分阶段验收场景见[开放世界与共享航程规则](docs/OPEN-WORLD.md)。
+
 ```mermaid
 flowchart TD
   Entry[main.js / browser-entry] --> Host[UI 组合根 application.js]
@@ -33,9 +35,15 @@ flowchart TD
 | 舱室 | `cargo`、`ship-layout`、`ship-stats`、`inventory` | 形状与空间计算、装配属性、放置/领取/暂存/运行模式命令 |
 | 单舰整备 | `ship-management` | 按舰船 ID 查询装配和提交命令，协调指定舰船主仓与共享货仓的物品归属 |
 | 舰队 | `ship-config`、`ship-identity`、`shipyard`、`fleet`、`fleet-rules`、`fleet-formation`、`fleet-save` | 舱格、身份、编队、阵型战术、回收、维修、单舰升级与存档校验 |
-| 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期与刷新时钟、库存、价格、交易结算 |
+| 贸易 | `npcs`、`commerce` | 全局 NPC 生命周期、补货、库存、价格与交易结算 |
 | 改造 | `refit` | 词条重铸、提升品质、超限改装的预览与扣费、拆解回收 |
-| 航程 | `campaign`、`world`、`celestial-data`、`voyage` | 难度、地图、天体分类、航行、遭遇与战斗收益 |
+| 航程 | `campaign`、`world-clock`、`voyage` | 规则集、世界周次、航行、遭遇与战斗收益 |
+| 地图 | `world`、`world-links`、`celestial-data` | 星图生成、跨区连接、位置解析与天体分类 |
+| 难度 | `difficulty`、`encounter-state` | 计算敌方强度和奖励等级，创建遭遇并在读档时复核 |
+| 阵营与部队 | `factions`、`troops`、`contacts` | 声望与控制权、部队名册和刷新、抵达预报与拦截 |
+| 任务与访问 | `contracts`、`events`、`visit-events` | 任务进度、期限、历史、声望和城市选择事件 |
+| 临时星区 | `instances`、`world-links` | 副本生成、存续、时钟、返航点和存档校验 |
+| 情报与旅店 | `intel`、`inn` | 可见性、限时传闻和等待预警 |
 | 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
 | 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
 | 战斗规则 | `combat-simulation`、`combat-power`、`combat-point-defense`、`combat-damage`、`autopilot`、`enemy-types`、`battle-environment-data`、`combat-world` | 固定步长模拟、供电与耗能、逐炮拦截、独立伤害、AI、敌舰/地表、世界尺寸 |
@@ -77,9 +85,75 @@ flowchart TD
 
 开局和星港教程共用一次播放，单句的 `source` 和 `title` 可切换章节。首次入侵启用教程时直接播放副官警报，播放结束或跳过后继续处理遭遇。战后由实际结算结果触发教程，重开战报不触发。
 
-### 入港、航行与页面返回
+### 航程规则与世界时间
 
-航行以周计。沿航线移动一格或穿过星门一次均耗时一周。存档沿用原字段，`state.day` 表示当前周次，从第 1 周开始，战败救援也会推进周次。`state.npcs.steps` 表示累计航行周数，从 0 开始，只有成功移动或跃迁时才增加。首次入侵、后续休整、补货和委托刷新使用累计航行周数。首次入侵时间与休整时长可分别配置。
+`getCampaignRules(state)` 从航程配置解析玩法、星区连接、基础难度、剧情目标和危机启动方式。`mode` 只表示单区或多区。省略 `ruleset` 时使用 `invasion`，关闭推进仍保留静默中枢。开放世界使用 `ruleset: 'open'`，末区没有中枢。所有开放世界开局方案默认使用 `pressure.preset: 'off'`，旅店的 `INN_SIGNAL_ENABLED` 也保持关闭。底层测试可显式设置其他推进预设，通过 `activateInvasion(state)` 验证剧情时钟从触发当周开始。该接口无法启动已关闭的时钟，也无法重置已启动的时钟。
+
+`OPEN_WORLD_LAYOUT` 预设四个环形互联星区。第一星区使用 `sectorSize`（可选规模由 `OPEN_CHART_SIZES` 定义，默认 80，最大 200），其余使用 `smallSectorSize`（默认 30）。通过 `getSectorSize(sector,source)` 读取当前星区的规模。旧配置显式指定了 `sectorCount` 且没有 `smallSectorSize` 时，继续按统一大小生成尚未进入的星区，已生成的地图沿用存档。
+
+`getChartShape(sector,source)` 按星区的实际规模读取 `chartShape`。小于 50 个地点时固定为 `disk`。大星区共用本航程在 `CHART_SHAPES` 中选定的形状，默认圆盘。保留紧凑图的起步航路，其余星区由 `chart-layout.js` 生成坐标和双向航路。圆环预置闭环，悬臂在中心汇合，每道间隙再连一条捷径。臂编号只用于生成航路和星门绕行路线。实际形状随星图保存，供扫描、领地与入侵边界渲染使用。区际星门仍由 `world-links.js` 决定。
+
+`generateWorld` 在星门和剧情目标就位后，统一使用 `system-names.js` 为两种玩法的普通星系分配中文星座名和字母。星门连接由 `targetSector` 表示，只有起始港和最终目标保留专名。名称按航程种子、星区规模和地点编号确定，独立于生成顺序。紧凑图为额外返程门预留一个编号，大小星区按各自规模累计偏移。
+
+`state.day` 是唯一递增的世界周次，从 1 开始。航行、跃迁和救援各推进一周，统一由 `advanceWorldTime` 处理。每周更新补货和停靠许可，救援按新周次选择开放港口。交易、调查、备战和战斗本身不推进时钟。界面与入侵推演使用 `worldSteps(state)` 查询已过周数，预报参数 `steps` 是预计抵达时的累计值。失守期限以 `startedAt` 加上宽限、批次间隔、休整和已获延缓计算。
+
+原 NPC 存档版本 1 中的 `npcs.steps` 不含历史救援。读档时将 `day - 1 - npcs.steps` 存为固定偏移 `campaign.legacyRescueWeeks`，移除旧计数并升级到 NPC 版本 2。新档的偏移为零。这样保留原有活动日期、商人库存、委托周期和入侵期限，之后各项计时一起前进。
+
+`world-links.js` 从同一连接表生成星门、星区总览、任务下一跳和救援距离。位置用 `{mapId, nodeId}` 表示。常驻图标识形如 `sector:2`，`resolveLocation` 只查已存在的星图。`setCurrentLocation` 在常驻星区维护当前图与 `sectorMaps[sector]` 的共享引用，进入副本时只切换当前图。旧撤回点、停靠许可和商人驻地在读档时补齐地图标识。
+
+`getLocationInfo` 提供地区基础等级和经济倍率，`getBattleDifficulty` 分别计算敌军和奖励等级。难度规则可以指定固定或随机基数、参与计算的因子及权重、上下限。AI 入侵的常规战使用地区等级，封锁战使用前线进度。遭遇锁定战斗与奖励依据，读档按地图、时钟和来源复核，战斗结算使用该次遭遇的倍率。
+
+### 阵营与驻留部队
+
+`factions.js` 分开记录玩家声望、阵营之间的预设关系、地点的原始归属 `ownerId` 和常驻控制方 `controllerId`。封锁期间，`getArrivalInfo(state,node).territory` 将控制方显示为失控 AI。通行许可只改变拦截和服务权限，解除封锁后自动恢复原有控制。外交命令为 `changeFactionStanding(state,id,delta)` 和 `setTerritoryControl(state,node,id)`，交战中不能变更。NPC 个人关系单独保存。
+
+`isLocationServiceAvailable(state,service)` 先检查遭遇、封锁与通行，再检查当前地点可选的 `closedServices`。可单独关闭 `repair`、`trade`、`yard`、`contracts` 和 `gate`。默认均开放，摆脱普通巡逻后能使用城市服务。各命令仍检查停靠位置、待领取物品等原有条件。
+
+没有 `node.troops` 的地点按原有 `patrolMode`、`cleared` 和 `lastActivityDay` 投影一支普通巡逻。空数组表示明确无驻军。在新地图生成或剧情部署时可调用 `configureTroops(node,definitions,state)` 替换名册。以下示例包含继承控制方的巡逻、限次海盗和剧情守卫。
+
+```js
+configureTroops(node, [
+  {id:'local', factionId:'controller', priority:10, respawn:5},
+  {id:'raiders', factionId:'pirates', template:'pirates', initialChance:0.25,
+    respawn:[8,12], limit:3, difficultyRule:{enemy:{base:2,weights:{weeks:1/24},max:6}}},
+  {id:'vault', factionId:'ai', template:'guard', trigger:'story', requiresFlag:'story:vault',
+    respawn:null, difficultyRule:{enemy:{base:9},reward:{base:6}}},
+], state);
+```
+
+部署和战胜时确定 `spawnedDay`，初次未出现的周期部队经过一个间隔再出现，一次性部队则缺席。已耗尽的部队没有下一次出场日期。每支部队分别保存击败次数和上次击败日期。实力、剧情阶段、胜场等会变化的难度因子按需保存在 `contactInputs`，逃离、战败、换装和读档沿用首次接触时的值。部队被击败后才清除该记录。实力仅取旗舰火力和防护，剧情阶段计入以 `story:` 开头的已达成标记。
+
+`getArrivalInfo(state,node,{day,sector})` 给出该周的控制方、驻军、占领、首个拦截者和途中恢复预警。星图、自动航行和抵达共用此查询。星门出口由 `getGateArrivalInfo(state,gate,hops)` 再加一周，未访问地图只作预览。优先处理最终目标或封锁，普通部队按优先级从高到低逐支拦截，同优先级沿用配置顺序。剧情专属敌军只能由 `triggerStoryEncounter(state,troopId)` 触发。
+
+遭遇保存 `source`、`troopId`、`factionId` 和 `template`。来源包括 `patrol`、`occupation`、`investigation`、`story`、`final`。读档按地点、在场部队、敌对关系及已有封锁状态复核，旧档补全身份。连战时将航线终点移交下一场备战，已得物品留在暂存区，结束后统一整理。逃离普通巡逻可留在当地，逃离封锁会撤回上一地点，二者都不消耗驻军。
+
+### 委托、声望与航行日志
+
+`contracts.js` 使用港口、星区、换单周期和类型标识每份委托。`state.contracts` 的版本 2 将当期待接记录、进行中的 `active` 和已结算的 `history` 分开。切换周期只更新当期接单记录。旧单任务迁移后沿用无期限条款。货物运输按 `parcelId` 管理实体，急购在交付时重新选择可用的自有物品。
+
+`CONTRACT_TERMS` 配置期限和声望。世界周大于截止周时才算超时。每周先处理副本关闭，再用 `checkContractFailures` 检查任务。交付、撤销、超时都通过同一个结算函数移除活动记录并写历史。预报调用 `projectContractStandings` 在只读预报中单独复制声望，预测超时导致的敌对拦截。临时星区内勘测和主星区交付都检查目标地图与地点。
+
+`event-catalog.js` 提供按玩法、设施、控制方、发布方和声望筛选的事件。进店或对话时才查询，选择时复核成本、声望上下限和委托。勘探邀请经 `acceptContract` 接取同一份委托，直接的声望选项经 `changeFactionStanding` 结算。
+
+`ui/views/voyage-log.js` 和 `ui/views/contracts.js` 绘制日志和任务详情。`ui/actions/contract-actions.js` 集中处理日志切页、目标定位、交付、勘测和放弃。只读查询不承担任务结算。任务历史独立于 30 条近期记录，交易页面打开日志不清空待选物品。
+
+### 临时星区的生命周期
+
+`state.instances.records` 按全局递增的 `instance:编号` 保存地图。实例保留常驻入口、返航坐标、关联任务、生成种子、轮次、地图、时钟和期限。当前在副本内时 `state.sector` 保留所属常驻区编号，`state.map` 引用实例地图。读档时 `validateInstances` 复核入口、地图拓扑与时钟，并恢复共享引用。常驻商人、占领战、星门和主线目标不在临时图生成。
+
+- `INSTANCE_KINDS` 设置 `clock`、`reentrant`、`duration`、`refresh`，单次创建可覆盖。生成和首次抵达开放世界常驻区时调用 `seedEntrances`，预览、重返与读档都不补发入口。
+- `advanceWorldTime` 在实例内累计 `localWeeks`。本地时钟不修改世界周、商人、任务和其他实例。世界时钟逐周结算，`tickInstances` 优先处理关闭。刷新默认重建整张临时地图，探索中暂缓，到撤离时合并错过的周期。
+- 外部剧情通过领域接口 `closeInstance` 关闭入口并检查任务。人在图内时先标记关闭，结束当前航段，仍可处理战斗和战利品。`leaveInstance` 或战败救援调用 `detachInstance` 返回常驻图后再释放或刷新地图。进出地图清除旧导航选择。
+
+### 开放世界的情报与战斗
+
+`assignMarketLevels` 为开放世界大星区的各港口分别指定 `marketLevel`，用于店主等级和来访商人的抽取权重。高等级港口分散在各区，补货时不会随战力增长。省略该字段时沿用区域难度。
+
+`intel.js` 统一星图、市场、委托和日志的可见性。两种模式的常驻地图公开星体、星名与航路。`publicLandmark` 标出星港和星门，星门可按航向定位。`getChartRules` 分别读取全探索和战争迷雾。前者决定 `isKnownLocation` 是否跳过到访要求，后者决定 `isLiveLocation` 是否检查地图和扫描跳数。两者都满足才能展示完整地点详情。`getIntelSource` 返回的 `scan` 不代表到访，旅店传闻只保留 `RUMOR_WEEKS` 周，也不会解锁资料。副本提供完整局部地图。旅店等待先由 `getInnPreview` 提示已知风险，`restAtInn` 按周执行，失守时提前停止。
+
+`template` 决定作战种类，`factionId` 决定敌友。机械单位沿用原有舰装，`combat-wildlife.js` 负责掠影鳐、潮脊巨兽、游离晶簇和虹裂晶核的移动与攻击。`wildlife-art.js` 绘制对应模型，预警、自动驾驶与伤害判定共用战斗状态。具体规则见[敌人与战斗](docs/ENEMIES.md)。
+
+### 入港、航行与页面返回
 
 `state.docked` 随航程存档。新航程和安全港救援默认入港，航行、跃迁和港外应急避难保持出港状态。旧存档缺少该字段时，`validateState` 仅在当前空间站可进入时补为 `true`。`location-access.js` 的 `isDocked` 同时检查入港标记和服务可用性，`setDocked` 处理进出港。星图抵达空间站后仍需入港才能变更编队、购舰、维修和升级。
 
@@ -121,7 +195,11 @@ flowchart TD
 
 多跳航行遇敌时，地图控制器在存档前将终点记入 `encounter.routeDestination`。获胜或逃离时，`returnFromEncounter` 在同一星区内恢复有效的未抵达目标，等待玩家重新启程。
 
-新地图用 `patrolMode` 和 `investigationMode` 分别控制巡逻与调查。各自可选 `none`、`once` 或 `repeat`，旧档缺失字段时沿用原来的地点规则。`investigation.js` 提供活动状态，`ui/views/chart-signals.js` 按状态组合星图标记。
+两种模式的常驻星图通过 `getChartActivity` 区分一次性调查和重复采集。逐步探索且有迷雾时，`rememberInvestigationSignals` 在开局、读档、移动和扫描范围变更时写入一次性信号的 `investigationDiscovered`，已到访的旧地点也视为已发现。`lastInvestigationDay` 记录完成周次，重复采集在视野外只按这个周次推算，不查询实时封锁。临时入口只要求 `isKnownLocation` 且入口仍有效。五个图例开关由 `CHART_LAYERS` 统一管理。两种玩法的常驻星图共用 `local` 偏好，星区总览和临时星区使用 `sectors` 和 `instance`。显示设置保存在浏览器中。
+
+默认 AI 地图用 `patrolMode` 和 `investigationMode` 分别控制巡逻与调查。各自可选 `none`、`once` 或 `repeat`，旧档缺失字段时沿用原来的地点规则。`contacts.js` 和 `investigation.js` 分别提供拦截与调查状态，`ui/views/chart-signals.js` 按状态组合星图标记。
+
+在特殊地点设 `node.alwaysShowEnemies = true` 可标记当前在场的敌军。只需追踪单支目标时，在 `configureTroops` 的对应部队上设 `alwaysVisible: true`。两项均可省略，默认关闭。`getMarkedEnemies(state,node)` 只返回当前敌对目标的编号、名称和阵营。星图、地点卡、航线和日志可以展示这些目标，扫描范围、到访记录、实际拦截和刷新规则保持独立。
 
 地图也遵循此边界：`ui/views/star-chart.js` 生成星图，`star-map.js` 负责浏览器居中和航行动画；`ui/map-display.js` 提供地图显示值与控件，`map-view.js` 负责偏好存储和 DOM 视口。原有导出仍保留，供既有调用方兼容使用。
 
@@ -142,7 +220,7 @@ flowchart TD
 1. `affixes.js` 定义词条上限和受益字段。每个普通型号的 `affixPool` 至少有五种不同候选。实例用 `{power:0.7,rate:0.6,efficiency:0.3}` 这样的对象保存各项达到上限的比例，空对象表示无词条。新生成时按 `AFFIX_STEP`（0.05）分配整数档，每项 0.05～1.00，最多四项，初始总分最多 2.50。旧档数值在重铸对应条目之前原样保留。
 2. `resolveItem()` 读取模板和实例，应用当前词条、旧强化和改造记录，派生品质、价格、最终单件属性和弹道。有改造记录时按初始品质与升品标志决定显示品质，按初始分数标价。固定红色、货物和材料沿用定义的品质。视图应读取具体实例的 `itemRarity()` 或解析后的属性。
 3. `computeStats()` 处理启用状态、共边、挂件、舰载计算机与防护权重。`neighbor-affixes.js` 对每个目标按词条选择最强的启用邻居。支援强度从来源的单件属性读取，增量只作用于本次布局的副本。`weapon-modifiers.js` 对兼容挂件按种类去重，按坐标从上到下、同一排从左到右选择。联动火控需要同组至少两门启用武器，其中至少一门自动。
-4. `commerce.js` 用 NPC、刷新时的累计航行周数和库存编号派生稳定的型号与词条。交易预览和读档不重抽。战利品用 `loot-rules.js` 挑选品种，创建归玩家所有的实体时再按来源与难度抽取词条。商店、战利品和战斗 AI 分别使用自己的随机序列。
+4. `commerce.js` 用 NPC、刷新时的已过周数和库存编号派生稳定的型号与词条。交易预览和读档不重抽。战利品用 `loot-rules.js` 挑选品种，创建归玩家所有的实体时再按来源与难度抽取词条。商店、战利品和战斗 AI 分别使用自己的随机序列。
 5. `equipment-migration.js` 处理旧分级型号、固定品质设备和改为独立武器的原挂件。迁移保留原物品编号。新形状依次尝试原位、邻近空位和旋转，装不下的物品交给暂存区。已迁移存档带有 `equipmentVersion`，再次读取不重做转换。
 
 ### 运行日志与商人额外货位
@@ -229,6 +307,10 @@ const scene = battle.frame(); // 实体画面数据；绘图端不持有可变�
 
 ### 存储端口
 
+浏览器入口使用 `createSaveLibrary(storage)`。每个存档是 `starhold-slot:<id>` 下的独立记录，包含保存时间、名称与航程状态。列表按时间倒序，继续游戏跳过无法通过 `validateState` 的存档。历史单档 `starhold-save-v1` 保留在原位置，不兼容的原文只在玩家确认删除后移除。
+
+`ui/session.js` 保存当前自动档的标识。新航程、导入及从手动档或旧档恢复后的首次保存都会创建新自动档。手动保存和覆盖由 `ui/controllers/save-slots.js` 管理。旧单槽适配器仍可单独用于其他宿主。
+
 ```js
 import { createSaveRepository } from './src/platform/save-storage.js';
 
@@ -240,7 +322,7 @@ repository.save(state); // boolean
 const restored = repository.load(); // GameState 或 null
 ```
 
-当前端口是同步字符串键值存储；浏览器的 `localStorage` 只在该适配器的兼容包装中获取。异步宿主可另建适配器，复用状态格式和验证器。
+`repository.loadWithStatus()` 区分读取成功、无存档、存档无效和存储不可用。`load()` 仍返回航程状态或 `null`。当前端口是同步字符串键值存储。浏览器的 `localStorage` 只在该适配器的兼容包装中获取。异步宿主可另建适配器，复用状态格式和验证器。
 
 ## 确定性、移植与验证
 

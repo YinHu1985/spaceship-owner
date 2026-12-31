@@ -1,3 +1,4 @@
+import { worldSteps, restoreWorldClock } from './world-clock.js';
 import { importSingleShip, normalizeUpgrades, validateFleet } from './fleet-save.js';
 import { migrateEquipment } from './equipment-migration.js';
 import { HULL_TYPES } from './hull-types.js';
@@ -12,8 +13,15 @@ import { validContractState } from './contracts.js';
 import { normalizeNpcStocks } from './commerce.js';
 import { normalizeItemInstance } from './equipment.js';
 import { ensureWorldMetadata, SECTOR_MAP_VERSION, expectedSectorNodeCount } from './world.js';
-import { encounterSceneContext } from './encounter-state.js';
-import { SECTOR_COUNT, createCampaign, getCampaignConfig, getSectorCount, getLocationInfo, getDifficultyInfo, normalizeCampaignConfig } from './campaign.js';
+import { contactIdentity, encounterSceneContext, getLocalEncounterInfo } from './encounter-state.js';
+import { initFactions, validateFactions, validateTerritory } from './factions.js';
+import { validateInstances } from './instances.js';
+import { validateIntel, rememberInvestigationSignals } from './intel.js';
+import { getChartRules } from './chart-rules.js';
+import { validateTroops } from './troops.js';
+import { getArrivalInfo } from './contacts.js';
+import { SECTOR_COUNT, createCampaign, getCampaignConfig, getCampaignRules, getChartShape, getSectorCount, getSectorSize, getLocationInfo, getDifficultyInfo, normalizeCampaignConfig } from './campaign.js';
+import { getSectorLinks, resolveLocation, restoreLocation, sectorGateTargets, sectorLocation, sectorMapId } from './world-links.js';
 import { canPlace } from './ship-layout.js';
 import { computeStats } from './ship-stats.js';
 import { createOwnedItem } from './item-instances.js';
@@ -23,7 +31,6 @@ import { BATTLE_TYPES, createEncounterPlan } from './encounter-plan.js';
 import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { getOccupationInfo, getCampaignPressureInfo, REPULSE_STEPS } from './campaign-pressure.js';
 import { canVisit } from './location-access.js';
-import { getPatrolInfo } from './investigation.js';
 import { isSpecialType } from './material-stacks.js';
 
 const clamp = (value,min,max) => Math.max(min,Math.min(max,value));
@@ -37,8 +44,9 @@ function validSectorMap(map,sector,seed,day,source) {
   const expectedCount=expectedSectorNodeCount(sector,source);
   if(!map||!Array.isArray(map.nodes)||!Array.isArray(map.edges)||map.edges.length>Math.max(256,expectedCount*8))return false;
   if(map.originId!==undefined&&map.originId!=='n0')return false;
+  if(map.chartShape!==undefined&&map.chartShape!==getChartShape(sector,config))return false;
   // Version-1 charts without return gates were always fifteen-node default maps.
-  if(legacy?(config.mode!=='sectors'||config.sectorSize!==15||map.nodes.length!==15):map.sectorVersion!==SECTOR_MAP_VERSION||map.nodes.length!==expectedCount)return false;
+  if(legacy?(config.mode!=='sectors'||getSectorSize(sector,config)!==15||map.nodes.length!==15):map.sectorVersion!==SECTOR_MAP_VERSION||map.nodes.length!==expectedCount)return false;
   if(!map.nodes.every(n=>n&&/^n(?:0|[1-9][0-9]{0,2})$/.test(n.id)&&typeof n.name==='string'&&n.name.length<=80&&['station','combat','salvage','anomaly','gate'].includes(n.type)&&Number.isFinite(n.x)&&n.x>=5&&n.x<=95&&Number.isFinite(n.y)&&n.y>=5&&n.y<=95&&Number.isInteger(n.danger)&&n.danger>=0&&n.danger<=5))return false;
   if(map.nodes.some(n=>n.stationType!==undefined&&!Object.hasOwn(STATION_TYPES,n.stationType)||n.lootProfile!==undefined&&!Object.hasOwn(LOOT_PROFILES,n.lootProfile)))return false;
   const nodeIds=new Set(map.nodes.map(n=>n.id));
@@ -50,12 +58,19 @@ function validSectorMap(map,sector,seed,day,source) {
   if(reachable.size!==map.nodes.length)return false;
   if(legacy&&(map.nodes.filter(n=>n.type==='gate').length!==1||map.nodes.find(n=>n.id==='n14')?.type!=='gate'))return false;
   ensureWorldMetadata(map,seed,sector,source);
-  const targets=config.mode==='single'?[]:[sector-1,sector+1].filter(id=>id>=1&&id<=count);
+  if(map.instanceId!==undefined||map.mapId!==sectorMapId(sector))return false;
+  const targets=getSectorLinks(config,sector);
   const gates=map.nodes.filter(n=>n.type==='gate');
   if(gates.length!==targets.length||!targets.every(target=>gates.filter(gate=>gate.targetSector===target).length===1))return false;
   const finales=map.nodes.filter(node=>node.finalBoss===true);
-  if(finales.length!==(sector===count?1:0)||finales.some(node=>node.type!=='combat'))return false;
+  const needsCore=getCampaignRules(config).objective==='core'&&sector===count;
+  const {fullExploration,fogOfWar}=getChartRules(config);
+  if(finales.length!==(needsCore?1:0)||finales.some(node=>node.type!=='combat'))return false;
   for(const node of map.nodes){
+    if(node.instanceId!==undefined||!validateTerritory(node)||!validateTroops(node,day))return false;
+    if(node.investigationDiscovered!==undefined &&
+      (node.investigationDiscovered!==true||!fogOfWar||fullExploration||node.investigationMode!=='once'))return false;
+    if(node.marketLevel!==undefined && (node.type!=='station'||!Number.isInteger(node.marketLevel)||node.marketLevel<1||node.marketLevel>10))return false;
     if(node.patrolMode!==undefined||node.investigationMode!==undefined){
       const modes=['none','once','repeat'];
       if(node.finalBoss||['station','gate'].includes(node.type)||!modes.includes(node.patrolMode)||!modes.includes(node.investigationMode))return false;
@@ -79,8 +94,11 @@ function validCampaign(s) {
     // The surviving chart may have been constructed before it was assigned its
     // final legacy sector number. Re-evaluate its objective during migration.
     delete s.map.finalBossVersion;
+    delete s.map.mapId;
   }
   if(!s.campaign||s.campaign.version!==1||!s.sectorMaps||typeof s.sectorMaps!=='object'||Array.isArray(s.sectorMaps))return false;
+  initFactions(s.campaign);
+  if(!validateFactions(s))return false;
   const config=normalizeCampaignConfig(s.campaign.config);
   if(!config)return false;
   s.campaign.config=config;
@@ -88,38 +106,57 @@ function validCampaign(s) {
   if(s.sector>count)return false;
   if(s.campaign.finalBossDefeated===undefined)s.campaign.finalBossDefeated=false;
   if(typeof s.campaign.finalBossDefeated!=='boolean')return false;
+  if(s.campaign.finalBossDefeated&&getCampaignRules(config).objective!=='core')return false;
   if(s.campaign.completedDay!==undefined&&(!Number.isSafeInteger(s.campaign.completedDay)||s.campaign.completedDay<1||s.campaign.completedDay>s.day||!s.campaign.finalBossDefeated))return false;
   for(const key of ['storyFlags','gateRequirements'])if(!s.campaign[key]||typeof s.campaign[key]!=='object'||Array.isArray(s.campaign[key]))return false;
   const flags=Object.entries(s.campaign.storyFlags),requirements=Object.entries(s.campaign.gateRequirements);
   if(flags.length>1000||flags.some(([key,value])=>!safeId(key)||typeof value!=='boolean'))return false;
-  if(requirements.length>count-1||requirements.some(([key,value])=>!/^([1-9][0-9]?)$/.test(key)||Number(key)>=count||!safeId(value)))return false;
+  if(requirements.length>count)return false;
+  for(const [key,rule] of requirements) {
+    if(!/^[1-9][0-9]?$/.test(key))return false;
+    const from=Number(key);
+    if(typeof rule==='string') {
+      if(!sectorGateTargets(config,from).next||!safeId(rule))return false;
+    }else{
+      if(!rule||typeof rule!=='object'||Array.isArray(rule))return false;
+      const targets=getSectorLinks(config,from).map(String),locks=Object.entries(rule);
+      if(!locks.length||locks.some(([to,flag])=>!targets.includes(to)||!safeId(flag)))return false;
+    }
+  }
   const entries=Object.entries(s.sectorMaps);
   if(entries.length>count||!Object.hasOwn(s.sectorMaps,s.sector)||entries.some(([key])=>!/^([1-9][0-9]?)$/.test(key)||Number(key)>count))return false;
-  if(!validSectorMap(s.map,s.sector,s.seed,s.day,s))return false;
-  for(const [key,map]of entries)if(map!==s.map&&!validSectorMap(map,Number(key),s.seed,s.day,s))return false;
+  if(s.map.instanceId===undefined&&!validSectorMap(s.map,s.sector,s.seed,s.day,s))return false;
+  for(const [key,map]of entries) {
+    if(map===s.map && (s.map.instanceId!==undefined||Number(key)!==s.sector))return false;
+    if(map!==s.map&&!validSectorMap(map,Number(key),s.seed,s.day,s))return false;
+  }
   // JSON serialization duplicates the current chart; restore its shared reference.
-  s.sectorMaps[s.sector]=s.map;
-  return true;
+  if(s.map.instanceId===undefined)s.sectorMaps[s.sector]=s.map;
+  return validateInstances(s)&&validateIntel(s);
 }
 function validInvasion(s) {
   const campaign=s.campaign;
+  const mode=getCampaignRules(s).invasion;
   if(campaign.invasion===undefined){
     // Pre-front saves used id-based deadlines. Release obsolete blockades
     // without awarding a win, or grandfather an already docked safe visit.
-    campaign.invasion={delays:{},passageUntil:0};
+    campaign.invasion={startedAt:mode==='immediate'?0:null,delays:{},passageUntil:0};
     const node=s.map.nodes.find(n=>n.id===s.map.currentId);
     if(!getOccupationInfo(s,node).occupied){
       if(s.encounter?.occupation===true&&s.encounter.nodeId===node.id)s.encounter=null;
       delete campaign.occupationClearance;
       delete campaign.emergencyShelter;
     }else if(s.docked&&!s.encounter&&node.type==='station'&&!campaign.emergencyShelter){
-      campaign.occupationClearance={sector:s.sector,nodeId:node.id,step:s.npcs.steps};
+      campaign.occupationClearance={...sectorLocation(s.sector,node.id),step:worldSteps(s)};
     }
   }
   const front=campaign.invasion;
   if(!front||typeof front!=='object'||Array.isArray(front))return false;
+  if(front.startedAt===undefined)front.startedAt=mode==='immediate'?0:null;
+  if(mode==='immediate'&&front.startedAt!==0||mode==='off'&&front.startedAt!==null)return false;
+  if(front.startedAt!==null&&(!Number.isSafeInteger(front.startedAt)||front.startedAt<0||front.startedAt>worldSteps(s)))return false;
   const {passageUntil,delays}=front;
-  if(!Number.isSafeInteger(passageUntil)||passageUntil<0||passageUntil>s.npcs.steps+REPULSE_STEPS||
+  if(!Number.isSafeInteger(passageUntil)||passageUntil<0||passageUntil>worldSteps(s)+REPULSE_STEPS||
     !delays||typeof delays!=='object'||Array.isArray(delays))return false;
   const entries=Object.entries(delays);
   if(entries.length>90)return false;
@@ -129,12 +166,46 @@ function validInvasion(s) {
     total+=delay;
   }
   if(!entries.length)return passageUntil===0;
-  if(total>=passageUntil||campaign.config.pressure.preset==='off')return false;
+  if(front.startedAt===null||total>=passageUntil-front.startedAt)return false;
   // Every recorded delay must have followed a wave already reached. Keep
   // past victories valid after defeating the core shuts the clock down.
   const live=campaign.finalBossDefeated?{...s,campaign:{...campaign,finalBossDefeated:false}}:s;
   const last=getCampaignPressureInfo(live,{steps:passageUntil-REPULSE_STEPS});
   return Number(entries.at(-1)[0])===last.wave;
+}
+
+// Resolve identities from the saved location, never from the reward flags
+// alone. In particular a regular AI unit cannot be turned into a blockade.
+function restoreContact(s,node) {
+  const en=s.encounter;
+  let source, troop;
+  if(en.occupation)source='occupation';
+  else if(node.finalBoss)source='final';
+  else if(en.investigation)source='investigation';
+  else if(en.source==='story') {
+    const {occupation,troops}=getArrivalInfo(s,node);
+    if(occupation.occupied)return null;
+    troop=troops.find(t=>t.trigger==='story'&&t.id===en.troopId&&t.hostile&&t.present);
+    if(!troop)return null;
+    source='story';
+  }else{
+    const {threat,troops}=getArrivalInfo(s,node);
+    if(threat?.source!=='patrol')return null;
+    troop=troops.find(t=>t.id===threat.troopId);
+    source='patrol';
+  }
+  const expected=contactIdentity(s,source,troop);
+  if(en.source===undefined) {
+    // Only pre-roster encounters lack identity. They cannot name a custom unit.
+    if(node.troops || ['factionId','troopId','template'].some(key=>Object.hasOwn(en,key)))return null;
+    Object.assign(en,expected);
+  }else if(Object.keys(expected).some(key=>en[key]!==expected[key]))return null;
+  const info=source==='occupation'?getDifficultyInfo(getCampaignPressureInfo(s).difficulty):getLocalEncounterInfo(s,node,{troop});
+  if(info.contactInputs) {
+    if(!troop?.contactInputs||!en.contactInputs||Object.keys(en.contactInputs).length!==Object.keys(info.contactInputs).length||
+      Object.keys(info.contactInputs).some(key=>info.contactInputs[key]!==en.contactInputs[key]))return null;
+  }else if(en.contactInputs!==undefined)return null;
+  return info;
 }
 
 function validSave(s) {
@@ -151,7 +222,7 @@ function validSave(s) {
   if(!main||!Number.isInteger(s.ship.upgrades.grid))return false;
   if(s.fleet===undefined&&(s.ship.expandedCells!==undefined||!importSingleShip(s,{main})))return false;
   if(s.ship.gridHeight!==main.height)return false;
-  if(!validCampaign(s)||!validNpcState(s)||!validInvasion(s))return false;
+  if(!validCampaign(s)||!restoreWorldClock(s)||!validNpcState(s)||!validInvasion(s))return false;
   const nodeIds=new Set(s.map.nodes.map(n=>n.id));
   const legacyCargo=s.cargo===undefined;
   if(legacyCargo)s.cargo={width:FLEET_CARGO.width,height:FLEET_CARGO.height,version:1};
@@ -204,27 +275,37 @@ function validSave(s) {
     if(s.encounter.battleType!==undefined&&!Object.hasOwn(BATTLE_TYPES,s.encounter.battleType))return false;
     if(s.encounter.phase!==undefined&&!['preparation','combat'].includes(s.encounter.phase))return false;
     if(s.encounter.sector!==undefined&&s.encounter.sector!==s.sector)return false;
+    if(s.encounter.mapId!==undefined&&s.encounter.mapId!==s.map.mapId)return false;
+    s.encounter.mapId=s.map.mapId;
     const target=s.map.nodes.find(node=>node.id===s.encounter.nodeId),base=getLocationInfo(s,target);
-    const legacyAmbush=target.type==='anomaly'&&target.patrolMode===undefined;
-    if(!s.encounter.occupation&&!s.encounter.investigation&&!target.finalBoss&&!legacyAmbush&&!getPatrolInfo(s,target).eligible)return false;
+    if(s.encounter.source===undefined&&!s.encounter.occupation&&!s.encounter.investigation&&
+       target.type==='anomaly'&&target.patrolMode===undefined){
+      s.encounter.investigation=true;
+      target.lastInvestigationDay=s.day;
+    }
     const story=s.encounter.investigationChallenge;
     if(story!==undefined&&(!s.encounter.investigation||!story||typeof story.title!=='string'||!story.title.length||
       story.title.length>80||typeof story.outcome!=='string'||story.outcome.length>300))return false;
     if(s.encounter.investigation!==undefined&&(
       s.encounter.investigation!==true||s.encounter.occupation||target.type!=='anomaly'||
-      !target.investigationSite||target.lastInvestigationDay!==s.day
+      (!target.investigationSite&&(target.patrolMode!==undefined||target.investigationMode!==undefined))||
+      target.lastInvestigationDay!==s.day
     ))return false;
     if(s.encounter.occupation!==undefined&&typeof s.encounter.occupation!=='boolean')return false;
     if(s.encounter.occupation){
       const occupation=getOccupationInfo(s,target);
       if(target.finalBoss||!occupation.occupied||occupation.protectedPassage)return false;
-      const retreat=s.encounter.retreat,chart=s.sectorMaps[retreat?.sector],previous=chart?.nodes.find(node=>node.id===retreat?.nodeId);
-      if(!previous||!Number.isInteger(retreat.sector))return false;
-      if(retreat.sector===s.sector){if(!s.map.edges.some(([a,b])=>a===target.id&&b===previous.id||b===target.id&&a===previous.id))return false;}
-      else if(previous.type!=='gate'||target.type!=='gate'||previous.targetSector!==s.sector||target.targetSector!==retreat.sector)return false;
+      if(!restoreLocation(s.encounter.retreat))return false;
+      const origin=resolveLocation(s,s.encounter.retreat);
+      if(!origin||origin.map.instanceId)return false;
+      const previous=origin.node;
+      if(origin.sector===s.sector){if(!s.map.edges.some(([a,b])=>a===target.id&&b===previous.id||b===target.id&&a===previous.id))return false;}
+      else if(previous.type!=='gate'||target.type!=='gate'||previous.targetSector!==s.sector||target.targetSector!==origin.sector)return false;
       s.encounter.baseDifficulty=base.difficulty;s.encounter.danger=3;s.encounter.bossCount=2;
     }
-    const info=s.encounter.occupation?getDifficultyInfo(getCampaignPressureInfo(s).difficulty):base;
+    const info=restoreContact(s,target);
+    if(!info)return false;
+    s.encounter.rewardDifficulty=info.rewardDifficulty??info.difficulty;
     s.encounter.sector=s.sector;s.encounter.difficulty=info.difficulty;s.encounter.enemyScale=info.enemyScale;s.encounter.rewardScale=info.rewardScale;
     // Upgrade older saves and ignore stale/imported environment hints.
     s.encounter.sceneContext=encounterSceneContext(s,target);
@@ -239,11 +320,11 @@ function validSave(s) {
   }
   if(!Array.isArray(s.log)||!s.log.every(e=>e&&typeof e.message==='string'&&Number.isFinite(e.day)))s.log=[];
   const visit=s.campaign.visitEvents;
-  if(visit!==undefined&&(!visit||!Number.isSafeInteger(visit.step)||visit.step<0||visit.step>s.npcs.steps||
+  if(visit!==undefined&&(!visit||!Number.isSafeInteger(visit.step)||visit.step<0||visit.step>worldSteps(s)||
     !Array.isArray(visit.completed)||visit.completed.length>32||!visit.completed.every(safeId)||
     new Set(visit.completed).size!==visit.completed.length))return false;
   const clearance=s.campaign.occupationClearance,current=s.map.nodes.find(node=>node.id===s.map.currentId);
-  if(clearance!==undefined&&(!clearance||(s.encounter&&!s.encounter.investigation)||clearance.sector!==s.sector||clearance.nodeId!==current.id||clearance.step!==s.npcs.steps||!getOccupationInfo(s,current).occupied))return false;
+  if(clearance!==undefined&&(!restoreLocation(clearance)||(s.encounter&&!s.encounter.investigation)||clearance.mapId!==s.map.mapId||clearance.nodeId!==current.id||clearance.step!==worldSteps(s)||!getOccupationInfo(s,current).occupied))return false;
   if(s.campaign.emergencyShelter!==undefined&&(s.campaign.emergencyShelter!==true||s.encounter||clearance||current.type!=='station'||!getOccupationInfo(s,current).occupied))return false;
   // Older saves only recorded the current node. Resume at the hub of an open port.
   if(s.docked!==undefined && typeof s.docked!=='boolean')return false;
@@ -274,6 +355,7 @@ function validSave(s) {
   }
   if(!validContractState(s))return false;
   s.hull=clamp(s.hull,1,computeStats(s).maxHull);s.maxFuel=12;s.fuel=clamp(s.fuel,0,12);s.victories=finite(s.victories);
+  rememberInvestigationSignals(s);
   return true;
 }
 /** Validates JSON imports; restores optional metadata defaults in place. Never throws. */

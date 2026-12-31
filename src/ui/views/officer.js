@@ -1,4 +1,5 @@
 import { getOfficer, officerLine } from '../../officers.js';
+import { getCampaignRules, getChartRules } from '../../campaign.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { abilityProfile } from '../../hull-abilities.js';
 import { icon } from '../../art.js';
@@ -63,7 +64,18 @@ export function speaker({hullType,name,role,color,portrait}) {
 
 export function campaignIntro(state) {
   const {mode,pressure}=state.campaign.config;
+  const {fullExploration,fogOfWar}=getChartRules(state);
   const o=getOfficer(state.ship.hullType);
+  if(getCampaignRules(state).objective==='none')return {
+    title:'整备完毕',source:'航程通讯',speaker:speaker(o),
+    lines:[
+      {text:(fullExploration?'各星系的资料都已录入星图。':'星港和星门的位置已经标好了，其他资料等我们抵达后再补全。')+
+        (fogOfWar?'飞出扫描范围后，我们就看不到当地的舰队了。':'我们可以随时查看各地的舰队动向。')},
+      {text:'蓝色放大镜代表尚未调查的信号，金色矿晶代表可采集的资源。点星图下方的图例就能分别开关。'},
+      {text:(fullExploration?'':'旅店里的领航员会分享远处的情报，航行日志里能查到消息的有效期。')+'要是在旅店休息几周，别忘了先看委托期限。'},
+      {text:'我们没有指定目的地。星港间的生意、荒野里的遗迹，先去哪里由你决定。'},
+    ],
+  };
   const destination=mode==='single'?'远端高威胁区域':'最后一个星区';
   return {
     title:'航路接管警报',source:'主线通讯',speaker:speaker(o),
@@ -72,7 +84,7 @@ export function campaignIntro(state) {
       {text:'旧航路管理 AI 失控了。它正在接管沿途的自动防卫设施，最先受到威胁的是边境网络。'},
       {text:`我追踪到了控制信号，源头在${destination}的静默中枢。摧毁守卫舰「归零者」，就能解除全域封锁。`},
       {text:pressure.preset==='off'?'本次航程未启用侵攻推进。我们可以按自己的节奏准备出发。':
-        `航行 ${pressure.graceSteps} 周后，入侵就会开始。${pressure.intervalSteps===1?'每周':`每 ${pressure.intervalSteps} 周`}推进一批。${pressure.restSteps?`每推进三批，敌军就会休整 ${pressure.restSteps} 周。`:'敌军不会休整。'}`},
+        `${pressure.graceSteps} 周后，入侵就会开始。${pressure.intervalSteps===1?'每周':`每 ${pressure.intervalSteps} 周`}推进一批。${pressure.restSteps?`每推进三批，敌军就会休整 ${pressure.restSteps} 周。`:'敌军不会休整。'}`},
     ],
   };
 }

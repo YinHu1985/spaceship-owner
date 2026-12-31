@@ -112,3 +112,22 @@ test('the name of an edge star moves below its fleet when the horizontal label d
   assert.equal(nodes[0].label.style.translate,'89px 23px');
   controller.destroy();
 });
+
+test('hover, keyboard focus and selection never change a star name anchor near the viewport edge',()=>{
+  const {stage,nodes,controller,listeners}=annotationHarness({withSignals:true});
+  stage.getBoundingClientRect=()=>({left:-300,top:-150,right:280,bottom:210});
+  const star=nodes[1];
+  controller.refresh({zoom:1.3});
+  const position=star.label.style.translate;
+  listeners.get('pointermove')({pointerType:'mouse',clientX:35,clientY:60,target:star});
+  assert.equal(star.dataset.mapHovered,'true');
+  assert.equal(star.label.style.translate,position);
+  listeners.get('pointerleave')();
+  listeners.get('focusin')({target:star});
+  assert.equal(star.label.style.translate,position);
+  listeners.get('focusout')({relatedTarget:null});
+  star.classList.contains=name=>name==='selected';
+  controller.refresh();
+  assert.equal(star.label.style.translate,position);
+  controller.destroy();
+});

@@ -1,3 +1,4 @@
+import { getCampaignRules } from '../../campaign.js';
 import { getOfficer } from '../../officers.js';
 import { HULL_TYPES } from '../../hull-types.js';
 import { getCampaignPressureInfo, REPULSE_STEPS } from '../../campaign-pressure.js';
@@ -8,7 +9,7 @@ function portAdvice(state) {
   if(state.day===1&&start==='mobilize')
     return '舰长，动员款已到账。先去「商店街」添置武器，再到「船坞」装好。在港里整备不耽误航程。';
   if(state.day===1&&start==='salvage')
-    return '舰长，咱们手头有点紧。先接一单顺路的「港口委托」，再去有放大镜标记的残骸区打捞。';
+    return '舰长，咱们手头有点紧。先接一单顺路的「港口委托」，再去附近的残骸区打捞。';
   return '舰长，我们已经入港。去「商店街」补几件装备，或到「港口委托」接一单赚路费。';
 }
 
@@ -41,12 +42,12 @@ export function tutorialScript(state,topic,context={}) {
     case 'station':return lesson('进入星港',
       '我们到了港外。点当前位置旁的「进入星港」，才能维修、升级和调整出战名单。进出港不消耗航行时间。');
     case 'salvage':return lesson('打捞残骸',
-      '留意放大镜标记。停在有物资的地点，点「调查」才能回收，路过不会自动打捞。',
-      '调查不消耗航行时间。先给货仓留几个空格，省得好东西带不走。');
+      '放大镜表示一次性调查，金色矿晶表示可重复采集的资源。抵达后点「调查」或「采集」，路过不会自动打捞。',
+      '打捞不消耗航行时间。先给货仓留几个空格，省得好东西带不走。');
     case 'anomaly':return lesson('异常信号',
-      '信标可能是圈套。看到放大镜标记，先检查武器和护盾，再点「调查」。遇到选项时，记得先看代价。');
+      '信标可能是圈套。调查或采集之前，先检查武器和护盾。遇到选项时，记得先看代价。');
     case 'combat':return lesson('敌对巡逻区',
-      '巡逻舰队会主动拦截。打完留意一下放大镜标记，有物资的话，我们还能单独「调查」。');
+      '敌对巡逻舰队会主动拦截。打完留意放大镜和金色矿晶，别错过调查或采集的机会。');
     case 'gate':return lesson('星门跃迁',
       '不用清完本区就能跃迁。看清星门通往哪个星区，再手动跃迁，单程需要一周。');
     case 'battleBefore':return lesson('首次迎战',
@@ -87,12 +88,16 @@ export function tutorialScript(state,topic,context={}) {
       '从货仓里挑一件带词条的装备。重铸只重抽选中词条的数值，可能变低，品质会保留。',
       '不打算用的装备可以拆成材料。拆解无法撤销，先确认选中的是哪一件。');
     case 'contracts':return lesson('港口委托',
-      '在星港点「港口委托」就能接活。一次只能接一单，尽量选顺路的。点顶栏「任务追踪」看进度。',
+      '在星港点「港口委托」就能接活。可以同时接多单，注意交付期限和失败损失。点顶栏「航行日志」查看任务。',
       '护送勘测员时，到指定地点要点「开始勘测」，普通「调查」不算。');
     case 'loot':return lesson('整理暂存区',
       '点「全部自动放入」，原料和零件会进入专用收纳，其他物品放入普通货仓。也可逐件选择去处。装不下的会留在暂存区。',
       '确认丢弃后，暂存区里剩下的物品就找不回来了。想保留的记得先装进货仓。');
-    case 'sectors':return lesson('星区总览',state.campaign.config.mode==='single'
+    case 'sectors':
+      if(getCampaignRules(state).difficulty==='local')return lesson('星区总览',state.campaign.config.mode==='single'
+        ?'这趟航程只有一个星区。敌军强度由当地部队决定，出发前可以先查看航线情报。'
+        :'各星区由星门双向连接。点选星区能查看相邻航路，舰船会留在原地。找到星门后，记得手动跃迁。');
+      return lesson('星区总览',state.campaign.config.mode==='single'
       ?'这趟航程只有一个星区，离起点越远，敌人越强。我建议先在附近收集装备，再向远处探索。'
       :'点选星区可以比较难度和收益，舰船会留在原地。要去相邻星区，先抵达本区的星门，再手动跃迁。');
     default:return null;

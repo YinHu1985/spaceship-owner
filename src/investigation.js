@@ -2,6 +2,7 @@
 import { runEvent } from './events.js';
 import { getLocationInfo } from './campaign.js';
 import { getOccupationInfo } from './campaign-pressure.js';
+import { hasInvestigationSignal, isKnownLocation, isLiveLocation } from './intel.js';
 import { createLocalEncounter } from './encounter-state.js';
 import { rollLoot } from './loot-rules.js';
 import { rng } from './random.js';
@@ -17,24 +18,47 @@ function activity(mode,completedDay,day=1) {
   return {mode,eligible,exhausted,remainingDays,ready:eligible && !exhausted && !remainingDays};
 }
 
-/** The ordinary patrol is distinct from occupation, the finale and an ambush
- * triggered by inspecting a beacon. The optional day previews arrival. */
-export function getPatrolInfo(state, node = here(state), day = state.day) {
-  const mode = node?.finalBoss ? 'none' : node?.patrolMode ?? (node?.type === 'combat' ? 'repeat' : 'none');
-  return activity(mode,node?.cleared ? node.lastActivityDay ?? 0 : null,day);
+export { getPatrolInfo } from './troops.js';
+
+function siteSchedule(state,node) {
+  const legacy = ['salvage','anomaly'].includes(node?.type) && node.investigationSite !== false;
+  const mode = node?.finalBoss ? 'none' : node?.investigationMode ?? (legacy ? 'repeat' : 'none');
+  return activity(mode,node?.lastInvestigationDay || null,state.day);
 }
 
 export function getInvestigationInfo(state, node = here(state)) {
-  const legacy = ['salvage','anomaly'].includes(node?.type) && node.investigationSite !== false;
-  const mode = node?.finalBoss ? 'none' : node?.investigationMode ?? (legacy ? 'repeat' : 'none');
-  const site = activity(mode,node?.lastInvestigationDay || null,state.day);
-  const blocked = site.eligible && !getOccupationInfo(state,node).servicesAvailable;
+  const site = siteSchedule(state,node);
+  const blocked = site.eligible && (!!state.instances?.records?.[node.instanceId]?.closed || !getOccupationInfo(state,node).servicesAvailable);
   return {...site,blocked,ready:site.ready && !blocked};
+}
+
+export function isResourceActivity(state,site=siteSchedule(state,here(state))) {
+  return site.mode==='repeat';
+}
+
+/** The chart can remember a one-off signal or calculate resource recovery.
+ * Both are independent of services and enemy activity outside sensor range. */
+export function getChartActivity(state,node,{
+  known=isKnownLocation(state,node), live=isLiveLocation(state,node),
+}={}) {
+  const site=live?getInvestigationInfo(state,node):siteSchedule(state,node);
+  if (!site.eligible || site.exhausted) return null;
+  if (isResourceActivity(state,site)) {
+    if (!known || !site.ready) return null;
+    return {kind:'resource',status:'ready',label:live?'可采集':'预计可采集'};
+  }
+  if (!live && !known && !hasInvestigationSignal(state,node)) return null;
+  if (!known) return {kind:'survey',status:'signal',label:'调查信号，抵达后可查看'};
+  if (!live) return {kind:'survey',status:'signal',label:'待调查'};
+  return site.blocked ? {kind:'survey',status:'blocked',label:'调查点被封锁'} :
+    {kind:'survey',status:'ready',label:'可调查'};
 }
 
 // Keep the original survey stream separate from event and equipment selection.
 function investigationSource(state, node) {
-  const key = `${state.seed}:${state.sector}:${node.id}:investigate:${node.lastInvestigationDay || 0}`;
+  const instance=state.instances?.records?.[node.instanceId];
+  const chart=instance ? `${instance.id}:${instance.generation}` : state.sector;
+  const key = `${state.seed}:${chart}:${node.id}:investigate:${node.lastInvestigationDay || 0}`;
   const random = rng(key), roll = random();
   const {difficulty,rewardScale} = getLocationInfo(state,node);
   const credits = Math.round((70 + Math.floor(random()*80)) * rewardScale);
@@ -68,8 +92,8 @@ export function investigate(state, nodeId = state.map.currentId, selection = nul
   const info = getInvestigationInfo(state,node);
   if (!info.eligible) return bad('此处没有调查目标。');
   if (info.exhausted) return bad('此处的一次性调查已完成。');
-  if (info.blocked) return bad('请先突破占领军封锁。');
-  if (info.remainingDays) return bad(`${info.remainingDays} 周后可再次调查。`);
+  if (info.blocked) return bad(state.map.instanceId?'临时入口已关闭，请使用撤离信标。':'请先突破占领军封锁。');
+  if (info.remainingDays) return bad(`${info.remainingDays} 周后可再次采集。`);
 
   const source = investigationSource(state,node);
   const result = runEvent(state, source, selection, catalog);
