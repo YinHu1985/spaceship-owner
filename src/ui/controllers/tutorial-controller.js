@@ -14,7 +14,7 @@ function sceneTopics(state,ui) {
     return [place,'battleBefore'].filter(Boolean);
   }
   if(ui.modal==='loot-modal')return ['loot'];
-  if(ui.modal==='contract-modal')return ['contracts'];
+  if(ui.modal==='contract-modal')return [node.type==='gate'?'gateBounty':'contracts'];
   if(ui.modal||ui.page==='battle')return [];
   if(ui.page==='commercial')return [ui.facility||'port'];
   if(ui.page==='map'){

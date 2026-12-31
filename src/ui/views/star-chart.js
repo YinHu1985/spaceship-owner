@@ -12,7 +12,7 @@ import { chartDistances } from '../../routes.js';
 import { getIntelSource, isLiveSource, isKnownLocation, isFogEnabled, publicLandmark } from '../../intel.js';
 import { getChartActivity } from '../../investigation.js';
 import { renderOccupationFront, renderScanRange, renderTerritories } from './occupation-front.js';
-import { factionName, interceptionAlert, enemyMarkerText } from './contact-intel.js';
+import { factionName, interceptionAlert, enemyMarkerText, markedWardenLevel } from './contact-intel.js';
 
 const LABELS={station:'贸易空间站',combat:'巡逻区',salvage:'残骸打捞',anomaly:'异常信号'};
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -90,7 +90,7 @@ export function renderStarMap(state,selectedId=state.map.currentId,options={}) {
       const hops=distances.get(n.id),now=locations.get(n.id);
       const arrival=live&&hops?getArrivalInfo(state,n,{day:(state.day??1)+hops}):now;
       const threat=current&&state.encounter?.nodeId===n.id ? state.encounter : arrival?.threat;
-      const level=threat?.difficulty??(known&&live&&areaLevels?getLocationInfo(state,n).difficulty:null);
+      const level=threat?.difficulty??(marked?markedWardenLevel(n):null)??(known&&live&&areaLevels?getLocationInfo(state,n).difficulty:null);
       const occupation=now?.occupation;
       const passage=occupation?.occupied&&arrival.occupation.protectedPassage;
       const hostile=!!threat;

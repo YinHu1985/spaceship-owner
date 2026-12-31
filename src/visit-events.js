@@ -33,7 +33,7 @@ export function visitEvent(state, context, selection = null, catalog) {
   const {ruleset}=getCampaignRules(state);
   const controller=getTerritory(state,node,getOccupationInfo(state,node)).controllerId;
   const standing=Object.fromEntries(Object.keys(FACTIONS).map(id=>[id,getFactionStanding(state,id)]));
-  const mission=ruleset==='open'&&facility==='shop'?getContractBoard(state).offers.find(o=>o.kind==='mission'):null;
+  const mission=facility==='shop'?getContractBoard(state).offers.find(o=>o.kind==='mission'):null;
   const result = runEvent(state, {trigger, key, node, difficulty, ruleset, controller, standing, mission,
     facility:trigger === 'location-enter' ? target : facility, npc}, selection, catalog);
   if (result.ok && selection !== null) state.campaign.visitEvents = {step, completed:[...completed,slot]};

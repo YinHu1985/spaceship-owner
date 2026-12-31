@@ -10,6 +10,8 @@ import { SHIP_COLORS } from './ship-identity.js';
 import { getCargoItems, getCargoSize, packCargoPartial, validCargoLayout } from './cargo.js';
 import { validNpcState } from './npcs.js';
 import { validContractState } from './contracts.js';
+import { REPUTATION_RULES, validReputation } from './reputation.js';
+import { validateGateTargets } from './fixed-targets.js';
 import { normalizeNpcStocks } from './commerce.js';
 import { normalizeItemInstance } from './equipment.js';
 import { ensureWorldMetadata, SECTOR_MAP_VERSION, expectedSectorNodeCount } from './world.js';
@@ -83,7 +85,7 @@ function validSectorMap(map,sector,seed,day,source) {
     if(node.difficulty!==undefined&&(!Number.isInteger(node.difficulty)||node.difficulty<1||node.difficulty>10))return false;
     if(node.type==='station'&&(!Array.isArray(node.specialties)||node.specialties.length!==STATION_TYPES[node.stationType].specialties.length||node.specialties.some(type=>!COMMODITY_TYPES.includes(type))))return false;
   }
-  return true;
+  return validateGateTargets(map,config.ruleset);
 }
 function validCampaign(s) {
   const legacy=s.campaign===undefined&&s.sectorMaps===undefined;
@@ -98,6 +100,8 @@ function validCampaign(s) {
   }
   if(!s.campaign||s.campaign.version!==1||!s.sectorMaps||typeof s.sectorMaps!=='object'||Array.isArray(s.sectorMaps))return false;
   initFactions(s.campaign);
+  if(s.campaign.reputation===undefined)s.campaign.reputation=REPUTATION_RULES.initial;
+  if(!validReputation(s.campaign.reputation))return false;
   if(!validateFactions(s))return false;
   const config=normalizeCampaignConfig(s.campaign.config);
   if(!config)return false;
@@ -313,7 +317,12 @@ function validSave(s) {
       if(s.campaign.finalBossDefeated)return false;
       s.encounter.finalBoss=true;s.encounter.majorBoss=true;s.encounter.danger=5;s.encounter.bossCount=1;
     }else if(s.encounter.finalBoss===true)return false;
-    s.encounter.battleType=createEncounterPlan(s.encounter).battleType;
+    const plan=createEncounterPlan(s.encounter);
+    s.encounter.battleType=plan.battleType;
+    if(s.encounter.troopId==='warden'){
+      s.encounter.danger=target.danger;
+      s.encounter.bossCount=plan.bosses.length;
+    }
     // Battle runtimes are not serialized. Reloading returns to the same contact
     // and its fixed intelligence, ready for equipment changes and a new launch.
     s.encounter.phase='preparation';

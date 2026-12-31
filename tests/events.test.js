@@ -181,7 +181,8 @@ test('dialogue and entry events validate local contacts, persist once per visit 
     {trigger:'location-enter',facility:'shop',id:'door',title:'开市',choices:()=>[{id:'yes',label:'领取',scrap:2}]},
   ];
   const run = (s,context,selection=null) => visitEvent(s,context,selection,catalog);
-  for (const context of [talk,entry]) assert.equal(visitEvent(state,context).event,null);
+  assert.equal(visitEvent(state,talk).event,null);
+  assert.equal(visitEvent(state,entry).event.id,'impounded_ship');
   for (const context of [{...entry,nodeId:'n1'},{...talk,facility:'market'},{...talk,npcId:traveler.id},{...entry,facility:'gate'}])
     unchanged(state,()=>run(state,context));
   assert.equal(run(state,{...entry,facility:'yard'}).event,null);

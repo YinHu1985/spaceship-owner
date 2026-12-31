@@ -41,8 +41,9 @@ flowchart TD
 | 地图 | `world`、`world-links`、`celestial-data` | 星图生成、跨区连接、位置解析与天体分类 |
 | 难度 | `difficulty`、`encounter-state` | 计算敌方强度和奖励等级，创建遭遇并在读档时复核 |
 | 阵营与部队 | `factions`、`troops`、`contacts` | 声望与控制权、部队名册和刷新、抵达预报与拦截 |
-| 任务与访问 | `contracts`、`events`、`visit-events` | 任务进度、期限、历史、声望和城市选择事件 |
-| 临时星区 | `instances`、`world-links` | 副本生成、存续、时钟、返航点和存档校验 |
+| 委托与悬赏 | `contracts`、`reputation`、`fixed-targets` | 个人声望、难度匹配、固定首领、期限和结算历史 |
+| 城市事件 | `events`、`visit-events`、`event-catalog` | 事件筛选、阵营声望变化和任务邀请 |
+| 临时星区 | `instances`、`instance-layouts`、`world-links` | 主题与航路、存续、时钟、返航点和存档校验 |
 | 情报与旅店 | `intel`、`inn` | 可见性、限时传闻和等待预警 |
 | 主线压力 | `campaign-pressure`、`campaign-operations` | 纯函数计算侵攻时刻与服务权限，命令处理占领遭遇、单次停靠许可、撤离和安全救援 |
 | 地点与奖励 | `location-profiles`、`loot-rules` | 站型供需、商品用途、野外产出倾向，以及独立种子驱动的统一奖励抽取 |
@@ -105,7 +106,7 @@ flowchart TD
 
 ### 阵营与驻留部队
 
-`factions.js` 分开记录玩家声望、阵营之间的预设关系、地点的原始归属 `ownerId` 和常驻控制方 `controllerId`。封锁期间，`getArrivalInfo(state,node).territory` 将控制方显示为失控 AI。通行许可只改变拦截和服务权限，解除封锁后自动恢复原有控制。外交命令为 `changeFactionStanding(state,id,delta)` 和 `setTerritoryControl(state,node,id)`，交战中不能变更。NPC 个人关系单独保存。
+`factions.js` 分开记录玩家对各阵营的声望、阵营之间的预设关系、地点的原始归属 `ownerId` 和常驻控制方 `controllerId`。封锁期间，`getArrivalInfo(state,node).territory` 将控制方显示为失控 AI。通行许可只改变拦截和服务权限，解除封锁后自动恢复原有控制。外交命令为 `changeFactionStanding(state,id,delta)` 和 `setTerritoryControl(state,node,id)`，交战中不能变更。NPC 个人关系单独保存。
 
 `isLocationServiceAvailable(state,service)` 先检查遭遇、封锁与通行，再检查当前地点可选的 `closedServices`。可单独关闭 `repair`、`trade`、`yard`、`contracts` 和 `gate`。默认均开放，摆脱普通巡逻后能使用城市服务。各命令仍检查停靠位置、待领取物品等原有条件。
 
@@ -129,19 +130,28 @@ configureTroops(node, [
 
 ### 委托、声望与航行日志
 
-`contracts.js` 使用港口、星区、换单周期和类型标识每份委托。`state.contracts` 的版本 2 将当期待接记录、进行中的 `active` 和已结算的 `history` 分开。切换周期只更新当期接单记录。旧单任务迁移后沿用无期限条款。货物运输按 `parcelId` 管理实体，急购在交付时重新选择可用的自有物品。
+两种模式共用 `reputation.js` 和港口委托。`campaign.reputation` 独立保存 0～100 点个人声望，新航程和缺少该字段的旧档取 10 点。`getReputation` 从 1 级开始每 10 点升一级，最高 10 级。`assignmentLevel` 为普通委托分配同级或相邻难度。接单时保存匹配等级 `rank`、难度 `difficulty` 和报酬，后续声望改变不重算已接任务。缺少等级的旧单沿用原有路线和计费规则。
 
-`CONTRACT_TERMS` 配置期限和声望。世界周大于截止周时才算超时。每周先处理副本关闭，再用 `checkContractFailures` 检查任务。交付、撤销、超时都通过同一个结算函数移除活动记录并写历史。预报调用 `projectContractStandings` 在只读预报中单独复制声望，预测超时导致的敌对拦截。临时星区内勘测和主星区交付都检查目标地图与地点。
+`contracts.js` 使用星区、发布地点、周期和类型标识每份普通委托。`state.contracts` 版本 2 分别记录当期已接编号 `taken`、进行中的 `active` 和已结算的 `history`。换单只更新 `taken`。运输按 `parcelId` 管理实体，急购在交付时重新选择可用的自有物品。基地勘探 `mission` 和巢穴清剿 `hunt` 分别通过 `instanceId` 定位独立副本。
 
-`event-catalog.js` 提供按玩法、设施、控制方、发布方和声望筛选的事件。进店或对话时才查询，选择时复核成本、声望上下限和委托。勘探邀请经 `acceptContract` 接取同一份委托，直接的声望选项经 `changeFactionStanding` 结算。
+`CONTRACT_TERMS` 配置期限与发布方声望。`reputationTerms` 独立计算个人声望，普通单按难度相对 `rank` 的高低奖励 2、3 或 4 点，失败扣 5 点。每周先处理副本关闭，再用 `checkContractFailures` 检查任务，世界周超过截止周才算超时。`failHunt` 只处理对应副本指定目标的战败。交付、放弃和失败均由 `settle` 结算一次，历史分开记录阵营变化 `delta` 和个人变化 `reputationDelta`。航线预报通过 `projectContractStandings` 预测超时导致的阵营拦截，保持真实进度不变。
+
+两种模式共用 `event-catalog.js` 的阵营事件。进店或对话时按设施、控制方、发布方和阵营声望筛选，选择时复核成本、声望上下限和委托。勘探邀请经 `acceptContract` 接取同一份委托，直接的阵营声望选项经 `changeFactionStanding` 结算。
 
 `ui/views/voyage-log.js` 和 `ui/views/contracts.js` 绘制日志和任务详情。`ui/actions/contract-actions.js` 集中处理日志切页、目标定位、交付、勘测和放弃。只读查询不承担任务结算。任务历史独立于 30 条近期记录，交易页面打开日志不清空待选物品。
+
+### 开放世界的固定首领
+
+`fixed-targets.js` 的 `placeGateTargets` 只在生成开放世界常驻图时运行，按可绕行性选取战斗地点。星门用 `wardenId` 指向本图内的一支一次性驻军 `warden`。默认主区两名、小区各一名，难度依次为 6～10 级。`validateGateTargets` 校验关联、阵营、难度和刷新限制，加载旧图不补放目标。10 级归零者使用关底模型和战斗流程，遭遇来源仍为普通驻军，不设置 `finalBoss`，不触发主线通关。
+
+星门悬赏 `bounty` 使用固定周期 0 和接单序号 `attempt`。接取后才给目标设置 `alwaysVisible`，结算或放弃时移除。目标存活时，放弃后可重新接取，旧序号随即失效。战败和逃离不结束悬赏。击破后只有仍持有该单的玩家能回发布星门领取一次赏金、7 点个人声望和 8 点阵营声望。放弃不扣声望。未接单击破或放弃后未重接就击破，均不能补领。战斗掉落独立结算。
 
 ### 临时星区的生命周期
 
 `state.instances.records` 按全局递增的 `instance:编号` 保存地图。实例保留常驻入口、返航坐标、关联任务、生成种子、轮次、地图、时钟和期限。当前在副本内时 `state.sector` 保留所属常驻区编号，`state.map` 引用实例地图。读档时 `validateInstances` 复核入口、地图拓扑与时钟，并恢复共享引用。常驻商人、占领战、星门和主线目标不在临时图生成。
 
-- `INSTANCE_KINDS` 设置 `clock`、`reentrant`、`duration`、`refresh`，单次创建可覆盖。生成和首次抵达开放世界常驻区时调用 `seedEntrances`，预览、重返与读档都不补发入口。
+- `INSTANCE_KINDS` 设置 `clock`、`reentrant`、`duration`、`refresh`，单次创建可覆盖。仅开放世界的新常驻区由 `seedEntrances` 放置自然遗迹与虫洞，避开固定首领。两种模式均可通过接单创建 `kind: 'mission'` 的副本，以 `hunt` 区分清剿与勘探，守军采用委托难度。
+- `instance-layouts.js` 为遗迹、虫洞、任务副本各提供三个主题，定义节点、航路、守军和战利品。生成时按种子与轮次选布局，`n0` 为撤离点，任务地图的 `n5` 为勘测点或清剿目标。版本 2 实例读取已保存的 `map.layoutId`，校验对应拓扑。版本 1 的七点地图保持原貌，直到按计划刷新才升级。
 - `advanceWorldTime` 在实例内累计 `localWeeks`。本地时钟不修改世界周、商人、任务和其他实例。世界时钟逐周结算，`tickInstances` 优先处理关闭。刷新默认重建整张临时地图，探索中暂缓，到撤离时合并错过的周期。
 - 外部剧情通过领域接口 `closeInstance` 关闭入口并检查任务。人在图内时先标记关闭，结束当前航段，仍可处理战斗和战利品。`leaveInstance` 或战败救援调用 `detachInstance` 返回常驻图后再释放或刷新地图。进出地图清除旧导航选择。
 

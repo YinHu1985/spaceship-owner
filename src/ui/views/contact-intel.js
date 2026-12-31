@@ -7,8 +7,15 @@ import { isKnownLocation, isLiveLocation, isFogEnabled } from '../../intel.js';
 import { esc, currentNode } from '../view-helpers.js';
 
 export const factionName = id => FACTIONS[id]?.name || '无归属';
+// The fixed warrant advertises its own level, never a local patrol's level.
+export function markedWardenLevel(node) {
+  return node.troops?.find(t=>t.id==='warden' && t.alwaysVisible && !t.defeats)?.difficultyRule?.enemy?.base;
+}
 export function enemyMarkerText(state,node) {
-  return getMarkedEnemies(state,node).map(t=>factionName(t.factionId)+' · '+t.name).join('、');
+  return getMarkedEnemies(state,node).map(t=>{
+    const level=t.id==='warden'&&markedWardenLevel(node);
+    return factionName(t.factionId)+' · '+t.name+(level?' · '+level+' 级首领':'');
+  }).join('、');
 }
 const attitude = {friendly:'友好',neutral:'中立',hostile:'敌对'};
 const sources = {patrol:'巡逻队',occupation:'占领军',investigation:'调查伏击',story:'剧情守军',final:'中枢守军'};

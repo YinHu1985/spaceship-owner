@@ -21,6 +21,10 @@ function flagshipPower(state) {
 }
 
 export function getLocalEncounterInfo(state, node, {troop, day=state.day, sector=state.sector}={}) {
+  // Survey ambushes and garrisons in a commissioned area share the signed
+  // difficulty, including when the captain's standing changes mid-mission.
+  const assigned=node.instanceId && state.instances?.records?.[node.instanceId]?.difficulty;
+  if(assigned)return getBattleDifficulty({enemy:{base:assigned}});
   const declared = troop?.difficultyRule;
   const rule = declared ?? (getCampaignRules(state).difficulty === 'local' ? localBattle : regionalBattle);
   const region = getLocationInfo(state.sector === sector ? state : {...state,sector}, node).difficulty;
@@ -68,7 +72,9 @@ export function createLocalEncounter(state,node,{finalBoss=false,investigation=f
     escapeAttempted:false,sceneContext:encounterSceneContext(state,node),phase:'preparation',
     ...(finalBoss?{finalBoss:true,majorBoss:true}:{}),...(investigation?{investigation:true}:{}),
   };
-  encounter.battleType=createEncounterPlan(encounter).battleType;
+  const plan=createEncounterPlan(encounter);
+  encounter.battleType=plan.battleType;
+  encounter.bossCount=plan.bosses.length;
   return encounter;
 }
 

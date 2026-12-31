@@ -1,6 +1,7 @@
 import { getDifficultyInfo } from './difficulty.js';
 import { getChartRules } from './chart-rules.js';
 import { initFactions, isServiceOpen } from './factions.js';
+import { REPUTATION_RULES } from './reputation.js';
 import { getSectorLinks, sectorGateTargets, sectorTopology } from './world-links.js';
 export { getDifficultyInfo } from './difficulty.js';
 export { getChartRules };
@@ -133,6 +134,7 @@ export function createCampaign(config) {
   if(!normalized)throw new TypeError('无效的航程配置。');
   const startedAt=rulesFor(normalized).invasion==='immediate'?0:null;
   const campaign={version:1,config:normalized,invasion:{startedAt,delays:{},passageUntil:0},finalBossDefeated:false,storyFlags:{},gateRequirements:{}};
+  campaign.reputation=REPUTATION_RULES.initial;
   initFactions(campaign);
   return campaign;
 }

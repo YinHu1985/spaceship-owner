@@ -1,7 +1,7 @@
 /** Investigation choices are rebuilt from the site's seeded rewards before settlement. */
 export const EVENT_CATALOG = [
   {
-    id:'impounded_ship', ruleset:'open', trigger:'location-enter', facility:'shop',
+    id:'impounded_ship', trigger:'location-enter', facility:'shop',
     controller:'federation', issuer:'federation', minStanding:-24, chance:.45,
     title:'封条下的星图',
     description:'联邦巡查员扣下了商会的勘探船。船长说，一道忽然张开的虫洞吞掉了另一艘测绘艇。她需要人担保，才能取回舱内的星图。',
@@ -13,7 +13,7 @@ export const EVENT_CATALOG = [
     ],
   },
   {
-    id:'supply_depot',ruleset:'open',trigger:'location-enter',facility:'market',controller:'guild',chance:.4,
+    id:'supply_depot',trigger:'location-enter',facility:'market',controller:'guild',chance:.4,
     title:'货柜里的回声',
     description:'一批救生舱被错报成了空货柜。商会要按原单装船，附近联邦前哨的医护艇却正在等这批物资。',
     choices:()=>[
@@ -23,7 +23,7 @@ export const EVENT_CATALOG = [
     ],
   },
   {
-    id:'reconciliation',ruleset:'open',trigger:'location-enter',nodeType:'station',facility:'yard',
+    id:'reconciliation',trigger:'location-enter',nodeType:'station',facility:'yard',
     title:'修理台旁的名册',description:'船坞在替两支救援队征集志愿者。受援的船员来自各方，这里也接待与当地关系紧张的舰长。',
     choices:()=>[
       {id:'aid',label:'捐助联邦救援队',cost:{credits:45},standing:{federation:6},outcome:'前哨收到了你的救援物资。'},
@@ -33,7 +33,7 @@ export const EVENT_CATALOG = [
     ],
   },
   {
-    id:'frontier_dispatch',ruleset:'open',trigger:'npc-dialogue',nodeType:'station',npcKind:'traveler',chance:.22,
+    id:'frontier_dispatch',trigger:'npc-dialogue',nodeType:'station',npcKind:'traveler',chance:.22,
     title:'交错的呼号',description:'一位远行者截获了一段海盗使用的呼号。最早得知消息的船队可以抢先绕开埋伏。',
     choices:()=>[
       {id:'both',label:'向所有民船广播',standing:{federation:2,guild:2},outcome:'各港口开始转发预警。'},

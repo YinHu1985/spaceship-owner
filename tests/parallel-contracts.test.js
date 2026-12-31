@@ -165,7 +165,8 @@ test('mission mapping uses the instance ID, survives pending survey and returns 
 });
 
 test('overlapping expeditions from the same port can only survey their own location and close their own entrance',()=>{
-  let s=G.createGame(42,open);
+  // This port has a survey on two successive boards.
+  let s=G.createGame(41,open);
   ok(G.acceptContract(s,offer(s,'mission').id));
   advanceWorldTime(s,12);
   ok(G.acceptContract(s,offer(s,'mission').id));
@@ -267,15 +268,16 @@ test('only visiting the supplier unlocks its persistent quote on the board and t
   assert.doesNotMatch(renderContractBoard(s),/购入 \d/);
   const visited=structuredClone(s);
   visited.map.nodes.find(n=>n.id===job.source.id).visited=true;
-  assert.ok(renderContractBoard(visited).includes('购入 '+job.sourcePrice));
+  const price=job.sourcePrice.toLocaleString('zh-CN');
+  assert.ok(renderContractBoard(visited).includes('购入 '+price));
   ok(G.acceptContract(s,job.id));
   assert.match(renderTaskJournal(s,'contracts'),/进货价未知/);
   assert.doesNotMatch(renderTaskJournal(s,'contracts'),/产地售价/);
   fly(s,job.source.id);
   fly(s,'n0');
-  assert.ok(renderTaskJournal(s,'contracts').includes('产地售价 '+job.sourcePrice));
+  assert.ok(renderTaskJournal(s,'contracts').includes('产地售价 '+price));
   advanceWorldTime(s,8);
-  assert.ok(renderTaskJournal(s,'contracts').includes('产地售价 '+job.sourcePrice));
+  assert.ok(renderTaskJournal(s,'contracts').includes('产地售价 '+price));
 });
 
 test('cross-sector relay keeps its destination on the chart of the recipient and only pays once',()=>{

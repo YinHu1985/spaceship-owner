@@ -1,4 +1,5 @@
-import { ENEMY_MODELS, WILD_MODELS } from './enemy-types.js';
+import { ENEMY_MODELS, WILD_MODELS, getEnemyModel } from './enemy-types.js';
+import { getFixedTarget } from './fixed-targets.js';
 import { rng } from './random.js';
 
 /** Encounter roles are independent of regional numerical difficulty. */
@@ -18,6 +19,14 @@ export function getEncounterPlan(encounter = {}) {
   if (encounter.finalBoss === true) {
     return { battleType: 'balanced', label: '最终决战', summary: '航道防卫中枢：蓄力主炮与复合防护。',
       bosses: [{ modelId: 'warden', defenseType: ENEMY_MODELS.warden.defenseType }] };
+  }
+  const mark=getFixedTarget(encounter);
+  if (mark && !encounter.occupation) {
+    const family=getEnemyModel(mark.models[0]).family;
+    return {battleType:'balanced',label:'首领战',summary:mark.summary,
+      ...(family?{family}:{}),
+      bosses:mark.models.map((modelId,i)=>({modelId,defenseType:getEnemyModel(modelId).defenseType,
+        ...(i===mark.models.length-1?{name:mark.name}:{})}))};
   }
   if (!encounter.occupation && ['beasts','crystal'].includes(encounter.template)) {
     const family = encounter.template, beasts = family === 'beasts';
@@ -39,9 +48,8 @@ export function getEncounterPlan(encounter = {}) {
   const specialization = battleType === 'fortified'
     ? majorBoss ? 'beam' : DEFENSE_TYPES[Math.floor(random() * DEFENSE_TYPES.length)] : null;
   const available = BOSS_MODELS.filter(modelId => !specialization || ENEMY_MODELS[modelId].defenseType === specialization);
-  // A blockade must be broken by defeating both commanders. A timed
-  // survival stage would let a lightly armed pilot wait out the second one.
-  const survival = !encounter.occupation && !specialization && !majorBoss && (encounter.survivalBoss ??
+  // Both a blockade and a commissioned hunt require a kill, never a timeout.
+  const survival = !encounter.occupation && encounter.troopId!=='hunt' && !specialization && !majorBoss && (encounter.survivalBoss ??
     (encounter.majorBoss === undefined && danger >= 2 && rng(`${seed}:survival`)() < .22));
   const bosses = [];
   for (let index = 0; index < bossCount; index++) {

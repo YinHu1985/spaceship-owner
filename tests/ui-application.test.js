@@ -1129,7 +1129,7 @@ test('overlimit confirmation binds to the reviewed affix, rechecks funds and per
 
 test('independent launchers open one full-screen tool and shortcuts keep the original facility',()=>{
   const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
-  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const app=createGameApplication({...browser,...services,state,hasSave:true,eventCatalog:[]});
   const html=()=>browser.roots.app.innerHTML;
   app.mount();browser.click('continue-game');
   assert.match(html(),/星港全图/);

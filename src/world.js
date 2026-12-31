@@ -8,6 +8,7 @@ import { STATION_TYPES, LOOT_PROFILES } from './location-profiles.js';
 import { chartDistances, findRoute } from './routes.js';
 import { initTerritory } from './factions.js';
 import { configureTroops } from './troops.js';
+import { placeGateTargets } from './fixed-targets.js';
 export const WORLD_VERSION = 2;
 export const SECTOR_MAP_VERSION = 1;
 export { COMMODITY_TYPES as SPECIALTY_GOODS } from './commodity-data.js';
@@ -132,8 +133,9 @@ function populateActivities(map,seed,sector,config) {
 // Only new open charts get local patrols and visitors. Never regenerate a
 // visited location's inhabitants on load, liberation or a change of owner.
 function populateOpenTroops(map,seed,sector) {
+  placeGateTargets(map,seed,sector);
   for (const node of map.nodes) {
-    if (node.finalBoss || node.id === map.originId || node.type === 'gate' ||
+    if (node.finalBoss || node.troops || node.id === map.originId || node.type === 'gate' ||
         (!map.expanded && ['n1','n2','n3','n13'].includes(node.id))) continue;
     const guards = [];
     if (node.controllerId) {

@@ -12,7 +12,7 @@ import { renderShipSelector } from './ship-selector.js';
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { renderOccupationIntel } from './campaign-intel.js';
 import { gateExitAlert } from './contact-intel.js';
-import { renderDockDispatch } from './contracts.js';
+import { renderDockDispatch, renderGateBountyAction } from './contracts.js';
 import { marketButton } from './market-report.js';
 import { renderArena } from './arena.js';
 import { esc, fmt, precise, currentNode, sceneTools, button, rarityStyle } from '../view-helpers.js';
@@ -54,6 +54,7 @@ function gatePanel(state,node) {
   return `<div class="gate-terminal panel">
     <div><small>星区 ${String(destination.id).padStart(2,'0')} · ${sectorSummary(state,destination)}</small><h3>${esc(destination.name)}</h3>
     ${gate.open?gateExitAlert(state,node):`<p>${esc(gate.reason)}</p>`}</div>
+    ${renderGateBountyAction(state)}
     ${button('sector',gate.open?'跃迁至目标星区':'星门未解锁','engine','primary',gate.open?'':'disabled')}
   </div>`;
 }

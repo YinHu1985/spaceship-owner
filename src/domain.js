@@ -39,4 +39,5 @@ export { ARENA_OPPONENTS, getArenaOpponents, createArenaRival } from './arena-ro
 export { beginArenaMatch } from './arena.js';
 export { visitEvent } from './visit-events.js';
 export { validateState } from './save-state.js';
-export { getContractBoard, getActiveContract, getActiveContracts, checkContractFailures, acceptContract, surveySite, deliverContract, cancelContract } from './contracts.js';
+export { getReputation, REPUTATION_RULES } from './reputation.js';
+export { getContractBoard, getGateBounty, getActiveContract, getActiveContracts, checkContractFailures, acceptContract, surveySite, deliverContract, cancelContract } from './contracts.js';

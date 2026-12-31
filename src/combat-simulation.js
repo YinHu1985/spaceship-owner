@@ -67,11 +67,12 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   const sectorInfo = Number.isInteger(encounter.difficulty)&&encounter.difficulty>=1&&encounter.difficulty<=10?getDifficultyInfo(encounter.difficulty):getSectorInfo(encounter.sector || 1);
   const sector = Math.max(1,Math.floor(Number(encounter.sector)||1)), difficulty=sectorInfo.difficulty||sectorInfo.id, enemyScale = sectorInfo.enemyScale;
   const enemyRank = getEnemyRank(sector, danger, difficulty).index;
-  const finalEncounter=encounter.finalBoss===true;
   const encounterPlan=getEncounterPlan(encounter),battleType=encounterPlan.battleType;
+  // The same core guardian can be hunted without completing the campaign.
+  const finalEncounter=encounterPlan.bosses[0].modelId==='warden';
   const family=encounterPlan.family;
   const swarm=!finalEncounter&&battleType==='swarm',fortified=!finalEncounter&&battleType==='fortified';
-  const environment = createBattleEnvironment(encounter);
+  const environment = createBattleEnvironment(encounter,finalEncounter);
   let finalBossDefeated=false;
   let survivalActive=false;
   const escort=finalEncounter||family?null:escortPlan(encounter.seed,environment.surface);
@@ -723,13 +724,15 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     // Resolve silhouettes and defenses before combat. Keep one simulation draw
     // here so locking intelligence does not shift existing final-boss phases.
     random();
-    const {modelId,defenseType}=encounterPlan.bosses[bossesSpawned];
+    const {modelId,defenseType,name}=encounterPlan.bosses[bossesSpawned];
     const model=getEnemyModel(modelId),type=model.attackType;
     if(family){
       const hp=(620+danger*95+bossesSpawned*120)*enemyScale*(1+pressure*.7);
-      enemies.push(spawnWild({id:nextEnemyId++,modelId,rank:enemyRank,hp,
+      const e=spawnWild({id:nextEnemyId++,modelId,rank:enemyRank,hp,
         defense:enemyDefense(defenseType,2+danger*.35,88+danger*22),
-        x:W/2,y:196,angle:random()*Math.PI*2}));
+        x:W/2,y:196,angle:random()*Math.PI*2});
+      if(name)e.name=name;
+      enemies.push(e);
       bossesSpawned++;
       notice('boss-arrival',{spawned:bossesSpawned,count:bossCount,modelId,attackType:type});
       return;
@@ -744,6 +747,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     const capacity=(100+danger*25)*(fortified?1.8:swarm?.7:1)*(1+(model.major?2:1.2)*strength);
     const e = { id: nextEnemyId++, x: W / 2, y: -100, baseX: W / 2, r: model.survival?78:modelId==='warden'?98:modelId==='siege'?80:62, major:!!model.major, final:!!model.final, combatPhase:1, attackPhase:model.major?'approach':null, phaseUntil:elapsed+3, beamX:W/2, beamWidth:modelId==='warden'?128:108, beamHitAt:0, hp, maxHp: hp, type, modelId, rank:enemyRank, defenseType, name:model.name, boss: true, age: 0, phase: random() * 6.28, shotAt: 2.5, salvo: 0, shots:0, dead: false,
       ...enemyDefense(defenseType, reduction, capacity), contactAt: 0, hitAt: -20 };
+    if(name)e.name=name;
     if(e.final){e.armorReduction=4*defenseScale*protection;e.antiAirReduction=7*defenseScale*protection;}
     fitBossParts(e,encounter,bossesSpawned);
     if(model.survival){

@@ -27,6 +27,7 @@ const coreModules = new Set([
   'arena.js', 'arena-roster.js', 'arena-combat.js',
   'contracts.js', 'routes.js', 'world-clock.js', 'world-links.js', 'system-names.js', 'chart-layout.js', 'difficulty.js',
   'factions.js', 'troops.js', 'contacts.js', 'instances.js', 'intel.js', 'chart-rules.js', 'inn.js', 'combat-wildlife.js',
+  'instance-layouts.js', 'fixed-targets.js', 'reputation.js',
   'domain.js', 'catalog.js', 'weapon-models.js', 'system-models.js', 'equipment-migration.js', 'affixes.js', 'neighbor-affixes.js', 'combat-ballistics.js', 'combat-pulses.js', 'commodity-data.js', 'refit-data.js', 'weapon-profiles.js', 'weapon-modifiers.js',
   'equipment.js', 'item-instances.js', 'cargo.js', 'test-grants.js', 'ship-config.js', 'starter-layout.js',
   'ship-identity.js', 'ship-layout.js', 'ship-stats.js', 'weapon-bindings.js',

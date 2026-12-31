@@ -43,7 +43,7 @@ function quote(state, option, source) {
     if(!mission||option.contractId!==mission.id)choice.disabledReason='该委托已失效';
     else {
       const {bonus,penalty}=CONTRACT_TERMS[mission.kind];
-      choice.contractTerms=`第 ${mission.deadline} 周结束前勘测并交付 · ${mission.credits} 信用点 · ${FACTIONS[mission.factionId].name}声望 +${bonus}，失败 −${penalty}`;
+      choice.contractTerms=`委托难度 ${mission.difficulty} · 第 ${mission.deadline} 周结束前勘测并交付 · ${mission.credits} 信用点 · 个人声望 +${mission.reputationBonus}，失败 −${mission.reputationPenalty} · ${FACTIONS[mission.factionId].name}声望 +${bonus}，失败 −${penalty}`;
     }
   }
   if (scrap) choice.scrap = operationLogGain(state, scrap);

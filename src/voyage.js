@@ -12,6 +12,7 @@ import { normalizeShipIdentity } from './ship-identity.js';
 import { generateWorld } from './world.js';
 import { getArrivalInfo, beginArrival, getPatrolInfo } from './contacts.js';
 import { defeatTroop } from './troops.js';
+import { failHunt } from './contracts.js';
 import { CAMPAIGN_STARTS, createCampaign, getSectorInfo, getGateAccess, getLocationInfo } from './campaign.js';
 import { SHOP_CATALOG_VERSION, initializeNpcCommerce } from './commerce.js';
 import { currentLocation, sectorLocation, setCurrentLocation } from './world-links.js';
@@ -154,6 +155,7 @@ export function completeBattle(state,result) {
   }
   const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
   state.hull=Math.ceil(stats.maxHull*.55);
+  failHunt(state,encounter);
   // Check safe ports at the end of the rescue week, including a newly fallen port.
   advanceWorldTime(state);
   detachInstance(state);

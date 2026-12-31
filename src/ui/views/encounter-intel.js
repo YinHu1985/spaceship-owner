@@ -46,7 +46,10 @@ export function renderEncounterIntel(encounter, { compact = false, state } = {})
   const rank = getEnemyRank(encounter.sector,encounter.danger,encounter.difficulty).index;
   const identity = encounter.occupation ? `AI 占领军 · ${encounter.difficulty} 级` :
     encounterIdentity(encounter,state) || (compact ? '战斗准备' : '交战类型');
-  return `<section class="encounter-intel${compact ? ' encounter-intel-compact' : ''}" aria-label="战前情报"><div class="encounter-intel-heading"><span>${esc(identity)}</span><strong>${esc(plan.label)}</strong></div>${compact ? '' : `<p>${esc(plan.summary)}${encounter.occupation?` 跟随炮阵缺口移动，击毁两艘指挥舰。击退后入侵暂停，可安全通行 ${REPULSE_STEPS} 周。逃离只会撤回上一处地点。`:''}</p>`}<ol class="encounter-boss-list" aria-label="首领防护情报">${plan.bosses.map((boss, index) => {
+  const gate=!compact && encounter.troopId==='warden' && state?.map.nodes.find(n=>n.wardenId && n.wardenId===encounter.nodeId);
+  const warning=gate && !state.contracts?.active.some(job=>job.kind==='bounty' && job.sector===state.sector && job.originId===gate.id)
+    ? `<p class="journal-danger">尚未在${esc(gate.name)}接取悬赏。现在击破目标将无法领取赏金。</p>` : '';
+  return `<section class="encounter-intel${compact ? ' encounter-intel-compact' : ''}" aria-label="战前情报"><div class="encounter-intel-heading"><span>${esc(identity)}</span><strong>${esc(plan.label)}</strong></div>${warning}${compact ? '' : `<p>${esc(plan.summary)}${encounter.occupation?` 跟随炮阵缺口移动，击毁两艘指挥舰。击退后入侵暂停，可安全通行 ${REPULSE_STEPS} 周。逃离只会撤回上一处地点。`:''}</p>`}<ol class="encounter-boss-list" aria-label="首领防护情报">${plan.bosses.map((boss, index) => {
     const defense = DEFENSES[boss.defenseType];
     const model=getEnemyModel(boss.modelId),parts=model.family?[]:bossLoadout(encounter,index,boss.modelId);
     const marked=parts.find(p=>p.tagged);
@@ -56,6 +59,6 @@ export function renderEncounterIntel(encounter, { compact = false, state } = {})
     const hint=model.family?model.role+' · '+(model.family==='beasts'?'扑空后反击':'避开折射点'):model.survival?'展开后 25 秒自毁 · 无需击中':(hull?hull.name+' · ':'')+model.role+' · '+parts.length+' 个部件';
     const art=compact?'':enemyArt(model.id,rank,{parts,defenseType:boss.defenseType});
     const detail=compact?'':`<small>${esc(hint)}</small>${marked?`<small class="salvage-tag">◇ 可回收 · ${PART_NAMES[marked.kind]} · ${esc(CATALOG[salvage].name)}（独立抽取词条）</small>`:''}`;
-    return `<li><div class="encounter-boss-line"><span class="encounter-boss-order">${String(index + 1).padStart(2, '0')}</span>${art}<span class="encounter-boss-name">${esc(model.name)}${detail}</span><strong class="encounter-defense defense-${boss.defenseType}">${icon(defense.icon, 14)}${defense.label}${encounter.finalBoss ? '主导 · 复合防御' : plan.battleType === 'fortified' ? '特化' : '防护'}</strong></div>${renderFittings(fit,model)}</li>`;
+    return `<li><div class="encounter-boss-line"><span class="encounter-boss-order">${String(index + 1).padStart(2, '0')}</span>${art}<span class="encounter-boss-name">${esc(model.name)}${detail}</span><strong class="encounter-defense defense-${boss.defenseType}">${icon(defense.icon, 14)}${defense.label}${model.final ? '主导 · 复合防御' : plan.battleType === 'fortified' ? '特化' : '防护'}</strong></div>${renderFittings(fit,model)}</li>`;
   }).join('')}</ol></section>`;
 }

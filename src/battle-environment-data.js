@@ -22,7 +22,7 @@ const DEFAULT_PALETTE={id:'deep-space',name:'深空航道',base:'#070e17',haze:'
 function randomFrom(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const time=value=>Number.isFinite(value)?Math.max(0,value):0;
 
-export function createBattleEnvironment(encounter={}){
+export function createBattleEnvironment(encounter={},coreBattle=encounter.finalBoss){
   const stellarType=encounter.sceneContext?.stellarType??null,nodeType=encounter.sceneContext?.nodeType??null;
   const palette=STELLAR_PALETTES[stellarType]??DEFAULT_PALETTE;
   const seed=hash(`${encounter.seed??0}:${stellarType}:${nodeType}:battle-environment`),random=randomFrom(seed),roll=random();
@@ -30,11 +30,11 @@ export function createBattleEnvironment(encounter={}){
   // Missing context is intentionally space-only, including old saves/test encounters.
   if(STELLAR_PALETTES[stellarType]){
     const stationChance=['town','station','ruins','salvage'].includes(nodeType)?.38:.23;
-    if(encounter.finalBoss||roll<stationChance)surface='station';
+    if(coreBattle||roll<stationChance)surface='station';
     else if(ORDINARY_STARS.has(stellarType)&&roll<stationChance+.12)surface='land';
     else if(ORDINARY_STARS.has(stellarType)&&roll<stationChance+.23)surface='ocean';
   }
-  const names={station:encounter.finalBoss?'核心防御设施':'轨道设施外沿',land:'行星沿岸',ocean:'海洋前哨'};
+  const names={station:coreBattle?'核心防御设施':'轨道设施外沿',land:'行星沿岸',ocean:'海洋前哨'};
   return {
     id:surface?`${palette.id}-${surface}`:palette.id,name:names[surface]??palette.name,stellarType,nodeType,
     seed,surface,scrollSpeed:SCROLL_SPEED,patchSpacing:PATCH_SPACING,patchOrigin:PATCH_ORIGIN,

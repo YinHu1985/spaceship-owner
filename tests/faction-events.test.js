@@ -11,8 +11,8 @@ const load = s => {
   return clone;
 };
 
-test('faction offers are filtered by campaign, local government and reputation even when reusing a preview',()=>{
-  assert.equal(visit(G.createGame(3),'yard').event,null);
+test('both campaigns share faction offers filtered by local government and reputation even on a reused preview',()=>{
+  assert.equal(visit(G.createGame(3),'yard').event.id,'reconciliation');
   const s=open(),{event}=visit(s);
   assert.equal(event.id,'impounded_ship');
   G.setTerritoryControl(s,s.map.nodes[0],'guild');

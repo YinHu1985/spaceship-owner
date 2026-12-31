@@ -2,6 +2,7 @@ import { getCampaignRules, getSectorCount } from '../../campaign.js';
 import { getCampaignPressureInfo } from '../../campaign-pressure.js';
 import { getArrivalInfo } from '../../contacts.js';
 import { enemyMarkerText } from './contact-intel.js';
+import { instanceSummary } from './instances.js';
 import { getCurrentInstance, getInstances, hasFutureRefresh } from '../../instances.js';
 import { FACTIONS, getFactionStanding, getFactionRelation } from '../../factions.js';
 import { getIntelSource, getRumors, getScanRange, isKnownLocation, isLiveSource, isFogEnabled } from '../../intel.js';
@@ -147,7 +148,7 @@ function temporaryCharts(state) {
       hasFutureRefresh(record) && (record.refreshDay<=state.day ? '撤离后刷新' : '第 '+record.refreshDay+' 周刷新'),
       record.expiresDay && !record.closed && '第 '+record.expiresDay+' 周关闭',
       job && '任务 · '+job.title];
-    return card((current?.id===record.id?'当前 · ':'')+record.name,info.filter(Boolean).join(' · '));
+    return card((current?.id===record.id?'当前 · ':'')+record.name,instanceSummary(record),info.filter(Boolean).join(' · '));
   }).join('') || empty('尚未发现可用的临时星区入口');
 }
 

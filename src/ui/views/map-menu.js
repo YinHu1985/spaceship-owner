@@ -9,7 +9,7 @@ import { getIntelSource, getRumors, isKnownLocation, isLiveLocation, isFogEnable
 import { getDifficultyInfo } from '../../difficulty.js';
 import { isServiceOpen } from '../../factions.js';
 import { CATALOG } from '../../catalog.js';
-import { getActiveContract } from '../../contracts.js';
+import { getActiveContract, getGateBounty } from '../../contracts.js';
 import { getCelestialBody, renderCelestialBody } from '../../celestial-art.js';
 import { getChartActivity, getInvestigationInfo, isResourceActivity } from '../../investigation.js';
 import { COMMODITY_CATEGORIES, getLootProfile, getStationProfile, stationDemandGoods } from '../../location-profiles.js';
@@ -20,7 +20,7 @@ import { gateLocatorLabel, hasAreaDifficulty, hasSectorDifficulty, isReadonlyCha
 import { renderChartRoute, routeActions, travelButton } from './navigation-status.js';
 import { button, contextHelp, currentNode, esc, precise, typeNames } from '../view-helpers.js';
 import { renderLocationEconomy, renderOccupationIntel, renderRouteRisk, renderSectorOccupationIntel } from './campaign-intel.js';
-import { renderContractShortcut } from './contracts.js';
+import { renderContractShortcut, renderGateBountyAction } from './contracts.js';
 import { gateExitAlert, renderDetectedTroops, renderTroopIntel, enemyMarkerText } from './contact-intel.js';
 
 const number = id => String(id).padStart(2,'0');
@@ -98,6 +98,26 @@ function garrison(occupation) {
   return row('当前守军',occupation.clearedVisit?'本次已突破':`${occupation.difficulty} 级占领军`);
 }
 
+// Advertise the board, but reveal its target on the chart only after acceptance.
+function bountyIntel(state,node) {
+  const gate=node.type==='gate'?node:node.troops?.some(t=>t.id==='warden'&&(t.alwaysVisible||isLiveLocation(state,node))) &&
+    state.map.nodes.find(n=>n.wardenId===node.id);
+  const bounty=gate&&getGateBounty(state,gate);
+  if (!bounty) return '';
+  const accepted=state.contracts?.active.some(job=>job.id===bounty.id);
+  if (!accepted) return gate===node?row('星门悬赏','可接取'):row('未接悬赏','先去'+gate.name+'接单才可领赏');
+  if (gate!==node) return row(bounty.defeated?'领赏星门':'悬赏发布',gate.name);
+  const clue=bounty.defeated?'已击破 · 可领赏':bounty.site.name;
+  return row('星门悬赏',`${bounty.targetName} · ${bounty.difficulty} 级 · ${clue}`);
+}
+
+function targetAction(job) {
+  if (job.needsEntry) return job.kind==='hunt'?'进入清剿区域':'进入勘探基地';
+  if (job.hunting) return '剿灭'+job.targetName;
+  if (job.kind==='bounty') return '领取赏金';
+  return job.surveying?'现场勘测':job.sourcing?'采购货物':'交付委托';
+}
+
 function localAction(state,node,info,secondary) {
   if (state.encounter) return button('encounter-open','返回战斗准备','target','primary');
   const place = locationAtShip(state);
@@ -117,7 +137,7 @@ function locationSummary(state,node,info) {
   if (occupation.warning || (info.arrival.occupation.occupied && !occupation.clearedVisit)) {
     parts.push(renderOccupationIntel(state,node,{hops}));
   }
-  parts.push(renderTroopIntel(info),restrictions(node),renderEntrances(state,node));
+  parts.push(renderTroopIntel(info),bountyIntel(state,node),restrictions(node),renderEntrances(state,node));
   if (node.finalBoss) parts.push(row('归零者',state.campaign.finalBossDefeated?'已击败':'最终 Boss'));
   if (gate) {
     const label = sectorTopology(state.campaign.config)==='ring' ? '连接星区' : gate.direction==='backward'?'返回外缘':'深入内圈';
@@ -177,7 +197,7 @@ function limitedLocation(state,node) {
     const marked=enemyMarkerText(state,node);
     if (marked) signals=row('标记敌军',marked)+'<div class="route-risk-summary warning">视野外 · 其他敌情未知</div>';
   }
-  signals+=limitedActivity(state,node,known,live)+renderEntrances(state,node);
+  signals+=bountyIntel(state,node)+limitedActivity(state,node,known,live)+renderEntrances(state,node);
   return {route,known,kind,station,loot,source,connection,signals};
 }
 
@@ -227,7 +247,8 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   const info = locationInfo(state,node);
   const {local,route,hops,sector,kind,gate,occupation} = info;
   const readOnly = isReadonlyChart(state,ui);
-  const task = !readOnly && local && !state.encounter ? renderContractShortcut(state,job) : '';
+  const task = !readOnly && local && !state.encounter ?
+    (gate && renderGateBountyAction(state)) || renderContractShortcut(state,job) : '';
   const entry = !readOnly && (local || state.encounter) ? localAction(state,node,info,!!task) : '';
   const portal = !readOnly && local && !state.encounter && occupation.servicesAvailable && entrancesAt(state,node).length
     ? renderRiftEntry() : '';
@@ -255,7 +276,7 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
     art:renderCelestialBody(state,node,{detail:true,instance:'selection'}),
     body:(readOnly && !local ? renderChartRoute(state,route) : '') +
       (job?.targetMapId===state.map.mapId && job.target.id===node.id ?
-      row('委托目标',job.needsEntry?'进入勘探基地':job.surveying?'现场勘测':job.sourcing?'采购货物':'交付委托') : '') + locationSummary(state,node,info), actions:actions.join(''),
+      row('委托目标',targetAction(job)) : '') + locationSummary(state,node,info), actions:actions.join(''),
   });
 }
 
@@ -281,7 +302,7 @@ export function renderNodeIntel({state,ui}) {
       ${row('规划航程',local?'已抵达':route?`${hops} 跳 · ${hops} 周`:'无可用航路')}
       ${investigationRow(state,info)}
     </div>
-    ${renderTroopIntel(info,true)}${restrictions(node)}${renderEntrances(state,node)}
+    ${renderTroopIntel(info,true)}${bountyIntel(state,node)}${restrictions(node)}${renderEntrances(state,node)}
     ${renderOccupationIntel(state,node,{hops})}${risk}
     ${gate?`${row('连接星区',`${number(destination.id)} · ${destination.name}`)}${hasSectorDifficulty(state)?row('目标敌舰强度',`×${precise(destination.enemyScale)}`):''}
       ${gate.open?gateExitAlert(state,node,hops):`<p class="gate-lock-reason">${esc(gate.reason)}</p>`}`:''}

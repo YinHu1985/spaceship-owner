@@ -39,7 +39,8 @@ test('ports offer real, reachable routes with no local buy-and-deliver profit on
         state.map.currentId = node.id;
         const before = JSON.stringify(state);
         const board = getContractBoard(state);
-        assert.deepEqual(board.offers.map(job => job.kind), ['freight','escort','purchase']);
+        assert.deepEqual(board.offers.slice(0,3).map(job => job.kind), ['freight','escort','purchase']);
+        assert.ok(board.offers.some(job=>['mission','hunt'].includes(job.kind)));
         const [freight, escort, order] = board.offers;
         assert.ok(getStationProfile(node).specialties.includes(freight.type));
         assert.equal(freight.hops, findRoute(state.map, freight.destination.id).length - 1);
@@ -212,11 +213,11 @@ test('occupation cannot reroll, upgrade or reprice any contract, including after
     assert.equal(getContractBoard(state).offers.length, 0);
     grantVisitAccess(state);
     const actual = getContractBoard(state);
-    assert.equal(actual.offers.length, 3);
+    assert.ok(actual.offers.length>=4);
     assert.deepEqual(actual, getContractBoard(normal));
     const boardText = game => renderContractBoard(game).replace(/<[^>]*>/g, '');
     assert.equal(boardText(state), boardText(normal));
-    assert.ok(actual.offers.every(job => job.difficulty === 1));
+    assert.ok(actual.offers.every(job => Math.abs(job.difficulty-2)<=1));
   }
 });
 
@@ -224,8 +225,8 @@ test('a new blockade requires victory and loot handling but does not change an a
   const state = createGame(1, { pressure:{preset:'custom',graceSteps:1,intervalSteps:1} });
   const job = offer(state, 'freight');
   assert.equal(job.hops, 2);
-  assert.equal(job.difficulty, 1);
-  assert.match(renderContractBoard(state), /基础难度 1/);
+  assert.equal(job.difficulty,2);
+  assert.match(renderContractBoard(state), /委托难度 2/);
   assert.doesNotMatch(renderContractBoard(state), /沦陷|占领|封锁/);
   ok(acceptContract(state, job.id));
   const route = findRoute(state.map, job.destination.id);

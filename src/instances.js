@@ -5,6 +5,7 @@ import { isInstanceId, resolveLocation, currentLocation, sectorFromMapId, setCur
 import { configureTroops, validateTroops } from './troops.js';
 import { getOccupationInfo } from './campaign-pressure.js';
 import { LOOT_PROFILES } from './location-profiles.js';
+import { instanceLayout, savedInstanceLayout, instanceSite } from './instance-layouts.js';
 
 export const INSTANCE_KINDS = Object.freeze({
   ruins: {label:'沉眠遗迹',clock:'local',reentrant:false,duration:null,refresh:null},
@@ -28,46 +29,36 @@ export function closeInstance(state,id) {
 const days = n => Number.isSafeInteger(n) && n > 0;
 const period = n => n === null || (days(n) && n <= 100000);
 const label = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 80;
-const templates = [
-  ['回航锚点','salvage'],['孢子海','combat'],['流光断层','salvage'],['寂静观测台','anomaly'],
-  ['晶核巢穴','combat'],['深空测绘桩','salvage'],['沉没的方舟','anomaly'],
-];
-const coordinates = [[13,52],[32,26],[34,76],[50,49],[64,21],[86,46],[67,79]];
-const links = [[0,1],[0,2],[1,3],[2,3],[1,4],[2,6],[4,5],[5,6]];
+const validDifficulty = n => Number.isInteger(n) && n>=1 && n<=10;
 
 function generate(record,day) {
   const {id,seed,generation,kind,name}=record;
+  const layout=instanceLayout(record);
+  const {theme,sites,links}=layout;
   const random=rng(`${seed}:instance:${generation}`);
   const flipped=random()<.5;
-  const nodes=templates.map(([title,type],i)=>{
-    const [x,y]=coordinates[i], danger=i===0?0:i===4?3:i===1?2:1;
-    const node={id:'n'+i,instanceId:id,name:i===5&&kind==='mission'?'遗址勘测区':title,type,
-      x:x+Math.floor(random()*7)-3,y:(flipped?100-y:y)+Math.floor(random()*7)-3,
-      difficulty:Math.min(10,danger+1+Math.min(4,generation)),danger,region:name,regionId:'rift',
-      visited:i===0,cleared:false,lastActivityDay:0,lastInvestigationDay:0,patrolMode:'none',
-      investigationMode:i===0?'none':'once',investigationSite:i!==0,
-      lootProfile:['industrial','military','mining','research'][Math.floor(random()*4)],
+  const nodes=sites.map((_,i)=>{
+    const {x,y,troop,investigationSite,...details}=instanceSite(layout,i,record);
+    const node={id:'n'+i,instanceId:id,...details,
+      x:x+Math.floor(random()*5)-2,y:(flipped?100-y:y)+Math.floor(random()*5)-2,
+      region:name,regionId:'rift',visited:i===0,cleared:false,lastActivityDay:0,lastInvestigationDay:0,
+      patrolMode:'none',investigationMode:investigationSite?'once':'none',investigationSite,
       ownerId:null,controllerId:null,specialties:[]};
-    const troops=[];
-    if (i===1 || i===4 || (i===6 && random()<.55)) {
-      const crystal=i===4;
-      troops.push({id:crystal?'prism':'swarm',template:crystal?'crystal':'beasts',
-        factionId:crystal?'crystals':'beasts',respawn:null,difficultyRule:{
-          enemy:{base:crystal?3:2,weights:{depth:0.5,weeks:1/36},max:9},
-          reward:{base:1,weights:{enemy:1},max:10},
-        }});
-    }
-    if (!configureTroops(node,troops,{seed,day})) throw new Error('临时星区部队配置无效。');
+    if (!configureTroops(node,troop?[troop]:[],{seed,day})) throw new Error('临时星区部队配置无效。');
     return node;
   });
-  const edges=[...links,random()<.5?[3,4]:[3,6]].map(([a,b])=>['n'+a,'n'+b]);
-  return {mapId:id,instanceId:id,originId:'n0',currentId:'n0',name,nodes,edges,
+  const edges=links.map(([a,b])=>['n'+a,'n'+b]);
+  return {mapId:id,instanceId:id,originId:'n0',currentId:'n0',name,layoutId:layout.id,theme,nodes,edges,
     regions:[],depth:kind==='ruins'?2:1,expanded:false};
 }
 
 export function createInstance(state,options={}) {
   const {kind='wormhole',entry=currentLocation(state),contractId=null}=options;
   if (!Object.hasOwn(INSTANCE_KINDS,kind)) return bad('未知的临时星区类型。');
+  const {difficulty=kind==='mission'?1:undefined,hunt=false}=options;
+  const invalidTarget=kind==='mission' ? !validDifficulty(difficulty) : difficulty!==undefined||hunt;
+  if (typeof hunt!=='boolean'||invalidTarget)
+    return bad('临时星区的委托难度或目标无效。');
   const defaults=INSTANCE_KINDS[kind];
   const {name=defaults.label,clock=defaults.clock,reentrant=defaults.reentrant,
     duration=defaults.duration,refresh=defaults.refresh}=options;
@@ -79,7 +70,8 @@ export function createInstance(state,options={}) {
   if (Object.keys(pool.records).length>=128) return bad('临时星区数量已达上限。');
   const id='instance:'+pool.nextId++;
   const day=state.day;
-  const record={id,version:1,seed:hash(`${state.seed}:${id}:${kind}`),kind,name,clock,reentrant,
+  const record={id,version:2,seed:hash(`${state.seed}:${id}:${kind}`),kind,name,clock,reentrant,
+    ...(kind==='mission'?{difficulty,hunt}:{}),
     contractId,entry:{mapId:entry.mapId,nodeId:entry.nodeId},returnTo:null,generation:0,
     createdDay:day,expiresDay:duration===null?null:day+duration,refresh,refreshDay:refresh===null?null:day+refresh,
     localWeeks:0,closed:false,entered:false};
@@ -95,7 +87,8 @@ export function seedEntrances(state) {
   if (state.campaign.config.ruleset!=='open'||state.map.instanceId) return;
   const {nodes,edges,currentId}=state.map;
   const neighbors=edges.filter(e=>e.includes(currentId)).map(e=>e.find(id=>id!==currentId));
-  const candidates=nodes.filter(n=>n.id!==currentId && n.type!=='gate' && n.type!=='station');
+  const candidates=nodes.filter(n=>n.id!==currentId && n.type!=='gate' && n.type!=='station' &&
+    !n.troops?.some(t=>t.id==='warden'));
   candidates.sort((a,b)=>Number(neighbors.includes(b.id))-Number(neighbors.includes(a.id))||a.danger-b.danger);
   for(const [i,kind] of ['wormhole','ruins'].entries()) {
     const node=candidates[i];
@@ -109,6 +102,11 @@ function refreshOutside(state,record) {
   const cycles=1+Math.floor((state.day-record.refreshDay)/record.refresh);
   record.generation+=cycles;
   record.refreshDay+=cycles*record.refresh;
+  // Only a scheduled reset may replace the terrain of a legacy chart.
+  if(record.version===1) {
+    record.version=2;
+    if(record.kind==='mission')Object.assign(record,{difficulty:1,hunt:false});
+  }
   record.map=generate(record,record.refreshDay-record.refresh);
 }
 
@@ -164,31 +162,58 @@ export function leaveInstance(state) {
   return good(message);
 }
 
-// Instance maps have their own schema. They must never acquire a sector gate,
-// a supplier, a campaign boss or a route outside their own namespace.
+// Before themes, every chart used these seven sites and one optional shortcut.
+const legacyTypes=['salvage','combat','salvage','anomaly','combat','salvage','anomaly'];
+const legacyLinks=[[0,1],[0,2],[1,3],[2,3],[1,4],[2,6],[4,5],[5,6]];
+
+function validGuard(node,expected,record) {
+  if (!expected)return node.troops.length===0;
+  const [guard]=node.troops;
+  if (node.troops.length!==1 || guard.id!==expected.id || guard.name!==expected.name ||
+      guard.template!==expected.template || guard.factionId!==expected.factionId || guard.respawn!==null ||
+      guard.trigger!==undefined || guard.requiresFlag!==undefined || guard.initialChance!==undefined) return false;
+  if (record.kind==='mission') {
+    const rule=guard.difficultyRule;
+    if (!rule || rule.enemy.base!==record.difficulty || Object.keys(rule.enemy).length!==1 || rule.reward!==undefined)
+      return false;
+  }
+  return true;
+}
+
+// Validate each saved chart against its theme, not against the current world
+// or the player's later progress. Visited sites and cleared guards are mutable.
 function validMap(map,record,day) {
+  const layout=record.version===1?null:savedInstanceLayout(record.kind,map?.layoutId);
+  if (record.version===2&&!layout || record.version===1&&map?.layoutId!==undefined) return false;
+  const links=layout?.links??legacyLinks;
   if (!map || map.instanceId!==record.id || map.mapId!==record.id || map.name!==record.name ||
-      map.originId!=='n0' || !Array.isArray(map.nodes) || map.nodes.length!==templates.length ||
-      !Array.isArray(map.edges) || map.edges.length!==links.length+1 || !Array.isArray(map.regions) ||
+      map.originId!=='n0' || map.theme!==layout?.theme ||
+      !Array.isArray(map.nodes) || map.nodes.length!==(layout?.sites??legacyTypes).length ||
+      !Array.isArray(map.edges) || map.edges.length!==links.length+(layout?0:1) || !Array.isArray(map.regions) ||
       map.regions.length || map.depth!==(record.kind==='ruins'?2:1)) return false;
   const ids=new Set(map.nodes.map(n=>n?.id));
   if (!ids.has(map.currentId))return false;
   for (const [i,node] of map.nodes.entries()) {
-    if (!node || node.id!=='n'+i || node.instanceId!==record.id || !label(node.name) || node.type!==templates[i][1] ||
+    const site=layout?instanceSite(layout,i,record):null;
+    const survey=site?.investigationSite??!!i;
+    if (!node || node.id!=='n'+i || node.instanceId!==record.id || !label(node.name) || node.type!==(site?.type??legacyTypes[i]) ||
         !Number.isFinite(node.x)||node.x<5||node.x>95||!Number.isFinite(node.y)||node.y<5||node.y>95||
         node.finalBoss || node.targetSector!==undefined || node.ownerId!==null || node.controllerId!==null ||
-        !Object.hasOwn(LOOT_PROFILES,node.lootProfile) || !days(node.difficulty) || node.difficulty>10 ||
+        !Object.hasOwn(LOOT_PROFILES,node.lootProfile) || !validDifficulty(node.difficulty) ||
         !Number.isInteger(node.danger) || node.danger<0 || node.danger>5 || typeof node.visited!=='boolean' ||
-        node.investigationDiscovered!==undefined || node.investigationMode!==(i?'once':'none') || node.investigationSite!==!!i ||
+        node.investigationDiscovered!==undefined || node.investigationMode!==(survey?'once':'none') || node.investigationSite!==survey ||
         !Number.isSafeInteger(node.lastInvestigationDay) || node.lastInvestigationDay<0 || node.lastInvestigationDay>day ||
         !Array.isArray(node.troops)||!validateTroops(node,day)) return false;
+    if (site && (node.name!==site.name || node.lootProfile!==site.lootProfile || node.danger!==site.danger ||
+        node.difficulty!==site.difficulty || !validGuard(node,site.troop,record))) return false;
   }
+  const key=(a,b)=>a<b?a+'-'+b:b+'-'+a;
   const edges = new Set();
   for(const edge of map.edges){
     if(!Array.isArray(edge)||edge.length!==2||edge[0]===edge[1]||edge.some(id=>!ids.has(id)))return false;
-    edges.add([...edge].sort().join('-'));
+    edges.add(key(...edge));
   }
-  return links.every(([a,b])=>edges.has('n'+a+'-n'+b)) && (edges.has('n3-n4') || edges.has('n3-n6'));
+  return links.every(([a,b])=>edges.has(key('n'+a,'n'+b))) && (!!layout || edges.has('n3-n4') || edges.has('n3-n6'));
 }
 
 export function validateInstances(state) {
@@ -199,7 +224,10 @@ export function validateInstances(state) {
   const active=state.map.instanceId;
   if(active!==undefined&&(!isInstanceId(active)||!Object.hasOwn(pool.records,active)))return false;
   for (const [id,r] of Object.entries(pool.records)) {
-    if(!isInstanceId(id)||Number(id.slice(9))>=pool.nextId||!r||r.id!==id||r.version!==1||!label(r.name)||
+    if(!isInstanceId(id)||Number(id.slice(9))>=pool.nextId||!r||r.id!==id||![1,2].includes(r.version)||!label(r.name)||
+      (r.version===2 && r.kind==='mission'
+        ? !validDifficulty(r.difficulty)||typeof r.hunt!=='boolean'
+        : r.difficulty!==undefined||r.hunt!==undefined)||
       !Object.hasOwn(INSTANCE_KINDS,r.kind)||r.seed!==hash(`${state.seed}:${id}:${r.kind}`)||
       !['local','world'].includes(r.clock)||typeof r.reentrant!=='boolean'||typeof r.closed!=='boolean'||
       typeof r.entered!=='boolean'||(r.contractId!==null&&!label(r.contractId))||

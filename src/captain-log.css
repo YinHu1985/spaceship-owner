@@ -82,8 +82,40 @@
 .journal-jobs small { font-size:12px; line-height:1.5; color:#a8bfc3; }
 .journal-jobs strong { font-weight:550; }
 .journal-terms { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:9px; font-size:12px; color:#b9d5cb; }
-.journal-terms span:last-child { flex-basis:100%; color:#ddb397; }
+.journal-terms span { flex-basis:100%; line-height:1.45; }
+.journal-terms span:last-child { color:#ddb397; }
 .journal-danger { color:#ffa28a; }
+.dispatch-standing {
+  display:flex;align-items:center;gap:14px;padding:9px 12px;
+  color:#b2c9cf;font-size:13px;font-variant-numeric:tabular-nums;
+  border-block:1px solid #405761;background:#132633;
+}
+.journal-body .dispatch-standing { margin-bottom:12px; }
+.dispatch-standing b { color:#f1d69f;font-size:15px; }
+.dispatch-standing meter { flex:1;width:0;min-width:0;height:10px; }
+.dispatch-standing meter::-webkit-meter-bar { background:#344957;border:0; }
+.dispatch-standing meter::-webkit-meter-optimum-value { background:#d9ba82; }
+.dispatch-standing meter::-moz-meter-bar { background:#d9ba82; }
+.dispatch-grade {
+  display:inline-block;color:#f0d096;white-space:nowrap;
+  font-size:12px;font-weight:550;letter-spacing:.02em;
+}
+.dispatch-kind { flex-wrap:wrap; }
+.dispatch-overview .dispatch-grade { margin-left:4px; }
+.dispatch-order.hunt,.dispatch-active.hunt { --order-color:#efae91; }
+.dispatch-order.bounty,.dispatch-active.bounty { --order-color:#edcb8a; }
+.gate-terminal:has(.gate-bounty-action) { flex-wrap:wrap; }
+.gate-terminal .gate-bounty-action { margin-left:auto; }
+.game-shell .btn.gate-bounty-action.subtle {
+  color:#ffdb98;background:#31291c;border-color:#ac8957;
+}
+.game-shell .btn.gate-bounty-action.subtle:hover { background:#50402b; }
+.game-shell .chart-menu .destination-actions:has(>.gate-bounty-action) {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.game-shell .chart-menu .destination-actions:has(>.gate-bounty-action)>.btn {
+  padding-inline:4px;white-space:normal;
+}
 .journal-body .dispatch-target { flex-wrap:wrap; }
 .journal-body .dispatch-actions { flex-wrap:wrap; }
 .dispatch-order.mission,.dispatch-active.mission { --order-color:#c9abef; }
@@ -103,4 +135,8 @@
   .journal-line { margin-bottom:7px; }
   .journal-body .dispatch-steps { margin:9px 0; }
   .journal-body .dispatch-actions { margin-top:9px; padding-top:9px; }
+  .dispatch-standing { padding:6px 8px;gap:7px;font-size:12px; }
+  .journal-body .dispatch-standing { margin-bottom:7px; }
+  .journal-terms { gap:2px;margin-top:6px; }
+  .journal-modal .dispatch-steps li { white-space:normal; }
 }
