@@ -11,6 +11,7 @@ import { createUIState, emptyOffer, returnToShipPosition } from './model.js';
 import { createActionRouter } from './action-router.js';
 import { createModalHost } from './services/modal-host.js';
 import { createNotifications } from './services/notifications.js';
+import { createSaveStatus } from './services/save-status.js';
 import { createInventoryController } from './controllers/inventory-controller.js';
 import { createMapController } from './controllers/map-controller.js';
 import { createBattleController } from './controllers/battle-controller.js';
@@ -44,9 +45,20 @@ export function createGameApplication({document,window,state,hasSave,library,rep
   const ui=createUIState(state,files.readQuality(),files.readTestMode?.(),files.readTutorials?.()),getUI=()=>ui,$=selector=>document.querySelector(selector);
   const notifications=createNotifications({document,audio,schedule:window.setTimeout.bind(window),cancel:window.clearTimeout.bind(window)});
   const notify=notifications.notify;
-  let mounted=false,destroyed=false,saveNotice=true;
+  const saveStatus=createSaveStatus({document,window,session,audio});
+  let mounted=false,destroyed=false;
   let lastDetail=null;
-  const host=createModalHost({document,getUI,beforeOpen:()=>map.stop('dialog'),beforeReplace:()=>inventory.beforeRender(),afterOpen:()=>tutorials.schedule()});
+  const host=createModalHost({
+    document,getUI,beforeOpen:()=>map.stop('dialog'),
+    beforeReplace(){
+      inventory.beforeRender();
+      if(ui.modal==='unsaved-confirm')menu.cancelReplacement();
+    },
+    afterOpen(){
+      if(ui.modal==='unsaved-confirm')notifications.clear();
+      tutorials.schedule();
+    },
+  });
   const inventory=createInventoryController({getState,getUI,document,window,isCombatActive:()=>battle.isActive(),act,render,notify,openLootDialog:()=>dialogs.openLootDialog()});
   const map=createMapController({getState,getUI,document,window,preferences:mapPreferences,audio,act,render,notify,showModal:host.show,isBattleActive:()=>battle.isActive()});
   const battle=createBattleController({getState,getUI,document,audio,flightSettings,render,notify,persist,showModal:host.show,closeModal:host.close,act,clearToast:notifications.clear,
@@ -64,12 +76,19 @@ export function createGameApplication({document,window,state,hasSave,library,rep
     menu.actions,catalog.actions,events.actions,pageActions,formation.actions,
     createTestActions({getState,getUI,act,render}),
     createInnActions({getState,getUI,act,host,render,notify}),
-    createContractActions({getState,getUI,host,act,render,navigate}),
+    createContractActions({getState,getUI,host,act,render,navigate,closeJournal:dialogs.requestClose}),
     createInventoryActions({getState,getUI,inventory,dialogs,host,act,persist,render,notify}),
     createShipActions({getState,getUI,dialogs,host,act,render,navigate,document,story}),
     createCommerceActions({getState,getUI,dialogs,host,act,persist,render,notify,navigate,rememberPage,scrollTop:()=>window.scrollTo(0,0)}),
     createMapActions({getState,getUI,map,host,act,render}),createBattleActions({getUI,battle,dialogs}),
     {
+      'acknowledge-save':saveStatus.acknowledge,
+      'retry-save'(){
+        if(!session.unsaved()||ui.modal)return;
+        battle.pause();
+        const saved=persist();
+        notify(saved?'已保存当前进度。':'保存仍然失败，请导出存档或清理本地空间。',!saved);
+      },
       'inspect-hull':inspector.open,
       officer(button) {
         const preview=button.dataset.officer;
@@ -85,17 +104,17 @@ export function createGameApplication({document,window,state,hasSave,library,rep
   );
   const input=createInputController({getState,getUI,document,window,inventory,battle,map,dialogs,host,audio,router,render,notify});
 
-  function saveFeedback(saved) {
-    if(saved!==false){if(saved===true)saveNotice=true;return;}
-    if(saveNotice)notify('自动保存失败，请在设置中导出存档或清理本地空间。',true);
-    saveNotice=false;
+  function updateSaveStatus() {
+    // An action can run while the browser is still acquiring the slot.
+    // Retry the latest state once, without flashing a storage failure.
+    saveStatus.update(session.unsaved() && library?.retryWhenReady?.(persist));
   }
-  function persist() { const saved=session.persist();saveFeedback(saved);return saved; }
+  function persist() { const saved=session.persist();updateSaveStatus();return saved; }
   function act(result,{quiet=false,showIncome=true}={}) {
     const accepted=session.accept(result);
     if(showIncome&&accepted.receipt)ui.income=accepted.receipt;
     if(result.ok&&result.campaignNotice)ui.campaignNotice=result.campaignNotice;
-    saveFeedback(accepted.saved);
+    updateSaveStatus();
     if(!result.ok||(!quiet&&!ui.income))notify(result.message||(result.ok?'操作完成':'操作失败'),!result.ok);
     return result.ok;
   }
@@ -142,6 +161,7 @@ export function createGameApplication({document,window,state,hasSave,library,rep
   }
   function render(origin) {
     if(destroyed)return;
+    updateSaveStatus();
     const state=getState();
     if(ui.storageSelection?.mode!==(ui.modal==='loot-modal'?'loot':ui.page))ui.storageSelection=null;
     ui.compactStorage=!!window.matchMedia?.('(orientation:landscape) and (max-width:1024px) and (max-height:540px), (orientation:landscape) and (max-height:620px) and (pointer:coarse)')?.matches;
@@ -232,6 +252,7 @@ export function createGameApplication({document,window,state,hasSave,library,rep
       if(destroyed)return;destroyed=true;
       window.removeEventListener('resize',revealRosterSelection);
       tutorials.destroy();story.destroy();inspector.destroy();input.destroy();menu.destroy();inventory.destroy();catalog.destroy();map.destroy();battle.destroy();
+      saveStatus.destroy();library?.activate?.(null);
       notifications.destroy();host.destroy();audio.destroy();files.destroy();
     },
   };

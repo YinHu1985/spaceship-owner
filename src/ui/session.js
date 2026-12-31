@@ -3,7 +3,11 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   let state = initialState, hasSave = initialHasSave;
   // The active checkpoint belongs to the session, never to exported game data.
   // Manual and legacy saves are snapshots. Only an autosave is updated in place.
-  let slot=null, unsaved=false;
+  let slot=null, unsaved=false, forked=false;
+  function activate(next,created=false) {
+    slot=next;
+    library?.activate?.(slot?.kind==='auto'?slot.id:null,created);
+  }
   const snapshot = () => ({
     credits: state.credits, scrap: state.scrap,
     // Docking a module or changing flagship moves already-owned items between
@@ -18,8 +22,11 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
     try {
       if(library) {
         const id=slot?.kind==='auto'?slot.id:null;
-        const saved=library.write(state,{kind:'auto',id});
-        if(saved)slot=saved;
+        const saved=library.write(state,{kind:'auto',id,expectedSavedAt:id?slot.savedAt:undefined});
+        if(saved){
+          if(id && saved.id!==id)forked=true;
+          activate(saved,saved.id!==id);
+        }
         unsaved=!saved;
       }else unsaved=repository.save(state)===false;
     } catch { unsaved=true; }
@@ -37,12 +44,13 @@ export function createSession({ state: initialState, hasSave: initialHasSave = f
   return {
     getState: () => state, hasSave: () => hasSave,
     replace(next,source=null) {
-      state=next;slot=source;hasSave=true;unsaved=false;baseline=snapshot();
+      state=next;activate(source);hasSave=true;unsaved=false;forked=false;baseline=snapshot();
     },
     activeSlot:()=>slot,
     unsaved:()=>unsaved,
+    forked:()=>forked,
     detach(id) {
-      if(slot?.id===id)slot=null;
+      if(slot?.id===id){activate(null);forked=false;}
     },
     persist, accept,
   };

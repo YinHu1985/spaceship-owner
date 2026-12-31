@@ -10,6 +10,7 @@ import {getActiveContract, getContractBoard} from '../src/contracts.js';
 import {createOwnedItem} from '../src/item-instances.js';
 import {resolveItem} from '../src/equipment.js';
 import {createBrowserFiles} from '../src/platform/browser-files.js';
+import {createBrowserSaveLibrary} from '../src/platform/browser-saves.js';
 import {getRefitInfo,getBatchDismantleInfo} from '../src/refit.js';
 import {autoArrangeCargo,placeItem} from '../src/inventory.js';
 import {suggestedPlacement} from '../src/loadout-preview.js';
@@ -41,7 +42,7 @@ function browserFixture({phonePortrait=false}={}){
   }
   const document={...eventSurface(),hidden:false,activeElement:null};
   const closeButton={focus(){document.activeElement=this;},isConnected:true,getClientRects:()=>[{}]};
-  const roots=Object.fromEntries(['app','title-root','toast-root','modal-root'].map(id=>[id,{
+  const roots=Object.fromEntries(['app','title-root','toast-root','modal-root','save-status'].map(id=>[id,{
     id,innerHTML:'',className:'',hidden:false,inert:false,
     querySelector:selector=>id==='modal-root'&&selector==='button'?closeButton:null,
     querySelectorAll:()=>[],
@@ -82,7 +83,7 @@ function browserFixture({phonePortrait=false}={}){
     document.emit('click',{target:button});
     return button;
   }
-  return {document,window,roots,timers,click,phone};
+  return {document,window,roots,timers,click,phone,eventSurface};
 }
 
 test('a second thumb fires each hotkey or ability once, with or without a compatibility click',()=>{
@@ -254,6 +255,112 @@ function saveHost(initial=[]) {
   };
   return {storage,localStorage};
 }
+
+function saveGameTab(localStorage,locks) {
+  const browser=browserFixture(),services=serviceFixture();
+  const library=createBrowserSaveLibrary(localStorage,locks);
+  services.files.readTutorials=()=>false;
+  services.files.readTestMode=()=>true;
+  services.files.readSave=async file=>file.data;
+  const app=createGameApplication({...browser,...services,library,state:createGame(42)});
+  app.mount();
+  browser.click('continue-game');
+  return {...browser,library,app,calls:services.calls,
+    alert:()=>browser.roots['save-status'].innerHTML,
+    modal:()=>browser.roots['modal-root'].innerHTML};
+}
+
+test('a failed autosave survives success toasts, title and canceled replacements until retry',async()=>{
+  const {localStorage}=saveHost(),{setItem}=localStorage;
+  const original=createBrowserSaveLibrary(localStorage).write(createGame(81));
+  const {click,app,roots,calls,library,alert,modal,window,document}=saveGameTab(localStorage);
+  localStorage.setItem=()=>{throw Error('quota');};
+  click('test-credits');
+  assert.match(roots['toast-root'].innerHTML,/已增加/);
+  assert.match(alert(),/进度未保存[^]*重试保存[^]*导出存档/);
+  assert.equal(library.latest().savedAt,original.savedAt);
+  let prevented=0;
+  const leave=()=>window.emit('beforeunload',{preventDefault(){prevented++;}});
+  leave();
+  assert.equal(prevented,1);
+  click('main-menu');click('retry-save');
+  assert.match(alert(),/进度未保存/);
+  click('load-game');click('load-slot',{slot:original.id});
+  assert.match(modal(),/放弃进度并读取存档/);
+  assert.equal(roots['save-status'].inert,true);
+  click('export');click('close-modal');click('discard-unsaved');
+  assert.equal(calls.exports[0].credits,original.state.credits+100000);
+  assert.equal(roots['save-status'].inert,false);
+  click('load-game');
+  document.emit('change',{target:{id:'save-import',dataset:{},files:[{data:createGame(88)}]}});
+  await Promise.resolve();
+  assert.match(modal(),/放弃进度并导入存档/);
+  click('close-modal');click('new-open');click('start-new-game');click('confirm-new-game');
+  assert.match(modal(),/放弃进度并开始新航程/);
+  click('close-modal');click('main-menu');click('continue-game');
+  assert.match(alert(),/进度未保存/);
+  localStorage.setItem=setItem;
+  click('retry-save');leave();
+  assert.equal(prevented,1);
+  assert.equal(alert(),'');
+  assert.equal(library.latest().id,original.id);
+  assert.equal(library.latest().state.credits,original.state.credits+100000);
+  app.destroy();
+  assert.equal(window.listenerCount(),0);
+});
+
+test('discarding unsaved changes only loads a still-current slot after explicit confirmation',()=>{
+  const {localStorage}=saveHost(),{setItem}=localStorage;
+  const original=createBrowserSaveLibrary(localStorage).write(createGame(82));
+  const {app,click,library,alert,calls}=saveGameTab(localStorage);
+  localStorage.setItem=()=>{throw Error('quota');};
+  click('test-credits');
+  const load=()=>{click('settings');click('load-game');click('load-slot',{slot:original.id});};
+  load();
+  localStorage.setItem=setItem;
+  const newer=library.write(createGame(83),{id:original.id});
+  click('discard-unsaved');
+  assert.match(alert(),/进度未保存/);
+  load();click('discard-unsaved');
+  assert.equal(alert(),'');
+  click('export');
+  assert.equal(calls.exports[0].seed,newer.state.seed);
+  app.destroy();
+});
+
+test('saves made before the browser lock decision retry once, or branch when a second tab owns the slot',()=>{
+  const {localStorage}=saveHost(),requests=[];
+  const locks={request(key,options,grant){
+    assert.equal(options.ifAvailable,true);
+    return new Promise(resolve=>requests.push(lock=>resolve(grant(lock))));
+  }};
+  const original=createBrowserSaveLibrary(localStorage).write(createGame(91));
+  const a=saveGameTab(localStorage,locks),b=saveGameTab(localStorage,locks);
+  a.click('test-credits');a.click('test-credits');
+  assert.equal(a.alert(),'');
+  assert.equal(a.library.list().length,1);
+  let prevented=0;
+  const leave=()=>a.window.emit('beforeunload',{preventDefault(){prevented++;}});
+  leave();
+  assert.equal(prevented,1,'waiting for a lock protects the unsaved changes without showing an error');
+  requests.shift()({});
+  leave();
+  assert.equal(prevented,1);
+  assert.equal(a.library.read(original.id).state.credits,original.state.credits+200000);
+  b.click('depart-port');
+  requests.shift()(null);
+  assert.match(b.alert(),/当前进度已另存/);
+  assert.equal(b.library.list().length,2);
+  assert.equal(b.library.read(original.id).state.docked,true);
+  assert.equal(b.library.latest().state.docked,false);
+  b.click('acknowledge-save');b.click('test-credits');
+  assert.equal(b.alert(),'');
+  b.click('settings');b.click('load-game');
+  assert.match(b.modal(),/另存副本[^]*当前/);
+  b.app.destroy();a.app.destroy();
+  requests.shift()({});
+  assert.equal(a.library.list().length,2);
+});
 
 test('an incompatible legacy save survives failed import and new voyages until explicitly deleted', async () => {
   const {mountBrowserGame} = await import('../src/ui/browser-entry.js');
@@ -930,6 +1037,56 @@ test('preflight can enter and remain in hangar, reopen the same intel, and block
   assert.equal(browser.roots['modal-root'].innerHTML,'','the X button also returns to loadout');
   assert.match(browser.roots.app.innerHTML,/返回战斗准备/);
   app.destroy();
+});
+
+test('leaving the voyage log restores hangar previews and placement without replacing the bay',()=>{
+  const browser=browserFixture(),services=serviceFixture(),state=createGame(42);
+  const {roots,click,document,eventSurface}=browser;
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
+  const job=getContractBoard(state).offers.find(j=>j.kind==='escort');
+  app.mount();click('continue-game');click('contracts');click('accept-contract',{contract:job.id});click('close-modal');
+  const highlights=[];
+  const grid=roots['cargo-grid']={
+    ...eventSurface(),dataset:{grid:'cargo',cols:'8',rows:'8'},
+    querySelector(selector){
+      const [,x,y]=selector.match(/data-x="(\d+)".*data-y="(\d+)"/);
+      return {
+        getBoundingClientRect:()=>({left:x*39,top:y*39,right:x*39+36,bottom:y*39+36,width:36,height:36}),
+        classList:{add:name=>highlights.push(name)},
+      };
+    },
+  };
+  click('nav',{page:'hangar'});
+  const armor=state.items.find(i=>i.type==='armor');
+  const item={dataset:{item:armor.id},closest:q=>q==='[data-item]'?item:null};
+  document.emit('click',{target:item});
+  const cell={dataset:{x:'4',y:'3'},closest:q=>q==='[data-x]'?cell:null};
+  const opener={isConnected:true,focus(){document.activeElement=this;}};
+  const saves=services.calls.saves;
+  let html=roots.app.innerHTML;
+  Object.defineProperty(roots.app,'innerHTML',{get:()=>html,set(value){html=value;opener.isConnected=false;}});
+  for(const exit of ['close-modal','Escape','track-contract']){
+    document.activeElement=opener;
+    click('voyage-log');click('task-journal',{section:'contracts'});
+    assert.match(roots['modal-root'].innerHTML,/标记出港目标/);
+    assert.equal(grid.listenerCount(),0);
+    if(exit==='Escape')document.emit('keydown',{key:'Escape',target:document.activeElement});
+    else click(exit);
+    assert.equal(roots['modal-root'].innerHTML,'');
+    assert.equal(document.activeElement,opener);
+    assert.ok(opener.isConnected,'the existing scrollers and opener must survive');
+    for(const type of ['mousemove','focusin']){
+      highlights.length=0;
+      grid.emit(type,{target:cell,clientX:4*39+18,clientY:3*39+18});
+      assert.deepEqual(highlights,Array(3).fill('preview-good'),type+' after '+exit);
+    }
+  }
+  assert.equal(services.calls.saves,saves);
+  grid.emit('click',{target:cell});
+  assert.deepEqual([armor.cargoX,armor.cargoY],[4,3]);
+  assert.equal(services.calls.saves,saves+1);
+  app.destroy();
+  assert.equal(grid.listenerCount(),0);
 });
 
 test('escort journal follows the survey and delivery stops with or without a normal investigation',()=>{

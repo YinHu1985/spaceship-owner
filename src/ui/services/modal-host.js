@@ -4,6 +4,7 @@ import { reveal } from './scene-motion.js';
 /** Browser modal surface: focus ownership and inert regions, with no game decisions. */
 export function createModalHost({ document, getUI, beforeOpen = () => {}, beforeReplace = () => {}, afterOpen = () => {} }) {
   const $ = selector => document.querySelector(selector);
+  const saveStatus = $('#save-status');
   let returnFocus = null;
   function close() {
     beforeReplace();
@@ -15,6 +16,7 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
     $('#modal-root').innerHTML = '';
     $('#app').inert = ui.screen !== 'game';
     $('#title-root').inert = false;
+    if(saveStatus)saveStatus.inert = false;
     if (returnFocus?.isConnected) returnFocus.focus();
     returnFocus = null;
   }
@@ -27,6 +29,7 @@ export function createModalHost({ document, getUI, beforeOpen = () => {}, before
     ui.modal = className || 'generic';
     $('#app').inert = true;
     $('#title-root').inert = true;
+    if(saveStatus)saveStatus.inert = true;
     $('#modal-root').innerHTML = `<div class="modal-backdrop"><section class="modal ${className}" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button class="modal-close icon-button" data-action="close-modal" aria-label="关闭">${icon('close',22)}</button>${body}</section></div>`;
     if(first)reveal($('#modal-root .modal-backdrop'),document.defaultView,120);
     if(opening)reveal($('#modal-root .modal'),document.defaultView,155,7);

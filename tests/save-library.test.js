@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGame } from '../src/voyage.js';
 import { createSaveLibrary, SAVE_KEY } from '../src/platform/save-storage.js';
+import { createSession } from '../src/ui/session.js';
 
 function memoryStorage() {
   const values = new Map();
@@ -14,6 +15,119 @@ function memoryStorage() {
     removeItem: key => values.delete(key),
   };
 }
+
+function resume(library,id) {
+  const slot=library.read(id);
+  const session=createSession({state:slot.state,library});
+  session.replace(slot.state,slot);
+  return session;
+}
+
+test('a stale tab preserves the latest checkpoint and keeps saving to a single distinct branch',()=>{
+  const storage=memoryStorage(),clock={now:()=>1000};
+  const a=createSaveLibrary(storage,clock),b=createSaveLibrary(storage,clock);
+  const source=a.write(createGame(24));
+  const current=resume(a,source.id),stale=resume(b,source.id);
+  current.getState().credits-=190;
+  assert.equal(current.persist(),true);
+  const newer=a.read(source.id);
+  assert.equal(current.forked(),false);
+
+  stale.getState().credits-=80;
+  assert.equal(stale.accept({ok:true}).saved,true);
+  const branch=stale.activeSlot();
+  assert.notEqual(branch.id,source.id);
+  assert.ok(branch.savedAt>newer.savedAt);
+  assert.equal(stale.forked(),true);
+  assert.equal(stale.unsaved(),false);
+  stale.getState().credits+=10;
+  assert.equal(stale.persist(),true);
+  assert.equal(stale.forked(),true);
+  assert.equal(stale.activeSlot().id,branch.id);
+  const [latest,old]=createSaveLibrary(storage).list();
+  assert.equal(storage.length,2);
+  assert.equal(latest.forked,true);
+  assert.equal(latest.state.credits,source.state.credits-70);
+  assert.equal(old.id,source.id);
+  assert.equal(old.savedAt,newer.savedAt);
+  assert.equal(old.state.credits,source.state.credits-190);
+  stale.replace(latest.state,latest);
+  assert.equal(stale.forked(),false,'loading a saved branch is not a new conflict');
+  assert.equal(stale.persist(),true);
+  assert.equal(b.read(branch.id).forked,true);
+});
+
+test('an occupied slot branches even before the other tab writes, and activates the new id',()=>{
+  const storage=memoryStorage(),owner=createSaveLibrary(storage);
+  const source=owner.write(createGame(51)),calls=[];
+  const library=createSaveLibrary(storage,{canUpdateAuto:id=>id!==source.id});
+  library.activate=(id,created)=>calls.push([id,created]);
+  const session=resume(library,source.id);
+  session.getState().credits+=500;
+  assert.equal(session.persist(),true);
+  const branch=session.activeSlot();
+  assert.notEqual(branch.id,source.id);
+  assert.equal(owner.read(source.id).savedAt,source.savedAt);
+  assert.equal(owner.read(branch.id).state.credits,source.state.credits+500);
+  assert.equal(session.persist(),true);
+  session.detach(source.id);
+  assert.equal(session.forked(),true);
+  session.detach(branch.id);
+  assert.equal(session.activeSlot(),null);
+  assert.equal(session.forked(),false);
+  assert.deepEqual(calls,[[source.id,false],[branch.id,true],[branch.id,false],[null,false]]);
+});
+
+test('a write during validation cannot overwrite a newly committed version',()=>{
+  const storage=memoryStorage(),owner=createSaveLibrary(storage);
+  const source=owner.write(createGame(17));
+  let concurrent;
+  const other=createSaveLibrary(storage,{now(){
+    if(!concurrent){
+      source.state.credits+=400;
+      concurrent=owner.write(source.state,{id:source.id});
+    }
+    return source.savedAt;
+  }});
+  const session=resume(other,source.id);
+  session.getState().credits+=90;
+  assert.equal(session.persist(),true);
+  assert.equal(session.forked(),true);
+  assert.ok(session.activeSlot().savedAt>concurrent.savedAt);
+  assert.equal(owner.read(source.id).state.credits,concurrent.state.credits);
+  assert.equal(owner.read(session.activeSlot().id).state.credits,session.getState().credits);
+});
+
+test('a deleted slot stays deleted, while read and quota failures remain retryable',()=>{
+  const storage=memoryStorage(),owner=createSaveLibrary(storage),other=createSaveLibrary(storage);
+  const source=owner.write(createGame(29));
+  const session=resume(other,source.id);
+  const {getItem,setItem}=storage;
+  storage.getItem=()=>{throw Error('denied');};
+  assert.equal(session.persist(),false);
+  assert.equal(other.unavailable(),true);
+  assert.equal(session.unsaved(),true);
+  assert.equal(session.forked(),false);
+  assert.equal(storage.length,1);
+  storage.getItem=getItem;
+  assert.equal(session.persist(),true);
+  assert.equal(other.unavailable(),false);
+  assert.equal(session.activeSlot().id,source.id);
+  assert.equal(owner.remove(source.id),true);
+  storage.setItem=()=>{throw Error('quota');};
+  assert.equal(session.persist(),false);
+  assert.equal(session.activeSlot().id,source.id);
+  assert.equal(session.unsaved(),true);
+  assert.equal(session.forked(),false);
+  assert.equal(storage.length,0);
+  storage.setItem=setItem;
+  assert.equal(session.persist(),true);
+  assert.equal(session.unsaved(),false);
+  assert.equal(session.forked(),true);
+  assert.notEqual(session.activeSlot().id,source.id);
+  assert.equal(owner.read(source.id),null);
+  assert.equal(owner.latest().forked,true);
+});
 
 test('manual saves, independent autosaves and the original voyage share newest-first ordering', () => {
   const storage = memoryStorage();

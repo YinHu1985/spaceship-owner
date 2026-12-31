@@ -9,6 +9,7 @@ import { renderHullPreview } from '../views/hull-selector.js';
 import { campaignSummary, renderCampaignStarts, renderChartShapeField, renderDifficultyPreview, renderPressureSettings, renderLandscapeHint } from '../../main-menu.js';
 import { campaignIntro } from '../views/officer.js';
 import { renderNewGameConfirm, renderSettings } from '../views/dialogs.js';
+import { renderUnsavedConfirm } from '../views/save-slots.js';
 import { resetGameSelection, returnToShipPosition } from '../model.js';
 import { createEventScope } from '../lifecycle.js';
 import { createSlotActions } from './save-slots.js';
@@ -17,7 +18,7 @@ import { createSlotActions } from './save-slots.js';
 export function createMenuController({session,library,getUI,document,window,files,audio,flightSettings,battle,map,host,playIntro,persist,render,notify}) {
   const $=selector=>document.querySelector(selector),events=createEventScope();
   let mounted=false,disposed=false,importRevision=0;
-  let pendingVoyage=null;
+  let pendingVoyage=null, pendingReplacement=null;
   const worldChoices = new Map();
   const invasionLayouts = new Map();
   function suggestLandscape() {
@@ -60,7 +61,26 @@ export function createMenuController({session,library,getUI,document,window,file
     const battlePaused=battle.isActive()&&!!slot&&active?.id===slot.id&&active.savedAt===slot.savedAt;
     return {slot,state:slot?.state??null,battlePaused,invalidSave:!slot&&slots.length>0};
   }
+  function replaceVoyage(action,commit) {
+    if(!session.unsaved?.())return commit();
+    host.show(renderUnsavedConfirm(action),'unsaved-confirm');
+    pendingReplacement=commit;
+  }
   function load(state,slot) {
+    return replaceVoyage(slot?'读取存档':'导入存档',()=>{
+      if(slot && session.unsaved?.()){
+        // The player may have left the confirmation open in another tab.
+        const current=library.read(slot.id);
+        if(current?.status!=='loaded'||current.savedAt!==slot.savedAt){
+          host.close();render();
+          return notify('存档已变化，请重新选择。',true);
+        }
+      }
+      restore(state,slot);
+      if(!slot&&!session.unsaved?.())notify('存档已恢复');
+    });
+  }
+  function restore(state,slot) {
     importRevision++;
     map.stop('load');battle.destroy();host.close();
     session.replace(state,slot);
@@ -73,7 +93,7 @@ export function createMenuController({session,library,getUI,document,window,file
   function continueGame() {
     const {slot,state,battlePaused}=resumeInfo();
     if(!state)return render();
-    if(slot&&!battlePaused)return load(state,slot);
+    if(slot&&!battlePaused)return restore(state,slot);
     host.close();getUI().screen='game';
     if(battlePaused){
       $('#title-root').hidden=true;$('#app').hidden=false;$('#app').inert=false;
@@ -92,9 +112,12 @@ export function createMenuController({session,library,getUI,document,window,file
   }
   function newGame() {
     if(!confirmingVoyage())return;
-    const ui=getUI();
     const {config,ship,tutorials}=pendingVoyage;
     pendingVoyage=null;
+    replaceVoyage('开始新航程',()=>launchVoyage(config,ship,tutorials));
+  }
+  function launchVoyage(config,ship,tutorials) {
+    const ui=getUI();
     const state=createGame(undefined,config,ship);
     importRevision++;
     map.stop('new-game');battle.destroy();
@@ -188,7 +211,6 @@ export function createMenuController({session,library,getUI,document,window,file
       if(!validateState(imported))throw new Error('无效存档');
       computeStats(imported);
       load(imported);
-      if(!session.unsaved?.())notify('存档已恢复');
     } catch {
       if(!disposed&&revision===importRevision)notify('导入失败，文件无法读取、存档损坏或版本不兼容。请尝试其他 JSON 存档。',true);
     }
@@ -231,6 +253,12 @@ export function createMenuController({session,library,getUI,document,window,file
       showToggle(button,pendingVoyage.tutorials);
     },
     'confirm-new-game':newGame,
+    'discard-unsaved'(){
+      if(getUI().modal!=='unsaved-confirm'||!pendingReplacement)return;
+      const commit=pendingReplacement;
+      pendingReplacement=null;
+      commit();
+    },
     settings,
     'toggle-tutorials'(button){
       const ui=getUI();
@@ -261,14 +289,17 @@ export function createMenuController({session,library,getUI,document,window,file
       }
     },
     export(){
+      if(battle.isActive())battle.pause();
       const state=getUI().screen==='game'?session.getState():resumeInfo().state;
       if(!state)return notify('没有可导出的存档。',true);
-      files.exportSave(state);notify('存档已导出');
+      try{files.exportSave(state);notify('存档已导出');}
+      catch{notify('导出失败，请检查下载权限后重试。',true);}
     },
     import(){$('#modal-root #save-import')?.click();},
   };
   return {
     actions,settings,resumeInfo,
+    cancelReplacement(){pendingReplacement=null;},
     mount(){
       if(mounted)return;
       mounted=true;disposed=false;

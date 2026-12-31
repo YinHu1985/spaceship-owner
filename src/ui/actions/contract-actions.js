@@ -2,7 +2,7 @@ import { getActiveContract, acceptContract, deliverContract, surveySite, cancelC
 import { isLocationServiceAvailable } from '../../campaign-pressure.js';
 import { contractRouteTarget, renderContractBoard, renderCancellation, renderTaskJournal } from '../views/contracts.js';
 
-export function createContractActions({ getState, getUI, host, act, render, navigate }) {
+export function createContractActions({ getState, getUI, host, act, render, navigate, closeJournal = () => host.close() }) {
   const tradePending = () => !!(getUI?.().buy?.length || getUI?.().sell?.length);
   const blocked = () => tradePending() || getState().encounter || getState().pendingLoot?.length;
   let selectedId;
@@ -35,7 +35,8 @@ export function createContractActions({ getState, getUI, host, act, render, navi
     if (!targetId) return;
     const ui = getUI?.();
     if (ui) ui.trackedContract = job.id;
-    host.close();
+    // Marking a destination while docked leaves the underlying page in place.
+    closeJournal();
     navigate('map', targetId);
   }
 

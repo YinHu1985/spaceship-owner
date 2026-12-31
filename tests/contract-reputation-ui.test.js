@@ -8,6 +8,7 @@ import { renderNodeIntel, renderNodeMenu } from '../src/ui/views/map-menu.js';
 import { renderCommercialPage } from '../src/ui/views/port.js';
 import { renderInstancePrompt } from '../src/ui/views/instances.js';
 import { renderEncounterIntel } from '../src/ui/views/encounter-intel.js';
+import { renderRescueRequest, renderBattleOutcome } from '../src/ui/views/battle-outcome.js';
 
 const ok = result => assert.ok(result.ok,result.message);
 const open={ruleset:'open'};
@@ -77,6 +78,56 @@ test('both modes show independent standing, hunt risk, instance details and the 
     run('deliver-contract',job);
     assert.ok(renderTaskJournal(state,'history').includes('个人声望 +'+job.reputationBonus));
   }
+});
+
+test('rescue identifies the failed hunt and previews only the standing that can actually be lost',()=>{
+  for(const [personal,standing,expected] of [
+    [10,0,'个人声望 −5 · 边境联邦声望 −6'],
+    [2,-99,'个人声望 −2 · 边境联邦声望 −1'],
+    [0,-100,'个人声望 不变 · 边境联邦声望 不变'],
+  ]) {
+    const state=G.createGame(51,open);
+    const job=G.getContractBoard(state).offers.find(j=>j.kind==='hunt');
+    ok(G.acceptContract(state,job.id));
+    state.campaign.reputation=personal;
+    ok(G.changeFactionStanding(state,job.factionId,standing));
+    const {instanceId,site}=G.getActiveContract(state,job.id);
+    ok(G.setDocked(state,false));
+    ok(G.enterInstance(state,instanceId));
+    for(const id of findRoute(state.map,site.id).slice(1))ok(G.moveTo(state,id));
+    assert.equal(state.encounter.troopId,'hunt');
+
+    const before=structuredClone(state);
+    const preview=renderRescueRequest(state);
+    assert.deepEqual(state,before);
+    assert.match(preview,/呼叫救援视为战败.*清剿虫洞巢穴.*将失败，副本将关闭/);
+    assert.ok(preview.includes(expected));
+
+    const result={victory:false,hull:0,kills:0,bosses:0};
+    const settlement=G.completeBattle(state,result);
+    ok(settlement);
+    assert.ok(preview.includes(`将收取 ${-settlement.credits} 信用点`));
+    assert.deepEqual(settlement.huntFailure,state.contracts.history[0]);
+    const outcome=renderBattleOutcome({state,result,before,settlement});
+    assert.match(outcome,/清剿虫洞巢穴.*已失败，副本已关闭/);
+    assert.ok(outcome.includes(expected));
+    assert.equal(state.instances.records[instanceId],undefined);
+  }
+});
+
+test('rescue in a different battle on the same chart leaves the hunt open without a warning',()=>{
+  const state=G.createGame(51,open);
+  const job=G.getContractBoard(state).offers.find(j=>j.kind==='hunt');
+  ok(G.acceptContract(state,job.id));
+  ok(G.setDocked(state,false));
+  ok(G.enterInstance(state,G.getActiveContract(state,job.id).instanceId));
+  ok(G.moveTo(state,'n1'));
+  assert.ok(state.encounter && state.encounter.troopId!=='hunt');
+  assert.doesNotMatch(renderRescueRequest(state),/清剿虫洞巢穴|副本将关闭|声望/);
+  const settlement=G.completeBattle(state,{victory:false,hull:0});
+  ok(settlement);
+  assert.equal(settlement.huntFailure,undefined);
+  assert.ok(G.getActiveContract(state,job.id).hunting);
 });
 
 test('only a signed warrant reveals a distant warden, and both gate views pay the signed claim',()=>{

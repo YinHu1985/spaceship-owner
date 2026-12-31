@@ -319,7 +319,9 @@ const scene = battle.frame(); // 实体画面数据；绘图端不持有可变�
 
 浏览器入口使用 `createSaveLibrary(storage)`。每个存档是 `starhold-slot:<id>` 下的独立记录，包含保存时间、名称与航程状态。列表按时间倒序，继续游戏跳过无法通过 `validateState` 的存档。历史单档 `starhold-save-v1` 保留在原位置，不兼容的原文只在玩家确认删除后移除。
 
-`ui/session.js` 保存当前自动档的标识。新航程、导入及从手动档或旧档恢复后的首次保存都会创建新自动档。手动保存和覆盖由 `ui/controllers/save-slots.js` 管理。旧单槽适配器仍可单独用于其他宿主。
+`ui/session.js` 保存当前自动档的标识和读入时的 `savedAt`。新航程、导入及从手动档或旧档恢复后的首次保存都会创建新自动档。手动保存和覆盖由 `ui/controllers/save-slots.js` 管理。旧单槽适配器仍可单独用于其他宿主。
+
+`platform/browser-saves.js` 在支持 Web Locks 的浏览器中为当前自动档请求独占写入权。等待锁时暂缓写入，得到结果后重试最新状态。存储层还会核对预期版本并在写入前复查原文。检测到冲突时生成带 `forked` 标记的新自动档，读写失败保留原档标识供重试。`ui/services/save-status.js` 单独管理保存提示和离页保护，普通操作通知不会替换它。
 
 ```js
 import { createSaveRepository } from './src/platform/save-storage.js';

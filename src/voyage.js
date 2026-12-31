@@ -99,6 +99,9 @@ export function escapeEncounter(state,flight) {
   state.encounter.escapeAttempted=true; const message='脱离失败，敌舰截断了航道。准备战斗！';log(state,message);
   return {ok:false,message,escaped:false};
 }
+export function rescueFee(state) {
+  return Math.min(state.credits,Math.floor(state.credits*.12)+40);
+}
 export function completeBattle(state,result) {
   if(!state.encounter) return bad('没有待结算的战斗。');
   const encounter=state.encounter,stats=computeStats(state),node=state.map.nodes.find(n=>n.id===encounter.nodeId);
@@ -153,16 +156,17 @@ export function completeBattle(state,result) {
     const message=`战斗胜利！获得 ${credits} 信用点、${scrap} 运行日志与${CATALOG[item.type].name}。${recovered.length?`另回收 ${recovered.length} 件战场掉落物。`:''}${pause?`已击退占领军。入侵额外暂停 ${pause} 周，期间可安全穿过已沦陷地点。`:''}${campaignCompleted?'封锁中枢已被摧毁，回收到快子光矛。全境沦陷已解除，各港口恢复自由通航，你可以继续探索与交易。':''}${state.encounter?'还有敌军拦截，战利品已暂存。':''}`;
     log(state,message);return good(message,{credits,scrap,hullParts,escorts,loot:[item,...recovered,...(finalReward?[finalReward]:[]),...parts],recoveredLoot:recovered,income:{credits,scrap},...(campaignCompleted?{campaignCompleted:true,finalReward}:{})});
   }
-  const lost=Math.min(state.credits,Math.floor(state.credits*.12)+40);state.credits-=lost;
+  const lost=rescueFee(state);state.credits-=lost;
   state.hull=Math.ceil(stats.maxHull*.55);
-  failHunt(state,encounter);
+  const huntFailure=failHunt(state,encounter)?.failure;
   // Check safe ports at the end of the rescue week, including a newly fallen port.
   advanceWorldTime(state);
   detachInstance(state);
   const recovery=rescueToSafePort(state);initializeNpcCommerce(state);
   state.docked=!recovery.emergency;
   const message=`救援队将本舰拖回${recovery.name}${recovery.emergency?'外围的应急避难锚地（港口仍被封锁，无法交易）':''}，耗时 1 周，救援费用 ${lost} 信用点。模块全部保留，舰体修复至 55%。`;
-  log(state,message);return good(message,{escorts,defeat:true,credits:-lost,scrap:0,loot:[],campaignNotice:campaignTravelNotice(state)});
+  log(state,message);return good(message,{escorts,defeat:true,credits:-lost,scrap:0,loot:[],
+    ...(huntFailure?{huntFailure}:{}),campaignNotice:campaignTravelNotice(state)});
 }
 export function newSector(state) {
   if(hasPendingLoot(state))return bad('请先处理待收取物品，再使用星门。');

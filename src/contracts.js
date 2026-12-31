@@ -236,6 +236,14 @@ function expiryReason(state,record,day) {
   return null;
 }
 
+// Contract settlement runs after the encounter clears. Copy only the fields
+// that standing changes can write, leaving the live encounter untouched.
+function copyForStandingChanges(state) {
+  const factions=state.campaign.factions;
+  return {...state,encounter:null,campaign:{...state.campaign,
+    factions:{...factions,standing:{...factions.standing}}}};
+}
+
 // Arrival happens after weekly settlement. Project only the fields a patrol
 // consults, without consuming a parcel, writing history or closing a chart.
 export function projectContractStandings(state,day) {
@@ -243,11 +251,7 @@ export function projectContractStandings(state,day) {
   let projected=state;
   for(const record of state.contracts.active) {
     if(!expiryReason(state,record,day))continue;
-    if(projected===state) {
-      const factions=state.campaign.factions;
-      projected={...state,encounter:null,campaign:{...state.campaign,
-        factions:{...factions,standing:{...factions.standing}}}};
-    }
+    if(projected===state)projected=copyForStandingChanges(state);
     changeFactionStanding(projected,record.factionId,-CONTRACT_TERMS[record.kind].penalty);
   }
   return projected;
@@ -364,9 +368,18 @@ export function surveySite(state,id) {
   return good(message,{contractId:id});
 }
 
+function applyContractStanding(state,record,failed) {
+  const {kind,factionId} = record;
+  const terms = CONTRACT_TERMS[kind];
+  const change = changeFactionStanding(state,factionId,failed ? -terms.penalty : terms.bonus);
+  const difficulty=record.difficulty??resolveOffer(state,record)?.difficulty??1;
+  const personal=reputationTerms(kind,difficulty,record.rank??difficulty);
+  const reputationDelta=changeReputation(state,failed?-personal.reputationPenalty:personal.reputationBonus);
+  return {delta:change.delta??0,difficulty,reputationDelta};
+}
+
 function settle(state,record,reason = '') {
   const {id,kind,title,factionId,parcelId,instanceId} = record;
-  const terms = CONTRACT_TERMS[kind];
   if(kind==='bounty') {
     const node=resolveLocation(state,sectorLocation(record.sector,record.siteId))?.node;
     const target=node?.troops?.find(t=>t.id==='warden');
@@ -374,11 +387,7 @@ function settle(state,record,reason = '') {
   }
   if (parcelId) state.items = state.items.filter(item=>item.id!==parcelId || !item.shipment);
   if (instanceId) closeInstance(state,instanceId);
-  const change = changeFactionStanding(state,factionId,reason ? -terms.penalty : terms.bonus);
-  const delta = change.delta ?? 0;
-  const difficulty=record.difficulty??resolveOffer(state,record)?.difficulty??1;
-  const personal=reputationTerms(kind,difficulty,record.rank??difficulty);
-  const reputationDelta=changeReputation(state,reason?-personal.reputationPenalty:personal.reputationBonus);
+  const {delta,difficulty,reputationDelta}=applyContractStanding(state,record,!!reason);
   const credits = reason ? 0 : record.credits;
   state.credits += credits;
   const entry = {id,title,factionId,day:state.day,credits,reason,delta,difficulty,reputationDelta,status:reason?'failed':'completed'};
@@ -409,9 +418,20 @@ export function cancelContract(state,id) {
 
 // Only losing the designated fight ends a temporary hunt. An escape, a
 // different encounter or a permanent gate bounty leaves the contract intact.
+function huntTarget(state,encounter) {
+  if(encounter?.troopId!=='hunt'||!state.map.instanceId)return null;
+  return state.contracts?.active.find(record=>record.kind==='hunt'&&record.instanceId===state.map.instanceId);
+}
+
+export function previewHuntFailure(state) {
+  const job=huntTarget(state,state.encounter);
+  if(!job)return null;
+  return {title:job.title,factionId:job.factionId,...applyContractStanding(copyForStandingChanges(state),job,true)};
+}
+
 export function failHunt(state,encounter) {
-  if(encounter.troopId!=='hunt'||!state.map.instanceId||state.encounter)return null;
-  const job=state.contracts?.active.find(record=>record.kind==='hunt'&&record.instanceId===state.map.instanceId);
+  if(state.encounter)return null;
+  const job=huntTarget(state,encounter);
   return job?settle(state,job,'清剿目标战败'):null;
 }
 

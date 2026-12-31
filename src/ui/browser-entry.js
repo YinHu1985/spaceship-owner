@@ -1,5 +1,5 @@
 import { createGame } from '../voyage.js';
-import { createSaveLibrary } from '../platform/save-storage.js';
+import { createBrowserSaveLibrary } from '../platform/browser-saves.js';
 import { createBrowserFiles } from '../platform/browser-files.js';
 import { createGameAudio } from '../audio.js';
 import { createFlightSettings } from '../flight-settings.js';
@@ -10,9 +10,11 @@ const applications=new WeakMap();
 /** Browser composition only; reusable UI modules never create global services on import. */
 export function mountBrowserGame({document,window}) {
   applications.get(document)?.destroy();
-  let storage;try{storage=window.localStorage;}catch{storage=null;}
+  let storage,locks;
+  try{storage=window.localStorage;}catch{storage=null;}
+  try{locks=window.navigator?.locks;}catch{locks=null;}
   const application=createGameApplication({
-    document,window,state:createGame(),library:createSaveLibrary(storage),
+    document,window,state:createGame(),library:createBrowserSaveLibrary(storage,locks),
     files:createBrowserFiles({document,window}),
     audio:createGameAudio({storage,document,timers:window}),
     flightSettings:createFlightSettings({storage}),mapPreferences:createMapPreferences(storage),

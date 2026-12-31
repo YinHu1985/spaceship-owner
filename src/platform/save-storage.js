@@ -27,21 +27,26 @@ function decodeSlot(id, raw) {
   // may still identify its mode without being safe to load.
   const mode = config?.ruleset ?? (valid || ['single','sectors'].includes(config?.mode) ? 'invasion' : null);
   const ruleset = ['open','invasion'].includes(mode) ? mode : null;
-  return { id, kind, name, savedAt, ruleset, status:valid ? 'loaded' : 'invalid', state:valid ? state : null };
+  const forked = kind === 'auto' && value?.forked === true;
+  return { id, kind, name, savedAt, ruleset, forked, status:valid ? 'loaded' : 'invalid', state:valid ? state : null };
 }
 
 /** Multi-save browser host. The original single-slot save is read in place,
  * never migrated on startup and only removed by an explicit delete. */
-export function createSaveLibrary(storage, { now = Date.now } = {}) {
+export function createSaveLibrary(storage, { now = Date.now, canUpdateAuto = () => true } = {}) {
   let unavailable = !storage, lastTime = null;
-  function read(id) {
-    const key = slotKey(id);
-    if (!key) return null;
+  function readRaw(key) {
     try {
       const raw = storage.getItem(key);
       unavailable = false;
-      return raw == null ? null : decodeSlot(id, raw);
+      return raw;
     } catch { unavailable = true; return null; }
+  }
+  function read(id) {
+    const key = slotKey(id);
+    if (!key) return null;
+    const raw = readRaw(key);
+    return raw == null ? null : decodeSlot(id, raw);
   }
   function list() {
     const entries = [];
@@ -61,27 +66,51 @@ export function createSaveLibrary(storage, { now = Date.now } = {}) {
     lastTime = Math.max(lastTime ?? 0, entries.find(entry => entry.status === 'loaded')?.savedAt ?? 0);
     return entries;
   }
-  function write(state, { id, kind = 'auto', name = '' } = {}) {
+  function write(state, { id, kind = 'auto', name = '', expectedSavedAt } = {}) {
     if (!['auto','manual'].includes(kind) || typeof name !== 'string') return null;
+    const key = slotKey(id);
+    if (id != null && (!key || !id.startsWith(kind+'-'))) return null;
     if (lastTime === null || unavailable) list();
     if (unavailable) return null;
     try {
-      const previous = id == null ? null : read(id);
-      if (id != null && (previous?.kind !== kind || previous.status !== 'loaded')) return null;
-      // Preserve write order when several actions happen within a clock tick.
-      const savedAt = Math.max(now(), lastTime + 1, (previous?.savedAt ?? 0) + 1);
-      if (id == null) {
-        id = `${kind}-${savedAt.toString(36)}-${Math.random().toString(36).slice(2,12)}`;
-        if (storage.getItem(slotKey(id)) != null) return null;
+      // A denied read must fail the save. Only a successful read can establish
+      // that another tab replaced or deleted the checkpoint we loaded.
+      const original = key ? readRaw(key) : null;
+      if (unavailable) return null;
+      const previous = original == null ? null : decodeSlot(id, original);
+      const updatingAuto = kind === 'auto' && id != null;
+      const stale = updatingAuto && expectedSavedAt !== undefined &&
+        (previous?.status !== 'loaded' || previous.savedAt !== expectedSavedAt);
+      if (id != null && !stale && previous?.status !== 'loaded') return null;
+
+      function commit(source, separate) {
+        // Keep the new branch ahead of the version that prompted the split,
+        // even when the two pages save during the same clock tick.
+        const savedAt = Math.max(now(), lastTime + 1, (source?.savedAt ?? expectedSavedAt ?? 0) + 1);
+        const target = separate || id == null
+          ? `${kind}-${savedAt.toString(36)}-${Math.random().toString(36).slice(2,12)}` : id;
+        const meta = {version:1, savedAt, name:kind === 'manual' ? name.trim() : ''};
+        if (separate || source?.forked) meta.forked = true;
+        // Validate a detached copy. Normalization must not reset live combat.
+        const raw = JSON.stringify({...meta, state});
+        const entry = decodeSlot(target, raw);
+        if (entry.status !== 'loaded') return null;
+        const targetKey = slotKey(target);
+        const current = readRaw(targetKey);
+        if (unavailable) return null;
+        if (separate || id == null) {
+          if (current != null) return null;
+        } else if (current !== original) {
+          // Recheck after serialization and validation. A split only attempts
+          // to insert a fresh key and can never re-enter this branch.
+          if (!updatingAuto) return null;
+          return commit(current == null ? null : decodeSlot(id, current), true);
+        }
+        storage.setItem(targetKey, raw);
+        lastTime = savedAt;
+        return entry;
       }
-      // Validation normalizes its argument in place. Only validate a detached
-      // copy, so persisting a running encounter cannot reset its combat phase.
-      const raw = JSON.stringify({version:1, savedAt, name:kind === 'manual' ? name.trim() : '', state});
-      const entry = decodeSlot(id, raw);
-      if (entry.status !== 'loaded') return null;
-      storage.setItem(slotKey(id), raw);
-      lastTime = savedAt;
-      return entry;
+      return commit(previous, stale || (updatingAuto && !canUpdateAuto(id)));
     } catch { return null; }
   }
   function remove(id) {

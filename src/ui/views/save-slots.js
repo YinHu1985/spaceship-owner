@@ -1,5 +1,5 @@
 import { icon, shipArt } from '../../art.js';
-import { button, esc } from '../view-helpers.js';
+import { button, esc, fmt } from '../view-helpers.js';
 
 const saveDate = new Intl.DateTimeFormat('zh-CN', {
   year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
@@ -26,10 +26,29 @@ function summary(slot,active=false) {
   const name = slot.name?.trim();
   return `<div class="slot-preview" aria-hidden="true">${state ? shipArt(state.ship) : icon('save',28)}</div>
     <div class="slot-info">
-      <div class="slot-meta">${mode}<span>${kind}</span>${active ? '<b>当前</b>' : ''}${timestamp(slot.savedAt)}</div>
+      <div class="slot-meta">${mode}<span>${kind}</span>${slot.forked ? '<b>另存副本</b>' : ''}${active ? '<b>当前</b>' : ''}${timestamp(slot.savedAt)}</div>
       <h3>${esc(name || ship || '无法读取的存档')}</h3>
-      ${state ? `<div class="slot-location">${name ? esc(ship)+' · ' : ''}第 ${esc(state.day)} 周 · ${esc(sector)} · ${esc(location || '位置未知')}</div>`
+      ${state ? `<div class="slot-location">${name ? esc(ship)+' · ' : ''}第 ${esc(state.day)} 周 · ${esc(sector)} · ${esc(location || '位置未知')}${Number.isFinite(state.credits)?' · '+fmt(state.credits)+' 信用点':''}</div>`
         : '<div class="slot-error">存档已损坏或与当前版本不兼容</div>'}
+    </div>`;
+}
+
+export function renderSaveStatus(status) {
+  if(status==='unsaved')return `<strong>${icon('save',16)}进度未保存</strong>
+    <span>自动保存失败。请先导出备份，再刷新或关闭页面。</span>
+    ${button('retry-save','重试保存','','subtle')}${button('export','导出存档','','subtle')}`;
+  if(status==='forked')return `<strong>${icon('save',16)}当前进度已另存</strong>
+    <span>原存档已变动或在其他页面使用。可在「读取存档」中查看副本。</span>
+    ${button('acknowledge-save','知道了','','subtle')}`;
+  return '';
+}
+
+export function renderUnsavedConfirm(action) {
+  return `<h2>当前进度还没有保存</h2>
+    <p>${esc(action)}会丢失未保存的进度。可以先导出存档，或取消后重试保存。</p>
+    <div class="modal-actions">
+      ${button('close-modal','取消','','subtle')}${button('export','导出存档','','subtle')}
+      ${button('discard-unsaved','放弃进度并'+esc(action),'','danger')}
     </div>`;
 }
 
