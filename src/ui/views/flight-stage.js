@@ -1,5 +1,5 @@
 import { createRasterizer } from './fleet-raster.js';
-import { fleetMesh, hullFinish, enemyHullModel, pilotModel, flightScale, meshSpan } from './fleet-models.js';
+import { fleetMesh, wildlifeMesh, hullFinish, enemyHullModel, pilotModel, flightScale, meshSpan } from './fleet-models.js';
 import { createFlightAttitudes, enemyHeading } from './flight-attitude.js';
 
 // Cache only projected attitudes currently used by a battle. The simulation
@@ -8,6 +8,20 @@ const MAX_PIXELS=3*1024*1024;
 const MAX_TILES=180;
 const snap=(value,unit)=>Math.round(value/unit)*unit;
 const roundAngle=a=>snap(Math.atan2(Math.sin(a),Math.cos(a)),Math.PI/4);
+const TAU=2*Math.PI;
+
+// Animate the joints in model space. Discrete samples let a whole school
+// share tiles, including at low detail, without advancing while paused.
+function anatomy(e,quality) {
+  const speed=e.modelId==='geode'?2.4:e.modelId==='shard'?3.6:4;
+  const samples=(e.boss?32:24)/(quality?1:2);
+  const age=e.age||0;
+  const phase=Math.round((age*speed+(e.phase||0))*samples/TAU)%samples;
+  const folded=e.attackPhase==='pounce'||e.attackPhase==='splitBeam';
+  const charge=folded?1:snap(e.charge||0,quality?.25:.5);
+  const split=e.attackPhase==='splitLock'||e.attackPhase==='splitBeam';
+  return {phase:phase*TAU/samples,charge,split};
+}
 
 function exhaust(ctx,jets,direction,hostile,power,quality) {
   if(!power||!jets.length)return;
@@ -39,14 +53,17 @@ export function createFlightStage(canvas) {
   const rasterize=createRasterizer(),attitudes=createFlightAttitudes();
   const tiles=new Map();
   let total=0,tick=0,quality=true,resolution=1;
-  function tile(id,color,hostile,pose,scale,shadow=false) {
+  function tile(id,color,hostile,pose,scale,shadow=false,motion) {
     const mesh=fleetMesh(id),span=meshSpan(mesh);
     const large=(pilotModel(id)&&id!=='drone')||mesh.extent>38;
-    const step=large?(quality?.038:.08):(quality?.12:.19);
+    const step=large&&!mesh.natural?(quality?.038:.08):(quality?.12:.19);
     const angle=shadow?0:roundAngle(pose.heading);
     const roll=shadow?0:snap(pose.roll,step),pitch=shadow?.19:snap(pose.pitch,step);
-    const size=shadow?64:Math.max(40,Math.min(quality?360:200,Math.ceil(span*scale*resolution/8)*8));
-    const key=shadow?'shadow/'+id:[id,color,+hostile,roll,pitch,angle,size,+quality].join('/');
+    // Keep a complete boss motion cycle within the shared tile budget.
+    const limit=motion?(quality?248:144):(quality?360:200);
+    const size=shadow?64:Math.max(40,Math.min(limit,Math.ceil(span*scale*resolution/8)*8));
+    let key=shadow?'shadow/'+id:[id,color,+hostile,roll,pitch,angle,size,+quality].join('/');
+    if(motion)key+='/'+motion.phase+'/'+motion.charge+'/'+Number(motion.split);
     let entry=tiles.get(key);
     if(entry){
       tiles.delete(key);tiles.set(key,entry);
@@ -62,7 +79,8 @@ export function createFlightStage(canvas) {
     surface??=doc.createElement('canvas');
     surface.width=surface.height=size;
     const c=surface.getContext('2d');
-    const {pixels,engines}=rasterize(mesh,hullFinish(color,hostile),{pitch,roll,heading:angle},size,span,large&&quality);
+    const posed=motion?wildlifeMesh(id,motion.phase,motion.charge,motion.split):mesh;
+    const {pixels,engines}=rasterize(posed,hullFinish(color,hostile),{pitch,roll,heading:angle},size,span,large&&quality);
     const image=c.createImageData(size,size);
     image.data.set(pixels);c.putImageData(image,0,0);
     if(shadow){
@@ -72,8 +90,8 @@ export function createFlightStage(canvas) {
     entry={surface,span,engines};tiles.set(key,entry);total+=size*size;
     return entry;
   }
-  function draw(ctx,id,color,hostile,pose,scale,thrust) {
-    const {surface,span,engines}=tile(id,color,hostile,pose,scale);
+  function draw(ctx,id,color,hostile,pose,scale,thrust,motion) {
+    const {surface,span,engines}=tile(id,color,hostile,pose,scale,false,motion);
     ctx.save();
     if(pose.lean)ctx.rotate(pose.lean);
     ctx.scale(scale,scale);
@@ -92,14 +110,15 @@ export function createFlightStage(canvas) {
   }
   function enemy(ctx,e,attachment,heading=0) {
     const id=attachment??enemyHullModel(e.modelId);
+    const motion=!attachment&&e.family?anatomy(e,quality):null;
     const reverse=!attachment&&pilotModel(id);
     if(reverse)heading=Math.PI;
-    else if(!attachment)heading=enemyHeading(e);
+    else if(!attachment)heading=motion?e.heading||0:enemyHeading(e);
     const fixed=attachment||e.surface||e.modelId==='orrery';
     const pose=fixed?{roll:0,pitch:.13,heading}:attitudes.sample('enemy/'+e.id,e,tick,heading,e.boss?'boss':'fighter');
     ctx.save();
     if(reverse)ctx.rotate(Math.PI);
-    draw(ctx,id,e.rank??0,true,pose,1,1+Math.sin(tick*.45+(Number(e.id)||0))*.1);
+    draw(ctx,id,e.rank??0,true,pose,1,1+Math.sin(tick*.45+(Number(e.id)||0))*.1,motion);
     ctx.restore();
   }
   function shadow(ctx,body,id,scale=1,heading=0) {
@@ -116,12 +135,15 @@ export function createFlightStage(canvas) {
       attitudes.prune(tick);
     },
     pilot,enemy,
+    projectile(ctx,id,heading,scale=1) {
+      draw(ctx,id,0,true,{pitch:.12,roll:0,heading},scale,0);
+    },
     missile(ctx,friendly,heading) {
       draw(ctx,'warhead',friendly?'teal':5,!friendly,{pitch:.12,roll:0,heading},1,0);
     },
     enemyShadow(ctx,e){
       const id=enemyHullModel(e.modelId);
-      shadow(ctx,e,id,e.special&&!e.boss?1.12:1,pilotModel(id)?Math.PI:enemyHeading(e));
+      shadow(ctx,e,id,e.special&&!e.boss?1.12:1,pilotModel(id)?Math.PI:e.family?e.heading||0:enemyHeading(e));
     },
     friendlyShadow(ctx,craft,paint,hostile=false){
       const heading=hostile?Math.PI:0;

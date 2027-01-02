@@ -50,13 +50,12 @@ export function getEnemyRank(sector=1,danger=1,difficulty) {
   return ENEMY_RANKS[index];
 }
 
-// These creatures have animated anatomy rather than an equipment bay or
-// a pre-rendered hull. Keep them out of the mechanical hull/texture catalog.
+// These creatures have animated anatomy and no equipment bay or salvage mounts.
 export const WILD_MODELS = Object.freeze(Object.fromEntries([
-  {id:'skate',family:'beasts',name:'掠影鳐',role:'侧翼扑击',description:'成群游入，收拢鳍翼后沿橙色虚线扑向锁定位置。横向离开扑击线，避免迎头撞击。',attackType:'kinetic',boss:false,defenseType:null},
-  {id:'leviathan',family:'beasts',name:'潮脊巨兽',role:'蓄力冲撞',description:'背甲抵挡实弹。冲撞前鳍根亮起，虚线锁定后不再追踪。避开冲撞，再趁甲壳舒张时集中火力。',attackType:'kinetic',boss:true,defenseType:'kinetic'},
+  {id:'skate',family:'beasts',name:'掠影鳐',role:'侧翼扑击',description:'成群游入，收拢鳍翼后沿橙色箭头扑向锁定位置。横向离开扑击线，避免迎头撞击。',attackType:'kinetic',boss:false,defenseType:null},
+  {id:'leviathan',family:'beasts',name:'潮脊巨兽',role:'蓄力冲撞',description:'背甲抵挡实弹。冲撞前鳍根亮起，箭头指向锁定位置后不再追踪。避开冲撞，再趁甲壳舒张时集中火力。',attackType:'kinetic',boss:true,defenseType:'kinetic'},
   {id:'shard',family:'crystal',name:'游离晶簇',role:'扇形晶刺',description:'外层晶片旋转，亮起金色尖端后沿预告方向射出晶刺。向扇形间隙移动。',attackType:'kinetic',boss:false,defenseType:null},
-  {id:'geode',family:'crystal',name:'虹裂晶核',role:'双路折射',description:'核心由护盾保护。紫色虚线会在折射点分叉，随后两路同时照射。避开交点，趁核心黯淡时攻击。',attackType:'beam',boss:true,defenseType:'beam'},
+  {id:'geode',family:'crystal',name:'虹裂晶核',role:'双路折射',description:'核心由护盾保护。紫色箭头会在折射点分叉，随后两路同时照射。避开交点，趁核心黯淡时攻击。',attackType:'beam',boss:true,defenseType:'beam'},
 ].map(model => [model.id,Object.freeze(model)])));
 
 export function getEnemyModel(id) {return ENEMY_MODELS[id] || WILD_MODELS[id] || ENEMY_MODELS.dart;}

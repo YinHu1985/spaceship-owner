@@ -11,7 +11,8 @@ import { planAutopilot } from '../src/autopilot.js';
 import { renderEncounterIntel } from '../src/ui/views/encounter-intel.js';
 import { renderEnemyGuide } from '../src/enemy-guide.js';
 import { drawEnemyHull, enemyArt } from '../src/enemy-art.js';
-import { drawWildBurst } from '../src/wildlife-art.js';
+import { drawWildBurst, drawWildHazard } from '../src/wildlife-art.js';
+import { drawFlightSignals, drawWarningArrows } from '../src/ui/views/combat-signals.js';
 
 const groups = [
   {template:'beasts', factionId:'beasts', boss:'leviathan', weak:'skate', warning:'扑击'},
@@ -42,8 +43,9 @@ test('the template sets the body and telegraphs regardless of diplomacy, final a
     for(const id of [weak,boss]){
       assert.ok(guide.includes(WILD_MODELS[id].name));
       assert.ok(guide.includes('data-enemy-model="'+id+'"'));
-      assert.doesNotMatch(guide,new RegExp('data-inspect-enemy="'+id+'"'));
-      assert.doesNotMatch(enemyArt(id),/NaN|undefined|\.png/);
+      assert.ok(guide.includes('data-inspect-enemy="'+id+'"'));
+      assert.ok(enemyArt(id).includes('/fleet/enemy-'+id+'-0.png'));
+      assert.doesNotMatch(enemyArt(id),/NaN|undefined/);
     }
     const bad=structuredClone(copy);
     bad.encounter.template='patrol';
@@ -102,6 +104,9 @@ test('crystal fans precede one clearly signalled fork whose two branches share a
   }
   assert.ok(shot-cue>=44);
   assert.ok(beam-lock>=80);
+  const fire=events.filter(e=>e.type==='enemy-fire');
+  assert.equal(fire[0].tick,shot);
+  assert.ok(fire.every(e=>e.attackType==='kinetic'&&Number.isFinite(e.x+e.y)));
   const hits=events.filter(e=>e.type==='player-hit' && e.attackType==='beam');
   assert.equal(hits.length,3);
   assert.ok(hits.every(e=>e.tick>=beam && e.tick<=beam+44));
@@ -131,6 +136,84 @@ function recorder(){
   return {ctx,trace,depth:()=>depth};
 }
 
+test('denser warnings round to whole chevrons without clipping the last mark',()=>{
+  for(const [width,step] of [[12,14],[24,23],[42,29],[110,43]]){
+    const paint=length=>{
+      const {ctx,trace,depth}=recorder();
+      drawWarningArrows(ctx,length,width,'#ffffff');
+      assert.equal(depth(),0);
+      assert.ok(!trace.some(([op])=>['fillRect','strokeRect','clip','createLinearGradient'].includes(op)));
+      return trace;
+    };
+    assert.deepEqual(paint(0),[]);
+    assert.deepEqual(paint(step*3.49),paint(step*3));
+    assert.deepEqual(paint(step*3.5),paint(step*4));
+    const full=paint(step*4);
+    assert.equal(full.filter(([op])=>op==='stroke').length,4);
+    const tips=full.filter(([op,x],i)=>op==='lineTo'&&x===0&&full[i-1][0]==='moveTo'&&
+      full[i+2][0]!=='lineTo');
+    assert.equal(tips.length,4);
+    for(let i=1;i<tips.length;i++)assert.ok(Math.abs(tips[i][2]-tips[i-1][2]-step)<1e-8);
+    for(const [op,,y] of full)if(op==='moveTo'||op==='lineTo')assert.ok(y>=0&&y<=step*4);
+    const reach=Math.max(...full.filter(([op])=>op==='moveTo'||op==='lineTo').map(([,x])=>Math.abs(x)));
+    if(width>=20)assert.equal(reach,width/2);
+  }
+});
+
+test('the brightness wave advances along stationary arrows and continues down both fork branches',()=>{
+  function sample(draw){
+    const {ctx,trace}=recorder(),levels=[];
+    ctx.stroke=()=>levels.push(ctx.globalAlpha);
+    draw(ctx);
+    return {levels,trace};
+  }
+  for(const [width,step,speed] of [[12,14,8],[24,23,10],[110,43,10]]){
+    const at=time=>sample(ctx=>drawWarningArrows(ctx,4*step,width,'#ffb47b',time));
+    const first=at(0);
+    for(let i=0;i<4;i++){
+      const frame=at(i/speed);
+      assert.deepEqual(at(i/speed),frame);
+      assert.deepEqual(frame.trace,first.trace);
+      assert.equal(frame.levels.indexOf(Math.max(...frame.levels)),i);
+      assert.equal(frame.levels[i],first.levels[0]);
+      assert.ok(frame.levels.every(a=>a>=.6&&a<=1));
+    }
+  }
+  const stem={x:300,y:20,toX:300,toY:112,kind:'split',width:24,phase:'locked'};
+  const lanes=[stem,...[-1,1].map(side=>({...stem,x:300,y:112,toX:300+side*80,toY:350}))];
+  const levels=(h,t)=>sample(ctx=>drawWildHazard(ctx,h,t,null,lanes)).levels;
+  assert.equal(levels(stem,.3).at(-1),1);
+  for(const branch of lanes.slice(1)){
+    assert.ok(levels(branch,.3)[0]<1);
+    assert.equal(levels(branch,.4)[0],1);
+    assert.equal(levels(branch,.5)[1],1);
+  }
+});
+
+test('a pouncing beast passes stationary arrows without shifting the remaining marks',()=>{
+  const at=y=>{
+    const {ctx,trace}=recorder();
+    drawWildHazard(ctx,{kind:'pounce',phase:'firing',x:380,y,toX:380,toY:780,width:110},.3);
+    return trace.filter(([op,x])=>op==='lineTo'&&x===0).map(([,,v])=>Math.round((y+v)*100));
+  };
+  const before=at(138),after=at(204);
+  assert.ok(after.length>0&&after.length<before.length);
+  assert.deepEqual(after,before.slice(-after.length));
+});
+
+test('a dash, pounce and fork share an uncapped arrow lane in the direction of travel',()=>{
+  for(const kind of ['dash','pounce','split']){
+    const {ctx,trace,depth}=recorder();
+    const path={x:120,y:245,toX:511,toY:600,width:kind==='split'?24:110};
+    if(kind==='dash')drawFlightSignals(ctx,[{...path,dashX:path.toX,dashY:path.toY,dashPhase:'warning',r:path.width/2}]);
+    else drawWildHazard(ctx,{...path,phase:'locked',kind});
+    assert.ok(trace.some(([op,a])=>op==='rotate'&&a===Math.atan2(-391,355)));
+    assert.ok(trace.filter(([op,x])=>op==='lineTo'&&x===0).length>5);
+    assert.ok(!trace.some(([op])=>op==='fillRect'||op==='strokeRect'));
+    assert.equal(depth(),0);
+  }
+});
+
 test('fins and orbiting crystals animate at both quality settings; each has a distinct breakup',()=>{
   for(const quality of [true,false]){
     const bursts=new Set();
@@ -156,7 +239,11 @@ test('fins and orbiting crystals animate at both quality settings; each has a di
       renderer.draw(f);
       assert.deepEqual(f,before);
       assert.equal(depth(),0);
-      assert.ok(trace.some(([op,args])=>op==='setLineDash'&&args.length));
+      assert.ok(f.hazards.length>0);
+      for(const h of f.hazards){
+        const angle=Math.atan2(h.x-h.toX,h.toY-h.y);
+        assert.ok(trace.some(([op,a])=>op==='rotate'&&a===angle));
+      }
       renderer.destroy();
       sim.destroy();
     }

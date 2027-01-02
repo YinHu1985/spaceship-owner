@@ -27,10 +27,10 @@ export function drawArenaCourt(ctx, arena, clockFont) {
   ctx.restore();
 }
 
-export function drawArenaRival(ctx, enemy, {arena,elapsed}, quality, stage) {
+export function drawArenaRival(ctx, enemy, {arena,elapsed}, quality, stage, light) {
   const {ability}=arena;
   if(ability?.type==='spinal'&&ability.active){
-    drawAxialBeam(ctx,enemy,ability.beamWidth,ability.charging,true);
+    drawAxialBeam(ctx,enemy,ability.beamWidth,ability.charging,true,light,elapsed);
   }
   for(const drone of arena.drones)drawPilotDrone(ctx,drone,arena.ship,elapsed,quality,true,stage);
   drawPilot(ctx,enemy,arena.ship,{ability,elapsed,quality,hostile:true,hit:elapsed-enemy.hitAt<.08,stage});

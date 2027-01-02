@@ -1,6 +1,8 @@
-/** Creature anatomy is built in the combat plane. Pose the same geometry at
- * rest for the guide. All motion comes from simulation age, never wall time. */
-import { paintCanvas, shapeSvg } from './ui/views/fleet-paint.js';
+/** Vector fallback for hosts without an offscreen canvas. Attack telegraphs
+ * stay in the simulation plane even when the 3D body banks or folds. */
+import { paintCanvas } from './ui/views/fleet-paint.js';
+import { drawEnemyBeam } from './ui/views/hostile-effects.js';
+import { drawWarningArrows } from './ui/views/combat-signals.js';
 
 const TAU=Math.PI*2;
 const shape=(points,fill,stroke,width=1)=>({points,fill,stroke,width});
@@ -91,73 +93,75 @@ function geometry(model,age,charge,quality) {
 }
 const scaleOf = model => model.boss?1.33:.56;
 
-export function wildlifeSvg(model,colors) {
-  const body=geometry(model,.35,0,true).map(part=>{
-    if (part.points) part.points=part.points.map(([x,y])=>[x.toFixed(1),y.toFixed(1)]);
-    return shapeSvg(part,colors);
-  }).join('');
-  return `<g transform="scale(${scaleOf(model)})">${body}</g>`;
-}
-export function drawWildlife(ctx,e,model,colors,quality) {
+export function drawWildlife(ctx,e,model,colors,quality,stage,light) {
   const scale=scaleOf(model);
   ctx.save();
   if (model.boss && e.family==='beasts') ctx.rotate(e.heading||0);
-  ctx.scale(scale,scale);
+  if(light&&e.attackPhase==='pounce'){
+    ctx.save();ctx.scale(scale,scale);
+    ctx.globalCompositeOperation='lighter';
+    for(const side of [-1,1]){
+      light.light('cyan',side*21,-34,13,66,.46);
+      ctx.fillStyle='#a4ffdd84';
+      ctx.beginPath();ctx.moveTo(side*18,0);ctx.lineTo(side*24,-4);
+      ctx.lineTo(side*23,-92-12*Math.sin(e.age*21+side));ctx.fill();
+    }
+    ctx.restore();
+  }
   if (e.attackPhase==='spikes') {
     ctx.save();
     ctx.rotate(-e.spikeHeading);
     for(let i=-(e.boss?2:1);i<=(e.boss?2:1);i++){
       ctx.save();ctx.rotate(-i*.25);
-      ctx.strokeStyle='#ffd59a';ctx.fillStyle='#ffecad';
-      ctx.lineWidth=1.7/scale;
-      ctx.setLineDash([5/scale,6/scale]);
-      ctx.beginPath();ctx.moveTo(0,42);ctx.lineTo(0,42+(28+68*e.charge)/scale);ctx.stroke();
-      ctx.fillRect(-2/scale,44+8/scale,4/scale,9/scale);
+      ctx.translate(0,42*scale);
+      drawWarningArrows(ctx,28+68*e.charge,10,'#ffdb94',e.age);
       ctx.restore();
     }
     ctx.restore();
   }
-  paintCanvas(ctx,geometry(model,e.age||0,e.charge||0,quality),colors);
+  if(stage)stage.enemy(ctx,e);
+  else {
+    ctx.save();ctx.scale(scale,scale);
+    paintCanvas(ctx,geometry(model,e.age||0,e.charge||0,quality),colors);
+    ctx.restore();
+  }
+  if(light&&e.charge>0){
+    ctx.save();ctx.globalCompositeOperation='lighter';
+    if(e.attackPhase==='pounceLock'){
+      for(const side of [-1,1])light.light('gold',side*16*scale,8*scale,16*scale,23*scale,e.charge*.8);
+    }else if(e.attackPhase==='spikes'||e.attackPhase==='splitLock'){
+      const r=(14+13*e.charge)*scale;
+      light.light(e.attackPhase==='spikes'?'gold':'violet',0,0,r,r,e.charge);
+    }
+    ctx.restore();
+  }
   if(e.attackPhase==='cooling'){
     ctx.strokeStyle='#94fcca';ctx.lineWidth=2;ctx.setLineDash([7,5]);
-    ctx.beginPath();ctx.arc(0,0,50,0,TAU);ctx.stroke();
+    ctx.beginPath();ctx.arc(0,0,50*scale,0,TAU);ctx.stroke();
   }
   ctx.restore();
 }
 
-export function drawWildHazard(ctx,hazard) {
+export function drawWildHazard(ctx,hazard,time=0,light,hazards=[]) {
   const split=hazard.kind==='split', firing=hazard.phase==='firing';
   const length=Math.hypot(hazard.toX-hazard.x,hazard.toY-hazard.y);
   ctx.save();ctx.translate(hazard.x,hazard.y);
-  ctx.rotate(Math.atan2(hazard.toY-hazard.y,hazard.toX-hazard.x));
-  ctx.fillStyle=split?(firing?'#ba6dffae':'#a773e834'):'#ff7d4227';
-  const half=hazard.width/2;
-  ctx.fillRect(0,-half,length,hazard.width);
-  ctx.strokeStyle=split?'#e5caff':'#ffb47b';
-  ctx.lineWidth=2;
-  if(!firing)ctx.setLineDash([10,8]);
-  ctx.beginPath();
-  for(const y of [-half,half]){ctx.moveTo(0,y);ctx.lineTo(length,y);}
-  ctx.stroke();ctx.setLineDash([]);
-  if(split){
-    if(firing){ctx.fillStyle='#f9eeff';ctx.fillRect(0,-3,length,6);}
-    ctx.fillStyle='#feebff';ctx.beginPath();ctx.arc(0,0,firing?9:5,0,TAU);ctx.fill();
+  if(split&&firing){
+    ctx.rotate(Math.atan2(hazard.toY-hazard.y,hazard.toX-hazard.x));
+    drawEnemyBeam(ctx,length,hazard.width,time,light,true);
   }else{
-    for(let x=24;x+14<length;x+=82){
-      ctx.beginPath();ctx.moveTo(x,-8);ctx.lineTo(x+12,0);ctx.lineTo(x,8);ctx.stroke();
-    }
+    ctx.rotate(Math.atan2(hazard.x-hazard.toX,hazard.toY-hazard.y));
+    const stem=split&&hazards.find(h=>h.kind==='split'&&h.toX===hazard.x&&h.toY===hazard.y);
+    const lead=stem?Math.hypot(stem.toX-stem.x,stem.toY-stem.y):0;
+    drawWarningArrows(ctx,length,hazard.width,split?'#dfb7ff':'#ffb47b',time,{lead,anchorEnd:!split});
+  }
+  if(split){
+    ctx.fillStyle='#feebff';ctx.beginPath();ctx.arc(0,0,firing?9:5,0,TAU);ctx.fill();
   }
   ctx.restore();
 }
 
-export function drawCrystalSpike(ctx,b,ink) {
-  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(-b.vx,b.vy));ctx.scale(ink,ink);
-  paintCanvas(ctx,[shape([[0,-12],[6,-3],[0,9],[-6,-3]],'#f9a765','#311732',2),
-    shape([[0,-11],[0,8],[-4,-3]],'#fff4c5')],{});
-  ctx.restore();
-}
-
-export function drawWildBurst(ctx,effect,quality) {
+export function drawWildBurst(ctx,effect,quality,stage) {
   const crystal=effect.family==='crystal';
   const t=1-effect.life/effect.duration;
   const n=(effect.boss?16:8)*(quality?1:.5);
@@ -166,10 +170,13 @@ export function drawWildBurst(ctx,effect,quality) {
   const extent=effect.boss?124:54;
   for(let i=0;i<n;i++){
     const a=TAU*i/n, radius=extent*(1-(1-t)**2)*(.78+.2*Math.sin(i*2));
-    ctx.save();ctx.rotate(a);ctx.translate(0,radius);ctx.rotate(i+t*(i%2?4:-4));
+    const spin=i+t*(i%2?4:-4);
+    ctx.save();ctx.rotate(a);ctx.translate(0,radius);ctx.rotate(spin);
     const size=(effect.boss?12:6)*(1-t*.7);
     ctx.scale(size,size);
-    if(crystal){
+    if(stage){
+      stage.projectile(ctx,crystal?'crystal-prism':'shed-scale',a+spin,crystal?.14:.105);
+    }else if(crystal){
       paintCanvas(ctx,[shape([[0,-2],[.6,0],[0,1],[-.6,0]],'#8664de','#eae9ff',.1),
         shape([[0,-2],[.6,0],[0,1]],'#91f4ff')],{});
     }else{

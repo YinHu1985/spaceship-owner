@@ -3,18 +3,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HULL_TYPES } from '../src/hull-types.js';
 import { SHIP_COLORS } from '../src/ship-identity.js';
-import { ENEMY_MODELS, ENEMY_RANKS } from '../src/enemy-types.js';
+import { ENEMY_MODELS, ENEMY_RANKS, WILD_MODELS } from '../src/enemy-types.js';
 import { enemyArt, drawEnemyHull } from '../src/enemy-art.js';
 import { renderPlayerShip } from '../src/player-art.js';
 import { createMesh } from '../src/ui/views/space-mesh.js';
 import { createRasterizer } from '../src/ui/views/fleet-raster.js';
-import { fleetMesh, hullFinish, enemyHullModel } from '../src/ui/views/fleet-models.js';
+import { fleetMesh, hullFinish, enemyHullModel, wildlifeMesh } from '../src/ui/views/fleet-models.js';
 import { createFlightAttitudes, enemyHeading } from '../src/ui/views/flight-attitude.js';
 import { createFlightStage } from '../src/ui/views/flight-stage.js';
 import { inspectionModel, inspectionSpan } from '../src/ui/views/inspection-model.js';
 import { inspectShip, inspectionDetails } from '../src/ui/views/hull-inspection.js';
 
-const ships=Object.keys(HULL_TYPES),enemies=Object.keys(ENEMY_MODELS);
+const models={...ENEMY_MODELS,...WILD_MODELS};
+const ships=Object.keys(HULL_TYPES),enemies=Object.keys(models);
 test('recognition lists reference existing local transparent textures at every paint and rank',()=>{
   const paths=new Set();
   function check(html){
@@ -34,7 +35,39 @@ test('recognition lists reference existing local transparent textures at every p
   for(const id of enemies)for(const {index} of ENEMY_RANKS)check(enemyArt(id,index));
   assert.ok(paths.size>=ships.length*Object.keys(SHIP_COLORS).length+enemies.length*ENEMY_RANKS.length);
   assert.match(inspectShip({hullType:'carrier',color:'ivory'}),/data-inspect-type="carrier" data-paint="ivory"/);
-  assert.equal(inspectionDetails({inspectEnemy:'prism',rank:'5'}).color,5);
+  for(const id of enemies){
+    const info=inspectionDetails({inspectEnemy:id,rank:'5'});
+    assert.equal(info.id,id);
+    assert.equal(info.color,5);
+    assert.ok(info.hostile);
+  }
+});
+
+test('fins and crystals articulate in 3D within a fixed tile without changing the inspection model',()=>{
+  for(const id of Object.keys(WILD_MODELS)){
+    const rest=fleetMesh(id),before=rest.vertices.slice();
+    const moving=wildlifeMesh(id,1.1),charged=wildlifeMesh(id,1.1,1);
+    assert.notDeepEqual(moving.vertices,before,id);
+    assert.notDeepEqual(charged.vertices,moving.vertices,id);
+    for(const pose of [rest,moving,charged]){
+      assert.equal(pose.span,rest.span,id);
+      assert.ok(pose.extent<pose.span/2,id);
+      assert.ok(pose.faces.every(f=>Number.isFinite(f.nx+f.ny+f.nz)),id);
+    }
+    assert.deepEqual(inspectionModel({id,hostile:true}).vertices,before,id);
+  }
+});
+
+test('crystal fans and refraction use distinct charge colours, and both families shed solid fragments',()=>{
+  const fan=wildlifeMesh('geode',.3,1),beam=wildlifeMesh('geode',.3,1,true);
+  assert.ok(fan.faces.some(f=>f.mat==='goldGlow'));
+  assert.ok(!beam.faces.some(f=>f.mat==='goldGlow'));
+  assert.ok(beam.faces.some(f=>f.mat==='violetGlow'));
+  for(const id of ['crystal-prism','shed-scale']){
+    const mesh=fleetMesh(id);
+    const z=mesh.vertices.filter((_,i)=>i%3===2);
+    assert.ok(Math.min(...z)<0&&Math.max(...z)>0,id);
+  }
 });
 
 test('every flight model has depth, a finite inspection volume and a visible side and underside',()=>{
@@ -107,7 +140,7 @@ test('live 3D stage reuses tiles between identical frames and frees backing stor
     stage.friendlyShadow(ctx,{player:ship},paint);
     stage.pilot(ctx,ship,paint,false,1);
     stage.pilot(ctx,{id:'wing',x:10,y:10,bank:1,flash:.5},paint,true,1,true);
-    for(const [id,model] of Object.values(ENEMY_MODELS).entries()){
+    for(const [id,model] of Object.values(models).entries()){
       drawEnemyHull(ctx,{...model,id,modelId:model.id,x:80,y:126,age:.2,rank:3,charge:.3,
         parts:model.id==='lance'?[{kind:'relay',dx:52,dy:8,r:17,dead:true}]:[]},{stage});
     }

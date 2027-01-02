@@ -1,10 +1,11 @@
 import { bossLayout } from '../../boss-parts.js';
+import { WILD_MODELS } from '../../enemy-types.js';
 import { fleetMesh, enemyHullModel, pilotModel } from './fleet-models.js';
 
 // The viewer uses one depth buffer, including the backs of the fittings.
 // Normalize the heading so every inspection starts from the engine side.
 export function inspectionModel({id,hostile}) {
-  if(!hostile)return fleetMesh(id);
+  if(!hostile||Object.hasOwn(WILD_MODELS,id))return fleetMesh(id);
   const chassis=enemyHullModel(id);
   const vertices=[], faces=[];
   function add(key,dx,dy,dz,scale=1,sign=-1) {

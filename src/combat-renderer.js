@@ -1,8 +1,8 @@
-import { drawFlightSignals, drawBarrage, drawHitPoint } from './ui/views/combat-signals.js';
+import { drawFlightSignals, drawWarningArrows, drawBarrage, drawHitPoint } from './ui/views/combat-signals.js';
 import { drawArenaCourt, drawArenaRival, drawArenaHitArea } from './ui/views/arena-field.js';
 import { drawEscortMark, drawFlagshipMark } from './ui/views/formation-field.js';
 import { PART_NAMES } from './boss-parts.js';
-import { drawWildBurst, drawCrystalSpike, drawWildHazard } from './wildlife-art.js';
+import { drawWildBurst, drawWildHazard } from './wildlife-art.js';
 import { getEnemyModel, ENEMY_RANKS } from './enemy-types.js';
 import { drawEnemyHull } from './enemy-art.js';
 import {
@@ -14,10 +14,11 @@ import { CATALOG } from './catalog.js';
 import { getSurfacePatch, drawBattleEnvironment } from './battle-environment.js';
 import { COMBAT_WIDTH as W, COMBAT_HEIGHT as H, COMBAT_STEP as STEP, PICKUP_EFFECT_SECONDS } from './combat-world.js';
 import { getRippleShape } from './combat-ripple.js';
-import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawMissile, drawMissileHealth, drawMissileTrails } from './combat-effects.js';
+import { drawDefensePulse, drawExplosion, drawHostileProjectile, drawCrystalSpike, drawMissile, drawMissileHealth, drawMissileTrails } from './combat-effects.js';
 import { enemyHeading } from './ui/views/flight-attitude.js';
 import { createFlightStage } from './ui/views/flight-stage.js';
 import { createWeaponLight } from './ui/views/weapon-light.js';
+import { drawEnemyBeam, drawEnemyRipple } from './ui/views/hostile-effects.js';
 import { createDetonation } from './ui/views/detonation.js';
 
 // Canvas text uses world units. Keep small fields readable in CSS pixels,
@@ -153,11 +154,21 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
         burst(event.x, event.y, event.family==='crystal'?'#caa7ff':event.family==='beasts'?'#8dfbd4':event.boss ? '#ffc977' : '#ecad78', event.boss ? 32 : 10, event.boss ? 1.8 : 1);
         break;
       }
+      case 'enemy-fire': {
+        // Fan volleys share one flash per muzzle, leaving space for hits.
+        if(!canLight||!quality||sparks.length>=12)break;
+        const {x,y,attackType,tick}=event;
+        if(sparks.some(s=>s.kind==='muzzle'&&s.x===x&&s.y===y&&s.tick===tick))break;
+        const duration=.136;
+        sparks.push({kind:'muzzle',x,y,tick,duration,life:duration,size:attackType==='missile'?19:14,
+          tint:attackType==='beam'?'violet':attackType==='missile'?'red':'gold'});
+        break;
+      }
       case 'enemy-hit':
         defend(event);
         if(canLight && quality && sparks.length<24 && (event.hullDamage>0||event.shieldDamage>0)) {
-          const missile=event.attackType==='missile';
-          sparks.push({x:event.x,y:event.y,size:missile?39:21,life:.36,seed:event.tick+sparks.length,
+          const missile=event.attackType==='missile',duration=.36;
+          sparks.push({x:event.x,y:event.y,size:missile?39:21,duration,life:duration,seed:event.tick+sparks.length,
             tint:missile?'blue':event.attackType==='beam'?'cyan':'gold'});
         }
         if (event.hullDamage > 0) burst(event.x, event.y, palette[event.attackType], 3, .5);
@@ -200,7 +211,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
   function drawSustainedFire({player,ability,weapons},tick) {
     for(const w of weapons)if(w.behavior==='sustained'&&w.mode!=='off'&&w.activeUntil>=tick&&w.activeUntil>0){
       const charging=ability?.charging&&(w.id==='hull-spinal'||w.id?.endsWith('/hull-spinal'));
-      drawAxialBeam(ctx,player,w.width,charging);
+      drawAxialBeam(ctx,player,w.width,charging,false,light,tick*STEP);
       light?.axial(player,w.width,charging,tick*STEP);
     }
   }
@@ -214,12 +225,18 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
   }
   function drawEnemy(e, elapsed) {
     if(e.dashPhase==='rush')drawCommanderWake(ctx,e,quality);
+    if(stage&&!e.suppressed&&(e.attackPhase==='splitLock'||e.attackPhase==='splitBeam')){
+      const angle=e.age*2;
+      ctx.save();ctx.translate(e.bendX,e.bendY);ctx.rotate(angle);
+      stage.projectile(ctx,'crystal-prism',angle,1.55);
+      ctx.restore();
+    }
     ctx.save();ctx.translate(e.x,e.y);
     if(elapsed-e.hitAt<.08)ctx.globalAlpha=.7;
     // Hulls face their flight tangent, including the upward bank on withdrawal.
     const heading=enemyHeading(e);
     if(heading)ctx.rotate(heading);
-    drawEnemyHull(ctx,e,{elapsed,quality,stage});
+    drawEnemyHull(ctx,e,{elapsed,quality,stage,light});
     if(e.modelId==='warhead')drawWarheadPods(ctx,false,1+.15*Math.sin(elapsed*29));
     if(e.boss) {
       if(e.overload&&!e.suppressed)drawCommanderReactor(ctx,elapsed);
@@ -241,7 +258,13 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
       if(f.kind==='trace'){
         const length=f.hostile?f.range:-f.range;
         ctx.globalAlpha=1-progress;
-        ctx.fillStyle=tint+'68';ctx.fillRect(f.x-f.width/2,f.y,f.width,length);
+        if(f.hostile&&light){
+          ctx.save();ctx.translate(f.x,f.y);ctx.rotate(Math.PI/2);
+          drawEnemyBeam(ctx,length,f.width,elapsed,light);
+          ctx.restore();
+        }else{
+          ctx.fillStyle=tint+'68';ctx.fillRect(f.x-f.width/2,f.y,f.width,length);
+        }
         ctx.strokeRect(f.x-f.width/2,f.y,f.width,length);
         ctx.fillStyle='#fff5df';ctx.fillRect(f.x-1,f.y,2,length);
       }else{
@@ -262,9 +285,15 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
   function drawMine(b,elapsed) {
     ctx.save();
     ctx.strokeStyle=b.friendly?'#f4c783':'#ff7c80';
-    ctx.fillStyle='#392838';ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(b.x,b.y,7,0,Math.PI*2);ctx.fill();ctx.stroke();
-    ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(b.x-2,b.y-2,4,4);
+    if(!b.friendly&&stage){
+      ctx.save();ctx.translate(b.x,b.y);ctx.rotate(elapsed);
+      stage.projectile(ctx,'bolt-mine',elapsed);
+      ctx.restore();
+    }else{
+      ctx.fillStyle='#392838';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(b.x,b.y,7,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle=ctx.strokeStyle;ctx.fillRect(b.x-2,b.y-2,4,4);
+    }
     ctx.globalAlpha=.45+.22*Math.sin(elapsed*8);ctx.lineWidth=1;ctx.setLineDash([4,6]);
     ctx.beginPath();ctx.arc(b.x,b.y,b.triggerRadius,0,Math.PI*2);ctx.stroke();
     ctx.restore();
@@ -310,7 +339,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
       ctx.fillStyle = '#03091138';
       for (const e of enemies) if (!e.surface && !e.dead) {
         if(stage && frame.arena)stage.friendlyShadow(ctx,{player:e,drones:frame.arena.drones},frame.arena.ship,true);
-        else if(stage&&!e.family)stage.enemyShadow(ctx,e);
+        else if(stage)stage.enemyShadow(ctx,e);
         else {ctx.beginPath(); ctx.ellipse(e.x + 20, e.y + 28, e.r * .85, e.r * .42, 0, 0, Math.PI * 2); ctx.fill();}
       }
       if(stage)stage.friendlyShadow(ctx,frame,appearance);
@@ -344,25 +373,29 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
     }
     drawFlightSignals(ctx,enemies);
     for(const hazard of hazards){
-      if(hazard.kind){drawWildHazard(ctx,hazard);continue;}
+      if(hazard.kind){drawWildHazard(ctx,hazard,worldTime,light,hazards);continue;}
       const firing=hazard.phase==='firing',locked=hazard.phase==='locked';
-      ctx.fillStyle=firing?'#ff947c80':locked?'#ef846726':'#e9c97812';ctx.fillRect(hazard.x-hazard.width/2,hazard.y,hazard.width,H-hazard.y);
-      ctx.strokeStyle=firing?'#ffe5ca':locked?'#ffad89':'#d4c18a';ctx.lineWidth=firing?3:1.5;ctx.setLineDash(firing?[]:[9,8]);
-      ctx.strokeRect(hazard.x-hazard.width/2,hazard.y,hazard.width,H-hazard.y);ctx.setLineDash([]);
-      if(firing){ctx.fillStyle='#ffe8c9a0';ctx.fillRect(hazard.x-12,hazard.y,24,H-hazard.y);}
+      ctx.save();ctx.translate(hazard.x,hazard.y);
+      if(firing){
+        ctx.rotate(Math.PI/2);
+        drawEnemyBeam(ctx,H-hazard.y,hazard.width,worldTime,light);
+      }else{
+        drawWarningArrows(ctx,H-hazard.y,hazard.width,locked?'#ff9b78':'#d4c18a',worldTime);
+      }
+      ctx.restore();
       ctx.font=fonts.warning;ctx.textAlign='center';ctx.fillStyle=locked?'#ffb591':'#e9d2a3';
       ctx.fillText(firing?'轴炮照射':locked?'航道锁定':'轴炮蓄力',hazard.x,H-105,2*Math.min(hazard.x,W-hazard.x));
     }
     for (const e of enemies) if (!e.surface && !e.dead) {
       if(frame.arena){
-        drawArenaRival(ctx,e,frame,quality,stage);
+        drawArenaRival(ctx,e,frame,quality,stage,light);
         if(defenses.has(e.id))drawDefensePulse(ctx,defenses.get(e.id),e,quality,light);
       }else drawEnemy(e, elapsed);
     }
     // Bound the cost of simultaneous kills. Preserve wildlife silhouettes
     // and the precise blast radius of area attacks in both quality modes.
     for (const effect of explosions) {
-      if(effect.family)drawWildBurst(ctx,effect,quality);
+      if(effect.family)drawWildBurst(ctx,effect,quality,stage);
       else if(light && effect.detailed){
         detonate(ctx,effect.x,effect.y,1.45*(1-effect.life/effect.duration),effect.boss?125:49,effect.seed);
       }
@@ -370,7 +403,7 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
     }
     if(light && sparks.length){
       ctx.save();ctx.globalCompositeOperation='lighter';
-      for(const s of sparks)light.spark(s,.36-s.life,sparks.length>10?5:11);
+      for(const s of sparks)light.spark(s,sparks.length>10?5:11);
       ctx.restore();
     }
     if(escorts.length){
@@ -467,17 +500,15 @@ export function createCombatRenderer(canvas, { shipAppearance = {}, seed, lighti
     ctx.lineCap = 'round';
     // Draw all halos first so no later halo can wash out a neighbouring rim.
     if(light)for(const b of bullets){
-      if(!b.friendly&&!b.dead&&!b.crystalSpike&&!b.mined&&!b.barrage&&!b.projectilePattern)light.projectile(b,viewport.ink);
+      if(!b.friendly&&!b.dead&&!b.mined&&!b.barrage&&!b.projectilePattern)light.projectile(b,viewport.ink);
     }
     for(const b of bullets)if(!b.friendly&&!b.dead){
-      if(b.crystalSpike)drawCrystalSpike(ctx,b,viewport.ink);
+      if(b.crystalSpike)drawCrystalSpike(ctx,b,viewport.ink,stage);
       else if(b.mined)drawMine(b,elapsed);
       else if(b.projectilePattern==='ripple'){
         const shape=getRippleShape(b.rippleDistance,{maxWidth:b.rippleMaxWidth,growthDistance:b.rippleGrowthDistance,initialWidth:0});
-        ctx.beginPath();ctx.ellipse(b.x,b.y,shape.radiusX,shape.radiusY,0,0,Math.PI*2);
-        ctx.strokeStyle='#f670c28c';ctx.lineWidth=shape.thickness;ctx.stroke();
-        ctx.strokeStyle='#ffe0f8';ctx.lineWidth=2;ctx.stroke();
-      }else if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type],viewport.ink);
+        drawEnemyRipple(ctx,b,shape,light);
+      }else if(b.barrage)drawBarrage(ctx,b,hostilePalette[b.type],viewport.ink,stage);
       else drawHostileProjectile(ctx,b,hostilePalette[b.type],quality,viewport.ink,stage);
     }
     if(enemies.some(e=>e.survival&&!e.dead))drawHitPoint(ctx,player,simTick);

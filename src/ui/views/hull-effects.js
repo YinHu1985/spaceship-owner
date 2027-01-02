@@ -2,6 +2,8 @@ import { COMBAT_HEIGHT as H } from '../../combat-world.js';
 import { drawPlayerShip, drawWingDrone } from '../../player-art.js';
 import { HULLS } from './fleet-geometry.js';
 import { paintCanvas } from './fleet-paint.js';
+import { drawEnemyBeam } from './hostile-effects.js';
+import { drawWarningArrows } from './combat-signals.js';
 
 const TAU=Math.PI*2;
 const sides=[-1,1];
@@ -135,9 +137,9 @@ function drawAura(ctx,ability,elapsed,hostile) {
 
 /** Both hulls share a firing lane. Wind-up shows the muzzle and the projected
  * edges only; the continuous column starts on the first damaging tick. */
-export function drawAxialBeam(ctx,ship,width,charging,hostile=false) {
+export function drawAxialBeam(ctx,ship,width,charging,hostile=false,light,time=0) {
   const nose=ship.y+(hostile?25:-25);
-  const y=hostile?nose:0,length=Math.max(0,hostile?H-nose:nose);
+  const length=Math.max(0,hostile?H-nose:nose);
   ctx.save();
   if(charging){
     const x=ship.x, muzzle=nose+(hostile?14:-14);
@@ -145,14 +147,14 @@ export function drawAxialBeam(ctx,ship,width,charging,hostile=false) {
     ctx.beginPath();ctx.arc(x,muzzle,10,0,TAU);ctx.stroke();
     ctx.fillStyle=hostile?'#ffd5ad':'#d0fffa';
     ctx.beginPath();ctx.arc(x,muzzle,4,0,TAU);ctx.fill();
-    ctx.setLineDash([6,11]);
-    ctx.beginPath();
-    for(const side of sides){
-      const edge=x+side*width/2;
-      ctx.moveTo(edge,nose);ctx.lineTo(edge,hostile?H:0);
-    }
-    ctx.stroke();
+    ctx.translate(x,nose);
+    if(!hostile)ctx.scale(1,-1);
+    drawWarningArrows(ctx,length,width,hostile?'#ff986f':'#8cfff1ad',time);
+  }else if(hostile&&light){
+    ctx.translate(ship.x,nose);ctx.rotate(Math.PI/2);
+    drawEnemyBeam(ctx,length,width,time,light);
   }else{
+    const y=hostile?nose:0;
     ctx.fillStyle=hostile?'#ff664d66':'#5ef1eb36';ctx.fillRect(ship.x-width/2,y,width,length);
     ctx.fillStyle=hostile?'#ff8c65bf':'#5adadea8';ctx.fillRect(ship.x-width*.23,y,width*.46,length);
     ctx.fillStyle=hostile?'#ffe9ca':'#eefffbe0';ctx.fillRect(ship.x-5,y,10,length);

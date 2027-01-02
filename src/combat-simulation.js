@@ -495,6 +495,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       type, weaponId, friendly: false, damage: damage * attackScale, r: type === 'missile' ? 6 : 4, life: 12,
       ...guidance })) {
       e.shots = (e.shots || 0) + 1;
+      emit({type:'enemy-fire',x,y,attackType:type});
     }
   }
   function cleanupShots(){
@@ -1291,7 +1292,11 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
         updateWild(e,{mark:targetFor(e),danger,difficulty,attackScale,bullet,burn:burnSplit});
         if(done||!alive)return;
         if(e.dead){patrolDeparted++;continue;}
-        if(e.shots>shots)sound({type:'weapon',attackType:e.attackPhase==='splitBeam'?'beam':'kinetic',hostile:true});
+        if(e.shots>shots){
+          const beam=e.attackPhase==='splitBeam';
+          if(!beam)emit({type:'enemy-fire',x:e.x,y:e.y,attackType:'kinetic'});
+          sound({type:'weapon',attackType:beam?'beam':'kinetic',hostile:true});
+        }
         // Only the advertised pounce inflicts contact damage. The retreat
         // and exposed recovery pass safely through the flight plane.
         if(e.family==='beasts'&&e.attackPhase!=='pounce')continue;

@@ -32,8 +32,8 @@ export function createWeaponLight(ctx,doc) {
     ctx.strokeStyle=color; ctx.lineWidth=width;
     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
   }
-  function spark(f,age,count=17) {
-    const muzzle=f.kind==='muzzle', fade=1-age/(muzzle?.136:.36);
+  function spark(f,count=17) {
+    const muzzle=f.kind==='muzzle', fade=f.life/f.duration;
     if(fade<=0 || f.kind==='shield')return;
     const r=f.size*fade;
     const {x,y,tint}=f;
@@ -96,9 +96,14 @@ export function createWeaponLight(ctx,doc) {
         light(laser?'blue':'gold',-distance,0,r*.14,r*1.7,fade);
       }
       tracer(b,distance);
+    } else if(laser) {
+      // Aim the glow along the wake. Keep the space ahead of the nose clear.
+      const wake=Math.min(42,Math.hypot(b.vx,b.vy)*.065);
+      const size=(b.heavy?24:18)*ink;
+      light('violet',-wake*.5,0,size+wake*.5,size,.76);
     } else {
-      const size=(b.heavy?31:b.light?16:24)*ink;
-      light(laser?'rose':'red',laser?-7:0,0,size*(laser?1.65:1),size,.78);
+      const size=(b.heavy?30:b.light?15:21)*ink;
+      light(b.light?'gold':'red',-6*ink,0,size*1.2,size*.8,b.light?.42:.74);
     }
     ctx.restore();
   }

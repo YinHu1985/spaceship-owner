@@ -90,7 +90,11 @@ test('both pilots show only a warning during axial charge, then one beam in the 
         assert.ok(columns.some(([,x,y,w,h])=>x===player.x-w/2&&y===0&&h===player.y-25));
         assert.ok(columns.some(([,x,y,w,h])=>x===enemy.x-w/2&&y===enemy.y+25&&h===H-y));
       }
-      if(ticks===26)assert.equal(trace.filter(([op,dash])=>op==='setLineDash'&&dash[0]===6&&dash[1]===11).length,2);
+      if(ticks===26){
+        for(const [ship,offset] of [[player,-25],[enemy,25]]){
+          assert.ok(trace.some(([op,x,y])=>op==='translate'&&x===ship.x&&y===ship.y+offset));
+        }
+      }
     }
   }
 });
@@ -278,7 +282,7 @@ test('escorts fly their own hull and drones behind the flagship, with stable num
       const i=at(warning,p);
       assert.ok(i>=0&&i<hero);
     }
-    assert.ok(warning.some(([op,dash])=>op==='setLineDash'&&dash[0]===6&&dash[1]===11));
+    assert.ok(warning.some(([op,x,y])=>op==='translate'&&x===first.player.x&&y===first.player.y-25));
     assert.equal(warning.filter(column).length,0);
     first.ability.charging=false;
     assert.equal(render(frame,quality).filter(column).length,1);

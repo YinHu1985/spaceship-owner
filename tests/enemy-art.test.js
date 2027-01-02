@@ -6,6 +6,11 @@ import {bossLayout,PART_NAMES} from '../src/boss-parts.js';
 
 import { fleetMesh, enemyHullModel } from '../src/ui/views/fleet-models.js';
 const geometry = svg => [...svg.matchAll(/<(?:polygon|polyline) points="([^"]+)"/g)].map(match=>match[1]).join('|');
+const firstArrow=commands=>commands.findIndex(([op,x,y],i)=>{
+  const left=commands[i-1],right=commands[i+1];
+  return op==='lineTo'&&x===0&&left?.[0]==='moveTo'&&right?.[0]==='lineTo'&&
+    left[1]<0&&left[1]===-right[1]&&left[2]===right[2]&&left[2]<y;
+});
 
 test('all hulls have distinct geometry which is unchanged by strength paint',()=>{
   const silhouettes=new Set();
@@ -32,7 +37,7 @@ test('ground units have no exhaust and aim their turret independently of the fix
     const {ctx,commands,states}=context();
     drawEnemyHull(ctx,{modelId,rank:0,turretAngle:.5,aimAngle:.1,charge:.6},{quality:false});
     assert.deepEqual(commands.filter(c=>c[0]==='rotate'),[['rotate',-.5]]);
-    assert.ok(commands.some(c=>c[0]==='setLineDash'&&c[1]?.[0]===3),'ground warning survives low quality');
+    assert.ok(firstArrow(commands)>0,'ground warning survives low quality');
     assert.equal(states.length,0);
   }
   assert.ok(fleetMesh('dart').jets.length,'flight hulls retain exhaust');
@@ -67,7 +72,7 @@ test('the lance warning points along the locked shot even when the hull banks',(
   const {ctx,commands}=context();
   ctx.rotate(heading);
   drawEnemyHull(ctx,{modelId:'lancer',rank:0,heading,aimAngle,charge:.9,r:17},{quality:false});
-  const warning=commands.findIndex(c=>c[0]==='setLineDash');
+  const warning=firstArrow(commands);
   assert.ok(warning>0);
   const rotation=commands.slice(0,warning).reduce((sum,c)=>c[0]==='rotate'?sum+c[1]:sum,0);
   assert.ok(Math.abs(rotation+aimAngle)<1e-9);
@@ -156,6 +161,6 @@ test('canvas hull rendering preserves enemy data and drawing state at both quali
     assert.deepEqual(enemy,before);assert.equal(states.length,0);assert.equal(ctx.globalAlpha,1);
     assert.ok(commands.some(call=>call[0]==='style'&&call[1]==='fillStyle'&&call[2]===ENEMY_RANKS[5].body));
     assert.ok(commands.filter(call=>call[0]==='beginPath').length<65,'fixed small geometry budget per hull');
-    if(['lancer','lance'].includes(model.id))assert.ok(commands.some(call=>call[0]==='setLineDash'&&call[1]?.[0]===3),'charge warning is visible at low quality too');
+    if(['lancer','lance'].includes(model.id))assert.ok(firstArrow(commands)>0,'charge warning is visible at low quality too');
   }
 });

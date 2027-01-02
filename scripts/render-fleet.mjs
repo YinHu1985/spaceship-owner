@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { HULL_TYPES } from '../src/hull-types.js';
 import { SHIP_COLORS } from '../src/ship-identity.js';
-import { ENEMY_MODELS, ENEMY_RANKS } from '../src/enemy-types.js';
+import { ENEMY_MODELS, ENEMY_RANKS, WILD_MODELS } from '../src/enemy-types.js';
 import { HULLS, FITTINGS } from '../src/ui/views/fleet-geometry.js';
 import { fleetMesh, hullFinish, enemyHullModel, pilotModel } from '../src/ui/views/fleet-models.js';
 import { createRasterizer } from '../src/ui/views/fleet-raster.js';
@@ -74,4 +74,6 @@ for(const {id,boss} of Object.values(ENEMY_MODELS)){
   }
 }
 for(const kind of Object.keys(FITTINGS))if(kind!=='tag')bake('part-'+kind,'part-'+kind,0,80,40,.13);
+for(const {id,boss} of Object.values(WILD_MODELS))for(const {index} of ENEMY_RANKS)
+  bake('enemy-'+id+'-'+index,id,index,boss?192:128,fleetMesh(id).span,.26);
 console.log('Rendered '+count+' fleet textures.');

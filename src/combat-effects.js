@@ -170,13 +170,13 @@ const allied = {shell:'#77dbff', tip:'#edffff', jet:'#40bdff', stripe:'#88ffec',
 const hostile = {shell:'#ff6641', tip:'#fff4ce', jet:'#ff4724', stripe:'#ffcf54', shade:'#9e3a32'};
 const rim = '#100f19';
 
-function plate(ctx, points, color, edge=0) {
+function plate(ctx, points, color, edge=0, edgeColor=rim) {
   ctx.beginPath();
   ctx.moveTo(points[0], points[1]);
   for (let i=2; i<points.length; i+=2) ctx.lineTo(points[i], points[i+1]);
   ctx.closePath();
   if (edge) {
-    ctx.strokeStyle = rim;
+    ctx.strokeStyle = edgeColor;
     ctx.lineWidth = edge;
     ctx.stroke();
   }
@@ -198,12 +198,22 @@ function jet(ctx, color, x, y, radius, length) {
   ctx.fill();
 }
 
-function drawTorpedo(ctx, paint, flame, incoming) {
-  // Triple plume, armored shoulders and two hazard bands stay visible at
-  // low quality and distinguish this from the twin-pod fragment carrier.
-  jet(ctx,paint.jet,0,17,5,29*flame);
-  jet(ctx,paint.tip,0,17,3,19*flame);
-  for (const x of [-11,11]) jet(ctx,paint.stripe,x,14,2,17*flame);
+// Leave the flickering exhaust and warning markers outside the cached body.
+function drawMissileJets(ctx, tier, paint, flame, incoming) {
+  if (tier === 'torpedo') {
+    jet(ctx,paint.jet,0,17,5,29*flame);
+    jet(ctx,paint.tip,0,17,3,19*flame);
+    for (const x of [-11,11]) jet(ctx,paint.stripe,x,14,2,17*flame);
+    if (incoming) for (const s of [-1,1]) plate(ctx,[s*12,-8, s*20,-14, s*20,-2],paint.stripe,3);
+  } else if (tier === 'medium') {
+    jet(ctx,paint.jet,0,8,3.5,18*flame);
+    jet(ctx,paint.tip,0,8,2,12*flame);
+  } else {
+    jet(ctx,paint.jet,0,4,2,11*flame);
+  }
+}
+
+function drawTorpedo(ctx, paint) {
   plate(ctx,torpedo,paint.shell,4);
   plate(ctx,[3,-23, 8,-15, 8,0, 15,9, 15,17, 7,14, 4,5],paint.shade);
   plate(ctx,[-3,-23, 3,-23, 7,-16, -7,-16],paint.tip);
@@ -218,7 +228,6 @@ function drawTorpedo(ctx, paint, flame, incoming) {
   ctx.fillRect(-4,12,8,2);
   for (const s of [-1,1]) {
     plate(ctx,[s*9,4, s*14,11, s*14,15, s*9,12],paint.stripe);
-    if (incoming) plate(ctx,[s*12,-8, s*20,-14, s*20,-2],paint.stripe,3);
   }
 }
 
@@ -241,16 +250,20 @@ export function drawMissile(ctx, b, quality, ink=1, stage) {
     drawClusterMissile(ctx,b,quality,flame,stage,ink);
   } else {
     const paint = b.friendly ? allied : hostile;
+    const heading = Math.atan2(b.vy, b.vx) - Math.PI/2;
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.scale(ink,ink);
-    ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI/2);
+    ctx.rotate(heading + Math.PI);
     ctx.lineJoin = 'round';
-    if (tier === 'torpedo') {
-      drawTorpedo(ctx,paint,flame,!b.friendly);
+    drawMissileJets(ctx,tier,paint,flame,!b.friendly);
+    if (!b.friendly && stage?.projectile) {
+      // The old vector drawings point up. Flight meshes point down.
+      ctx.rotate(Math.PI);
+      stage.projectile(ctx,'bolt-missile-'+tier,heading);
+    } else if (tier === 'torpedo') {
+      drawTorpedo(ctx,paint);
     } else if (tier === 'medium') {
-      jet(ctx,paint.jet,0,8,3.5,18*flame);
-      jet(ctx,paint.tip,0,8,2,12*flame);
       plate(ctx,delta,paint.shell,3);
       plate(ctx,[2,-6, 4,-6, 4,0, 9,6, 9,10, 3,6],paint.shade);
       plate(ctx,[0,-13, 4,-6, -4,-6],paint.tip);
@@ -260,13 +273,27 @@ export function drawMissile(ctx, b, quality, ink=1, stage) {
       ctx.fillStyle = paint.stripe;
       ctx.fillRect(-2,-5,4,5);
     } else {
-      jet(ctx,paint.jet,0,4,2,11*flame);
       plate(ctx,dart,paint.shell,3);
       if (quality) plate(ctx,[0,-8, 2,1, -2,1],paint.tip);
     }
     ctx.restore();
   }
   drawMissileHealth(ctx,b,ink);
+}
+
+function drawBolt(ctx,b,ink,stage,id) {
+  const heading=Math.atan2(-b.vx,b.vy);
+  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(heading);
+  stage.projectile(ctx,id,heading,ink);
+  ctx.restore();
+}
+
+export function drawCrystalSpike(ctx,b,ink=1,stage) {
+  if(stage?.projectile)return drawBolt(ctx,b,ink,stage,'bolt-crystal');
+  ctx.save();ctx.translate(b.x,b.y);ctx.rotate(Math.atan2(-b.vx,b.vy));ctx.scale(ink,ink);
+  plate(ctx,[0,-12, 6,-3, 0,9, -6,-3],'#f9a765',2,'#311732');
+  plate(ctx,[0,-11, 0,8, -4,-3],'#fff4c5');
+  ctx.restore();
 }
 
 /** A dark rim keeps incoming fire legible over decks and friendly effects. */
@@ -295,7 +322,10 @@ export function drawHostileProjectile(ctx, b, color, quality, ink=1, stage) {
     ctx.lineWidth = 5*ink;
     ctx.strokeStyle = color;
     ctx.stroke();
+    // Keep the streak length proportional to speed behind the solid head.
+    if(stage?.projectile)return drawBolt(ctx,b,ink,stage,'bolt-beam');
   } else if (b.type === 'kinetic') {
+    if(stage?.projectile)return drawBolt(ctx,b,ink,stage,b.light?'bolt-light':'bolt-kinetic');
     ctx.beginPath();
     ctx.arc(b.x, b.y, 4.8*ink, 0, Math.PI * 2);
     ctx.lineWidth = 3*ink;

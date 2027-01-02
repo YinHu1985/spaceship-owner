@@ -1,5 +1,6 @@
-import { drawWildlife, wildlifeSvg } from './wildlife-art.js';
+import { drawWildlife } from './wildlife-art.js';
 import { paintCanvas, shapeSvg } from './ui/views/fleet-paint.js';
+import { drawWarningArrows } from './ui/views/combat-signals.js';
 import { ENEMY_HULL_TYPES, ENEMY_RANKS, getEnemyModel } from './enemy-types.js';
 import { bossLayout } from './boss-parts.js';
 import { HULLS, FITTINGS, DEFENSE_PARTS } from './ui/views/fleet-geometry.js';
@@ -98,7 +99,7 @@ function drawArray(ctx,e,hull,colors,elapsed,stage) {
 }
 
 /** Local origin, nose down. Keep gameplay cues in the unprojected firing plane. */
-export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
+export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage,light}={}) {
   const model=getEnemyModel(e.modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(e.rank)];
   const defense=e.defenseType??(e.special?e.type:model.defenseType);
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
@@ -119,12 +120,11 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
     ctx.translate(0, muzzle);
     ctx.rotate(-(e.aimAngle || 0) - (model.boss ? 0 : e.heading || 0));
     ctx.globalAlpha *= .25 + charge * .65;
-    ctx.strokeStyle='#f5e4c0';ctx.lineWidth=1+charge;
-    ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,length);ctx.stroke();ctx.setLineDash([]);
+    drawWarningArrows(ctx,length,12,'#f5e4c0',e.age??elapsed);
     ctx.fillStyle='#fff4d9';ctx.beginPath();ctx.arc(0,nose-muzzle,2+charge*(model.boss?4:2),0,Math.PI*2);ctx.fill();ctx.restore();
   }
   if(hull?.rotor)drawArray(ctx,e,hull,colors,elapsed,stage);
-  if(model.family)drawWildlife(ctx,e,model,colors,quality);
+  if(model.family)drawWildlife(ctx,e,model,colors,quality,stage,light);
   else if(stage)stage.enemy(ctx,e);
   else paintCanvas(ctx,hull.parts,colors);
   if(e.parts)for(const part of e.parts)drawFitting(ctx,e,part,colors,elapsed,quality,stage);
@@ -132,9 +132,9 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
     ctx.save();ctx.rotate(-(e.turretAngle??e.aimAngle??0));
     if(e.charge>0){
       const charge=Math.min(1,e.charge),nose=model.id==='turret'?30:17;
-      ctx.save();ctx.globalAlpha*=.3+charge*.45;ctx.strokeStyle='#f5cba0';ctx.lineWidth=1;
-      ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(0,nose);ctx.lineTo(0,nose+90);ctx.stroke();ctx.setLineDash([]);
-      ctx.fillStyle='#ffe9bb';ctx.beginPath();ctx.arc(0,nose,2+charge*2,0,Math.PI*2);ctx.fill();ctx.restore();
+      ctx.save();ctx.globalAlpha*=.3+charge*.45;ctx.translate(0,nose);
+      drawWarningArrows(ctx,90,12,'#f5cba0',e.age??elapsed);
+      ctx.fillStyle='#ffe9bb';ctx.beginPath();ctx.arc(0,0,2+charge*2,0,Math.PI*2);ctx.fill();ctx.restore();
     }
     if(stage)stage.enemy(ctx,e,model.id+'-head',-(e.turretAngle??e.aimAngle??0));
     else paintCanvas(ctx,hull.turret,colors);
@@ -154,10 +154,10 @@ export function drawEnemyHull(ctx,e,{elapsed=0,quality=true,stage}={}) {
 /** Recognition cards use exactly the same hull geometry and paint as combat. */
 export function enemyArt(modelId,rank=0,{defenseType=null,shieldActive=true,turretAngle=0,parts}={}) {
   const model=getEnemyModel(modelId),hull=HULLS[model.id],colors=COLORS[rankIndex(rank)],defense=defenseType??model.defenseType;
-  const body=model.family?wildlifeSvg(model,colors):texture('enemy-'+model.id+'-'+colors.index,hull.extent);
+  const extent=hull?.extent??(model.boss?92:36), hullType=ENEMY_HULL_TYPES[model.id];
+  const body=texture('enemy-'+model.id+'-'+colors.index,extent);
   const shield=defense==='beam'&&shieldActive?`<ellipse cx="0" cy="0" rx="${shieldWidth(model)}" ry="${shieldHeight(model)}" fill="none" stroke="#7cf5ee55" stroke-width="1"/>`:'';
   const marker=DEFENSE_PARTS[defense]?`<g transform="translate(${badgeOffset(model).join(' ')})"><circle r="9" fill="#061019" stroke="${DEFENSE_COLORS[defense]}" stroke-width=".8"/><g opacity="${defense==='beam'&&!shieldActive?0.45:1}">${DEFENSE_PARTS[defense].map(p=>shapeSvg(p,{marker:DEFENSE_COLORS[defense]})).join('')}</g></g>`:'';
-  const extent=hull?.extent??(model.boss?92:36), hullType=ENEMY_HULL_TYPES[model.id];
   const rotor=hull?.rotor?texture('orrery-rotor-'+colors.index,extent):'';
   const fittings=model.boss&&!model.family?(parts??bossLayout(model.id)).map(p=>fittingSvg(p,colors)).join(''):'';
   const turret=hull?.turret?`<g data-enemy-turret="" transform="rotate(${Number.isFinite(turretAngle)?-turretAngle*180/Math.PI:0})">${texture(model.id+'-head-'+colors.index,extent)}</g>`:'';

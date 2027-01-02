@@ -32,8 +32,8 @@ export function getEncounterPlan(encounter = {}) {
     const family = encounter.template, beasts = family === 'beasts';
     const modelId = beasts ? 'leviathan' : 'geode';
     const summary = beasts
-      ? '掠影鳐交错扑击。橙色虚线锁定后横向躲避，巨兽扑空后短暂暴露弱点。'
-      : '游离晶簇发射扇形晶刺。紫色虚线标记两路折射光束，远离交点后反击。';
+      ? '掠影鳐交错扑击。橙色箭头锁定后横向躲避，巨兽扑空后短暂暴露弱点。'
+      : '游离晶簇发射扇形晶刺。紫色箭头标记两路折射光束，远离交点后反击。';
     return {battleType:'balanced',family,label:beasts?'兽群围猎':'晶核折射',summary,
       bosses:Array.from({length:Number(encounter.bossCount)>=2?2:1},()=>({modelId,defenseType:WILD_MODELS[modelId].defenseType}))};
   }

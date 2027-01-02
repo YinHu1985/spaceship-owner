@@ -1,4 +1,53 @@
 /** World-space telegraphs. The same simulation coordinates drive both quality modes. */
+// Local +Y points at the target. Round once to whole cells so the end never
+// clips a chevron. Only the graphics are quantized, never the simulated lane.
+export function drawWarningArrows(ctx,length,width,color,time=0,{lead=0,anchorEnd=false}={}) {
+  const thin=width<20,wide=width>48;
+  const step=thin?14:Math.min(43,Math.round(16+width*.3));
+  const count=Math.round(length/step);
+  if(!(count>0))return;
+  const half=width/2,weight=thin?3.2:4.4;
+  const band=thin?0:step*.36;
+  const inset=thin?0:weight/2;
+  const depth=thin?6.5:Math.min(width*.48,step-band-inset-1);
+  const wing=wide?17:half-weight/2;
+  const alpha=ctx.globalAlpha;
+  // A pounce consumes cells from the start. Anchor the remaining marks to
+  // the locked target so the animal cannot drag them forward as it moves.
+  const origin=anchorEnd?length-count*step:0;
+  const first=anchorEnd?-count:Math.round(lead/step);
+  // Only brightness travels. Each fork continues the incoming row index.
+  const period=thin?5:8;
+  const phase=time*(thin?8:10)-first;
+  ctx.save();
+  ctx.lineCap=ctx.lineJoin='round';
+  ctx.fillStyle=ctx.strokeStyle=color;
+  ctx.lineWidth=weight;
+  for(let i=0;i<count;i++){
+    const pulse=(.5+.5*Math.cos((phase-i)*2*Math.PI/period))**4;
+    const y=origin+step*(i+.5)+(band-depth-inset)/2;
+    if(!thin){
+      ctx.globalAlpha=alpha*(.2+.26*pulse);
+      ctx.beginPath();
+      ctx.moveTo(-half,y-band);ctx.lineTo(0,y+depth-band);ctx.lineTo(half,y-band);
+      ctx.lineTo(half,y);ctx.lineTo(0,y+depth);ctx.lineTo(-half,y);ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha=alpha*(.68+.32*pulse);
+    ctx.beginPath();
+    const top=wide?y+depth-14:y;
+    ctx.moveTo(-wing,top);ctx.lineTo(0,y+depth);ctx.lineTo(wing,top);
+    if(wide){
+      for(const side of [-1,1]){
+        const edge=side*(half-weight/2);
+        ctx.moveTo(edge,y-step*.22);ctx.lineTo(edge,y);ctx.lineTo(edge-side*7,y+depth*7/half);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawFlightSignals(ctx,enemies) {
   ctx.save();
   for(const e of enemies){
@@ -14,13 +63,8 @@ export function drawFlightSignals(ctx,enemies) {
     if(e.dashPhase==='warning'){
       ctx.save();ctx.translate(e.x,e.y);
       const length=Math.hypot(e.dashX-e.x,e.dashY-e.y);
-      ctx.rotate(Math.atan2(e.dashY-e.y,e.dashX-e.x));
-      ctx.fillStyle='#ff6e5024';ctx.fillRect(0,-e.r,length,e.r*2);
-      ctx.strokeStyle='#ffab81';ctx.lineWidth=2;ctx.setLineDash([9,7]);
-      ctx.strokeRect(0,-e.r,length,e.r*2);ctx.setLineDash([]);
-      for(let x=80;x<length;x+=80){
-        ctx.beginPath();ctx.moveTo(x,-13);ctx.lineTo(x+15,0);ctx.lineTo(x,13);ctx.stroke();
-      }
+      ctx.rotate(Math.atan2(e.x-e.dashX,e.dashY-e.y));
+      drawWarningArrows(ctx,length,e.r*2,'#ff9c72',e.age);
       ctx.restore();
     }
     if(e.gateX!=null){
@@ -39,9 +83,17 @@ export function drawFlightSignals(ctx,enemies) {
 }
 
 /** Thin contrasting rims preserve the true 5 px radius even over bright scenery. */
-export function drawBarrage(ctx,b,color,ink=1) {
+export function drawBarrage(ctx,b,color,ink=1,stage) {
   ctx.fillStyle=color;ctx.strokeStyle='#0b1020';ctx.lineWidth=1.8*ink;
-  ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.stroke();ctx.fill();
+  ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.stroke();
+  if(stage?.projectile){
+    // Spherical beads share one lit projection per colour across the whole fan.
+    ctx.save();ctx.translate(b.x,b.y);
+    stage.projectile(ctx,b.type==='beam'?'bolt-barrage-beam':'bolt-barrage-kinetic',0,b.r/5);
+    ctx.restore();
+    return;
+  }
+  ctx.fill();
   ctx.fillStyle='#fffaf4';ctx.fillRect(b.x-1.5*ink,b.y-1.5*ink,3*ink,3*ink);
 }
 

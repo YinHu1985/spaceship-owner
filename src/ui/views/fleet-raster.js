@@ -6,6 +6,10 @@ const finishes = {
   iron:['#384354',.62], black:['#151d2b',.32], gold:['#c08c52',.93],
   warning:['#e59739',.4], red:['#c44730',.42], glass:['#153b5e',1.55],
   light:['#b2f5fc',0,true], amber:['#ffb35d',0,true],
+  mintGlow:['#8effcf',0,true], goldGlow:['#ffe799',0,true],
+  violetGlow:['#e5b0ff',0,true], iceGlow:['#9bfaff',0,true],
+  whiteGlow:['#fffbee',0,true],
+  amethyst:['#8550ce',1.4], sapphire:['#368fd4',1.35],
 };
 export function materialSet(paint,hostile=false) {
   const resolved=new Map();
@@ -16,7 +20,7 @@ export function materialSet(paint,hostile=false) {
     const [hex,spec,lit]=palette[name]??[name,.55];
     if(!/^#[0-9a-f]{6}$/i.test(hex))throw Error('Unknown hull material '+name);
     const rgb=parseInt(hex.slice(1),16);
-    const material={r:rgb>>16,g:rgb>>8&255,b:rgb&255,spec,lit,glass:name==='glass'};
+    const material={r:rgb>>16,g:rgb>>8&255,b:rgb&255,spec,lit,glass:name==='glass'||name==='amethyst'||name==='sapphire'};
     resolved.set(name,material);
     return material;
   };
@@ -101,7 +105,7 @@ function panelling(u,v) {
   return value;
 }
 
-function finishPixels(size,depth,colors,pixels,ca,sa,detail,basis) {
+function finishPixels(size,depth,colors,pixels,ca,sa,detail,basis,panelled) {
   // Ambient occlusion at two scales, warm light from upper left and a cool
   // reflected edge. Sample distances are in projected pixels, just like Z.
   const step=Math.max(1,Math.round(size/120));
@@ -137,7 +141,7 @@ function finishPixels(size,depth,colors,pixels,ca,sa,detail,basis) {
         if(depth[i+s[0]]>z+s[1]){intensity*=.62;break;}
       }
       if(depth[i-near]<z-step*1.6)edge=16;
-      if(closeup&&material){
+      if(closeup&&material&&panelled){
         // Inverse of the orthonormal rotation applied by the vertex pass.
         const x=column-centre,y=Math.floor(i/size)-centre;
         const a=material===SIDE?2:0,b=material===END?2:1;
@@ -194,7 +198,7 @@ export function createRasterizer() {
     }
     for(const f of faces)raster(f,p,z,colors,shade(f,basis,materials(f.mat),ca,sa),size);
     const pixels=new Uint8ClampedArray(area*4);
-    finishPixels(size,z,colors,pixels,ca,sa,detail,basis);
+    finishPixels(size,z,colors,pixels,ca,sa,detail,basis,!mesh.natural);
     const engines=jets.map(([x,y,h,r])=>[
       basis[0]*x+basis[1]*y+basis[2]*h,basis[3]*x+basis[4]*y+basis[5]*h,r,
     ]);

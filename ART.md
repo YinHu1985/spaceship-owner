@@ -22,6 +22,7 @@
 ## 三维舰体与物品贴图
 
 - [玩家舰型与无人机](src/ui/views/ship-models.js) 和 [敌舰、炮塔与挂件](src/ui/views/hostile-models.js) 共用 [网格构造](src/ui/views/space-mesh.js) 及 [光照和深度渲染](src/ui/views/fleet-raster.js)。六种指挥舰沿用玩家舰型。大型首领单独建模。
+- [太空生物](src/ui/views/beast-models.js)和[晶核](src/ui/views/crystal-models.js)在图鉴中使用静止姿态，战斗中根据移动与蓄力调整网格。[敌方弹体](src/ui/views/projectile-models.js)沿弹道旋转，密集弹幕按颜色共享投影。
 - 修改舰体、涂装或材质后，在项目根目录运行 `npm run art:fleet`。它会重绘 `src/assets/fleet/` 中的透明 PNG。敌机底图、炮塔、旋臂和可破坏部件分层，战前预览会按本次遭遇的挂载组合。
 - 装备、改造材料与跑商货物共用 [物品图集](src/assets/industrial-parts.webp)。图集中的位置由 [图块表](src/ui/views/industrial-metal.js) 指定。修改 [物品模型](scripts/item-art/) 后，安装 ImageMagick 7 的开发机可执行 `npm run art:items` 重新生成。生成时会逐件检查装备是否越界或伸进异形空格。无人机发射架和自主控制挂件另外共用同一张无人机 PNG。
 - 贴图随源码提供。本地启动、测试和静态构建均可直接使用现成文件。

@@ -24,7 +24,7 @@ function modelCard(model,rank,embedded=false) {
   const drop=recovered?'　可回收 '+recovered.name+'零件':'';
   const badge=model.family?(model.boss?'首领':''):model.major?(model.final?'最终 Boss':'大型 Boss'):hull?.name;
   return `<article class="enemy-guide-card${model.boss?' boss':''}${model.major?' major':''}${model.supply?' supply':''}${model.surface?' surface':''}" data-enemy-model="${model.id}">
-    <div class="enemy-guide-model-art">${enemyArt(model.id,rank,{defenseType:model.defenseType,shieldActive:true})}${model.family?'':inspectEnemy(model,rank)}<span class="enemy-guide-fire-type">${icon(model.supply?'cargo':model.attackType,13)}${model.family==='beasts'?'冲撞':model.supply?'战利品运输':ATTACK_NAMES[model.attackType]}</span>${badge?`<span class="enemy-guide-class">${badge}</span>`:''}</div>
+    <div class="enemy-guide-model-art">${enemyArt(model.id,rank,{defenseType:model.defenseType,shieldActive:true})}${inspectEnemy(model,rank)}<span class="enemy-guide-fire-type">${icon(model.supply?'cargo':model.attackType,13)}${model.family==='beasts'?'冲撞':model.supply?'战利品运输':ATTACK_NAMES[model.attackType]}</span>${badge?`<span class="enemy-guide-class">${badge}</span>`:''}</div>
     <div class="enemy-guide-model-copy"><div class="enemy-guide-model-heading"><h4>${escape(model.name)}</h4><span>${escape(model.role)}</span></div>${embedded?'':`<p>${escape(model.description+drop)}</p>`}<div class="enemy-guide-defense">${defenseLabel(model.defenseType)}</div>${embedded?`<details class="enemy-tactical-details"><summary>${model.major?'攻击阶段':model.surface?'地面行为':model.supply?'掉落规则':'攻击方式'}</summary><p>${escape(model.description+drop)}</p></details>`:''}</div>
   </article>`;
 }

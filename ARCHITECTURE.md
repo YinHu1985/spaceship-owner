@@ -163,7 +163,7 @@ configureTroops(node, [
 
 航路传闻仅在开放世界生成。玩家选择「聊聊近况」时，`openNpcDialogue` 优先处理对话事件，再由 `hearRumor` 检查当前联系人。每周按航程种子、星图和港口确定一名消息来源，最多记录一条传闻。传闻沿用 `campaign.rumors` 存档字段，保留 `RUMOR_WEEKS` 周，不会解锁地点详情。
 
-`template` 决定作战种类，`factionId` 决定敌友。机械单位沿用原有舰装，`combat-wildlife.js` 负责掠影鳐、潮脊巨兽、游离晶簇和虹裂晶核的移动与攻击。`wildlife-art.js` 绘制对应模型，预警、自动驾驶与伤害判定共用战斗状态。具体规则见[敌人与战斗](docs/ENEMIES.md)。
+`template` 决定作战种类，`factionId` 决定敌友。机械单位沿用原有舰装，`combat-wildlife.js` 负责掠影鳐、潮脊巨兽、游离晶簇和虹裂晶核的移动与攻击。`flight-stage` 根据战斗时间和蓄力阶段投影生物与晶体模型，`wildlife-art.js` 叠加攻击提示和破碎效果。预警、自动驾驶与伤害判定共用战斗状态。具体规则见[敌人与战斗](docs/ENEMIES.md)。
 
 ### 入港、航行与页面返回
 
