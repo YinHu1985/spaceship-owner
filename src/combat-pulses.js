@@ -36,7 +36,7 @@ export function advanceSuppression(e,time,dt){
 
 /** Fields live in their owner's upward-facing world. The arena reflects
  * coordinates only at the pilot boundary. No timers run outside a tick. */
-export function createPulseController({player,enemies,damageEnemy,destroyEnemy,clearShots,opponent,telemetry,emit}){
+export function createPulseController({player,enemies,damageEnemy,destroyEnemy,clearShots,opponent,recordWeaponHit,emit}){
   let active=[];
   const show=(kind,time,duration,data)=>active.push({kind,...data,start:time,until:time+duration});
   function blast(point,radius,time){show('blast',time,.23,{x:point.x,y:point.y,radius});}
@@ -82,7 +82,7 @@ export function createPulseController({player,enemies,damageEnemy,destroyEnemy,c
         hit(e,w);
         if(!w.model&&e.boss&&!e.dead)interrupt(e,enemyTime,2);
       }else{
-        telemetry.recordHit(w.id,{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},{kill:!getEnemyModel(e.modelId).object});
+        recordWeaponHit(w.id,'beam',{blocked:0,shieldDamage:e.shield,hullDamage:e.hp},!getEnemyModel(e.modelId).object);
         destroyEnemy(e,'emp');
       }
     }

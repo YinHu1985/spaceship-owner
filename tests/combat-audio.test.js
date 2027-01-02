@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { startCombat } from '../src/combat.js';
+import { createCombatSimulation } from '../src/combat-simulation.js';
 import { MISSILE_GAP_TICKS as gap } from '../src/missile-salvo.js';
 
 const cannon = { id: 'cannon', attackType: 'kinetic', damage: 50, interval: .25, energyCost: 1, mode: 'auto' };
@@ -97,8 +98,14 @@ function replay({ callback = 'record', speed = 1, fps = 60, defenses = 0, weapon
     return { snapshot, result, sounds };
   });
 }
-test('damage and kills produce factual impact and explosion events; enemy fire alone stays silent', () => {
+test('outgoing hits, incoming impacts and kills have distinct, factual sound events', () => {
   const { snapshot, sounds } = replay();
+  const hits = sounds.filter(e => e.type === 'hit');
+  assert.ok(hits.some(e => e.shieldDamage > 0));
+  assert.ok(hits.some(e => e.hullDamage > 0));
+  assert.ok(hits.every(e => e.weaponId === cannon.id && e.attackType === cannon.attackType
+    && e.damage > 0 && e.damage === e.hullDamage + e.shieldDamage));
+  assert.ok(Math.abs(hits.reduce((sum, e) => sum + e.damage, 0) - snapshot.report.totals.damage) < 1e-6);
   const impacts = sounds.filter(e => e.type === 'impact'), explosions = sounds.filter(e => e.type === 'explosion');
   assert.ok(impacts.length > 0);
   assert.ok(explosions.some(e => e.boss));
@@ -106,6 +113,32 @@ test('damage and kills produce factual impact and explosion events; enemy fire a
   assert.equal(explosions.filter(e => e.boss).length, snapshot.bosses);
   assert.ok(impacts.every(e => e.damage > 0 && e.damage === e.hullDamage + e.shieldDamage));
   assert.ok(sounds.filter(e => e.type === 'weapon').every(e => e.weaponId === cannon.id));
+});
+
+test('escort beams and drones report only effective hits and distinguish hostile fire', () => {
+  const sounds = [];
+  const drone = { ...cannon, id: 'drone', family: 'drone', attackType: 'beam', damage: 1 };
+  const beam = { ...cannon, id: 'lance', attackType: 'beam', behavior: 'sustained', damage: .5,
+    interval: 3, duration: 3, width: 2200, tickInterval: .15 };
+  const battle = createCombatSimulation({
+    stats: { ...base, weapons: [] }, hull: base.maxHull,
+    escorts: [{ ship: { id: 'wing', hullType: 'energy' }, hull: base.maxHull,
+      stats: { ...base, hullType: 'energy', weapons: [drone, beam] } }],
+    encounter: { seed: 4, danger: 1, majorBoss: true, supplyRun: false },
+    onEvent: e => { if (e.type === 'sound') sounds.push(e.sound); },
+  });
+  battle.step(26 * 60);
+  const hits = sounds.filter(e => e.type === 'hit');
+  const totals = battle.snapshot().report.totals;
+  assert.ok(totals.blocked > 0 && hits.length < totals.hits, 'fully resisted hits stay silent');
+  assert.ok(hits.every(e => e.damage > 0));
+  assert.equal(hits.reduce((sum, e) => sum + e.damage, 0), totals.damage);
+  for (const id of ['wing/drone', 'wing/lance']) {
+    assert.ok(sounds.some(e => e.type === 'weapon' && e.weaponId === id && !e.hostile));
+    assert.ok(hits.some(e => e.weaponId === id));
+  }
+  assert.ok(sounds.some(e => e.behavior === 'boss-beam' && e.hostile));
+  battle.destroy();
 });
 
 test('fully absorbed player hits and patrols leaving the screen do not generate damage or explosion sounds', () => {

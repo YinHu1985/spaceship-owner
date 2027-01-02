@@ -31,16 +31,6 @@
   background:linear-gradient(145deg,#19262e,#101b23);
   box-shadow:inset 0 0 0 1px #0a1218;
 }
-.cargo-grid>.cargo-cell::after {
-  content:'+';
-  position:absolute;
-  inset:0;
-  display:grid;
-  place-items:center;
-  color:#405965;
-  font:10px monospace;
-  pointer-events:none;
-}
 .cargo-grid>.cargo-cell.preview-good { background:#33584a;border-color:#c4e5c7; }
 .cargo-grid>.cargo-cell.preview-bad { background:#623b36;border-color:#e5a284; }
 .cargo-grid>.cargo-grid-item {
@@ -89,7 +79,7 @@
 .cargo-grid.cargo-batch-grid>button.cargo-grid-item:disabled>.item-tile { cursor:not-allowed;outline:none; }
 .cargo-grid.cargo-batch-grid>.cargo-grid-item.selected>.item-tile {
   border-color:#ffdb87;outline:1px solid #e4ae55;outline-offset:-3px;
-  background:linear-gradient(145deg,#74552d,#332819);
+  background:linear-gradient(145deg,#74552db3,#33281999);
   box-shadow:inset 0 0 10px #ffcd6b42;
 }
 .cargo-batch-grid .cargo-batch-check {
@@ -183,7 +173,7 @@
   text-align:left;
   border:1px solid color-mix(in srgb,var(--rarity-color) 36%,#263b43);
   border-left:3px solid var(--rarity-color);
-  background:linear-gradient(105deg,var(--rarity-bg),#101b23);
+  background:linear-gradient(105deg,var(--rarity-bg),#101b2380);
   color:#dce4df;
   touch-action:none;
   user-select:none;
@@ -253,7 +243,7 @@
 .income-modal .income-list>div,.income-modal .income-list>li { display:flex;align-items:center;justify-content:space-between;gap:18px;padding:12px 14px;background:#101d24;border:1px solid #354d55;border-left:2px solid #b09a60; }
 .income-modal .income-list span { display:flex;align-items:center;gap:8px;color:#b6c7ca;font-size:13px; }
 .income-modal .income-list strong { color:#e9d4a0;font:18px var(--mono,monospace); }
-.income-modal .income-items { margin:16px 0;padding:12px 14px;border:1px solid #375b4a;background:#172b23;color:#bedac6;font-size:13px;line-height:1.7; }
+.income-modal .income-items { margin:16px 0;padding:12px 14px;border:1px solid #375b4a;background:#172b2399;color:#bedac6;font-size:13px;line-height:1.7; }
 .income-modal .income-items strong { color:#e2eedf; }
 .income-modal .income-items { display:grid;gap:10px; }
 .income-modal .income-items>div { display:flex;align-items:center;gap:12px;min-width:0; }

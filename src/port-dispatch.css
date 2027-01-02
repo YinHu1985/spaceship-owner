@@ -125,7 +125,7 @@
 .dispatch-order.purchase,.dispatch-active.purchase { --order-color:#d7b57d; }
 .dispatch-art {
   aspect-ratio:1;
-  background:radial-gradient(ellipse,#29424b,#0d1923);
+  background:radial-gradient(ellipse,#29424b99,#0d192380);
   border:1px solid #415660;
   display:grid;
   place-items:center;

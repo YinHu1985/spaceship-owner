@@ -8,7 +8,7 @@ import { computeStats } from '../src/ship-stats.js';
 import { SYSTEM_POWER_COSTS } from '../src/system-models.js';
 import { effectiveReduction, resolveHit } from '../src/combat-damage.js';
 import { affixPoolText, affixText, equipmentEffect } from '../src/item-presentation.js';
-import { catalogEntries, renderCatalogRows } from '../src/ui/views/catalog.js';
+import { catalogEntries, renderCatalogPage, renderCatalogRows, renderCatalogShape } from '../src/ui/views/catalog.js';
 import { renderItemHelp } from '../src/ui/views/dialogs.js';
 
 const gear=Object.values(CATALOG).filter(d=>d.model);
@@ -222,12 +222,34 @@ test('catalog lists attainable colors and equipment help separates actual rolls 
   assert.match(selected,/蓝色 · 稀有/);
   assert.match(selected,/主属性[^]*光束伤害[^]*候选词条上限[^]*威力 \+35%/);
   assert.doesNotMatch(selected,/词条加成|\stitle=/);
-  assert.ok(selected.includes('689–2,124'));
+  assert.doesNotMatch(selected,/689–2,124|catalog-price/);
   const green=renderCatalogRows({ui:{catalogRarity:'green'},items:[['beam',CATALOG.beam]]});
-  assert.ok(green.includes('284–635'));
+  assert.match(green,/绿色 · 精良/);
+  assert.doesNotMatch(green,/284–635|catalog-price/);
   const detail=renderItemHelp(fitted('shield',0,0,{crossGuard:.4,capacity:.75}));
   assert.match(detail,/主属性[^]*护盾容量[^]*gear-gain">91[^]*词条加成[^]*护盾减实弹 \+0\.8[^]*候选词条上限[^]*护盾减实弹 \+2/);
   assert.doesNotMatch(detail,/基础 →|gear-prior|1\.15 \/ 1\.50/);
   assert.doesNotMatch(detail.split('词条加成')[0],/护盾减实弹/);
   assert.doesNotMatch(renderItemHelp({type:'refit_singularity',id:'material'}),/主属性|词条加成|候选词条上限/);
+});
+
+test('catalog shows four columns without prices while retaining rewards, grants and empty results',()=>{
+  const ui={page:'catalog',catalogTab:'equipment',catalogRarity:'all',catalogCategory:'all',catalogQuery:''};
+  for(const filter of [{catalogQuery:'快子光矛'},{catalogRarity:'blue',catalogQuery:'红激光炮'},{catalogCategory:'commodity'}]){
+    const html=renderCatalogPage({ui:{...ui,...filter}});
+    assert.equal(html.match(/<th scope="col">/g).length,4);
+    assert.doesNotMatch(html,/基础价格|该品质标价|参考价|catalog-price/);
+    assert.match(html,/class="catalog-art rarity-surface"[^]*class="catalog-shape"/);
+    for(const [,row] of html.matchAll(/<tr style="[^"]*">([\s\S]*?)<\/tr>/g))assert.equal(row.match(/<td\b/g).length,4);
+  }
+  const reward=renderCatalogRows({ui:{...ui,testMode:true},items:[['beam_red',CATALOG.beam_red]]});
+  assert.match(reward,/最终目标奖励[^]*data-action="catalog-grant"/);
+  assert.match(renderCatalogRows({ui,items:[]}),/colspan="4" class="catalog-empty"/);
+});
+
+test('catalog shape diagrams keep irregular cells and holes without full inventory tracks',()=>{
+  const html=renderCatalogShape([[0,0],[0,1],[1,1]]);
+  assert.match(html,/aria-label="3 格占用形状[^"]*" style="--shape-w:2;--shape-h:2"/);
+  assert.deepEqual([...html.matchAll(/grid-column:(\d+);grid-row:(\d+)/g)].map(m=>m.slice(1)),[['1','1'],['1','2'],['2','2']]);
+  assert.doesNotMatch(html,/slot-grid|slot-footprint/);
 });

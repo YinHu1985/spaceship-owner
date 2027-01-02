@@ -110,8 +110,9 @@ export function createGameApplication({document,window,state,hasSave,library,rep
     saveStatus.update(session.unsaved() && library?.retryWhenReady?.(persist));
   }
   function persist() { const saved=session.persist();updateSaveStatus();return saved; }
-  function act(result,{quiet=false,showIncome=true}={}) {
+  function act(result,{quiet=false,showIncome=true,sound}={}) {
     const accepted=session.accept(result);
+    if(result.ok&&sound)audio.play(sound);
     if(showIncome&&accepted.receipt)ui.income=accepted.receipt;
     if(result.ok&&result.campaignNotice)ui.campaignNotice=result.campaignNotice;
     updateSaveStatus();

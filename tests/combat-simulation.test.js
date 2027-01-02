@@ -175,7 +175,11 @@ test('victory draws in all visible supplies and waits for the last pickup effect
   assert.equal(collected.hull, start.hull + 12);
   assert.equal(collected.energy, start.energy + 8);
   assert.deepEqual([...collected.recoveredDrops].sort(), [crate.itemType,'reactor_cell'].sort());
-  assert.equal(events.filter(event => event.type === 'pickup').length, 4);
+  const pickups = events.filter(e => e.type === 'pickup');
+  const recoveries = events.filter(e => e.type === 'sound' && e.sound.type === 'recovery').map(e => e.sound);
+  assert.equal(pickups.length, 4);
+  assert.deepEqual(recoveries.map(e => [e.tick, e.pickupType]), pickups.map(e => [e.tick, e.pickupType]));
+  assert.deepEqual(recoveries.filter(e => e.pickupType === 'equipment').map(e => e.itemType), collected.recoveredDrops);
   battle.step(Math.ceil(PICKUP_EFFECT_SECONDS / COMBAT_STEP) - 1);
   assert.equal(results.length, 0);
   assert.equal(battle.step(120), 1);

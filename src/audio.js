@@ -3,7 +3,21 @@ export const AUDIO_STORAGE_KEY='frontier-audio-v1';
 export const DEFAULT_AUDIO_SETTINGS=Object.freeze({muted:false,music:.18,effects:.55});
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
 const midi=note=>440*2**((note-69)/12);
-const COOLDOWNS=Object.freeze({'weapon:beam':.24,'weapon:kinetic':.2,'weapon:missile':.42,'weapon:emp':.8,'weapon:sustained':.8,impact:.32,explosion:.46});
+const COOLDOWNS=Object.freeze({
+  'weapon:beam':.24,'weapon:kinetic':.2,'weapon:missile':.42,'weapon:emp':.8,'weapon:sustained':.8,
+  hit:.18,impact:.36,explosion:.46,recovery:.32,
+});
+const PICKUPS=['energy','hull','equipment'];
+const PITCH_VARIANTS=[1,.964,1.032,.982,1.048];
+
+function priority(cue){
+  if(cue.type==='recovery')return 5;
+  if(cue.behavior)return 4;
+  if(cue.boss)return 3;
+  if(cue.type==='impact')return 2;
+  if(cue.type==='hit')return 1;
+  return 0;
+}
 
 /** A bounded wall-clock queue: a volley is one cue, regardless of gun count. */
 export function createCombatSoundQueue(){
@@ -11,26 +25,51 @@ export function createCombatSoundQueue(){
   let recent=[],lastAny=-Infinity;
   function clear(){pending.clear();last.clear();recent=[];lastAny=-Infinity;}
   function push(event,now){
-    if(!event||!Number.isFinite(now))return false;
-    const behavior=['emp','sustained'].includes(event.behavior)?event.behavior:null;
-    const key=event.type==='weapon'&&['beam','kinetic','missile'].includes(event.attackType)?`weapon:${behavior||event.attackType}`:['impact','explosion'].includes(event.type)?event.type:null;
-    if(!key)return false;
+    if(!event||event.hostile||!Number.isFinite(now))return false;
+    const {type,attackType}=event;
+    const behavior=type==='weapon'&&['emp','sustained'].includes(event.behavior)?event.behavior:null;
+    if(type==='weapon'){
+      if(!['beam','kinetic','missile'].includes(attackType))return false;
+    }else if(!['hit','impact','explosion','recovery'].includes(type))return false;
+    if(type==='hit'&&event.damage<=0)return false;
+    const key=type==='weapon'?`weapon:${behavior||attackType}`:type;
+    // Discard repeats during cooldown rather than playing a delayed echo
+    // when the last pellet of a salvo lands just after the first cue.
+    if(!event.boss&&now-(last.get(key)??-Infinity)<COOLDOWNS[key])return false;
+    const shieldOnly=event.shieldDamage>0&&!(event.hullDamage>0);
+    const pickupType=event.pickupType??(event.itemType?'equipment':'energy');
     const previous=pending.get(key);
-    if(previous){previous.lastAt=now;previous.boss ||= !!event.boss;return true;}
-    pending.set(key,{key,type:event.type,attackType:event.attackType,...(behavior?{behavior}:{}),boss:!!event.boss,firstAt:now,lastAt:now});
+    if(previous&&now-previous.lastAt<=.2){
+      previous.lastAt=now;
+      // A volley that penetrates a shield and a mixed pickup burst each
+      // produce one cue, with the most informative sound in the group.
+      if(type==='hit')previous.cue.shieldOnly &&= shieldOnly;
+      if(type==='recovery'&&PICKUPS.indexOf(pickupType)>PICKUPS.indexOf(previous.cue.pickupType))previous.cue.pickupType=pickupType;
+      if(type==='explosion'&&event.boss)previous.cue.boss=true;
+      return true;
+    }
+    const cue={type,attackType,boss:!!event.boss};
+    if(behavior)cue.behavior=behavior;
+    if(type==='hit')cue.shieldOnly=shieldOnly;
+    if(type==='recovery')cue.pickupType=pickupType;
+    pending.set(key,{key,cue,firstAt:now,lastAt:now});
     return true;
   }
   function take(now){
-    if(!Number.isFinite(now))return null;
+    if(!Number.isFinite(now)||!pending.size)return null;
     for(const [key,event]of pending)if(now-event.lastAt>.2)pending.delete(key);
     recent=recent.filter(time=>now-time<1);
-    // At most eight short cues per real second, including impacts/explosions.
-    if(now-lastAny<.11||recent.length>=8)return null;
-    const eligible=[...pending.values()].filter(event=>now-event.firstAt>=.045&&now-(last.get(event.key)??-Infinity)>=COOLDOWNS[event.key]);
-    eligible.sort((a,b)=>((b.behavior?3:0)+(b.boss?2:0)+(b.type==='impact'?1:0))-((a.behavior?3:0)+(a.boss?2:0)+(a.type==='impact'?1:0))||a.firstAt-b.firstAt||a.key.localeCompare(b.key));
+    // Keep one of eight real-time slots available for a pickup or boss kill.
+    if(now-lastAny<.05||recent.length>=8)return null;
+    const eligible=[...pending.values()].filter(({key,cue,firstAt})=>{
+      const urgent=cue.type==='recovery'||cue.boss;
+      if(!urgent&&(recent.length>=7||now-lastAny<.11))return false;
+      return cue.type!=='weapon'||cue.behavior||now-firstAt>=.045;
+    });
+    eligible.sort((a,b)=>priority(b.cue)-priority(a.cue)||a.firstAt-b.firstAt||a.key.localeCompare(b.key));
     const selected=eligible[0];if(!selected)return null;
     pending.delete(selected.key);last.set(selected.key,now);lastAny=now;recent.push(now);
-    return {type:selected.type,attackType:selected.attackType,boss:selected.boss,...(selected.behavior?{behavior:selected.behavior}:{})};
+    return selected.cue;
   }
   return {push,take,clear};
 }
@@ -62,7 +101,7 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
   let settings=readSettings(storage),context=null,master=null,musicBus=null,effectsBus=null,compressor=null;
   let destroyed=false,unlocked=false,hidden=!!page?.hidden,paused=false,scene='ambient',timer=null,resuming=null;
   let track=null,victoryBuffer=null,noiseBuffer=null;
-  let pendingUi=null;
+  let pendingUi=null,variation=0,flushPending=false;
   const voices=new Set(),queue=createCombatSoundQueue(),lastUi=new Map();
   const now=()=>context?.currentTime||0;
   const running=()=>!!context&&context.state==='running'&&!hidden&&!destroyed&&!settings.muted;
@@ -90,7 +129,7 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
     }
   }
   function sweep(){for(const voice of [...voices])if(voice.end<=now())cleanup(voice);}
-  function tone({frequency=440,to=frequency,wave='sine',duration=.12,attack=.006,volume=.05,at=now(),noise=false,cutoff=1800,highpass=false}){
+  function tone({frequency=440,to=frequency,wave='sine',duration=.12,attack=.006,volume=.05,at=now(),noise=false,cutoff=1800,endCutoff=cutoff}){
     if(!running()||!settings.effects)return false;
     sweep();
     if([...voices].filter(voice=>voice.bus==='effects').length>=5)return false;
@@ -100,13 +139,17 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
       gain=context.createGain();filter=context.createBiquadFilter();
       if(noise)source.buffer=getNoise();
       else{source.type=wave;source.frequency.setValueAtTime(frequency,at);source.frequency.exponentialRampToValueAtTime(Math.max(20,to),at+duration);}
-      filter.type=highpass?'highpass':'lowpass';filter.frequency.setValueAtTime(cutoff,at);filter.Q.setValueAtTime(.55,at);
+      filter.type='lowpass';filter.frequency.setValueAtTime(cutoff,at);filter.Q.setValueAtTime(.55,at);
+      if(endCutoff!==cutoff)filter.frequency.exponentialRampToValueAtTime(endCutoff,at+duration);
       gain.gain.setValueAtTime(0,at);gain.gain.linearRampToValueAtTime(volume,at+Math.min(attack,duration*.4));
       gain.gain.setValueAtTime(volume,at+Math.max(attack,duration*.24));
       gain.gain.exponentialRampToValueAtTime(.0001,at+duration);
       source.connect(filter);filter.connect(gain);gain.connect(effectsBus);
       const voice={source,gain,nodes:[source,gain,filter],end:at+duration+.02,bus:'effects'};voices.add(voice);
-      source.onended=()=>cleanup(voice);source.start(at);source.stop(at+duration+.01);
+      source.onended=()=>cleanup(voice);
+      if(noise)source.start(at,(variation%7)*.075);
+      else source.start(at);
+      source.stop(at+duration+.01);
       return true;
     }catch{for(const node of [source,gain,filter])try{node?.disconnect();}catch{}return false;}
   }
@@ -120,6 +163,7 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
   }
   function effect(name){
     const at=now();
+    if(name==='recovery')return pickupCue('equipment');
     if(name==='click')return tone({frequency:760,to:610,duration:.045,volume:.07,cutoff:1500});
     if(name==='confirm'||name==='income'){
       tone({frequency:name==='income'?660:520,to:780,duration:.16,volume:.055});
@@ -134,16 +178,45 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
     }
     return false;
   }
+  function pickupCue(type){
+    // All pickups rise. Repair is rounder, cargo adds a quiet upper chime.
+    const base=type==='hull'?390:type==='equipment'?620:790;
+    const at=now();
+    const played=tone({frequency:base,to:base*1.65,duration:.18,attack:.009,volume:.076,cutoff:2200,at});
+    if(played&&type==='equipment')tone({frequency:1240,to:1280,duration:.18,volume:.035,cutoff:2400,at:at+.055});
+    return played;
+  }
   function combatCue(event){
+    if(event.type==='recovery')return pickupCue(event.pickupType);
+    // Vary repeated cues a little, without consuming the simulation's RNG.
+    const pitch=PITCH_VARIANTS[variation%PITCH_VARIANTS.length];
+    variation++;
     if(event.type==='weapon'){
       if(event.behavior==='emp')return tone({frequency:90,to:520,wave:'sine',duration:.55,attack:.02,volume:.075,cutoff:1400});
       if(event.behavior==='sustained')return tone({frequency:150,to:390,wave:'triangle',duration:.65,attack:.14,volume:.065,cutoff:1100});
-      if(event.attackType==='beam')return tone({frequency:1140,to:360,wave:'sine',duration:.115,volume:.045,cutoff:1900});
-      if(event.attackType==='kinetic')return tone({frequency:165,to:65,wave:'triangle',duration:.075,volume:.065,cutoff:1000});
-      return tone({noise:true,duration:.21,attack:.025,volume:.055,cutoff:750});
+      if(event.attackType==='beam')return tone({frequency:1140*pitch,to:310,wave:'sine',duration:.108,attack:.003,volume:.063,cutoff:2100});
+      if(event.attackType==='kinetic')return tone({frequency:330*pitch,to:70,wave:'triangle',duration:.095,attack:.002,volume:.104,cutoff:1500});
+      return tone({noise:true,duration:.24,attack:.018,volume:.31,cutoff:1900*pitch,endCutoff:480});
     }
-    if(event.type==='impact')return tone({frequency:230,to:90,wave:'triangle',duration:.12,volume:.048,cutoff:550});
-    return tone({noise:true,duration:event.boss?.42:.25,attack:.018,volume:event.boss?.075:.05,cutoff:event.boss?330:450});
+    if(event.type==='hit'){
+      // A glassy ping on shields, a short metallic knock on hull. The
+      // transient gives the contact a clear edge even on phone speakers.
+      const at=now(),shield=event.shieldOnly;
+      const played=tone(shield
+        ?{frequency:1520*pitch,to:1360,wave:'sine',duration:.145,attack:.002,volume:.053,cutoff:2900,at}
+        :{frequency:545*pitch,to:320,wave:'triangle',duration:.10,attack:.002,volume:.092,cutoff:2200,at});
+      if(played)tone({noise:true,duration:.072,attack:.0015,volume:shield?.13:.28,cutoff:3200,endCutoff:540,at});
+      return played;
+    }
+    if(event.type==='impact'){
+      const played=tone({frequency:228*pitch,to:82,wave:'triangle',duration:.17,attack:.004,volume:.116,cutoff:850});
+      if(played)tone({noise:true,duration:.17,attack:.005,volume:.24,cutoff:1100,endCutoff:300});
+      return played;
+    }
+    const boss=event.boss;
+    const played=tone({noise:true,duration:boss?.43:.23,attack:.008,volume:boss?.52:.36,cutoff:boss?1500:980,endCutoff:210});
+    if(played&&boss)tone({frequency:168,to:48,duration:.38,volume:.108,cutoff:600});
+    return played;
   }
   function stopMusic(fade=.45){
     if(!track)return;
@@ -250,7 +323,14 @@ export function createGameAudio({storage=safeStorage(),contextFactory=defaultCon
   }
   function combatEvent(event){
     if(!running()||paused||scene!=='battle'||!settings.effects)return false;
-    return queue.push(event,now());
+    if(!queue.push(event,now()))return false;
+    // Collect the whole simulation frame before playing a contact. The timer
+    // still handles volleys and cues waiting for a free real-time slot.
+    if(!flushPending&&['hit','impact','recovery'].includes(event.type)){
+      flushPending=true;
+      queueMicrotask(()=>{flushPending=false;tick();});
+    }
+    return true;
   }
   function setScene(value){
     if(!Object.hasOwn(SCENE_TRACKS,value)||scene===value)return;

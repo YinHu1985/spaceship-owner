@@ -82,7 +82,10 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
   const cancelAnnotationTimer=()=>{if(annotationTimer!==null){clearTimeout(annotationTimer);annotationTimer=null;}};
   const refreshAnnotations=()=>{
     cancelAnnotationTimer();
-    if(!destroyed){annotations.refresh({zoom:scale});annotationsDirty=false;lastAnnotationView=annotationView();}
+    if(destroyed)return;
+    // A restored or centered chart may resize before its first scroll event.
+    if(view.clientWidth===previousWidth&&view.clientHeight===previousHeight)rememberScroll();
+    annotations.refresh({zoom:scale});annotationsDirty=false;lastAnnotationView=annotationView();
   };
   const layout=()=>{
     stage.style.width=`${width}px`;stage.style.height=`${height}px`;stage.style.transform=`scale(${scale})`;
@@ -130,8 +133,12 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
   },{passive:false});
   on('pointerdown',event=>{
     if(event.button!==0&&event.pointerType!=='touch')return;
-    if(!pointers.size)suppressClick=false;
     const touch=event.pointerType==='touch',interactive=event.target.closest?.('button,a,input,select,summary');
+    // A new primary finger means any tracked touches from an interrupted gesture are stale.
+    if(touch&&event.isPrimary&&pointers.size){
+      pointers.clear();drag=null;pinch=null;view.classList.remove('is-panning');
+    }
+    if(!pointers.size)suppressClick=false;
     if(interactive&&!isMapNode(interactive))return;
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     if(pointers.size===2){pinch={distance:Math.max(1,pointerDistance()),zoom:scale,center:pointerCenter()};drag=null;suppressClick=true;for(const id of pointers.keys())capture(id);}
@@ -153,9 +160,18 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
     const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
     if(!drag.active&&Math.hypot(dx,dy)<7)return;
     if(!drag.active){drag.active=true;capture(event.pointerId);view.classList.add('is-panning');}
-    suppressClick=true;event.preventDefault();view.scrollLeft=drag.left-dx;view.scrollTop=drag.top-dy;rememberScroll();annotationsDirty=true;
+    suppressClick=true;event.preventDefault();
+    const left=drag.left-dx,top=drag.top-dy;
+    view.scrollLeft=left;view.scrollTop=top;rememberScroll();annotationsDirty=true;
+    // Discard overshoot at an edge so reversing follows the finger immediately.
+    // Keep subpixel movement accumulated when the browser rounds scroll offsets.
+    if(Math.abs(lastLeft-left)>=1)drag.left=lastLeft+dx;
+    if(Math.abs(lastTop-top)>=1)drag.top=lastTop+dy;
   });
   const release=event=>{
+    // Taking implicit touch capture from a chart child bubbles its loss through
+    // the viewport, which already owns the pointer and must keep tracking it.
+    if(event.type==='lostpointercapture'&&view.hasPointerCapture?.(event.pointerId))return;
     if(!pointers.delete(event.pointerId))return;
     if(event.type==='pointercancel')suppressClick=true;
     pinch=null;
@@ -177,7 +193,7 @@ export function setupMapViewport(view,{zoom=1,autoFit=false,onZoom=()=>{},onSele
   },true);
   if(fitting)scale=clampMapZoom(fitScale());
   layout();
-  rememberScroll();
+  previousWidth=view.clientWidth;previousHeight=view.clientHeight;
   refreshAnnotations();
   const observer=typeof ResizeObserver==='function'?new ResizeObserver(()=>{
     if(destroyed)return;

@@ -40,7 +40,7 @@
 }
 .game-shell .refit-material-row>span:nth-child(2) { flex:none; }
 .game-shell .refit-material-symbol {
-  flex:none;display:grid;place-items:center;width:28px;height:28px;background:#0a1928;
+  flex:none;display:grid;place-items:center;width:28px;height:28px;background:#0a192880;
   border:1px solid color-mix(in srgb,var(--rarity-color) 35%,#213549);border-radius:3px;
 }
 .game-shell .refit-material-symbol>svg { width:24px;height:24px; }
@@ -54,8 +54,8 @@
 .game-shell .refit-empty h2 { font-size:20px;font-weight:500;color:#d8dfd2;margin:0; }
 .game-shell .refit-empty p { font-size:var(--type-body);color:#b3c5c5;margin:0; }
 .game-shell .refit-empty>span:not(.refit-empty-icon) { color:#7f969e;font-size:var(--type-label); }
-.game-shell .refit-selected-header { display:flex;align-items:center;gap:15px;padding:12px 16px;border-bottom:1px solid #4f6062;background:linear-gradient(110deg,color-mix(in srgb,var(--rarity-bg) 58%,#1c3039),#14232c); }
-.game-shell .refit-selected-art { display:grid;place-items:center;width:67px;height:75px;flex:none;border:1px solid color-mix(in srgb,var(--rarity-color) 55%,#233b45);background:#10232b; }
+.game-shell .refit-selected-header { display:flex;align-items:center;gap:15px;padding:12px 16px;border-bottom:1px solid #4f6062;background:linear-gradient(110deg,color-mix(in srgb,var(--rarity-bg) 58%,#1c303980),#14232c80); }
+.game-shell .refit-selected-art { display:grid;place-items:center;width:67px;height:75px;flex:none;border:1px solid color-mix(in srgb,var(--rarity-color) 55%,#233b45);background:#10232b80; }
 .game-shell .refit-selected-art>svg { width:58px;height:65px; }
 .game-shell .refit-selected-header>div { min-width:0;flex:1; }
 .game-shell .refit-item-category { display:block;color:var(--rarity-color);font-size:var(--type-meta);letter-spacing:.5px; }
@@ -79,7 +79,7 @@
 .refit-batch-empty { display:grid;justify-items:center;gap:14px;padding:clamp(16px,10dvh,95px) 8px;color:#8ca1ac;font-size:13px; }
 .refit-batch-list,.refit-batch-yields { margin:0;list-style:none;padding:0; }
 .refit-batch-list li,.refit-batch-yields li { display:flex;align-items:center;gap:10px;min-width:0;padding:8px 13px;font-size:var(--type-ui); }
-.refit-batch-list li { background:linear-gradient(95deg,var(--rarity-bg),#13212c);border-block-start:1px solid #7695a23d; }
+.refit-batch-list li { background:linear-gradient(95deg,var(--rarity-bg),#13212c80);border-block-start:1px solid #7695a23d; }
 .refit-listed-item { flex:1;min-width:0;display:flex;gap:inherit;align-items:center;overflow-wrap:anywhere; }
 .refit-listed-item>span { min-width:0; }
 .refit-listed-item>svg { width:36px;height:36px;flex:none; }
@@ -252,7 +252,7 @@
 
 .game-shell .unload-bar {
   display:flex;align-items:center;gap:7px;padding:6px 8px;
-  border-top:1px solid #304653;background:#111e2a;
+  border-top:1px solid #304653;background:#111e2a99;
 }
 .game-shell .unload-bar>span { min-width:0;flex:1;color:var(--rarity-color,#dfebed);font-size:var(--type-ui);overflow-wrap:anywhere; }
 .game-shell .unload-bar>span small { display:block;color:#94aab5;font-size:var(--type-label);margin-top:3px; }

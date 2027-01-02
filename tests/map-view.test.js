@@ -118,6 +118,51 @@ test('mouse and touch drags can start on map nodes and retain a fixed seven-pixe
   }
 });
 
+test('the viewport takes over implicit touch capture without dropping the rest of a pan',()=>{
+  for(const kind of ['local','sectors']){
+    const h=cameraHarness({kind,zoom:1.6,measureAnnotations:true});
+    const touch={pointerType:'touch',pointerId:7,clientX:250,clientY:290};
+    h.view.scrollLeft=100;h.view.scrollTop=100;h.annotationReads.length=0;
+    h.view.hasPointerCapture=id=>h.captures.includes(id);
+    h.fire('pointerdown',touch);
+    h.fire('pointermove',{...touch,clientX:235,clientY:275});
+    // Browsers implicitly capture on the child, then bubble its loss to the new owner.
+    h.fire('lostpointercapture',{...touch,target:h.stage});
+    h.fire('pointermove',{...touch,clientX:110,clientY:150,target:h.view});
+    assert.deepEqual([h.view.scrollLeft,h.view.scrollTop],[240,240]);
+    assert.equal(h.classes.has('is-panning'),true);assert.equal(h.annotationReads.length,0);
+    h.view.hasPointerCapture=()=>false;
+    h.fire('lostpointercapture',{...touch,target:h.view});
+    h.fire('pointermove',{...touch,clientX:70,clientY:110});
+    assert.deepEqual([h.view.scrollLeft,h.view.scrollTop],[240,240]);
+    assert.equal(h.classes.has('is-panning'),false);assert.equal(h.annotationReads.length,1);
+    h.controller.destroy();
+  }
+});
+
+test('a fresh primary touch recovers a pan if the browser interrupted the previous gesture',()=>{
+  const h=cameraHarness(),touch={pointerType:'touch',isPrimary:true,clientX:250,clientY:290};
+  h.fire('pointerdown',touch);h.fire('pointermove',{...touch,clientX:200});
+  // The page lost the last pointerup. The new primary finger is the only active touch.
+  h.fire('pointerdown',{...touch,pointerId:2});
+  h.fire('pointermove',{...touch,pointerId:2,clientX:210});
+  assert.equal(h.controller.getZoom(),1);assert.equal(h.view.scrollLeft,90);
+  h.fire('pointercancel',{...touch,pointerId:2});
+  assert.equal(h.classes.has('is-panning'),false);
+  h.controller.destroy();
+});
+
+test('a pan reverses immediately at the chart edge without unwinding overshoot',()=>{
+  const h=cameraHarness(),touch={pointerType:'touch',clientX:250,clientY:290};
+  h.view.scrollLeft=15;h.view.scrollTop=285;
+  h.fire('pointerdown',touch);
+  h.fire('pointermove',{...touch,clientX:350,clientY:190});
+  assert.deepEqual([h.view.scrollLeft,h.view.scrollTop],[0,300]);
+  h.fire('pointermove',{...touch,clientX:345,clientY:195});
+  assert.deepEqual([h.view.scrollLeft,h.view.scrollTop],[5,295]);
+  h.fire('pointerup',touch);h.controller.destroy();
+});
+
 test('map display and zoom preferences are bounded and persist separately for both charts',()=>{
   const source=storage();source.values.set('frontier-drifter-save','keep voyage');
   const preferences=createMapPreferences(source);
@@ -297,6 +342,20 @@ test('initial resize observation preserves restored or programmatically centered
   assert.equal(h.view.scrollLeft,100);assert.equal(h.view.scrollTop,200);
   h.view.clientWidth=500;h.view.clientHeight=300;resized();
   assert.equal(h.view.scrollLeft,150);assert.equal(h.view.scrollTop,250);
+  h.controller.destroy();
+});
+
+test('a resize before the first scroll event preserves the programmatically centered location',t=>{
+  const original=globalThis.ResizeObserver;let resized;
+  globalThis.ResizeObserver=class{constructor(callback){resized=callback;}observe(){}disconnect(){}};
+  t.after(()=>{if(original===undefined)delete globalThis.ResizeObserver;else globalThis.ResizeObserver=original;});
+  const h=cameraHarness({kind:'local',chartWidth:2000,chartHeight:1440,width:780,height:420,zoom:1.5});
+  h.view.scrollLeft=parseFloat(h.surface.style.width)*.65-390;
+  h.view.scrollTop=parseFloat(h.surface.style.height)*.55-210;
+  h.controller.refreshAnnotations();
+  h.view.clientWidth=770;h.view.clientHeight=410;resized();
+  assert.ok(Math.abs(h.view.scrollLeft+385-parseFloat(h.surface.style.width)*.65)<.01);
+  assert.ok(Math.abs(h.view.scrollTop+205-parseFloat(h.surface.style.height)*.55)<.01);
   h.controller.destroy();
 });
 

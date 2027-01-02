@@ -2,6 +2,8 @@
 import { icon } from '../../art.js';
 import { officerBadge } from './officer.js';
 import { getSectorInfo } from '../../campaign.js';
+import { getReputation } from '../../reputation.js';
+import { shortQuantity } from '../../item-presentation.js';
 import { isDocked } from '../../location-access.js';
 import { facilityArt } from '../../port-interior-art.js';
 import { renderStarBackdrop } from './star-chart.js';
@@ -9,8 +11,10 @@ import { windowName } from '../tool-windows.js';
 import { esc, fmt, currentNode } from '../view-helpers.js';
 import { TEST_CREDITS } from '../../test-grants.js';
 
-function resource(name, value, label, action='') {
-  return `<div class="resource">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong></div>${action}</div>`;
+function resource(name, amount, label, action='') {
+  const value=fmt(amount);
+  const compact=amount>=10000?`<strong class="compact-amount" aria-label="${label} ${value}">${shortQuantity(amount)}</strong>`:'';
+  return `<div class="resource" data-hint="${label} ${value}">${icon(name,18)}<div><span>${label}</span><strong>${value}</strong>${compact}</div>${action}</div>`;
 }
 
 function renderTools(page, tracking) {
@@ -60,8 +64,9 @@ export function renderShell({state,ui,content}) {
         </div>
       </div>
       <div class="resources">
-        ${resource('credits',fmt(state.credits),'信用点',grant)}
-        ${resource('operations',fmt(state.scrap),'运行日志')}
+        ${resource('credits',state.credits,'信用点',grant)}
+        ${resource('operations',state.scrap,'运行日志')}
+        ${resource('reputation',getReputation(state).points,'个人声望')}
       </div>
       <div class="captain"><span>第 <b>${state.day}</b> 周</span></div>
       ${scene==='map'?officerBadge(state.ship.hullType):''}

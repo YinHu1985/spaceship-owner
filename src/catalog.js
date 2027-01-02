@@ -6,13 +6,14 @@ import { FITTINGS, SUPPORT, SYSTEM_MODELS } from './system-models.js';
 import { HULL_TYPES } from './hull-types.js';
 export { COMMODITY_TYPES };
 
+// Keep the accent solid for text and outlines. Only the backing has 50% alpha.
 export const RARITIES = {
-  white: {name:'普通',label:'白色',color:'#c6d1db',bg:'#242c35',order:0},
-  green: {name:'精良',label:'绿色',color:'#69c991',bg:'#16352b',order:1},
-  blue: {name:'稀有',label:'蓝色',color:'#66aaf4',bg:'#192e47',order:2},
-  purple: {name:'史诗',label:'紫色',color:'#b18bea',bg:'#302440',order:3},
-  orange: {name:'传说',label:'橙色',color:'#eead62',bg:'#422d1e',order:4},
-  red: {name:'神话',label:'红色',color:'#ef777b',bg:'#43252c',order:5},
+  white: {name:'普通',label:'白色',color:'#c6d1db',bg:'#242c3580',order:0},
+  green: {name:'精良',label:'绿色',color:'#69c991',bg:'#16352b80',order:1},
+  blue: {name:'稀有',label:'蓝色',color:'#66aaf4',bg:'#192e4780',order:2},
+  purple: {name:'史诗',label:'紫色',color:'#b18bea',bg:'#30244080',order:3},
+  orange: {name:'传说',label:'橙色',color:'#eead62',bg:'#422d1e80',order:4},
+  red: {name:'神话',label:'红色',color:'#ef777b',bg:'#43252c80',order:5},
 };
 export const NUMERIC_FAMILIES = ['beam','cannon','railgun','missile','drone','battery','capacitor','reactor','armor','shield','thruster','pointdefense','booster'];
 

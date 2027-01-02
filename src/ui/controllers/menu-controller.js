@@ -88,7 +88,8 @@ export function createMenuController({session,library,getUI,document,window,file
     resetGameSelection(ui,state);
     ui.autoPreferred=true;ui.battleSpeed=1;
     if(!slot)persist();
-    render();window.scrollTo?.(0,0);
+    // The previous voyage's map can still be mounted behind the load dialog.
+    render({scroll:{},left:0,top:0});
   }
   function continueGame() {
     const {slot,state,battlePaused}=resumeInfo();
@@ -100,7 +101,7 @@ export function createMenuController({session,library,getUI,document,window,file
       battle.refreshAfterMenu();return;
     }
     returnToShipPosition(getUI(), session.getState());
-    persist();render();
+    persist();render({scroll:{},left:0,top:0});
   }
   function setTutorials(enabled) {
     getUI().tutorials=enabled;

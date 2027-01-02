@@ -184,3 +184,29 @@ test('map animation remains separate from state and releases its animation on fi
   controller.abort();assert.equal(await promise,false);assert.equal(aborted.ship.removed,true);assert.equal(aborted.classes.has('is-traveling'),false);assert.equal(aborted.animations[0].cancelled,true);
   assert.equal(await animateMapHop(null,map,'a','b'),false);
 });
+
+test('zoomed flight tracks the visible traveler until a manual gesture or cancellation',async t=>{
+  let frame;
+  const raf=globalThis.requestAnimationFrame,caf=globalThis.cancelAnimationFrame;
+  globalThis.requestAnimationFrame=fn=>{frame=fn;return 1;};
+  globalThis.cancelAnimationFrame=()=>{frame=null;};
+  t.after(()=>{
+    if(raf)globalThis.requestAnimationFrame=raf;else delete globalThis.requestAnimationFrame;
+    if(caf)globalThis.cancelAnimationFrame=caf;else delete globalThis.cancelAnimationFrame;
+  });
+  const {stage,ship,animations}=animationStage();
+  const view=Object.assign(new EventTarget(),{scrollLeft:45,scrollTop:70,clientLeft:0,clientTop:0,
+    scrollWidth:2400,scrollHeight:1600,clientWidth:400,clientHeight:300,getBoundingClientRect:()=>({left:0,top:0})});
+  stage.closest=()=>view;
+  ship.getBoundingClientRect=()=>({left:700-view.scrollLeft,top:500-view.scrollTop,width:20,height:30});
+  const first=animateMapHop(stage,chart(),'a','b');
+  frame();
+  assert.deepEqual([view.scrollLeft,view.scrollTop],[510,365]);
+  view.dispatchEvent(new Event('pointerdown'));
+  view.scrollLeft=300;frame();
+  assert.equal(view.scrollLeft,300);
+  animations[0].onfinish();assert.ok(await first);
+  const controller=new AbortController(),second=animateMapHop(stage,chart(),'b','c',{signal:controller.signal});
+  assert.equal(typeof frame,'function');
+  controller.abort();assert.equal(await second,false);assert.equal(frame,null);
+});

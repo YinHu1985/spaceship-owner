@@ -24,17 +24,17 @@
   display:grid;position:relative;place-items:center;grid-template-rows:28px 17px;
   grid-template-columns:minmax(0,1fr);min-width:0;min-height:48px;padding:1px 0;gap:0;
   pointer-events:auto;touch-action:manipulation;user-select:none;
-  background:linear-gradient(#172b38,#0d1924);box-shadow:inset 0 2px 3px #06101780;
+  background:linear-gradient(#172b3880,#0d192480);box-shadow:inset 0 2px 3px #06101780;
   border:1px solid color-mix(in srgb,var(--rim) 55%,#203748);border-radius:2px;
 }
 .special-storage .storage-slot .module-art {display:block;max-width:100%;width:30px;height:28px;pointer-events:none}
 .storage-slot>span {pointer-events:none;font:600 var(--type-label,13px)/1.1 var(--mono,monospace);color:#f0f2e9;white-space:nowrap}
 .storage-slot>.compact-count {font-family:var(--font);font-size:clamp(10px,3cqi,var(--type-label));letter-spacing:-.3px}
-.special-storage .storage-slot.empty {border:1px dashed #425565;background:#10202b}
+.special-storage .storage-slot.empty {border:1px dashed #425565;background:#10202b80}
 .storage-slot.empty>.module-art {filter:grayscale(1);opacity:.38}
 .storage-slot.empty>span {color:#99abb2}
 .special-storage .storage-slot:hover,.storage-slot:is([aria-expanded=true],[aria-pressed=true]) {
-  border-color:#e5c887;background:#304047;outline-offset:0;
+  border-color:#e5c887;background:#304047b3;outline-offset:0;
 }
 .storage-slot>i {position:absolute;top:0;right:0;width:15px;text-align:center;font:600 12px/15px system-ui;color:#13232c;background:#e5c887}
 .storage-detail {

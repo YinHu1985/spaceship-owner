@@ -86,7 +86,8 @@ export function createMapController({
       if(sameHop){updateTravelStatus();return;}
       if(stopped) Object.assign(getUI(),{node:getState().map.currentId,mapMenu:'arrival'});
       render();
-      if(travel.active || stopped)center(travel.toId||getState().map.currentId);
+      // Start each leg at the ship. The animation follows it until arrival.
+      if(travel.active || stopped)center();
     },
     onStop: ({reason,result}) => {
       if(destroyed)return;
@@ -221,11 +222,11 @@ export function createMapController({
     }
     const result=navigator.start(getUI().node);
     if(result.ok&&window.matchMedia('(max-width:650px)').matches){
-      // A fully visible landscape chart already follows the first hop.
-      // Centering the entire scaled stage would undo that camera position.
-      const bounds=$('.galaxy-panel')?.getBoundingClientRect();
-      if(window.innerWidth<=window.innerHeight||!bounds||bounds.top<0||bounds.bottom>window.innerHeight)
-        $('#galaxy')?.scrollIntoView({block:'center',behavior:'auto'});
+      // Only reveal the outer panel. Scrolling the scaled stage into view
+      // also scrolls its viewport and overwrites the ship's position.
+      const panel=$('.galaxy-panel'),bounds=panel?.getBoundingClientRect();
+      if(bounds && (bounds.top<0||bounds.bottom>window.innerHeight))
+        panel.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'});
     }
     if(!result.ok)notify({busy:'舰船已在航行中。',encounter:'请先处理当前遭遇。',loot:'请先整理待收取物品。','instance-closed':closedNotice,unreachable:'没有连通目的地的航路。',current:'已经抵达这个星系。'}[result.reason]||'当前无法启程。',true);
     return result;

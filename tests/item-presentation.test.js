@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CATALOG } from '../src/catalog.js';
+import { CATALOG, RARITIES } from '../src/catalog.js';
 import { resolveItem } from '../src/equipment.js';
 import { itemDisplayName, itemCategoryLabel, itemStorageLabel, itemHelpLink, itemRarity, itemRarityStyle, equipmentEffect, affixText } from '../src/item-presentation.js';
 import { renderCargoGrid, renderLootChoices } from '../src/cargo-ui.js';
 import { renderRefit } from '../src/refit-ui.js';
 import { renderPageHeading, renderPanelHeading } from '../src/ui-headings.js';
 import { renderItemHelp } from '../src/ui/views/dialogs.js';
+
+test('every rarity keeps a solid accent and a translucent item background',()=>{
+  for(const rarity of Object.keys(RARITIES)){
+    const style=itemRarityStyle({rarity});
+    assert.match(style,/--rarity-color:#[a-f0-9]{6};/i);
+    const alpha=style.match(/--rarity-bg:#[a-f0-9]{6}([a-f0-9]{2})/i)?.[1];
+    assert.ok(parseInt(alpha,16)>0 && parseInt(alpha,16)<255,rarity);
+  }
+});
 
 test('instance names and weapon descriptions agree across cargo and refit without changing the item',()=>{
   const item={id:'custom-beam',type:'beam',x:null,y:null,cargoX:0,cargoY:0,rotation:0,upgradeLevel:2,enhancements:{power:1,cooldown:1},statBonuses:{},mode:'auto'};

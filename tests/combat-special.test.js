@@ -107,9 +107,12 @@ test('supply carrier drops one visible item crate, pickup reports it once, and E
   battle.manualFire(emp.id);
   const crates=battle.snapshot().pickups.filter(p=>p.type==='equipment');assert.equal(crates.length,1);
   assert.equal(battle.snapshot().recoveredDrops.length,0);
+  assert.ok(sounds.some(e=>e.type==='hit'&&e.weaponId===emp.id&&e.damage>0));
+  const received=()=>sounds.filter(e=>e.type==='recovery'&&e.pickupType==='equipment').map(e=>e.itemType);
+  assert.deepEqual(received(),[]);
   advance(6);
   assert.deepEqual(battle.snapshot().recoveredDrops,[crates[0].itemType]);
-  assert.equal(sounds.filter(e=>e.type==='recovery').length,1);
+  assert.deepEqual(received(),[crates[0].itemType]);
   advance(8);assert.equal(battle.snapshot().recoveredDrops.length,1);
   battle.destroy();
 }));

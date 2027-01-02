@@ -21,7 +21,8 @@ export function createInputController({getState,getUI,document,window,inventory,
     const action=event.target.closest('[data-action]');
     if(action&&event.detail!==0&&touchShots.delete(action)){event.preventDefault();return;}
     const control=event.target.closest('button,[role="button"]');
-    if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&control.dataset.action!=='fire-weapon')audio.play('click');
+    const hasOwnSound=['fire-weapon','hotkey-fire','loot-collect','loot-collect-all'].includes(control?.dataset.action);
+    if(control&&!control.disabled&&control.getAttribute('aria-disabled')!=='true'&&!hasOwnSound)audio.play('click');
     if(inventory.hasDrag()&&action?.dataset.action!=='rotate-drag'){event.preventDefault();return;}
     const module=action?null:event.target.closest('[data-item]');
     if(module&&!battle.isActive())return inventory.clickModule(module,event);

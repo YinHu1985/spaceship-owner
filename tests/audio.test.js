@@ -90,6 +90,71 @@ test('same-type volleys collapse to one cue without increasing gain, while each 
   once.audio.destroy();many.audio.destroy();
 });
 
+test('a volley produces a single contact on the same frame, with different shield, hull and incoming cues',async()=>{
+  const e=environment({music:0});
+  await e.audio.unlock();e.audio.setScene('battle');
+  const sound=e.audio.combatEvent;
+  const shield={type:'hit',attackType:'beam',damage:4,shieldDamage:4,hullDamage:0};
+  const hull={...shield,hullDamage:3,shieldDamage:1};
+  assert.equal(sound({type:'weapon',attackType:'beam',hostile:true}),false);
+  assert.equal(sound({...hull,damage:0,hullDamage:0,shieldDamage:0}),false);
+  for(let i=0;i<100;i++)sound(shield);
+  await Promise.resolve();
+  const tones=()=>e.effects().filter(node=>!node.noise);
+  assert.equal(tones().length,1);
+  assert.equal(tones()[0].started,0);
+  assert.equal(tones()[0].type,'sine');
+  e.advance(.02);sound(shield);e.advance(.32);
+  assert.equal(tones().length,1,'no delayed echo for the final pellet');
+  sound(shield);sound(hull);sound(shield);
+  await Promise.resolve();
+  assert.equal(tones().length,2);
+  assert.equal(tones()[1].type,'triangle','hull contact survives a mixed volley');
+  e.advance(.35);sound({type:'impact',damage:5});await Promise.resolve();
+  const pitch=node=>node.frequency.events[0][1];
+  assert.ok(pitch(tones()[0])>pitch(tones()[1])&&pitch(tones()[1])>pitch(tones()[2]));
+  e.advance(.35);sound(hull);await Promise.resolve();
+  assert.notEqual(pitch(tones()[1]),pitch(tones()[3]),'repeated hits vary slightly');
+  e.audio.destroy();
+});
+
+test('real pickups rise in pitch, bundled supplies keep one cargo chime, and a pending cue cannot escape pause',async()=>{
+  const e=environment({music:0});
+  await e.audio.unlock();e.audio.setScene('battle');
+  const collect=pickupType=>e.audio.combatEvent({type:'recovery',pickupType});
+  for(const kind of ['energy','hull']){
+    collect(kind);await Promise.resolve();e.advance(.4);
+  }
+  for(const kind of ['energy','equipment','hull','energy'])collect(kind);
+  await Promise.resolve();
+  const cues=e.effects();
+  assert.equal(cues.length,4,'two single supplies plus a single two-layer cargo cue');
+  assert.equal(new Set(cues.slice(0,3).map(node=>node.frequency.events[0][1])).size,3);
+  assert.ok(cues.every(node=>node.frequency.events[1][1]>node.frequency.events[0][1]));
+  e.advance(.4);collect('energy');e.audio.setPaused(true);await Promise.resolve();
+  e.audio.setPaused(false);e.advance(.35);assert.equal(e.effects().length,4);
+  e.audio.setScene('port');assert.equal(collect('hull'),false);
+  assert.equal(e.audio.play('recovery'),true);
+  assert.equal(e.audio.play('recovery'),false);
+  assert.equal(e.effects().length,6);
+  e.audio.destroy();
+});
+
+test('the mixer keeps room for pickups under sustained fire and drops stale contacts',()=>{
+  const queue=createCombatSoundQueue(),cues=[];
+  for(let frame=0;frame<100;frame++){
+    const now=frame/100;
+    for(const attackType of ['beam','kinetic','missile'])queue.push({type:'weapon',attackType},now);
+    queue.push({type:'hit',damage:1},now);
+    if(frame===90)queue.push({type:'recovery',itemType:'reactor_cell'},now);
+    const cue=queue.take(now);if(cue)cues.push(cue);
+  }
+  assert.equal(cues.length,8);
+  assert.ok(cues.some(cue=>cue.type==='hit')&&cues.some(cue=>cue.type==='weapon'));
+  assert.equal(cues.at(-1).pickupType,'equipment');
+  assert.equal(queue.take(2),null);
+});
+
 test('a sustained accelerated event storm respects both the real-second global cap and family cooldowns',()=>{
   function storm(multiplier){
     const q=createCombatSoundQueue(),accepted=[];
@@ -97,6 +162,8 @@ test('a sustained accelerated event storm respects both the real-second global c
       const time=i/100;
       for(let j=0;j<10*multiplier;j++)for(const attackType of ['beam','kinetic','missile'])q.push({type:'weapon',attackType},time);
       q.push({type:'impact'},time);q.push({type:'explosion'},time);
+      for(let j=0;j<multiplier;j++)q.push({type:'hit',damage:2},time);
+      if(i%135===60)q.push({type:'recovery',pickupType:'energy'},time);
       const cue=q.take(time);if(cue)accepted.push({...cue,time});
     }
     return accepted;

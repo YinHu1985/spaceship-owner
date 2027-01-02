@@ -10,7 +10,7 @@ const normalDelay=()=>1;
 
 // Projections are firing positions, never damageable entities. Each has a
 // frozen loadout and independent rail and gun queues, sharing the shot budget.
-export function createPhaseProjector({counts,canFitShots,bullet,ray,telemetry,launchMissile}){
+export function createPhaseProjector({counts,canFitShots,bullet,ray,telemetry,launchMissile,weaponSound}){
   let serial=0;
   const copies=[];
   function cast(player,weapons,tick,until,projectionScale=.5){
@@ -45,6 +45,7 @@ export function createPhaseProjector({counts,canFitShots,bullet,ray,telemetry,la
         }else if(!guns.start(w,tick,time,targets))continue;
         commitVolley(origin,w,mounted,tick);
         telemetry.recordVolley(w);
+        weaponSound?.(w);
       }
     }
   }

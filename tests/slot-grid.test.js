@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderSlotGrid,renderSlotItem,renderSlotItemContents,renderSlotFootprint,SLOT_CELL_SIZE,SLOT_GAP,slotGridExtent} from '../src/slot-grid.js';
+import {renderSlotGrid,renderSlotItem,renderSlotItemContents,SLOT_CELL_SIZE,SLOT_GAP,slotGridExtent} from '../src/slot-grid.js';
 import {renderCargoGrid} from '../src/cargo-ui.js';
 import {renderBattleBay} from '../src/battle-bay.js';
 import {createGame,getShape} from '../src/game.js';
@@ -83,13 +83,6 @@ test('all four rotations of an L cover the central junction without stealing the
       }
     }
   }
-});
-
-test('shape previews use full-size cells and keep their unoccupied corner visible',()=>{
-  const shape=[[0,0],[0,1],[1,1]],html=renderSlotFootprint(shape,{label:'三格模块'});
-  assert.equal(cellTags(html).length,4);assert.equal((html.match(/class="slot-footprint-fill"/g)||[]).length,3);
-  assert.match(html,/--slot-size:36px/);assert.match(html,/--slot-grid-width:93px/);
-  assert.doesNotMatch(html,/class="slot-footprint-fill" style="grid-column:2;grid-row:1"/);
 });
 
 test('grid and item labels preserve escaped user data without executable markup',()=>{

@@ -45,6 +45,26 @@ test('all game pages render from frozen data without any browser services',()=>w
   assert.ok(shell.includes('data-action="nav"'));
 }));
 
+test('the top bar shows current personal reputation points across scenes',()=>{
+  const {state,ui}=fixture();
+  for(const [page,points] of [['map',0],['hangar',37],['commercial',100]]) {
+    state.campaign.reputation=points;
+    const shell=renderShell({state,ui:{...ui,page},content:''});
+    const header=shell.split('</header>')[0];
+    assert.ok(header.includes(`<span>个人声望</span><strong>${points}</strong>`));
+  }
+});
+
+test('compact counters keep the full balance accessible alongside reputation',()=>{
+  const {state,ui}=fixture();
+  state.credits=234567890;
+  state.campaign.reputation=100;
+  const header=renderShell({state,ui,content:''}).split('</header>')[0];
+  assert.match(header,/data-hint="信用点 234,567,890"/);
+  assert.match(header,/<strong>234,567,890<\/strong><strong class="compact-amount" aria-label="信用点 234,567,890">2\.3亿<\/strong>/);
+  assert.match(header,/<span>个人声望<\/span><strong>100<\/strong>/);
+});
+
 test('hangar keeps full and automatic DPS, resource totals and supply warnings beside a selection',()=>{
   const input=fixture(),beam=input.state.items.find(i=>i.type==='beam');
   const overview=()=>renderHangar({...input,stats:computeStats(input.state)}).split('class="item-inspector"')[0];

@@ -4,14 +4,14 @@
 .game-shell .npc-roster-field { grid-template-columns:repeat(auto-fit,minmax(160px,230px));justify-content:start;align-content:start; }
 /* Routes stay separate from the trade controls and never replace a pending offer. */
 .market-origin { color:#b9cacd;font-size:var(--type-label); }
-.market-stock { background:#0f1b23;border:1px solid #354b56;margin-bottom:5px; }
+.market-stock { background:#0f1b2380;border:1px solid #354b56;margin-bottom:5px; }
 .market-stock[open] { border-color:#688589; }
 .market-stock>summary {
   display:grid;align-items:center;grid-template-columns:40px minmax(0,1fr) auto auto;
   gap:10px;padding:7px 10px;color:var(--rarity-color);cursor:pointer;list-style:none;font-size:14px;
 }
 .market-stock>summary::-webkit-details-marker { display:none; }
-.market-stock>summary:hover,.market-stock[open]>summary { background:linear-gradient(105deg,#233742,#15242d); }
+.market-stock>summary:hover,.market-stock[open]>summary { background:linear-gradient(105deg,#233742b3,#15242db3); }
 .market-group summary svg:first-child { width:40px;height:40px;padding:2px;background:var(--rarity-bg); }
 .market-group summary svg:last-child { color:#bdccce; }
 .market-group details[open] summary svg:last-child { transform:rotate(90deg); }
@@ -234,13 +234,13 @@
    share one value; changing either leaves both cargo manifests alone. */
 .sale-stack {
   display:grid;gap:5px;min-width:0;padding:9px 10px;
-  background:linear-gradient(135deg,#1b363d,#142931);
+  background:linear-gradient(135deg,#1b363d99,#14293199);
   border:1px solid #436262;border-left:3px solid #93d7ca;border-radius:2px;
   font-size:var(--type-label);font-variant-numeric:tabular-nums;line-height:1.4;
 }
 .sale-stack+.sale-stack { margin-top:8px; }
 .sale-head { display:flex;gap:8px;align-items:center; }
-.sale-head .offer-art { width:34px;height:34px;border:1px solid #405761;background:#101d28; }
+.sale-head .offer-art { width:34px;height:34px;border:1px solid #405761;background:#101d2880; }
 .sale-head strong { font-size:var(--type-name);font-weight:500; }
 .sale-head small { display:block;color:#b4c8d0;font-size:var(--type-label); }
 .sale-price-short { display:none; }

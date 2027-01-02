@@ -33,6 +33,7 @@ export function icon(name, size = 20) {
     credits: '<path d="m12 2 9 5v10l-9 5-9-5V7Z"/><path d="M15 8h-4a4 4 0 0 0 0 8h4"/>',
     scrap: '<path d="m4 7 6-4 10 6-2 10-7 2-8-7Z"/><path d="m4 7 7 5 9-3m-9 3v9m-6-7 5 3m3-12 4 4"/>',
     operations: '<path d="M15 2H5v20h14V6zM15 2v5h4M8 12h2l1-3 2 6 1-3h2M8 18h8"/>',
+    reputation: '<path d="m12 2 3 6.5 7 1-5 5 1 7-6-3.5-6 3.5 1-7-5-5 7-1Z"/>',
     fuel: '<path d="M5 3h10v18H5Zm0 7h10m-7-4h4m3 7h3v5a2 2 0 0 0 4 0V8l-4-4M3 21h14"/>',
     check: '<path d="m5 12 4 4L19 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',

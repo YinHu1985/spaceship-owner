@@ -74,7 +74,7 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
       const ui=getUI();
       if(ui.modal!=='loot-modal'||ui.lootSelected!==button.dataset.moduleId)return;
       const destination=button.dataset.destination||'cargo';
-      if(!act(G.collectLoot(getState(),ui.lootSelected,{destination}),{quiet:true}))return;
+      if(!act(G.collectLoot(getState(),ui.lootSelected,{destination}),{quiet:true,sound:'recovery'}))return;
       ui.selected=null;ui.lootSelected=null;ui.grab=null;ui.storageSelection=null;
       dialogs.openLootDialog();
     },
@@ -87,7 +87,7 @@ export function createInventoryActions({getState,getUI,inventory,dialogs,host,ac
     'loot-collect-all'() {
       const ui=getUI();
       if(ui.modal!=='loot-modal')return;
-      if(!act(G.collectAllLoot(getState()),{showIncome:false}))return;
+      if(!act(G.collectAllLoot(getState()),{showIncome:false,sound:'recovery'}))return;
       ui.storageSelection=null;ui.lootSelected=null;dialogs.openLootDialog();
     },
     'loot-finish': () => dialogs.finishLootCollection(),

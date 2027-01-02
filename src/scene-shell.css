@@ -27,6 +27,7 @@
 .world-backdrop[data-scene=arena]::after { background:#03091583; }
 
 /* Separate instruments share a horizon with the launchers. No full-width chrome. */
+.game-shell .topbar { container:topbar / inline-size; }
 .game-shell:not(.page-battle) .topbar {
   position:relative;display:flex;align-items:center;justify-content:flex-end;
   gap:clamp(10px,1.5vw,26px);height:72px;min-width:0;
@@ -133,6 +134,42 @@
   .game-shell:not(.page-battle) .header-actions .icon-button { width:32px;height:32px; }
   .game-shell.has-launchers .content { grid-area:2/1/-1/-1;padding:2px 8px 6px; }
   .game-shell.tool-open .tool-window { padding:3px 5px; }
+}
+
+/* The launchers can take half the screen. Fit all three counters to the space left. */
+.resource .compact-amount { display:none; }
+@container topbar (max-width:780px) {
+  .game-shell .topbar .bridge-officer .officer-label { display:none; }
+}
+@container topbar (max-width:700px) {
+  .game-shell .topbar .bridge-position,.game-shell .topbar .test-credits span { display:none; }
+  .game-shell .topbar .resources { gap:7px; }
+  .game-shell .topbar .resource strong { font-size:13px;letter-spacing:0; }
+}
+@container topbar (max-width:605px) {
+  .game-shell .topbar .resource>div>span { display:none; }
+  .game-shell .topbar .resource { display:grid;justify-items:center;gap:1px;padding:0;border:0; }
+  .game-shell .topbar .resource>svg { display:block;width:15px;height:15px; }
+  .game-shell .topbar .resource strong { font-size:12px; }
+  .game-shell .topbar .test-credits { grid-area:1/2/3; }
+}
+@container topbar (max-width:465px) {
+  .game-shell .topbar .resources { gap:5px;flex:1;container:counters / inline-size;justify-content:flex-end; }
+  @media (orientation:portrait) {
+    .game-shell .topbar .resources { justify-content:flex-start; }
+  }
+}
+@container counters (max-width:195px) {
+  .game-shell .resources:has(.test-credits) strong:not(:last-child) { display:none; }
+  .game-shell .resources:has(.test-credits) .compact-amount { display:block; }
+}
+@container counters (max-width:160px) {
+  .game-shell .resource strong:not(:last-child) { display:none; }
+  .game-shell .resource .compact-amount { display:block; }
+}
+@container topbar (max-width:355px) {
+  .game-shell .topbar:has(.test-credits) .header-actions .icon-button { width:26px; }
+  .game-shell .topbar:has(.test-credits) .resource strong { font-size:11px;letter-spacing:-.5px; }
 }
 
 /* The starport and flight map are both primary scenes. */

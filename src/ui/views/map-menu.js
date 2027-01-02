@@ -252,9 +252,13 @@ export function renderNodeMenu(state,ui,node,job=getActiveContract(state)) {
   const entry = !readOnly && (local || state.encounter) ? localAction(state,node,info,!!task) : '';
   const portal = !readOnly && local && !state.encounter && occupation.servicesAvailable && entrancesAt(state,node).length
     ? renderRiftEntry() : '';
-  // Leave only the arrival action in the field until a location is inspected.
+  // Keep arrival actions compact and dismissible even when the chart is crowded.
   if (local && ui.mapMenu !== 'expanded' && !gate) {
-    return entry || task || portal ? `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作">${task}${entry}${portal}</section>` : '';
+    if (!entry && !task && !portal) return '';
+    return `<section class="chart-menu chart-shortcut" data-chart-menu aria-label="${esc(node.name)}操作" role="group">
+      <div class="chart-shortcut-actions">${task}${entry}${portal}</div>
+      ${close}
+    </section>`;
   }
   const actions = [button('map-info',readOnly?'地点详情':'详情','','subtle')];
   if (entry) actions.push(entry);

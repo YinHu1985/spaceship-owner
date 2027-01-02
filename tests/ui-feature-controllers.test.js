@@ -177,19 +177,25 @@ test('a hop finishing after docking cannot move the ship or clear a pending trad
   controller.destroy();
 });
 
-test('departure keeps the first hop in focus on a fully visible phone landscape chart',async()=>{
-  for(const [width,height,top,bottom,expected] of [[568,260,45,255,0],[568,260,-80,210,1],[568,260,45,530,1],[390,844,100,720,1]]){
+test('departure reveals only an offscreen panel without scrolling the zoomed chart away from the ship',async()=>{
+  for(const [width,height,top,bottom,expected] of [[568,260,45,255,0],[568,260,-80,210,1],[568,260,45,530,1],[390,844,100,720,0],[390,844,170,900,1]]){
     let jumps=0;
+    const view={scrollLeft:0,scrollTop:0,clientWidth:300,clientHeight:200,clientTop:0,clientLeft:0,
+      scrollWidth:2000,scrollHeight:1800,getBoundingClientRect:()=>({left:0,top:0}),
+      querySelectorAll:()=>['n0','n1','n2'].map((node,i)=>({dataset:{node},
+        getBoundingClientRect:()=>({left:800+250*i,top:600+250*i,width:40,height:40})}))};
     const {controller}=mapFixture(undefined,{
       window:{matchMedia:()=>({matches:true}),innerWidth:width,innerHeight:height},
       elements:{
-        '.galaxy-panel':{getBoundingClientRect:()=>({top,bottom})},
-        '#galaxy':{scrollIntoView:()=>jumps++},
+        '.starmap-viewport':view,
+        '.galaxy-panel':{getBoundingClientRect:()=>({top,bottom}),scrollIntoView:()=>jumps++},
+        '#galaxy':{scrollIntoView:()=>assert.fail('stage scroll would reset the flight camera')},
       },
     });
     const start=controller.begin();
     assert.ok(start.ok);
     assert.equal(jumps,expected);
+    assert.deepEqual([view.scrollLeft,view.scrollTop],[670,520],'depart at the current node, even on a long route');
     controller.destroy();
     await start.finished;
   }

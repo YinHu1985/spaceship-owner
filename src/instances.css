@@ -57,4 +57,3 @@
        (orientation:landscape) and (max-height:620px) and (pointer:coarse) {
   .chart-brief { display:block; }
 }
-.chart-menu.chart-shortcut:has(.rift-trigger) { flex-wrap:wrap; gap:5px; }

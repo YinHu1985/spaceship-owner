@@ -55,11 +55,3 @@ export function renderSlotItem({item,x,y,rotation=item.rotation||0,shape=getShap
   const itemTag=tag==='button'?'button':'div';
   return `<${itemTag} ${itemTag==='button'?'type="button" ':''}${attrs({class:`${className}${selected?' selected':''} slot-item${shape.length===w*h?' slot-item-solid':''}`.trim(),...(selector?{}:{role:'button',tabindex:0}),'aria-label':label||undefined,draggable:'false',...attributes})} style="${itemRarityStyle(item,{includeItemColor:true})};grid-column:${x+1}/span ${w};grid-row:${y+1}/span ${h};--iw:${w};--ih:${h};${style}">${before}${contents}${after}</${itemTag}>`;
 }
-
-/** Footprint diagrams use the same physical cell size; there is no miniature scale. */
-export function renderSlotFootprint(shape,{label='',className=''}={}) {
-  if(!shape?.length)return '';
-  const {width:columns,height:rows}=bounds(shape);
-  const items=shape.map(([x,y])=>`<span class="slot-footprint-fill" style="grid-column:${x+1};grid-row:${y+1}" aria-hidden="true"></span>`).join('');
-  return renderSlotGrid({columns,rows,label:label||`${shape.length} 格占用形状`,className:`slot-footprint ${className}`,kind:'footprint',cellClass:'footprint-cell',cellTag:'span',items});
-}

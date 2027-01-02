@@ -2,6 +2,8 @@ import { worldSteps } from '../src/world-clock.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createGame,moveTo} from '../src/voyage.js';
+import {getInstances} from '../src/instances.js';
+import {setDocked} from '../src/location-access.js';
 import {createGameApplication} from '../src/ui/application.js';
 import {createInputController} from '../src/ui/controllers/input-controller.js';
 import {getCommercialNpcs, getNpcRecord} from '../src/npcs.js';
@@ -269,6 +271,27 @@ function saveGameTab(localStorage,locks) {
     alert:()=>browser.roots['save-status'].innerHTML,
     modal:()=>browser.roots['modal-root'].innerHTML};
 }
+
+test('loading a flight from the map or the title centers its ship instead of restoring an old corner',()=>{
+  const {localStorage}=saveHost(),first=createGame(17),second=createGame(42);
+  first.docked=false;second.docked=false;
+  assert.ok(moveTo(second,'n1').ok);
+  const library=createBrowserSaveLibrary(localStorage);
+  const slot=library.write(second,{kind:'manual'});
+  library.write(first,{kind:'auto'});
+  const b=saveGameTab(localStorage);
+  const view={scrollLeft:0,scrollTop:0,clientLeft:0,clientTop:0,clientWidth:400,clientHeight:300,
+    scrollWidth:1600,scrollHeight:1200,getBoundingClientRect:()=>({left:0,top:0}),
+    querySelectorAll:()=>[{dataset:{node:'n1'},getBoundingClientRect:()=>({left:890,top:590,width:20,height:20})}]};
+  b.roots['.starmap-viewport']=view;
+  b.document.querySelectorAll=selector=>selector==='.starmap-viewport'?[view]:[];
+  for(const action of ['settings','main-menu']){
+    view.scrollLeft=view.scrollTop=0;
+    b.click(action);b.click('load-game');b.click('load-slot',{slot:slot.id});
+    assert.deepEqual([view.scrollLeft,view.scrollTop],[700,450]);
+  }
+  b.app.destroy();
+});
 
 test('a failed autosave survives success toasts, title and canceled replacements until retry',async()=>{
   const {localStorage}=saveHost(),{setItem}=localStorage;
@@ -1164,6 +1187,26 @@ test('full cargo from a contract board has an immediate return to that board onl
   app.destroy();
 });
 
+test('one dismiss button clears both arrival shortcuts without collecting or entering a rift',()=>{
+  const browser=browserFixture(),state=createGame(8,{ruleset:'open'});
+  assert.ok(setDocked(state,false).ok);
+  const id=getInstances(state)[0].entry.nodeId;
+  assert.ok(moveTo(state,id).ok);
+  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  app.mount();browser.click('continue-game');
+  const html=()=>browser.roots.app.innerHTML;
+  assert.match(html(),/chart-shortcut[^]*采集[^]*临时航路/);
+  assert.equal(html().match(/data-action="map-dismiss"/g)?.length,1);
+  const before=structuredClone(state);
+  browser.click('map-dismiss');
+  assert.doesNotMatch(html(),/data-chart-menu/);
+  assert.equal(browser.roots['modal-root'].innerHTML,'');
+  browser.click('map-center');
+  assert.match(html(),/chart-menu node-menu[^]*data-action="investigate"[^]*data-action="instance-prompt"/);
+  assert.deepEqual(state,before);
+  app.destroy();
+});
+
 test('chart opens with a local shortcut, supports disclosure and returns to the ship from either level',()=>{
   const browser=browserFixture(),state=createGame(17);
   const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
@@ -1171,7 +1214,10 @@ test('chart opens with a local shortcut, supports disclosure and returns to the 
   const html=()=>browser.roots.app.innerHTML;
   browser.click('depart-port');
   assert.match(html(),/chart-shortcut[^]*进入星港/);
+  assert.match(html(),/chart-shortcut[^]*data-action="map-dismiss" aria-label="收起地点菜单"/);
   assert.doesNotMatch(html(),/map-detail|data-action="travel"/);
+  browser.click('map-dismiss');
+  assert.doesNotMatch(html(),/data-chart-menu/);
   browser.click('map-center');
   assert.match(html(),/chart-menu node-menu[^]*特产供应[^]*高价收购[^]*进入星港/);
   browser.click('map-info');
@@ -2221,18 +2267,22 @@ test('closing the workshop abandons its batch without consuming cargo',()=>{
 });
 
 test('auto collection respects a manual cargo choice until the player arranges the hold',()=>{
-  const browser=browserFixture(),state=createGame(42),{click}=browser;
+  const browser=browserFixture(),state=createGame(42),{click}=browser,services=serviceFixture();
   const parts=createOwnedItem(state,'hull_part_guardian',null,null,0,{quantity:3});
   const cores=[4,2].map(quantity=>createOwnedItem(state,'refit_core',null,null,0,{quantity}));
   const gun=createOwnedItem(state,'beam');
   state.pendingLoot=[parts,...cores,gun];
   mockLootLayout(browser);
-  const app=createGameApplication({...browser,...serviceFixture(),state,hasSave:true});
+  const app=createGameApplication({...browser,...services,state,hasSave:true});
   app.mount();click('continue-game');
+  services.calls.sounds.length=0;
   click('loot-collect',{moduleId:parts.id,destination:'cargo'});
   click('loot-collect',{moduleId:cores[0].id,destination:'special'});
   assert.equal(state.storedMaterials[0].quantity,4);
   click('loot-collect-all');
+  assert.deepEqual(services.calls.sounds,['recovery','recovery','recovery'],'one cue per accepted action, no extra button sound');
+  click('loot-collect-all');
+  assert.equal(services.calls.sounds.filter(sound=>sound==='recovery').length,3,'failed collection stays out of the pickup mix');
   assert.equal(state.storedMaterials[0].quantity,6);
   assert.equal(state.pendingLoot.length,0);
   assert.equal(state.fleet.parts.guardian,0);

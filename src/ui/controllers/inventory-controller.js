@@ -149,7 +149,7 @@ export function createInventoryController({
    const ui=getUI(),item=selectedItem(),p=selectedPlacement(item,cell);
    if(!p)return;
    const result=placeSelection(item,grid,p.x,p.y,ui.rotation,canClickReplace(grid,item));
-   if(!act(result,{quiet:true}))return;
+   if(!act(result,{quiet:true,sound:ui.lootSelected?'recovery':null}))return;
    if(result.replacedId)return selectModule(inventoryItem(result.replacedId));
    ui.selected=null;ui.clickSwapId=null;ui.lootSelected=null;ui.grab=null;refreshInventory();
   }
@@ -436,11 +436,11 @@ export function createInventoryController({
       restoreDragSelection(d);const grid=gridAtPoint(e.clientX,e.clientY);
       if(storageAt(d,e.clientX,e.clientY)){
        const result=d.pending?G.collectLoot(getCampaign(),d.id,{destination:'special'}):G.depositSpecial(getCampaign(),d.id);
-       if(act(result,{quiet:true}))Object.assign(ui,{selected:null,lootSelected:null,grab:null,hangarInspect:null,storageSelection:null});
+       if(act(result,{quiet:true,sound:d.pending?'recovery':null}))Object.assign(ui,{selected:null,lootSelected:null,grab:null,hangarInspect:null,storageSelection:null});
       }else if(grid){
        const p=dragPlacement(readGridMetrics(grid),e.clientX,e.clientY,d.grab);
        const result=placeSelection(d.item,grid,p.x,p.y,d.rotation,true);
-       if(act(result,{quiet:true})){
+       if(act(result,{quiet:true,sound:d.pending?'recovery':null})){
         ui.rotation=d.rotation;ui.grab=d.grab;
         if(d.pending||result.item){ui.lootSelected=null;ui.selected=result.item?.id??d.id;}
        }

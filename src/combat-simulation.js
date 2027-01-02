@@ -165,7 +165,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   const bullets = support?.bullets ?? [];
   const carriers=support?.carriers??{count:0};
   const enemies = support?.enemies ?? [];
-  const projector=stats.hullType==='phase'?createPhaseProjector({counts:projectileCounts,canFitShots,bullet,ray,telemetry,launchMissile}):null;
+  const projector=stats.hullType==='phase'?createPhaseProjector({counts:projectileCounts,canFitShots,bullet,ray,telemetry,launchMissile,weaponSound}):null;
   // Readiness and launch must quote the same reserve cost, even with barely
   // enough power left for a discounted round. Never alter the regular gun.
   const reserveShot = w => ({...w, damage:w.damage*ability.reserveDamageScale, energyCost:w.energyCost*ability.reserveCostScale});
@@ -176,7 +176,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
   Object.assign(member, {player, speed, maxHull, maxShield, immune:chassis.immune, radius:chassis.radius});
   let weaponStates = prepareWeapons(stats.weapons);
   weaponStates.forEach(telemetry.register);
-  const pulses=createPulseController({player,enemies,damageEnemy,destroyEnemy,clearShots,opponent:()=>opponent,telemetry,emit});
+  const pulses=createPulseController({player,enemies,damageEnemy,destroyEnemy,clearShots,opponent:()=>opponent,recordWeaponHit,emit});
   const guns=createGunQueue({player,wing,counts:projectileCounts,canFitShots,bullet,ray,telemetry});
   // Firing clocks and per-instance energy remain private to the simulation.
   const fittings = new WeakMap();
@@ -259,7 +259,19 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     try { onEvent({ ...event, tick: simTick }); } catch { /* Observers cannot interrupt battle rules. */ }
   }
   function sound(event) {
-    if (!support && alive && !done && !paused) emit({ type: 'sound', sound: { ...event, tick: simTick } });
+    // The fleet shares fire and hit feedback. Damage alerts are for the flagship only.
+    if (support && event.type !== 'weapon' && event.type !== 'hit') return;
+    if (alive && !done && !paused) emit({ type: 'sound', sound: { ...event, tick: simTick } });
+  }
+  function weaponSound(shot) {
+    sound({ type: 'weapon', attackType: shot.attackType, weaponId: shot.id, damage: shot.damage,
+      ...(shot.behavior ? { behavior: shot.behavior } : {}) });
+  }
+  function recordWeaponHit(weaponId, attackType, hit, kill) {
+    telemetry.recordHit(weaponId, hit, { kill });
+    const { hullDamage, shieldDamage } = hit;
+    const damage = hullDamage + shieldDamage;
+    if (damage > 0) sound({ type: 'hit', weaponId, attackType, damage, hullDamage, shieldDamage });
   }
   function notice(name, data = {}) { emit({ type: 'notice', name, ...data }); }
   function updateLoadout(nextStats) {
@@ -597,7 +609,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     } else if(!guns.start(shot,simTick,elapsed,weapon.servoAngle?aimTargets():undefined))return false;
     const energyCost=commitVolley(player,weapon,weaponStates,simTick,chassis.delayScale(weapon),reserve,energyDue(shot));
     telemetry.recordVolley({...shot,energyCost});
-    sound({ type: 'weapon', attackType:weapon.attackType, weaponId: weapon.id, damage: shot.damage, ...(weapon.behavior?{behavior:weapon.behavior}:{}) });
+    weaponSound(shot);
     return true;
   }
   function decoy(){
@@ -893,11 +905,14 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       hit.hullDamage=e.hp-hit.hull;
     }
     if(hit.evaded)return;
-    if(attack.weaponId)telemetry.recordHit(attack.weaponId,hit,{kill:hit.hull<=0&&!parent&&(dueling||!getEnemyModel(e.modelId).object)});
     e.hp = hit.hull;
     if(e.shield>0&&hit.shield<=0)fittings.get(e)?.advancePower();
     e.shield = hit.shield;
     if (hit.hullDamage > 0) e.hitAt = elapsed;
+    if (attack.weaponId) {
+      const kill = e.hp <= 0 && !parent && (dueling || !getEnemyModel(e.modelId).object);
+      recordWeaponHit(attack.weaponId, attack.type, hit, kill);
+    }
     emit({ type: 'enemy-hit', enemyId: e.id, x: attack.x ?? e.x, y: attack.y ?? e.y,
       attackType: attack.type, blocked: hit.blocked, shieldDamage: hit.shieldDamage, hullDamage: hit.hullDamage });
     if(e.hp<=0){
@@ -933,7 +948,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
     if(elapsed>=e.phaseUntil){
       if(e.attackPhase==='locked'){
         e.attackPhase='firing';e.phaseUntil=elapsed+.75;e.beamHitAt=elapsed;e.shots++;
-        sound({type:'weapon',attackType:'beam',behavior:'boss-beam'});
+        sound({type:'weapon',attackType:'beam',behavior:'boss-beam',hostile:true});
       }else {e.attackPhase=null;return;}
     }
     if(e.attackPhase==='firing'&&elapsed+1e-9>=e.beamHitAt){
@@ -967,7 +982,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
       else if(e.attackPhase==='locked'){
         if(!fittings.get(e).discharge()){e.attackPhase='cooling';e.phaseUntil=elapsed+coolTime;e.charge=0;return;}
         e.attackPhase='firing';e.phaseUntil=elapsed+fireTime;e.beamHitAt=elapsed;e.shots++;
-        sound({type:'weapon',attackType:'beam',behavior:'boss-beam'});
+        sound({type:'weapon',attackType:'beam',behavior:'boss-beam',hostile:true});
       }
       else if(e.attackPhase==='firing'){
         e.attackPhase='cooling';e.phaseUntil=elapsed+coolTime;e.charge=0;
@@ -1119,9 +1134,10 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
         p.y += (player.y - p.y) * fraction;
       }
       if (distance < 26) {
-        if(p.type==='equipment'){recoveredDrops.push(p.itemType);notice('cargo-recovered', { itemType: p.itemType });sound({type:'recovery',itemType:p.itemType});}
+        if(p.type==='equipment'){recoveredDrops.push(p.itemType);notice('cargo-recovered', { itemType: p.itemType });}
         else if (p.type === 'hull') player.hull = Math.min(maxHull, player.hull + 12);
         else player.energy = Math.min(maxEnergy, player.energy + 8);
+        sound({ type: 'recovery', pickupType: p.type, ...(p.itemType ? { itemType: p.itemType } : {}) });
         emit({ type: 'pickup', x: p.x, y: p.y, pickupType: p.type });
         pickupEffectUntil = simTick + Math.ceil(PICKUP_EFFECT_SECONDS / STEP);
         p.life = 0;
@@ -1275,7 +1291,7 @@ function createFlight({ stats, hull, escorts=[], formation, manualEscortPolicy='
         updateWild(e,{mark:targetFor(e),danger,difficulty,attackScale,bullet,burn:burnSplit});
         if(done||!alive)return;
         if(e.dead){patrolDeparted++;continue;}
-        if(e.shots>shots)sound({type:'weapon',attackType:e.attackPhase==='splitBeam'?'beam':'kinetic'});
+        if(e.shots>shots)sound({type:'weapon',attackType:e.attackPhase==='splitBeam'?'beam':'kinetic',hostile:true});
         // Only the advertised pounce inflicts contact damage. The retreat
         // and exposed recovery pass safely through the flight plane.
         if(e.family==='beasts'&&e.attackPhase!=='pounce')continue;

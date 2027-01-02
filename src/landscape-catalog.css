@@ -35,11 +35,9 @@
     order:-1;text-align:center;margin:0;padding:2px 0;font-size:12px;
   }
   .game-shell.page-catalog .catalog-table-wrap {
-    grid-area:1/3/-1;container:items / inline-size;border-left:1px solid #415563;
+    grid-area:1/3/-1;border-left:1px solid #415563;
   }
-  /* Keep the footprint at the same scale as an equipped item. Reflow the
-     stats around it instead of requiring sideways scrolling through a table. */
-  .game-shell.page-catalog .catalog-table { display:block;width:100%;min-width:0; }
+  .game-shell.page-catalog .catalog-table { display:block;width:100%;min-width:0;--catalog-art-size:68px; }
   .game-shell.page-catalog .catalog-table thead {
     position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
   }
@@ -48,35 +46,25 @@
   }
   .game-shell.page-catalog .catalog-table tbody tr {
     display:grid;align-items:center;align-content:center;gap:4px 9px;padding:7px;
-    grid-template:min-content min-content min-content / minmax(0,1fr) auto auto;
+    grid-template:repeat(3,min-content) / minmax(0,1fr) auto;
     border:1px solid #394a52;border-left:3px solid var(--rarity-color,#536570);
-    background:linear-gradient(110deg,#1b2931,#101d26);
+    background:linear-gradient(110deg,#1b293199,#101d2699);
   }
   .game-shell.page-catalog .catalog-table tbody td { padding:0;border:0;min-width:0;font-size:var(--type-ui);line-height:1.45; }
   .game-shell.page-catalog .catalog-table td:nth-child(1) { grid-area:1/1; }
-  .game-shell.page-catalog .catalog-table td:nth-child(2) { grid-area:1/3/4; }
-  .game-shell.page-catalog .catalog-table td:nth-child(3) { grid-area:1/2;text-align:right; }
-  .game-shell.page-catalog .catalog-table td:nth-child(4) {
-    grid-area:2/1/3/3;border-top:1px solid #35434a;padding-top:4px;
+  .game-shell.page-catalog .catalog-table td:nth-child(2) { grid-area:1/2; }
+  .game-shell.page-catalog .catalog-table td.catalog-effect {
+    grid-area:2/1/3/-1;border-top:1px solid #35434a;padding-top:4px;
   }
-  .game-shell.page-catalog .catalog-table td:nth-child(5) { grid-area:3/1/4/3; }
+  .game-shell.page-catalog .catalog-table td.catalog-synergy { grid-area:3/1/4/-1; }
   .game-shell.page-catalog .catalog-table :is(.catalog-effect,.catalog-synergy)::before { content:none; }
-  .game-shell.page-catalog .catalog-price::before { content:'基础价格 ';font:var(--type-label) var(--font);color:#a6b8c1; }
   .game-shell.page-catalog .catalog-table .catalog-name { gap:7px; }
   .game-shell.page-catalog .catalog-table .catalog-name strong { white-space:normal;font-size:var(--type-name); }
   .game-shell.page-catalog .catalog-name :is(small,.rarity-badge) { display:inline-flex;margin:2px 4px 0 0;font-size:var(--type-label); }
   .game-shell.page-catalog .catalog-name .rarity-badge { padding:2px 4px; }
-  .game-shell.page-catalog .catalog-table .catalog-footprint { flex-direction:column;align-items:center;gap:3px; }
+  .game-shell.page-catalog .catalog-table .catalog-footprint { gap:3px; }
   .game-shell.page-catalog .catalog-table tr:has(.catalog-empty) { display:block; }
   .game-shell.page-catalog .catalog-table .catalog-empty { display:block;padding:14px 6px!important; }
-  @container items (max-width:465px) {
-    .game-shell.page-catalog .catalog-table tbody tr { grid-template:repeat(4,auto) / minmax(0,1fr) auto; }
-    .game-shell.page-catalog .catalog-table td:nth-child(2) { grid-area:1/2/5; }
-    .game-shell.page-catalog .catalog-table td:nth-child(3) { grid-area:2/1;text-align:left; }
-    .game-shell.page-catalog .catalog-table td:nth-child(4) { grid-area:3/1; }
-    .game-shell.page-catalog .catalog-table td:nth-child(5) { grid-area:4/1; }
-  }
-
   /* Switching paint preserves the scroll position of this panel. */
   .game-shell.page-catalog .enemy-catalog-panel { padding:0;overscroll-behavior:contain;scrollbar-width:thin; }
   .game-shell.page-catalog .enemy-guide-paint {

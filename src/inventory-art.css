@@ -1,23 +1,19 @@
 /* Cosmetic finish only. slot-grid.css owns all track and input geometry. */
-:where(.game-shell:not(.page-battle),.loot-modal) .slot-grid:not(.slot-footprint) {
-  background:linear-gradient(125deg,#172535,#080f19 36%,#0d1722);
+:is(.game-shell:not(.page-battle),.loot-modal) .slot-grid {
+  background:linear-gradient(125deg,#17253550,#080f1950 36%,#0d172250);
   box-shadow:inset 0 0 0 1px #02070d,inset 0 2px 3px #030711ad,0 4px 10px #0207106b;
 }
-:where(.game-shell:not(.page-battle),.loot-modal)
-  .slot-grid:not(.slot-footprint)>.slot-cell:not(.unavailable,.preview-good,.preview-bad) {
+:is(.game-shell:not(.page-battle),.loot-modal)
+  .slot-grid>.slot-cell:not(.unavailable,.preview-good,.preview-bad) {
   border-color:#344756;
-  background:linear-gradient(148deg,#192635,#101a26);
+  background:linear-gradient(148deg,#19263575,#101a2675);
   box-shadow:inset 0 2px 3px #060d17a6,inset 0 -1px #bdcfea0e;
 }
-:where(.game-shell:not(.page-battle),.loot-modal)
-  .slot-grid:not(.slot-footprint)>.slot-cell:not(.unavailable)::after {
-  color:#516476;
-}
 @media (hover:hover) {
-  :where(.game-shell:not(.page-battle),.loot-modal)
+  :is(.game-shell:not(.page-battle),.loot-modal)
     .slot-grid>button.slot-cell:hover:not(.unavailable,.preview-good,.preview-bad) {
     border-color:#739c9d;
-    background:#203649;
+    background:#203649b3;
   }
 }
 :where(.game-shell:not(.page-battle),.loot-modal)
@@ -32,7 +28,7 @@
 :where(.game-shell:not(.page-battle),.loot-modal)
   :is(#ship-grid,.slot-grid) .slot-item:not(:hover,.selected,:focus-within) .slot-item-cell,
 #drag-ghost.grid-drag-ghost>.slot-item-cell {
-  --inlay:color-mix(in srgb,var(--rarity-color) 50%,var(--rarity-bg));
+  --inlay:color-mix(in srgb,var(--rarity-color) 50%,#243541);
   background:
     linear-gradient(130deg,#ffebbb10,transparent 42%,#070b1c52),
     linear-gradient(160deg,color-mix(in srgb,var(--rarity-color) 17%,var(--rarity-bg)),var(--rarity-bg) 65%);
